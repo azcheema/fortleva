@@ -14,6 +14,7 @@ import { setTransport } from "@/mailer";
 import { auth } from "./index";
 import { confirmMemberEmail } from "./member-screens";
 import { platformAuth } from "./platform";
+import { portalAuth } from "./portal";
 
 /**
  * SLICE 58: the member and platform planes' unauthenticated mail endpoints,
@@ -77,6 +78,59 @@ const platform = (path: string, body?: unknown) =>
 
 const answer = async (res: Response) => ({ status: res.status, body: await res.text() });
 
+/**
+ * WHAT THE LIBRARY MOUNTS (1.7.30), whatever an instance is configured with.
+ * A path that appears after an upgrade fails the test below: read it, then
+ * close it (`./closed-endpoints`) or add it here.
+ */
+const BASE_PATHS = [
+  "/account-info",
+  "/callback/:id",
+  "/change-email",
+  "/change-password",
+  "/delete-user",
+  "/delete-user/callback",
+  "/error",
+  "/get-access-token",
+  "/get-session",
+  "/link-social",
+  "/list-accounts",
+  "/list-sessions",
+  "/ok",
+  "/refresh-token",
+  "/request-password-reset",
+  "/reset-password",
+  "/reset-password/:token",
+  "/revoke-other-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/send-verification-email",
+  "/sign-in/email",
+  "/sign-in/social",
+  "/sign-out",
+  "/sign-up/email",
+  "/unlink-account",
+  "/update-session",
+  "/update-user",
+  "/verify-email",
+  "/verify-password",
+];
+const FACTOR_PATHS = [
+  "/two-factor/disable",
+  "/two-factor/enable",
+  "/two-factor/generate-backup-codes",
+  "/two-factor/get-totp-uri",
+  "/two-factor/send-otp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/verify-otp",
+  "/two-factor/verify-totp",
+];
+const mountedPaths = (instance: { readonly api: object }): string[] =>
+  Object.values(instance.api)
+    .map((endpoint) => (endpoint as { path?: unknown }).path)
+    .filter((path): path is string => typeof path === "string")
+    .sort();
+
 /** Every message the dev transport wrote to `to` (addresses carry `run`). */
 const mailTo = (to: string): { subject: string; text: string }[] => {
   const file = join(process.cwd(), ".dev-outbox", "outbox.jsonl");
@@ -134,6 +188,15 @@ afterAll(async () => {
   await db.user.deleteMany({ where: { email: { in: emails } } });
   await db.$disconnect();
   await runtimeClient.$disconnect();
+});
+
+describe("what the library mounts is what we have read", () => {
+  it("no plane answers a path this list does not name", () => {
+    const withFactor = [...BASE_PATHS, ...FACTOR_PATHS].sort();
+    expect(mountedPaths(auth)).toEqual(withFactor);
+    expect(mountedPaths(platformAuth)).toEqual(withFactor);
+    expect(mountedPaths(portalAuth)).toEqual(BASE_PATHS);
+  });
 });
 
 describe("the platform plane serves no password reset", () => {
@@ -211,27 +274,25 @@ describe("the member plane mails nobody on a stranger's say-so", () => {
   });
 
   it.each([
-    ["change-email-verification", { requestType: "change-email-verification" }],
-    ["legacy (no requestType)", undefined],
+    ["change-email-verification", "change-email-verification"],
+    ["legacy (no requestType)", null],
   ] as const)(
     "refuses a validly SIGNED %s link at /verify-email — no session, no new address",
-    async (_label, extra) => {
+    async (_label, requestType) => {
       // Nothing on this plane mints these any more (/change-email is refused),
       // so the only one that can arrive was signed by whoever holds the
       // secret. Signed here with the real one, to prove the refusal is not
       // merely the library rejecting a bad signature: for such a link the
-      // library would create a session for the named user and rewrite the
-      // address, with no password and no second factor.
+      // library rewrites the address, with no password and no second factor
+      // (and opened a session for the named user, until 1.7). It names the
+      // user, or 1.7 would refuse it by itself.
       const db = getPlatformClient();
-      const newAddress = address(`taken-${extra ? "v" : "legacy"}`);
+      const newAddress = address(`taken-${requestType ? "v" : "legacy"}`);
       emails.push(newAddress);
-      const token = await createEmailVerificationToken(
-        (await auth.$context).secret,
-        verified.email,
-        newAddress,
-        3600,
-        extra,
-      );
+      const token = await createEmailVerificationToken((await auth.$context).secret, verified.email, newAddress, 3600, {
+        userId: verified.id,
+        ...(requestType ? { requestType } : {}),
+      });
       const before = await db.session.count({ where: { userId: verified.id } });
 
       const res = await member(`/verify-email?token=${encodeURIComponent(token)}&callbackURL=%2F`);
@@ -247,7 +308,8 @@ describe("a change-email link the member plane cannot read is refused too", () =
     // Slice 58's fix review's bypass of the first version: Node's decode keeps
     // the mark and JSON.parse throws, so the refusal let the token through
     // "for the library to refuse" — but jose strips the mark, verifies, and
-    // the library takes the change-email branch that creates the session.
+    // the library takes the change-email branch, which moves the address (and
+    // opened a session, until 1.7).
     // Since C30 the member plane's `/verify-email` is closed outright, so the
     // endpoint's 404 is the closure's; what must STILL refuse this token is
     // the confirmation page's path, which decodes it with the same
@@ -261,7 +323,14 @@ describe("a change-email link the member plane cannot read is refused too", () =
     const now = Math.floor(Date.now() / 1000);
     const header = b64(Buffer.from(JSON.stringify({ alg: "HS256" })));
     const claims = Buffer.from(
-      JSON.stringify({ email: verified.email, updateTo: newAddress, requestType: "change-email-verification", iat: now, exp: now + 3600 }),
+      JSON.stringify({
+        email: verified.email,
+        updateTo: newAddress,
+        requestType: "change-email-verification",
+        userId: verified.id,
+        iat: now,
+        exp: now + 3600,
+      }),
     );
     const payload = b64(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), claims]));
     const signature = b64(createHmac("sha256", secret).update(`${header}.${payload}`).digest());

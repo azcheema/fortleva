@@ -13,7 +13,14 @@ import { setTransport } from "@/mailer";
 
 import { auth } from "./index";
 import { releaseAuthMail, reserveAuthMail } from "./mail-budget";
-import { deliverMemberConfirmation, deliverMemberReset, memberResetHolder, memberResetUrl, nextOf } from "./member-recovery";
+import {
+  afterMemberPasswordReset,
+  deliverMemberConfirmation,
+  deliverMemberReset,
+  memberResetHolder,
+  memberResetUrl,
+  nextOf,
+} from "./member-recovery";
 import { platformAuth } from "./platform";
 import { confirmEmailHolder, confirmMemberEmail, memberPasswordPolicy } from "./member-screens";
 import { AUTH_MAILS_PER_HOUR, MEMBER_MIN_PASSWORD_LENGTH, MEMBER_RESET_STORED_PREFIX } from "./recovery-policy";
@@ -85,6 +92,12 @@ const RESET_LINK = new RegExp(`${escapeRe(appUrl.origin)}/reset-password/([A-Za-
 const CONFIRM_LINK = new RegExp(`${escapeRe(appUrl.origin)}/confirm-email/([A-Za-z0-9_.-]+)`);
 const resetTokenIn = (text: string) => RESET_LINK.exec(text)?.[1] ?? "";
 const confirmTokenIn = (text: string) => CONFIRM_LINK.exec(text)?.[1] ?? "";
+
+/** The cookies a browser would hold after signing in there. */
+const signedIn = async (instance: typeof auth, email: string): Promise<string> => {
+  const { headers } = await instance.api.signInEmail({ body: { email, password }, returnHeaders: true });
+  return headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+};
 
 /** Mail is sent after the response, so an assertion on it waits. */
 const settle = { timeout: 15_000, interval: 100 };
@@ -288,6 +301,80 @@ describe("the reset itself", () => {
     });
     expect(left.map((r) => r.identifier)).toEqual([device]);
   });
+
+  it("ends a session opened WHILE the reset ran — the library ends the others before it writes the password", async () => {
+    const late = await makeUser("late");
+    const db = getPlatformClient();
+    await auth.api.signInEmail({ body: { email: late.email, password } });
+    expect(await db.session.count({ where: { userId: late.id } })).toBe(1);
+    await afterMemberPasswordReset(late.id);
+    expect(await db.session.count({ where: { userId: late.id } })).toBe(0);
+  });
+
+  it.each(["member", "console"] as const)(
+    "…and so does a password CHANGE on the %s plane, keeping only the sign-in it gave this browser",
+    async (plane) => {
+      const instance = plane === "member" ? auth : (platformAuth as unknown as typeof auth);
+      const user = await makeUser(`change-${plane}`);
+      const db = getPlatformClient();
+      const cookie = await signedIn(instance, user.email);
+      const challenge = `2fa-${run}${plane}challenge0000`;
+      const device = `trust-device-${run}${plane}device0000000000000`;
+      await db.verification.create({ data: { identifier: challenge, value: user.id, expiresAt: hour() } });
+      await db.verification.create({ data: { identifier: device, value: user.id, expiresAt: hour() } });
+      // Between the library's two steps: the sessions have ended, and the old
+      // password still opens the door.
+      const { internalAdapter } = await instance.$context;
+      const write = internalAdapter.updateAccount;
+      const opened = vi.spyOn(internalAdapter, "updateAccount").mockImplementationOnce(async (...args) => {
+        await db.session.create({
+          data: { token: `late-${randomUUID()}`, userId: user.id, expiresAt: new Date(Date.now() + 60_000) },
+        });
+        return write(...args);
+      });
+      try {
+        const changed = await instance.api.changePassword({
+          body: { currentPassword: password, newPassword: `pw-${randomUUID()}`, revokeOtherSessions: true },
+          headers: new Headers({ cookie }),
+        });
+        expect(opened).toHaveBeenCalledTimes(1);
+        const left = await db.session.findMany({ where: { userId: user.id }, select: { token: true } });
+        expect(left).toEqual([{ token: changed.token }]);
+        // The sign-in that waited for its code went; the trusted device did not.
+        const marks = await db.verification.findMany({ where: { value: user.id }, select: { identifier: true } });
+        expect(marks.map((r) => r.identifier)).toEqual([device]);
+      } finally {
+        opened.mockRestore();
+      }
+    },
+  );
+
+  it.each(["member", "console"] as const)(
+    "a password change REFUSED on the %s plane signs nobody out, though the library renewed the session on the way",
+    async (plane) => {
+      const instance = plane === "member" ? auth : (platformAuth as unknown as typeof auth);
+      const user = await makeUser(`refused-${plane}`);
+      const db = getPlatformClient();
+      const cookie = await signedIn(instance, user.email);
+      const mine = await db.session.findFirstOrThrow({ where: { userId: user.id }, select: { id: true } });
+      // Near its end, so due to be renewed by whatever asks next.
+      const ending = hour();
+      await db.session.update({ where: { id: mine.id }, data: { expiresAt: ending } });
+      const phone = await db.session.create({
+        data: { token: `phone-${randomUUID()}`, userId: user.id, expiresAt: hour() },
+        select: { id: true },
+      });
+      await expect(
+        instance.api.changePassword({
+          body: { currentPassword: `not-${password}`, newPassword: `pw-${randomUUID()}`, revokeOtherSessions: true },
+          headers: new Headers({ cookie }),
+        }),
+      ).rejects.toMatchObject({ body: { code: "INVALID_PASSWORD" } });
+      const left = await db.session.findMany({ where: { userId: user.id }, select: { id: true, expiresAt: true } });
+      expect(left.map((s) => s.id).sort()).toEqual([mine.id, phone.id].sort());
+      expect(left.find((s) => s.id === mine.id)!.expiresAt.getTime()).toBeGreaterThan(ending.getTime());
+    },
+  );
 
   it("CLOSES THE PRE-ACCOUNT TAKEOVER for its owner: the reset replaces the stranger's password and confirms the address", async () => {
     // A stranger signs the owner's address up first, with a password only the

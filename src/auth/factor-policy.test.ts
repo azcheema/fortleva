@@ -82,8 +82,8 @@ describe("factorMutationVerdict", () => {
     });
 
     it("refuses to replace a factor that already exists", () => {
-      // Better Auth would delete the secret and backup codes and recreate
-      // the row as verified: a silent swap with no proof of possession.
+      // A swap with no proof of possession: refused here whatever the
+      // library does about it (until 1.7 it let one through, in silence).
       expect(verdict({ hasVerifiedFactor: true })).toBe("already_enrolled");
       // A fresh stamp must not buy a replacement either.
       expect(verdict({ hasVerifiedFactor: true, mfaVerifiedAt: new Date(NOW) })).toBe(

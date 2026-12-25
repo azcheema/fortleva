@@ -14,6 +14,7 @@ import { platformAuditSink } from "./platform-audit-hooks";
 import { refuseClosedEndpoint } from "./closed-endpoints";
 import { guardFactorEndpoints } from "./factor-guard";
 import { SESSION_ADDITIONAL_FIELDS, USER_ADDITIONAL_FIELDS } from "./index";
+import { passwordChangePlugin } from "./password-change";
 import { enforceAuthRateLimit } from "./rate-limit-hook";
 import { MEMBER_MIN_PASSWORD_LENGTH } from "./recovery-policy";
 import { trustedSessionAddress } from "./session-address";
@@ -213,6 +214,7 @@ export const platformAuth = betterAuth({
   // while a 2FA challenge is pending and set only when sign-in really
   // completed. Listed before nextCookies, which only serialises cookies.
   plugins: [
+    passwordChangePlugin(),
     twoFactor({ issuer: "Fortleva Ops" }),
     auditPlugin(platformAuditSink),
     nextCookies(),

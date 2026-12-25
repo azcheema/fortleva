@@ -226,7 +226,7 @@ generator client {
 // ───────────────────────────────────────────────────────────────────
 // 6.1 IDENTITY & AUTH — member side (Better Auth, primary instance)
 //
-// Better Auth (self-hosted, >= 1.6.11, data in Neon EU) manages these
+// Better Auth (self-hosted, >= 1.7.16, data in Neon EU) manages these
 // tables: User, Session, Account, Verification (core), TwoFactor
 // (twoFactor plugin), Passkey (passkey plugin). The admin plugin adds
 // User.role/banned/banReason/banExpires and Session.impersonatedBy.

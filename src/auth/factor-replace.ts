@@ -28,7 +28,7 @@ export type ReplaceOutcome =
         | "invalid_code"
         | "rate_limited"
         | "failed"
-        /** Better Auth deleted the old factor and failed to write the new one. */
+        /** The old factor is gone and the new one never reached the caller. */
         | "factor_lost";
     };
 
@@ -57,10 +57,9 @@ export type ReplaceOutcome =
  *      a session alone, opens nothing. `enable` checks the password again
  *      itself, which is why a refusal there is unexpected.
  *
- * WHAT HAPPENS: the old secret and backup codes are gone the moment
- * `enable` returns, and the new ones are live (Better Auth writes the row
- * verified, because the one it replaced was). So the new URI and codes go
- * back to the caller whatever else fails — shown once — and only then do
+ * WHAT HAPPENS (`renewFactor` below): the old secret and backup codes are
+ * gone the moment `enable` returns, and the new ones are live. So the new URI
+ * and codes go back to the caller whatever else fails — shown once — and only then do
  * every OTHER session, trusted-device mark and sign-in waiting for a code
  * end (`signOutOtherDevices`), an audit row get written and the account's
  * address get mailed, each caught on its own. The calling session stays:
@@ -87,42 +86,18 @@ export async function replaceOwnFactor(input: {
   const verified = await verifyStepUpWithHeaders(input.code, input.headers);
   if (!verified.ok) return { ok: false, reason: verified.reason };
 
-  // 3. The replacement, inside the marker — opened here, after the proof.
-  let totpUri: string;
-  let backupCodes: string[];
-  try {
-    const result = await runWithReplaceIntent(() =>
-      auth.api.enableTwoFactor({ body: { password: input.password }, headers: input.headers }),
-    );
-    totpUri = result.totpURI;
-    backupCodes = result.backupCodes;
-  } catch (error) {
-    // A backup code given in step 2 is already spent, and the screen says
-    // so. Not a rate limit: the limiter spares this call (./rate-limit-hook).
-    // What is left is a password changed in between, which refuses before
-    // writing — or a DATABASE failure, which may not: Better Auth deletes
-    // the old row and creates the new one with no transaction around them,
-    // and a failure between the two leaves the flag set with no factor —
-    // the lockout ./factor-guard describes (the fix-pass review's low). So
-    // look: if that is the state, say "ask an owner", whose reset is the
-    // way out, rather than "try another code", which would only fail.
-    const [user, factor] = [
-      await runtimeClient.user.findUnique({ where: { id: session.user.id }, select: { twoFactorEnabled: true } }),
-      await runtimeClient.twoFactor.findUnique({ where: { userId: session.user.id }, select: { id: true } }),
-    ];
-    if (user?.twoFactorEnabled && factor === null) {
-      console.error(`[auth] factor replacement left user ${session.user.id} enrolled with no factor`, error);
-      return { ok: false, reason: "factor_lost" };
-    }
-    return { ok: false, reason: "failed" };
-  }
+  // 3. The replacement, inside the marker — opened here, after the proof. A
+  // backup code given in step 2 is already spent, and the screen says so.
+  const userId = session.user.id;
+  const renewed = await renewFactor(userId, input);
+  if (!renewed.ok) return renewed;
+  const { totpUri, backupCodes } = renewed;
 
   // PAST THIS LINE THE NEW FACTOR IS LIVE AND THE OLD ONE IS DEAD, so
   // nothing may stop the URI and codes reaching the caller — the reissue
   // action's rule. Each step below is caught on its own, loudly: a session
   // left alive is a real cost; a member locked out of their own account is
   // a worse one.
-  const userId = session.user.id;
   let sessionsEnded = 0;
   try {
     sessionsEnded = await signOutOtherDevices(userId, session.session.id);
@@ -140,4 +115,64 @@ export async function replaceOwnFactor(input: {
     console.error(`[auth] factor-replaced mail not sent for user ${userId}`, error);
   }
   return { ok: true, totpUri, backupCodes, method: verified.method, sessionsEnded };
+}
+
+/**
+ * THE NEW SECRET AND CODES IN PLACE OF THE OLD ONES. Better Auth (1.7) refuses
+ * to enrol over an authenticator in use, and renews one still waiting for its
+ * first code — so ours is put back to waiting, renewed, and marked in use
+ * again, its proof being the step-up just before this. No request can use the
+ * moment in between: ./factor-guard counts an account as enrolled from its
+ * flag, which never moves. After a server that dies before the new codes are
+ * written, a code from the old app, given in a session that is still open,
+ * marks it in use again; somebody signed out by then, and anybody when it dies
+ * after them (1.6 had the same moment), needs a reset: an owner's, or RUNBOOK
+ * §8's for an account no owner can reset.
+ */
+async function renewFactor(
+  userId: string,
+  input: { readonly headers: Headers; readonly password: string },
+): Promise<
+  | { readonly ok: true; readonly totpUri: string; readonly backupCodes: readonly string[] }
+  | { readonly ok: false; readonly reason: "failed" | "factor_lost" }
+> {
+  const secretNow = async (): Promise<string | undefined> =>
+    (await runtimeClient.twoFactor.findUnique({ where: { userId }, select: { secret: true } }))?.secret;
+  const before = await secretNow();
+
+  let renewed;
+  try {
+    renewed = await runWithReplaceIntent(async () => {
+      await runtimeClient.twoFactor.updateMany({ where: { userId }, data: { verified: false } });
+      return auth.api.enableTwoFactor({ body: { password: input.password, method: "totp" }, headers: input.headers });
+    });
+    if (renewed.method !== "totp") throw new Error(`enrolment answered ${renewed.method}`);
+  } catch (error) {
+    // Not a rate limit: the limiter spares this call (./rate-limit-hook). What
+    // is left is a password changed in between, or a database failure, and the
+    // row says how far it got. The old secret still there: nothing was
+    // replaced, and the old authenticator goes back to being in use. Anything
+    // else: it is gone, and the codes of whatever took its place were never
+    // shown — so say "ask an owner", whose reset is the way out, rather than
+    // "try another code", which would only fail.
+    if (before === undefined || (await secretNow()) !== before) {
+      console.error(`[auth] factor replacement left user ${userId} without a factor they can use`, error);
+      return { ok: false, reason: "factor_lost" };
+    }
+    await runtimeClient.twoFactor.updateMany({ where: { userId }, data: { verified: true } });
+    return { ok: false, reason: "failed" };
+  }
+
+  try {
+    // The old one's wrong codes are not the new one's (an enrolment keeps them).
+    await runtimeClient.twoFactor.updateMany({
+      where: { userId },
+      data: { verified: true, failedVerificationCount: 0, lockedUntil: null },
+    });
+  } catch (error) {
+    // The URI and codes must reach the caller all the same: the first code the
+    // screen asks for marks it in use too.
+    console.error(`[auth] renewed factor not marked in use for user ${userId}`, error);
+  }
+  return { ok: true, totpUri: renewed.totpURI, backupCodes: renewed.backupCodes };
 }

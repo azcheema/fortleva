@@ -1,9 +1,9 @@
 import { APIError } from "better-auth/api";
 
 /**
- * **ENDPOINTS THE MEMBER AND PLATFORM PLANES DO NOT SERVE** (slice 58).
+ * **ENDPOINTS THE PLANES DO NOT SERVE** (slice 58; the portal's since 138).
  *
- * Better Auth 1.6.26 mounts its base endpoints whatever it is configured with
+ * Better Auth mounts its base endpoints whatever it is configured with
  * (`getEndpoints` registers them unconditionally); configuration decides only
  * how each one answers. Several of the ones these two planes carried were
  * unauthenticated doors with no screen in front of them and no use behind
@@ -17,7 +17,7 @@ import { APIError } from "better-auth/api";
  * `reset-password:` row it finds in the shared `verification` table and sets
  * the password. The list is the control.
  *
- * WHAT WAS WRONG WITH EACH, measured against 1.6.26:
+ * WHAT WAS WRONG WITH EACH, measured against 1.6.26 (1.7.30 mounts the same 38):
  *
  *  - **`/request-password-reset`** answered anyone on both planes. It AWAITED
  *    the mail (a stopwatch that says who is a user, through a constant
@@ -44,7 +44,7 @@ import { APIError } from "better-auth/api";
  *    whatever that instance is later configured with.
  *  - **`/change-email`**, on the member plane, had no screen, and its
  *    confirmation callback was misnamed (`sendChangeEmailVerification`, which
- *    1.6.26 does not read), so the mail to the OLD address that is the point
+ *    the library does not read), so the mail to the OLD address that is the point
  *    of the flow was never sent. Its `user.changeEmail` block is removed too.
  *  - **`/verify-email`**, on the PLATFORM plane since slice 58. Email-
  *    verification tokens are JWTs signed with the instance secret and
@@ -64,6 +64,11 @@ import { APIError } from "better-auth/api";
  *    sign-up and refused only change-email links on it, by decoding each
  *    token and failing closed; closing the endpoint makes that refusal moot,
  *    and it is gone.)
+ *  - **`/verify-email`**, on the PORTAL since slice 138. Accepting an invitation
+ *    is what confirms a contact's address, and nothing on that plane mails a
+ *    link. Until Better Auth 1.7 the endpoint also failed there by itself: it
+ *    wrote by address, which the portal's client refuses. 1.7 moves an address
+ *    by id, which that client allows.
  *
  * WHY A HOOK AND NOT `disabledPaths`. `disabledPaths` compares a concrete
  * pathname, so it cannot name the token route `/reset-password/:token` at
@@ -80,7 +85,7 @@ import { APIError } from "better-auth/api";
  * Every refusal is the SAME refusal, whatever the body names, so it answers
  * nothing about anybody.
  */
-export type ClosablePlane = "member" | "platform";
+export type ClosablePlane = "member" | "platform" | "portal";
 
 const RESET = ["/request-password-reset", "/reset-password", "/reset-password/:token"] as const;
 
@@ -105,6 +110,7 @@ const RESET = ["/request-password-reset", "/reset-password", "/reset-password/:t
 export const CLOSED_ENDPOINTS: Readonly<Record<ClosablePlane, ReadonlySet<string>>> = {
   member: new Set<string>(["/reset-password/:token", "/send-verification-email", "/change-email", "/verify-email"]),
   platform: new Set<string>([...RESET, "/send-verification-email", "/verify-email"]),
+  portal: new Set<string>(["/verify-email"]),
 };
 
 export const isClosedEndpoint = (plane: ClosablePlane, path: string): boolean =>
@@ -147,9 +153,10 @@ export function refuseClosedEndpoint(ctx: { readonly path: string }, plane: Clos
 }
 
 /**
- * **IS THIS READABLY A PLAIN SIGN-UP LINK?** — `{email, iat, exp}`, which is
- * what `createEmailVerificationToken` signs for sign-up and for sign-in's
- * re-send, with no `updateTo` and no extra payload (JSON drops the undefined).
+ * **IS THIS READABLY A PLAIN SIGN-UP LINK?** — `{email, iat, exp}` and, since
+ * Better Auth 1.7, the account's `userId`: what `createEmailVerificationToken`
+ * signs for sign-up and for sign-in's re-send, with no `updateTo` and no
+ * `requestType` (JSON drops the undefined).
  * Used by the confirmation page's holder (`./member-screens`), so a
  * change-email link — which names an address to move TO — can never be
  * turned into a confirmation.

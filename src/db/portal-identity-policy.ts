@@ -35,8 +35,10 @@ export const WRITABLE_COLUMNS: ReadonlySet<string> = new Set([
   // `email` IS ON THIS LIST AND IT IS THE KEY THE ADMISSION POLICY
   // MATCHES ON, so it deserves its own note (security review). No
   // enabled endpoint writes it today: `user.changeEmail` is not
-  // configured on this instance, and `/update-user` accepts only
-  // `input: true` fields, which none of the additional fields are.
+  // configured on this instance, `/verify-email` (whose change-of-address
+  // links would write it) is refused (src/auth/closed-endpoints.ts), and
+  // `/update-user` accepts only `input: true` fields, which none of the
+  // additional fields are.
   // Before `changeEmail` is ever enabled here, re-check this: the auth
   // path would then be able to rewrite a contact's address under the
   // system principal, and the only thing between that and a collision

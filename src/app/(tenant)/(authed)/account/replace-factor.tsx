@@ -107,9 +107,9 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
     if (replacedUri) router.refresh();
   }, [replacedUri, router]);
 
-  // THE OLD FACTOR IS ALREADY DEAD (Better Auth writes the new row verified
-  // because the replaced one was), and the new secret and codes exist only
-  // in this tab. A reload or a closed tab would lose them — both reviews'
+  // THE OLD FACTOR IS ALREADY DEAD (`renewFactor` has renewed the row and
+  // marked it in use), and the new secret and codes exist only in this
+  // tab. A reload or a closed tab would lose them — both reviews'
   // low — so the browser asks first, until step 3 passes; an in-app
   // navigation keeps them (`carried`, above).
   const unconfirmed = replaced !== null && confirm?.ok !== true;

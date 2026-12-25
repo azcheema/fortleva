@@ -7,8 +7,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * for the same reason.
  *
  * WHY IT EXISTS (slice 84, founder decision C50). Better Auth's
- * `/two-factor/enable` on an enrolled account deletes the factor and its
- * backup codes and writes a new one, verified — on the password alone.
+ * `/two-factor/enable` asks for the password and nothing else, and on an
+ * enrolled account it could swap the factor and its backup codes.
  * ./factor-guard refuses that to every request (slice 83), because a
  * password must never be able to swap anyone's second factor. A member
  * who has lost their phone still needs a way to replace it, and the one

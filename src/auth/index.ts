@@ -21,6 +21,7 @@ import {
   deliverMemberReset,
   refuseResetOfConsolePrincipal,
 } from "./member-recovery";
+import { passwordChangePlugin } from "./password-change";
 import { enforceAuthRateLimit } from "./rate-limit-hook";
 import {
   EMAIL_CONFIRMATION_TTL_SECONDS,
@@ -118,9 +119,9 @@ export const auth = betterAuth({
     },
   },
   // NO `changeEmail` BLOCK (slice 58). It ENABLED `/change-email` — which
-  // 1.6.26 mounts either way, and which answers "disabled" without it — with
+  // Better Auth mounts either way, and which answers "disabled" without it — with
   // no screen anywhere in the product, and its confirmation callback was
-  // named `sendChangeEmailVerification`, a key 1.6.26 does not read, so the
+  // named `sendChangeEmailVerification`, a key it does not read, so the
   // mail to the OLD address, the one thing that makes an address change
   // safe, was never sent. Its links were also accepted by the console's
   // `/verify-email`, which minted a PLATFORM session for them. Build the
@@ -187,8 +188,8 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     onPasswordReset: async ({ user }) => {
       // The clean-up first — other links, sign-ins in flight, the address
-      // confirmed — then the audit row. Both run BEFORE Better Auth revokes
-      // the sessions, which is why neither may throw.
+      // confirmed, the sessions — then the audit row. Neither throws: the
+      // password is already changed when this runs.
       await afterMemberPasswordReset(user.id);
       await onPasswordResetHook({ user });
     },
@@ -302,6 +303,7 @@ export const auth = betterAuth({
     // review's medium). Plugin after-hooks run in this array's order
     // (better-auth api/dispatch.mjs `getHooks`).
     replacedSessionPlugin(),
+    passwordChangePlugin(),
     twoFactor({
       issuer: "Fortleva",
       totpOptions: { digits: 6, period: 30 },
@@ -331,8 +333,8 @@ export const auth = betterAuth({
     // After twoFactor on purpose: its after-hooks must observe the
     // FINAL newSession (null while a 2FA challenge is pending).
     auditPlugin(memberAuditSink),
-    // passkey: moved to a separate package in better-auth 1.6.26; the
-    // Passkey table is ready — wire @better-auth/passkey when enabled.
+    // passkey: a package of its own; the Passkey table is ready — wire
+    // @better-auth/passkey when enabled.
     nextCookies(), // must be last (Better Auth docs)
   ],
   onAPIError: {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APIError } from "better-auth/api";
 import { symmetricDecrypt } from "better-auth/crypto";
 
@@ -171,6 +171,7 @@ describe("the member's own door: replacing the authenticator, and \"Your devices
     const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
     cookie = cookieJar(headers);
     const enabled = await auth.api.enableTwoFactor({ body: { password }, headers: withCookie(cookie) });
+    if (enabled.method !== "totp") throw new Error(`enrolment answered ${enabled.method}`);
     enrolCodes = enabled.backupCodes;
     const verified = await auth.api.verifyTOTP({
       body: { code: await currentTotp() },
@@ -315,11 +316,40 @@ describe("the member's own door: replacing the authenticator, and \"Your devices
     expect(text).not.toContain("otpauth");
   });
 
-  it("with a live code from the current app — moving to a new phone", async () => {
+  it("with a live code from the current app — moving to a new phone — and the old one's wrong codes are forgotten", async () => {
+    await platform.twoFactor.update({ where: { userId }, data: { failedVerificationCount: 4, lockedUntil: FUTURE() } });
     const before = await factorRow();
     const r = await replaceOwnFactor({ headers: withCookie(cookie), code: await currentTotp(), password });
     expect(r).toMatchObject({ ok: true, method: "totp", sessionsEnded: 0 });
-    expect((await factorRow()).secret).not.toBe(before.secret);
+    const after = await factorRow();
+    expect(after.secret).not.toBe(before.secret);
+    expect(after).toMatchObject({ verified: true, failedVerificationCount: 0, lockedUntil: null });
+  });
+
+  it("a replacement that FAILS leaves the old authenticator in use — and one that lost it says so", async () => {
+    const before = await factorRow();
+    const enable = vi.spyOn(auth.api, "enableTwoFactor");
+    try {
+      enable.mockRejectedValueOnce(new Error("refused before writing"));
+      const headers = withCookie(cookie);
+      expect(await replaceOwnFactor({ headers, code: await currentTotp(), password })).toEqual({ ok: false, reason: "failed" });
+      expect(enable).toHaveBeenCalledTimes(1);
+      expect(await factorRow()).toEqual(before);
+      expect((await verifyStepUpWithHeaders(await currentTotp(), headers)).ok).toBe(true);
+
+      // A secret written, and its codes never shown to anyone.
+      enable.mockImplementationOnce(async () => {
+        await platform.twoFactor.update({ where: { userId }, data: { secret: `half-${run}` } });
+        throw new Error("failed after writing");
+      });
+      expect(await replaceOwnFactor({ headers, code: await currentTotp(), password })).toEqual({
+        ok: false,
+        reason: "factor_lost",
+      });
+    } finally {
+      enable.mockRestore();
+      await platform.twoFactor.update({ where: { userId }, data: before });
+    }
   });
 
   it("an account-level change reaches the platform log for a console principal and for an account no workspace recorded — never otherwise", async () => {

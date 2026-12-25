@@ -26,8 +26,9 @@ import { hasStepUpIntent } from "./step-up-intent";
  * strong as the factor they check, and Better Auth's two-factor endpoints
  * are guarded by a session plus the account password — never by the
  * EXISTING factor. Four of them defeat a step-up for whoever holds the
- * password: `disable` removes it, `enable` on an enrolled account
- * silently swaps it, `get-totp-uri` returns the secret,
+ * password: `disable` removes it, `enable` on an enrolled account swaps it
+ * (since 1.7 the library refuses while the factor is in use; this does not
+ * lean on that), `get-totp-uri` returns the secret,
  * `generate-backup-codes` reissues the codes.
  *
  * IT GUARDS EVERY ACCOUNT, not only a SUPERADMIN's (slice 83). The first
@@ -136,7 +137,7 @@ export async function guardFactorEndpoints(ctx: FactorGuardCtx): Promise<void> {
 
   // ENROLLED BY EITHER WITNESS (security review, slice 83): the user's
   // flag, which sign-in and the step-up read, OR a verified row, which
-  // `enable` reads when it recreates one. Asking only the row let a
+  // `enable` reads. Asking only the row let a
   // password plant a factor on an account whose flag was still set — the
   // half-applied database recovery above, or a failure between the
   // plugin's two writes in `verify-totp`. For EVERY account: this read

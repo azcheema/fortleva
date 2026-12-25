@@ -65,7 +65,7 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
       router.refresh();
       return;
     }
-    if (err || !data) {
+    if (err || data?.method !== "totp") {
       setError(err?.message ?? t("startFailed"));
       return;
     }

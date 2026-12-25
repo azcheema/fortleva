@@ -184,11 +184,10 @@ export const opsUrl = new URL(env.OPS_URL ?? env.APP_URL);
  *    `BETTER_AUTH_SECRET` by name alone: `portalAuthSecret` and
  *    `rateLimitSubjectKey`. A deployment that set only one of the other two
  *    would boot happily with both derived from the empty string — a public
- *    constant — making portal-signed verification tokens forgeable (whose
- *    change-email branch mints a session) and the limiter's HMACs
- *    reversible. Nothing that runs as production lacks it today: the e2e
- *    and Neon-smoke workflows set a throwaway, and `next build` reads
- *    `.env.local` locally.
+ *    constant — making portal-signed verification tokens forgeable and the
+ *    limiter's HMACs reversible. Nothing that runs as production lacks it
+ *    today: the e2e and Neon-smoke workflows set a throwaway, and `next
+ *    build` reads `.env.local` locally.
  * 2. **An EMPTY Upstash value off loopback.** Empty means unset so that the
  *    e2e harness can keep `.env.local`'s dev Redis out of the server it
  *    starts (`playwright.config.ts`). Before that, an empty URL failed
@@ -254,21 +253,24 @@ export const sessionCookieAttributes = (
  *
  * WHY IT EXISTS (security review of Phase 3 slice 1). Better Auth's
  * email-verification tokens are self-contained JWTs signed with the
- * instance secret and carrying NO plane claim — just
- * `{email, updateTo?, requestType?}`. They touch no table, so the
- * "separate tables are the barrier" property that protects SESSION
- * tokens does not protect these at all: with one shared secret, a token
- * minted on one plane verifies on another, `/verify-email` resolves
+ * instance secret and carrying NO plane claim — `{email, updateTo?,
+ * requestType?}` and, since 1.7, the account's `userId`. They touch no
+ * table, so the "separate tables are the barrier" property that protects
+ * SESSION tokens did not protect these at all: with one shared secret, a
+ * token minted on one plane verified on another, `/verify-email` resolved
  * `email` against THAT plane's user model, and the change-email branch
- * MINTS A SESSION before any password is checked (so did the member
+ * MINTED A SESSION before any password was checked (so did the member
  * instance's `autoSignInAfterVerification` until C30 turned it off).
+ * Since 1.7 that branch opens no session and finds the account by its id,
+ * and since slice 138 the portal refuses the endpoint as well
+ * (src/auth/closed-endpoints.ts). The secret stays: it relies on neither.
  *
  * A plane claim in the payload would need a hook on every instance and
  * would still be one forgotten hook away from the same hole. A distinct
  * secret makes every portal-signed artifact structurally unverifiable
  * on the other two planes, and vice versa, with nothing to remember.
  * SECURITY.md §3.3 already named per-plane secrets as future hardening;
- * this is the case that makes them load-bearing rather than hygiene.
+ * this was the case that made them load-bearing rather than hygiene.
  *
  * Derivation, not a second env var: there are no portal sessions or
  * tokens in existence yet, so nothing is invalidated, and the operator

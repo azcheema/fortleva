@@ -354,7 +354,8 @@ export async function refuseResetOfConsolePrincipal(ctx: {
 }
 
 /**
- * AFTER A SUCCESSFUL RESET, before the library ends the person's sessions:
+ * AFTER A SUCCESSFUL RESET. The library has ended the person's sessions and
+ * then written the new password, in that order, and calls this last:
  *
  *  - **every OTHER reset link dies.** The library consumes only the one used,
  *    so the older mails in the same inbox would each set the password again
@@ -368,10 +369,13 @@ export async function refuseResetOfConsolePrincipal(ctx: {
  *    mailbox, which is all a confirmation proves. This is what closes the
  *    pre-account takeover for its owner: a stranger's sign-up is replaced by
  *    the owner's password, confirmed, with the stranger signed out.
+ *  - **the sessions end once more**, last of all: a sign-in with the OLD
+ *    password that finished between the library's two writes, or a challenge
+ *    answered before the purge above, opened one the library never saw.
  *
- * It must never throw: the library calls it BEFORE it revokes the sessions,
- * so an exception here would leave alive every session the reset was meant
- * to end. Each step is caught on its own, so one failing cannot skip another.
+ * It must never throw: the password is already changed, and an exception here
+ * would tell its owner that the reset had failed. Each step is caught on its
+ * own, so one failing cannot skip another.
  */
 export async function afterMemberPasswordReset(userId: string): Promise<void> {
   try {
@@ -396,5 +400,10 @@ export async function afterMemberPasswordReset(userId: string): Promise<void> {
     });
   } catch (error) {
     console.error(`[auth] address not confirmed after reset for user ${userId}`, error);
+  }
+  try {
+    await runtimeClient.session.deleteMany({ where: { userId } });
+  } catch (error) {
+    console.error(`[auth] sessions not ended after reset for user ${userId}`, error);
   }
 }

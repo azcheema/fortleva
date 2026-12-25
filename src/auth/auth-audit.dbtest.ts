@@ -215,7 +215,7 @@ describe("wired hooks on the real Better Auth paths", () => {
   it("enrol TOTP: enable + verify → mfa_enabled once, session refreshed with mfaVerifiedAt", async () => {
     await auth.api.enableTwoFactor({ body: { password }, headers: withCookie(cookie) });
     const pending = await platform.twoFactor.findUniqueOrThrow({ where: { userId } });
-    expect(pending.verified).toBe(false); // 1.6.26: enrolment pending until first verify
+    expect(pending.verified).toBe(false); // enrolment is pending until the first verify
 
     const code = await currentTotp();
     const { headers } = await auth.api.verifyTOTP({

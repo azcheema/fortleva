@@ -136,7 +136,7 @@ function OpsLoginInner() {
     setBusy(true);
     setError(null);
     const { data, error: err } = await platformAuthClient.twoFactor.enable({ password });
-    if (err || !data) {
+    if (err || data?.method !== "totp") {
       setBusy(false);
       setError(err?.message ?? t("ops.enrolFailed"));
       return;

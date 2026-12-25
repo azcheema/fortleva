@@ -100,10 +100,10 @@ function presentedJustNow(raw: Date | string | null | undefined, now: number): b
  *  - `disable` and `get-totp-uri` are never allowed. Both hand a password
  *    holder the account outright — one removes the factor, the other
  *    returns the secret.
- *  - `enable` is allowed when NO verified factor exists. Better Auth
- *    otherwise deletes the secret and backup codes and recreates the row
- *    as verified, which is a silent factor swap with no proof of
- *    possession of the old one. First enrolment stays open: it is the
+ *  - `enable` is allowed when NO verified factor exists. Over one it would
+ *    be a factor swap on the password alone, with no proof of possession of
+ *    the old one: Better Auth 1.6 did exactly that, and 1.7 refuses it only
+ *    while the row says verified. First enrolment stays open: it is the
  *    bounded bootstrap window SECURITY.md §3.5 documents. Over an
  *    enrolled factor it is allowed on the reissue rule's two conditions
  *    (slice 84, C50 — the member who lost their phone): the process-local

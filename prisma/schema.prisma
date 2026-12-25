@@ -21,7 +21,7 @@ generator client {
 }
 
 // ───────────────────────────────────────────────────────────────────
-// IDENTITY & AUTH — member side (Better Auth ≥ 1.6.11)
+// IDENTITY & AUTH — member side (Better Auth)
 // ───────────────────────────────────────────────────────────────────
 
 /// Global member identity; membership is tenant-scoped via Member.
@@ -179,7 +179,7 @@ model TwoFactor {
   userId                  String    @unique @map("user_id")
   secret                  String
   backupCodes             String    @map("backup_codes")
-  // twoFactor-plugin (1.6.26) required columns: enrollment is pending
+  // twoFactor-plugin required columns: enrollment is pending
   // until the first code verifies; lockout counters for sign-in verify.
   verified                Boolean   @default(true)
   failedVerificationCount Int       @default(0) @map("failed_verification_count")
@@ -793,13 +793,13 @@ model Contact {
   // whole and appending "s" — which for account → ContactAccount reads
   // `contactaccounts`, a name Prisma would have to match exactly. The
   // source says so plainly and the source is not what runs: joins are
-  // native only under `experimental.joins`, which this product does not
+  // native only under `advanced.database.joins`, which this product does not
   // set, so the factory falls back to a SEPARATE query per relation. A
   // probe against the real instance recorded the only two calls the
   // adapter makes on this model, and neither carries a join key:
   //   contact.findFirst {"where":{"email":{"equals":"…"}}}
   //   contact.findFirst {"where":{"id":"…"},"select":{"portalStatus":true}}
-  // So: readable names, and if anyone ever turns on experimental joins,
+  // So: readable names, and if anyone ever turns joins on,
   // measure again before assuming they still are.
   portalAccounts ContactAccount[]
   portalSessions ContactSession[]
@@ -815,7 +815,7 @@ model Contact {
 }
 
 // ───────────────────────────────────────────────────────────────────
-// PORTAL IDENTITY — contact side (Better Auth ≥ 1.6.26, 2nd instance)
+// PORTAL IDENTITY — contact side (Better Auth, 2nd instance)
 // DATA_MODEL.md §6.4. Class AUTH/global: no tenant column, no tenant
 // RLS — the auth flow runs before tenant context exists. They are NOT
 // a second copy of the member tables: a portal token is rejected on a
@@ -852,7 +852,8 @@ model ContactSession {
 /// `required: false` with NO defaultValue in Better Auth's core table
 /// (@better-auth/core .../db/get-tables.mjs), and its transformInput
 /// SKIPS an undefined field that has no default, so the adapter never
-/// names a column that is not here. `updatedAt` likewise has only
+/// names a column that is not here. (Its start-up check WOULD miss them;
+/// src/auth/portal.ts switches that off.) `updatedAt` likewise has only
 /// `onUpdate`, so it is skipped on create and filled by @updatedAt.
 /// Rows are created ONLY by invite acceptance — never by a signup
 /// endpoint, which does not exist on the portal instance.

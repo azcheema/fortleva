@@ -369,9 +369,9 @@ export const memberDatabaseHooks: NonNullable<BetterAuthOptions["databaseHooks"]
  * tenant and writes nothing, silently, while the member and platform
  * sinks, which look their tenants up themselves, never needed the row.
  *
- * Better Auth calls this BEFORE it revokes the principal's sessions
- * (password.mjs), so a throw here would skip the revocation. `guarded` is
- * what makes that impossible, not merely unlikely.
+ * Better Auth calls this once the new password is written (password.mjs), so a
+ * throw here would tell its owner that the reset had failed. `guarded` is what
+ * makes that impossible, not merely unlikely.
  */
 export const passwordResetHookFor =
   (sink: AuthAuditSink) =>
@@ -384,7 +384,7 @@ export const passwordResetHookFor =
 export const onPasswordResetHook = passwordResetHookFor(memberAuditSink);
 
 const SIGN_IN_PATH = "/sign-in/email";
-/** The twoFactor plugin's challenge cookie (plugins/two-factor/constant, pinned 1.6.26). */
+/** The twoFactor plugin's challenge cookie (plugins/two-factor/constant). */
 const TWO_FACTOR_COOKIE = "two_factor";
 
 /**

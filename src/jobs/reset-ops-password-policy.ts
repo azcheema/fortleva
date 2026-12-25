@@ -21,8 +21,8 @@ import { MEMBER_MIN_PASSWORD_LENGTH } from "@/auth/recovery-policy";
 /**
  * The longest password the product ever SETS: Better Auth's default
  * `maxPasswordLength`, which neither instance overrides and which sign-up,
- * `/account` and the reset all enforce. Sign-in does not check it — so a
- * longer one would work until the first time its holder tried to change it.
+ * `/account`, the reset and (since 1.7) sign-in all enforce, so a longer one
+ * would open nothing.
  */
 export const OPS_PASSWORD_MAX_LENGTH = 128;
 

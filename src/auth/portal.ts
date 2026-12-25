@@ -4,7 +4,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 
 import { afterResponse } from "./after-response";
-import { refusePortalServerOnlyOverHttp } from "./closed-endpoints";
+import { refuseClosedEndpoint, refusePortalServerOnlyOverHttp } from "./closed-endpoints";
 import { auditPlugin, passwordResetHookFor } from "./audit-hooks";
 import { portalAuditSink } from "./portal-audit";
 
@@ -40,13 +40,15 @@ import { enforceAuthRateLimit } from "./rate-limit-hook";
  *  2b. A DISTINCT SECRET, because (1) protects only what is looked up
  *     in a table. Better Auth's email-verification artifact is a
  *     self-contained JWT carrying no plane claim, so a shared secret let
- *     one plane's token be redeemed on another — where `/verify-email`
- *     mints a session before any password is checked. See
- *     `portalAuthSecret` in src/config. (This paragraph used to say the
- *     PASSWORD-RESET artifact was a JWT too. In 1.6.26 it is not: a reset
- *     token is a row in `contact_verification`, so the table is what
- *     keeps it on this plane — the same barrier as (1). Corrected when
- *     the reset screens shipped, by a recon that read password.mjs.)
+ *     one plane's token be redeemed on another — where `/verify-email`'s
+ *     change-email branch minted a session before any password was checked,
+ *     until Better Auth 1.7 (since slice 138 this plane refuses that endpoint
+ *     too, ./closed-endpoints). See `portalAuthSecret` in src/config. (This
+ *     paragraph used to say the PASSWORD-RESET artifact was a JWT too. It
+ *     is not: a reset token is a row in `contact_verification`, so the
+ *     table is what keeps it on this plane — the same barrier as (1).
+ *     Corrected when the reset screens shipped, by a recon that read
+ *     password.mjs.)
  *  3. A separate basePath and cookie prefix, which are hygiene: they
  *     keep the three instances' non-session cookies out of each
  *     other's way in one browser jar.
@@ -400,15 +402,29 @@ async function burnResetTokenOfInactiveContact(ctx: {
  * again for the rest of their hour — a live credential-setting link sitting
  * in a mailbox after its owner has already acted on the newest one.
  *
- * It must never throw: Better Auth calls `onPasswordReset` BEFORE it
- * revokes the contact's sessions, so an exception here would leave every
- * session the reset was meant to end alive.
+ * It must never throw: Better Auth calls `onPasswordReset` once the new
+ * password is written, so an exception here would tell the contact that the
+ * reset had failed.
  */
 async function purgeOtherResetTokens(contactId: string): Promise<void> {
   try {
     await portalAuthClient.contactVerification.deleteMany({ where: { value: contactId } });
   } catch (error) {
     console.error(`[portal-auth] reset tokens not purged for contact ${contactId}`, error);
+  }
+}
+
+/**
+ * …and the contact's sessions end once more. Better Auth ends them BEFORE it
+ * writes the new password, so a sign-in with the old one that finished in
+ * between opened a session it never saw (`afterMemberPasswordReset`, the
+ * member's twin). It never throws either.
+ */
+async function endSessionsOpenedDuringReset(contactId: string): Promise<void> {
+  try {
+    await portalAuthClient.contactSession.deleteMany({ where: { contactId } });
+  } catch (error) {
+    console.error(`[portal-auth] sessions not ended after reset for contact ${contactId}`, error);
   }
 }
 
@@ -421,10 +437,9 @@ export const portalAuth = betterAuth({
    * not redundant with the table barrier. Sessions are safe because
    * they are rows in `contact_session`; email-verification tokens are
    * NOT, because they are self-contained JWTs that touch no table and
-   * carry no plane claim. With a shared secret a token minted on
-   * another plane verifies here, and `/verify-email` mints a session
-   * before any password is checked. See `portalAuthSecret` in
-   * src/config for the full reasoning and the derivation.
+   * carry no plane claim: with a shared secret a token minted on
+   * another plane verifies here. See `portalAuthSecret` in src/config
+   * for what that once allowed, and for the derivation.
    */
   secret: portalAuthSecret,
   // The portal is served from the APP host under /portal (config's
@@ -457,7 +472,14 @@ export const portalAuth = betterAuth({
     storeIdentifier: "hashed",
   },
   advanced: {
-    database: { generateId: false }, // Prisma uuid(7) defaults generate ids
+    database: {
+      generateId: false, // Prisma uuid(7) defaults generate ids
+      // The library's start-up check would refuse every request here: it wants
+      // the OAuth columns `contact_account` leaves out on purpose
+      // (prisma/schema.prisma). It is asleep today only because
+      // `portalAuthClient` is a plain object with no data model to read.
+      validateSchema: false,
+    },
     // false is load-bearing, identically to the other two instances:
     // secure mode PREPENDS "__Secure-" to even a custom cookie name,
     // which would rename this to __Secure-__Host-flv.portal and break
@@ -519,10 +541,10 @@ export const portalAuth = betterAuth({
     minPasswordLength: 12,
     /**
      * CONFIGURING THIS IS WHAT MAKES `/request-password-reset` ISSUE A
-     * TOKEN — the endpoint is mounted either way in 1.6.26 and, without
+     * TOKEN — the endpoint is mounted either way and, without
      * this, only refuses — and that endpoint is unauthenticated. Better Auth's `/reset-password`
      * then CREATES a credential when none exists rather than requiring
-     * one (better-auth/dist/api/routes/password.mjs), which made it a
+     * one (better-auth/dist/utils/password.mjs), which made it a
      * fourth account-creation path around the three refusals above —
      * they all defend an INSERT into `contact`, and this writes
      * `contact_account`. A contact a member had merely RECORDED could
@@ -557,10 +579,10 @@ export const portalAuth = betterAuth({
     },
     resetPasswordTokenExpiresIn: RESET_TTL_SECONDS,
     onPasswordReset: async ({ user }) => {
-      // The purge first: it never throws, and it is the half a person
-      // would notice missing. Both run before Better Auth revokes the
-      // contact's sessions, which is why neither may throw.
+      // The clean-up first, then the audit row. None of them throws: the
+      // password is already changed when this runs.
       await purgeOtherResetTokens(user.id);
+      await endSessionsOpenedDuringReset(user.id);
       await auditPortalPasswordReset({ user });
     },
   },
@@ -571,8 +593,7 @@ export const portalAuth = betterAuth({
      * **IT SENDS NOTHING, ON PURPOSE** (found while building the reset
      * screens). A contact's address is verified by accepting an invitation
      * — the only mailbox-control proof this plane has — and `/verify-email`
-     * on this instance fails by design (PLAN §0: it would need an email-
-     * keyed write the auth path must never be given). So a verification
+     * is refused on this instance (`./closed-endpoints`). So a verification
      * mail could only ever lead to an error page.
      *
      * And it was worse than useless. Better Auth's unauthenticated
@@ -655,8 +676,10 @@ export const portalAuth = betterAuth({
     // Contact MFA is v2 (DATA_MODEL.md §6.4, Pushback P5); the day it
     // lands, this line needs revisiting with it.
     before: createAuthMiddleware(async (ctx) => {
-      // First, before any of our work: the two password checks answer only
-      // the server's own calls on this plane (`./closed-endpoints`, slice 91).
+      // First, before any of our work: what this plane does not serve, and
+      // the two password checks, which answer only the server's own calls
+      // (`./closed-endpoints`, slice 91).
+      refuseClosedEndpoint(ctx, "portal");
       refusePortalServerOnlyOverHttp(ctx);
       await enforceAuthRateLimit(ctx, "portal");
       // After the limiter, so a refused request spends no lookup. The GET

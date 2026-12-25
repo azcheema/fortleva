@@ -37,7 +37,7 @@ export const RATE_LIMITED_PATHS: Readonly<Record<string, RateLimitBucket>> = {
   // with nothing but an email address, writes a `verification` row, and
   // asks the product to send mail to whoever was named.
   //
-  // THE NAMES ARE THE ONES BETTER AUTH 1.6.26 ACTUALLY MOUNTS. An
+  // THE NAMES ARE THE ONES BETTER AUTH ACTUALLY MOUNTS. An
   // earlier note in PLAN §0 said "/forget-password" was missing from
   // this map; there is no such endpoint in this version (the review
   // caught it), and a key that matches nothing is worse than an absent
@@ -57,7 +57,7 @@ export const RATE_LIMITED_PATHS: Readonly<Record<string, RateLimitBucket>> = {
   "/send-verification-email": "auth.credential_request",
   // THE SIX PASSWORD CHECKS THAT NEED A SESSION, added 2026-10-01 (slice
   // 81's reviews — the security review named the first two, the fix-pass
-  // review the four two-factor ones; Better Auth 1.6.26 has no other
+  // review the four two-factor ones; Better Auth has no other
   // mounted endpoint that checks the account password, `/delete-user` being
   // off here and refusing before it looks). Each answers "was that the
   // password?", so with a stolen session any of them is a grinder for the

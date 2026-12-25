@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { createEmailVerificationToken } from "better-auth/api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /* eslint-disable no-restricted-imports -- dbtest exercises the raw layer */
@@ -18,6 +19,7 @@ import {
   RESET_MAILS_PER_HOUR,
   SIGN_IN_REFUSED,
 } from "./portal";
+import { checkContactPassword } from "./portal-password";
 
 /**
  * The portal Better Auth instance, end to end, against the real schema
@@ -214,6 +216,26 @@ describe("the portal's password checks answer the server only (Phase 3V slice 91
     const headers = headersWith("__Host-flv.portal", value as string);
     await expect(portalAuth.api.verifyPassword({ body: { password }, headers })).resolves.toBeDefined();
     await expect(portalAuth.api.verifyPassword({ body: { password: "not-the-password-1" }, headers })).rejects.toThrow();
+    // …and says WRONG for one longer than any the library keeps, which it
+    // refuses without comparing: a wrong password is counted and told about.
+    expect(await checkContactPassword(headers, password)).toBe("ok");
+    expect(await checkContactPassword(headers, "not-the-password-1")).toBe("wrong");
+    expect(await checkContactPassword(headers, "x".repeat(200))).toBe("wrong");
+  });
+
+  it("honours no link that moves an address, signed with its own secret or not (slice 138)", async () => {
+    const db = getPlatformClient();
+    const { secret } = await portalAuth.$context;
+    const taken = `taken-${randomUUID().slice(0, 8)}@test.invalid`;
+    const token = await createEmailVerificationToken(secret, contactEmail, taken, 3600, {
+      requestType: "change-email-verification",
+      userId: contactId,
+    });
+    const res = await portalAuth.handler(
+      new Request(`http://localhost:3000/api/portal-auth/verify-email?token=${encodeURIComponent(token)}`),
+    );
+    expect(res.status).toBe(404);
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contactId } })).email).toBe(contactEmail);
   });
 });
 
@@ -596,6 +618,13 @@ describe("the password reset (the portal's reset screens)", () => {
     expect(audits[0]!.actorType).toBe("CONTACT");
     expect(audits[0]!.actorId).toBe(resetId);
     expect(audits[0]!.metadata).toEqual({ via: "reset" });
+
+    // The session just opened stands for one opened WHILE a reset ran: the
+    // library ends the others before it writes the password, so the hook it
+    // calls last ends them once more.
+    expect(await db.contactSession.count({ where: { contactId: resetId } })).toBe(1);
+    await portalAuth.options.emailAndPassword.onPasswordReset({ user: signedIn.user as never });
+    expect(await db.contactSession.count({ where: { contactId: resetId } })).toBe(0);
   });
 
   it("refuses a live link whose contact was paused behind the purge's back — with the library's own refusal", async () => {

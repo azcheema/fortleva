@@ -16,8 +16,9 @@ import { portalAuth } from "./portal";
  * `limited`, not a wrong password. The per-CONTACT count is the caller's
  * (the vault's portal broker, which counts the check before it is made).
  *
- * `wrong` is ONLY the library's own "invalid password" answer (or nothing
- * typed). Since slice 99 a wrong password is something people are TOLD
+ * `wrong` is ONLY the library's own answer about the password — it is not the
+ * one, or it is longer than any it keeps, which 1.7 says without comparing —
+ * (or nothing typed). Since slice 99 a wrong password is something people are TOLD
  * about — five in a day raise the door's alarm, to the owners and the
  * contact (founder decision C67 (b)) — so a failure that says nothing about
  * the password (a database hiccup, a session ended mid-request) is
@@ -35,7 +36,8 @@ export async function checkContactPassword(
     return "ok";
   } catch (error) {
     if (error instanceof APIError && error.status === "TOO_MANY_REQUESTS") return "limited";
-    if (error instanceof APIError && error.body?.code === "INVALID_PASSWORD") return "wrong";
+    const code = error instanceof APIError ? error.body?.code : undefined;
+    if (code === "INVALID_PASSWORD" || code === "PASSWORD_TOO_LONG") return "wrong";
     return "unavailable";
   }
 }

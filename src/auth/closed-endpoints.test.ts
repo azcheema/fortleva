@@ -104,6 +104,19 @@ describe("what the platform plane does not serve", () => {
   });
 });
 
+describe("what the portal does not serve", () => {
+  it("/verify-email: accepting an invitation is what confirms a contact's address", () => {
+    expect(isClosedEndpoint("portal", "/verify-email")).toBe(true);
+  });
+
+  it.each(["/sign-in/email", "/request-password-reset", "/reset-password", "/sign-out", "/get-session"])(
+    "still serves %s",
+    (path) => {
+      expect(isClosedEndpoint("portal", path)).toBe(false);
+    },
+  );
+});
+
 describe("the refusal", () => {
   it("is a 404 for a closed endpoint, and nothing at all for an open one", () => {
     expect(() => refuseClosedEndpoint({ path: "/request-password-reset" }, "platform")).toThrow(
@@ -139,9 +152,10 @@ const jwt = (claims: unknown): string => jwtOf(JSON.stringify(claims));
 describe("only a plain sign-up link reads as one (the confirmation page's holder relies on it)", () => {
   const now = Math.floor(Date.now() / 1000);
 
-  it("accepts sign-up's link — {email, iat, exp} and nothing else", () => {
-    const link = jwt({ email: "a@test.invalid", iat: now, exp: now + 3600 });
-    expect(isSignUpLink(link)).toBe(true);
+  it("accepts sign-up's link — {email, iat, exp}, and the account's id since Better Auth 1.7", () => {
+    const claims = { email: "a@test.invalid", iat: now, exp: now + 3600 };
+    expect(isSignUpLink(jwt(claims))).toBe(true);
+    expect(isSignUpLink(jwt({ ...claims, userId: "0199a0de-0000-7000-8000-000000000000" }))).toBe(true);
   });
 
   it.each([
@@ -171,12 +185,12 @@ describe("only a plain sign-up link reads as one (the confirmation page's holder
 });
 
 
-describe("both instances consult it, first", () => {
+describe("every instance consults it, first", () => {
   /**
    * A source check, like `audit-hook-guard.test.ts`, because importing the
    * instances reaches the database. The dbtests drive the real handlers;
    * this is the cheap tripwire that fails in the unit job, before anything
-   * is migrated, if either instance stops calling the refusal or calls it
+   * is migrated, if an instance stops calling the refusal or calls it
    * after work that a closed endpoint should never cost.
    */
   it.each([
@@ -190,6 +204,13 @@ describe("both instances consult it, first", () => {
       );
     expect(hook?.[1]).toBe(plane);
     expect(hook?.[2]).toBe(plane);
+  });
+
+  it("the portal instance refuses before its limiter, and before its server-only checks", () => {
+    const source = readFileSync(join(process.cwd(), "src", "auth", "portal.ts"), "utf8");
+    expect(source).toMatch(
+      /refuseClosedEndpoint\(ctx, "portal"\);\s*refusePortalServerOnlyOverHttp\(ctx\);\s*await enforceAuthRateLimit\(ctx, "portal"\);/,
+    );
   });
 
   it("the member instance checks sign-up input before the library branches, refuses a console principal's reset, and answers every sign-up alike", () => {
