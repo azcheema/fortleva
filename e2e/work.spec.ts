@@ -7,6 +7,7 @@ import {
   createOwnTask,
   focusedBacklogRow,
   keyLink,
+  pageHears,
   picker,
   pressUntil,
   rail,
@@ -47,6 +48,7 @@ test.afterEach(async ({ page }) => {
   // backlog's archived view open — every task this file made is
   // reachable there whatever state the test left it in.
   await page.goto(`/projects/${seed.projectKey}/backlog?archived=1`);
+  await pageHears(page);
   for (const title of titles) {
     const row = page.locator('[data-slot="table-row"]', { hasText: title });
     if ((await row.count()) === 0) continue;
@@ -72,6 +74,7 @@ const cardIn = (scope: Locator | Page, title: string): Locator =>
 test.describe("project board (owner)", () => {
   test("create in a column, drag across columns, move by keyboard, the backlog agrees, group by assignee", async ({ page }) => {
     await page.goto(`/projects/${seed.projectKey}/board`);
+    await pageHears(page);
     await expect(page.getByTestId("board")).toBeVisible();
     const todo = column(page, "TODO");
     const inProgress = column(page, "IN_PROGRESS");
@@ -114,10 +117,8 @@ test.describe("project board (owner)", () => {
     await expect(cardIn(todo, title)).toHaveCount(0);
 
     // Keyboard twin: focus the card, S opens "Move to…", pick Top of Done.
-    await cardIn(inProgress, title).focus();
-    await page.keyboard.press("s");
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
+    await pressUntil(page, "s", dialog, { from: cardIn(inProgress, title) });
     const movedByKeyboard = actionAnswered(page, { contains: [cardId, '"stateId"'] });
     await dialog.getByTestId("move-top-DONE").click();
     await expect(cardIn(done, title)).toBeVisible({ timeout: 20_000 * SLOW });
@@ -828,11 +829,8 @@ test.describe("project board (employee)", () => {
     await expect(column(page, "TODO").getByTestId("board-create")).toBeVisible();
     await expect(done.getByTestId("board-create")).toHaveCount(0);
     // The keyboard twin agrees: `S` offers In review, never Done.
-    const anyCard = page.locator('[data-testid="board-card"]').first();
-    await anyCard.focus();
-    await page.keyboard.press("s");
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
+    await pressUntil(page, "s", dialog, { from: page.locator('[data-testid="board-card"]').first() });
     await expect(dialog.getByTestId("move-top-IN_PROGRESS").first()).toBeVisible();
     await expect(dialog.getByTestId("move-top-DONE")).toHaveCount(0);
     await page.keyboard.press("Escape");

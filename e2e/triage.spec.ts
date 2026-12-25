@@ -8,6 +8,7 @@ import {
   requireSeed,
 } from "./fixtures/tenant";
 import { isActionPost } from "./fixtures/actions";
+import { pressUntil } from "./fixtures/keys";
 
 /**
  * THE TRIAGE LANE, END TO END (Phase 3 slice 6b).
@@ -205,13 +206,12 @@ test.describe("the triage lane", () => {
     // itself, so it answers the row that has focus and nothing else.
     // CLICK SOMETHING THAT IS NOT A ROW, or this measures nothing: the
     // rows are `tabIndex={-1}` and therefore mouse-focusable, so a click
-    // inside the list lands ON a row — `enterList` then early-returns
-    // (focus is already in the list) and the assertion below passes
-    // without the entry path ever running. It would also INVERT into a
-    // failure the day the lane holds two rows, because `j` would step to
-    // the second. Found by review; the card heading is the neutral spot.
+    // inside the list lands ON a row — `J` is then never pressed (a row
+    // has the focus already) and the assertion below passes without the
+    // entry path ever running. Found by review; the card heading is the
+    // neutral spot.
     await page.getByRole("heading", { name: "Triage", exact: true }).click();
-    await page.keyboard.press("j");
+    await pressUntil(page, "j", page.locator('[data-testid="triage-row"]:focus'));
     await expect(row).toBeFocused();
     await page.keyboard.press("a");
 

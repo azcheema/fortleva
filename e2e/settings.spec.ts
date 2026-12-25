@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { isActionPost } from "./fixtures/actions";
+import { pageHears } from "./fixtures/keys";
 import { readReplyAddressMailLink, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -250,6 +251,7 @@ test.describe("notification settings", () => {
   }) => {
     const nobody = page.getByText(/The connection failed before we heard back/).first();
     await page.goto("/settings/notifications");
+    await pageHears(page);
     await expect(level(page)).toHaveValue("PARTICIPATING");
     await context.setOffline(true);
     await level(page).selectOption("NONE");
@@ -259,6 +261,7 @@ test.describe("notification settings", () => {
     await context.setOffline(false);
 
     await page.goto("/settings/preferences");
+    await pageHears(page);
     const hours = page.locator("#p-time-autoStopHours");
     const before = await hours.inputValue();
     const typed = before === "9" ? "8" : "9";
@@ -279,6 +282,7 @@ test.describe("notification settings", () => {
       await expect(hours).toHaveValue(value);
     };
     await saved(typed);
+    await pageHears(page);
     await hours.fill(before);
     await saved(before);
   });

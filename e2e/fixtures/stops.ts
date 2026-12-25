@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import { isActionPost } from "./actions";
+import { pressUntil } from "./keys";
 import type { E2ESeed } from "./tenant";
 
 /**
@@ -169,8 +170,7 @@ export const stops = (seed: E2ESeed): Stop[] => {
       name: "palette",
       path: "/home",
       drive: async (page) => {
-        await page.keyboard.press("ControlOrMeta+k");
-        await expect(page.getByRole("dialog")).toBeVisible({ timeout: 20_000 });
+        await pressUntil(page, "ControlOrMeta+k", page.getByRole("dialog"));
       },
     },
     // 2W notifications: the standing fixture holds exactly one real

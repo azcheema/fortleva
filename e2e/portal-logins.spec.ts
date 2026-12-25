@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { pressUntil } from "./fixtures/keys";
 import { CONTACT_STORAGE_STATE, readShareCode, requireSeed, resetSealedAsks } from "./fixtures/tenant";
 import { signInVaultOwner, totpNow } from "./fixtures/vault-session";
 
@@ -49,6 +50,16 @@ test.describe("the door before its script has run", () => {
     expect(page.url()).not.toContain("typed-too-early");
   });
 });
+
+/**
+ * Enter on the eye: the password shows for ten seconds. Pressed until it
+ * does, since the page may have loaded this moment, its door already open.
+ */
+async function showByKey(page: Page, login: Locator): Promise<void> {
+  await pressUntil(page, "Enter", login.locator('[data-testid="secret-value"][data-shown="true"]'), {
+    from: login.getByRole("button", { name: "Show Password" }),
+  });
+}
 
 test.describe.serial("logins shown to a client — behind the client's door", () => {
   test("the nav offers Logins; the door asks the password, then a mailed code; the eye shows the password", async ({
@@ -113,8 +124,7 @@ test.describe.serial("logins shown to a client — behind the client's door", ()
     expect(await page.content()).not.toContain(seed.vaultLoginPassword);
 
     // The keyboard's tap: Enter shows it for a while.
-    await row.getByRole("button", { name: "Show Password" }).press("Enter");
-    await expect(value).toHaveAttribute("data-shown", "true");
+    await showByKey(page, row);
     await expect(value).toHaveText(seed.vaultLoginPassword);
 
     // Still open in this session after a reload — and masked again.
@@ -275,8 +285,7 @@ test.describe.serial("logins shown to a client — behind the client's door", ()
     await expect(row).toBeVisible();
     const value = row.getByTestId("secret-value");
     await expect(value).toHaveAttribute("data-shown", "false");
-    await row.getByRole("button", { name: "Show Password" }).press("Enter");
-    await expect(value).toHaveAttribute("data-shown", "true");
+    await showByKey(page, row);
     await expect(value).not.toHaveText("");
     // Leave no window open for a retry or another spec.
     await resetSealedAsks(seed.tenantId);

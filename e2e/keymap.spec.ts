@@ -8,6 +8,7 @@ import {
   focusedBacklogRow,
   keyLink,
   overlaySection,
+  pageHears,
   picker,
   pressUntil,
 } from "./fixtures/keys";
@@ -200,6 +201,7 @@ test.describe("the scope registry", () => {
     // a member could see, and the name it left behind stole focus on the
     // next refresh. Measured here, on the seeded To do column's two cards.
     await page.goto(`/projects/${seed.projectKey}/board`);
+    await pageHears(page);
     await expect(page.getByTestId("board")).toBeVisible();
     const cards = page.locator('[data-testid="board-column"][data-state-category="TODO"] [data-testid="board-card"]');
     await expect(cards.nth(1)).toBeVisible();

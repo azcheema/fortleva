@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { isActionPost } from "./fixtures/actions";
+import { pageHears } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -78,6 +79,7 @@ test("the backlog key opens the item peek; an INTERNAL task locks the upload's v
 
 test("a refused download is said on the page it was asked for on", async ({ page }) => {
   await page.goto("/files");
+  await pageHears(page);
   const form = page.locator("form", { has: page.getByRole("button", { name: /^Download / }) }).first();
   // The page's script has this form in hand once a key reaches it: hydrated
   // later, React would put the real file's id back.

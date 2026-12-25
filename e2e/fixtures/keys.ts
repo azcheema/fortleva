@@ -56,10 +56,10 @@ export const overlaySection = (page: Page, name: string): Locator =>
  * It still fails if the binding is genuinely dead — it just stops
  * calling a race a regression.
  *
- * `from` is for a key that ACTIVATES a focused control rather than a
- * registry binding (Enter on a button whose handler hydration attaches):
- * it is focused before every press, so each press lands on that control
- * whatever happened to focus since the last one.
+ * `from` is for a key that reads WHAT HAS FOCUS (Enter on a button whose
+ * handler hydration attaches, `S` on a card): it is focused before every
+ * press, so each press lands on it whatever happened to focus since the
+ * last one.
  */
 export async function pressUntil(
   page: Page,
@@ -79,6 +79,25 @@ export async function pressUntil(
     // yet, which is the thing a slow runner makes slower (review, after run
     // 35357881001 went red on a single press).
   }).toPass({ timeout: 30_000 * SLOW });
+}
+
+/**
+ * Wait until the page's script is running: the `?` overlay opens, and is
+ * closed again. `goto` and `reload` return at the load event and the script
+ * starts a moment after it (some 60 ms on CI, run 51792833888): a key, a
+ * click or a change that comes in between is lost, and nothing says so.
+ *
+ * Where the key itself opens something, `pressUntil` on that says more, and
+ * a key the PAGE registers (`useScopeKeys`: the backlog's `J`, the board's
+ * `C`) needs it: `?` is the shell's, and React may reach the page beneath a
+ * moment later. For a member's pages in English: the portal has no `?`, and
+ * in Swedish the overlay has another name.
+ */
+export async function pageHears(page: Page): Promise<void> {
+  const overlay = page.getByRole("dialog", { name: /shortcut/i });
+  await pressUntil(page, "?", overlay);
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
 }
 
 /**
@@ -132,6 +151,7 @@ export async function createOwnTask(
   const title = `${prefix} ${Date.now()}`;
   created.push(title);
   await page.goto(`/projects/${seed.projectKey}/backlog`);
+  await pageHears(page);
   // The backlog's create row: at rest a button, then a field (work.spec).
   await page.locator("#new-task").getByRole("button").click();
   const createInput = page.locator("#new-task input");
@@ -170,6 +190,7 @@ export async function deleteOwnTasks(page: Page, seed: E2ESeed, titles: readonly
     await page.goto(`/projects/${seed.projectKey}/backlog?archived=1`);
     const row = page.locator('[data-slot="table-row"]', { hasText: title });
     if ((await row.count()) === 0) continue;
+    await pageHears(page);
     await row.first().getByRole("button", { name: /Actions for/ }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("button", { name: "Yes" }).click();

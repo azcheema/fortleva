@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { isActionPost } from "./fixtures/actions";
-import { typeDay } from "./fixtures/keys";
+import { pageHears, typeDay } from "./fixtures/keys";
 import { readMilestone, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -84,6 +84,7 @@ test.describe("inline edit", () => {
   test("a value can be edited with the keyboard alone, and it persists", async ({ page }) => {
     const posts = countActionPosts(page);
     await page.goto(`/projects/${seed.projectKey}/timeline`);
+    await pageHears(page);
 
     const original = seed.datedMilestoneName;
     const edited = `${original} kb`;
@@ -119,6 +120,7 @@ test.describe("inline edit", () => {
 
     // It persisted — after a full reload, from the server's own render.
     await page.reload();
+    await pageHears(page);
     await expect(nameTrigger(rowFor(page, edited))).toBeVisible();
 
     // HAZARD H1: the columns nobody touched still say what they said.
@@ -206,6 +208,7 @@ test.describe("inline edit", () => {
   }) => {
     const before = await readMilestone(seed.datedMilestoneId);
     await page.goto(`/projects/${seed.projectKey}/timeline`);
+    await pageHears(page);
     const row = rowFor(page, before.name);
     const badge = row.locator("[data-slot=visibility-badge]");
     await expect(badge).toHaveAttribute("data-visibility", "CLIENT_VISIBLE");
@@ -252,6 +255,7 @@ test.describe("inline edit", () => {
   test("half a date is not saved as no date", async ({ page }) => {
     const before = await readMilestone(seed.datedMilestoneId);
     await page.goto(`/projects/${seed.projectKey}/timeline`);
+    await pageHears(page);
     const row = rowFor(page, before.name);
     const day = row.locator('[data-slot=inline-edit][data-kind="date"]').first();
     const shown = await day.innerText();
@@ -275,6 +279,7 @@ test.describe("inline edit", () => {
     // still about Escape and not about that failure.
     const original = (await readMilestone(seed.datedMilestoneId)).name;
     await page.goto(`/projects/${seed.projectKey}/timeline`);
+    await pageHears(page);
 
     const row = rowFor(page, original);
 
@@ -302,6 +307,7 @@ test.describe("inline edit", () => {
 
   test("F2 opens the editor and every rest state is a named button", async ({ page }) => {
     await page.goto(`/projects/${seed.projectKey}/timeline`);
+    await pageHears(page);
 
     // Every inline edit on the page, not just the one under test.
     const triggers = page.locator("[data-slot=inline-edit]");

@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { pressUntil } from "./fixtures/keys";
 
 /**
  * The ⌘K command palette, opened — which nothing in the estate did
@@ -17,6 +19,20 @@ import { expect, test } from "@playwright/test";
  * binding owes a ⌘K entry, so the palette is the surface two other
  * slices deferred their hotkeys to.
  */
+
+/**
+ * Home, with the palette opened over it. The key is pressed until it takes:
+ * pressed the moment the page has loaded, it came a few hundredths of a
+ * second before the page's script was there to hear it (CI run 51792833888,
+ * twice in a row).
+ */
+async function openPalette(page: Page): Promise<Locator> {
+  await page.goto("/home");
+  const dialog = page.getByRole("dialog");
+  await pressUntil(page, "ControlOrMeta+k", dialog);
+  return dialog;
+}
+
 test("the ⌘K hotkey opens the palette, and it renders its items", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -24,23 +40,25 @@ test("the ⌘K hotkey opens the palette, and it renders its items", async ({ pag
     if (m.type() === "error") errors.push(m.text());
   });
 
-  await page.goto("/home");
   // THE HOTKEY, not the header button. The binding carries live
   // conditions of its own — it ignores Alt, fires even inside inputs,
   // and TOGGLES rather than opens (src/components/shell/use-hotkeys.ts)
   // — and AGENTS.md already records one hotkey guard that regressed
   // unseen. The button is exercised below.
-  await page.keyboard.press("ControlOrMeta+k");
-
+  //
+  // This is also what catches a missing cmdk root: its children throw
+  // during render, the error boundary replaces the page, and no dialog
+  // ever appears.
   const dialog = page.getByRole("dialog");
-  // This is the assertion that catches a missing cmdk root: its children
-  // throw during render, the error boundary replaces the page, and no
-  // dialog ever appears.
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("option").first()).toBeVisible();
-  // And this is what tells "crashed" apart from "never opened" in the
-  // failure report — the distinction that cost a whole investigation.
-  expect(errors, `page errors after opening the palette: ${errors.join(" | ")}`).toEqual([]);
+  try {
+    await openPalette(page);
+    await expect(dialog.getByRole("option").first()).toBeVisible();
+  } finally {
+    // Said when it did not open, too: this is what tells "crashed" apart
+    // from "never opened" in the failure report — the distinction that cost
+    // a whole investigation.
+    expect.soft(errors, `page errors while opening the palette: ${errors.join(" | ")}`).toEqual([]);
+  }
 
   // It toggles shut, and the shell's own control opens it again. The
   // label is rendered twice (`hidden md:inline-flex` and `md:hidden`),
@@ -64,10 +82,7 @@ test("typing finds an entity, and the nav rows still filter without cmdk's score
   // re-sorts by fuzzy score and the entity rows arrive ranked by
   // ts_rank_cd. That made nav matching this component's job, so both
   // halves are asserted here.
-  await page.goto("/home");
-  await page.keyboard.press("ControlOrMeta+k");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
+  const dialog = await openPalette(page);
 
   // A subsequence, not a substring: "prj" must still reach Projects.
   await dialog.getByRole("combobox").fill("prj");
@@ -91,9 +106,7 @@ test("ENTER OPENS THE RESULT, never the action row the query happened to match",
   // whatever the keystroke had selected. A query matching exactly one
   // ACTION row therefore left "Sign out" (sv: "Logga ut") selected, and
   // Enter signed the member out while they waited for results.
-  await page.goto("/home");
-  await page.keyboard.press("ControlOrMeta+k");
-  const dialog = page.getByRole("dialog");
+  const dialog = await openPalette(page);
   await dialog.getByRole("combobox").fill("Designgranskning");
 
   const hit = dialog.getByRole("option").filter({ hasText: "Designgranskning" });
@@ -109,9 +122,7 @@ test("ENTER OPENS THE RESULT, never the action row the query happened to match",
 test("closing the palette forgets the query — reopening never shows the last search", async ({
   page,
 }) => {
-  await page.goto("/home");
-  await page.keyboard.press("ControlOrMeta+k");
-  const dialog = page.getByRole("dialog");
+  const dialog = await openPalette(page);
   await dialog.getByRole("combobox").fill("Designgranskning");
   await expect(dialog.getByRole("option").filter({ hasText: "Designgranskning" }).first()).toBeVisible({
     timeout: 20_000,
