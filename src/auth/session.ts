@@ -68,7 +68,7 @@ export const getPlatformSession = cache(async () => {
  * applications have multiple entry points, which will not prevent
  * nested route segments and Server Actions from being accessed", and
  * that layouts do not re-render and may be cached
- * (node_modules/next/dist/docs/01-app/02-guides/authentication.md).
+ * (node_modules/next/dist/docs/app/guides/authentication.md).
  * A Server Action is a POST addressed by action id; it never runs the
  * layout of the page that rendered it. This function is the boundary,
  * and React `cache()` is what makes calling it everywhere cheap.

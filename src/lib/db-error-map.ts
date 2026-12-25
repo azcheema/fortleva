@@ -21,12 +21,11 @@ export function dbErrorMapper(tokens: DbErrorTokens) {
 
   function mapDbError(e: unknown): never {
     const message = e instanceof Error ? e.message : String(e);
-    // Prisma 7 + the pg adapter: for a hand-written partial unique the
-    // top-level message says "Unique constraint failed on the (not
-    // available)" and `meta.target` is absent — the constraint name is
-    // only in meta.driverAdapterError.cause.originalMessage. Scan the
-    // whole meta rather than one field, so every token is found wherever
-    // the adapter happens to put it.
+    // Prisma 7 + the pg adapter: before 7.10 a hand-written partial unique's
+    // name was only in meta.driverAdapterError.cause.originalMessage (the
+    // message said "(not available)"); since then the message names it too.
+    // Scan the whole meta rather than one field, so every token is found
+    // wherever the adapter happens to put it.
     let meta = "";
     try {
       meta = JSON.stringify((e as { meta?: unknown } | null)?.meta ?? "");

@@ -160,6 +160,22 @@ describe("LocalDiskTransport signatures", () => {
   });
 });
 
+describe("R2Transport, without an account: what a signed upload address asks for", () => {
+  it("asks for no checksum — the address could only carry an empty file's, and R2 refuses the real one", async () => {
+    const r2 = new R2Transport({
+      accountId: "test",
+      endpoint: "https://r2.test.invalid",
+      bucket: "test-bucket",
+      accessKeyId: "test-key",
+      secretAccessKey: "test-secret",
+    });
+    const { url } = await r2.presignPut("presign/test.txt", { contentType: "text/plain", contentLength: 3, expiresSec: 60 });
+    const asked = [...new URL(url).searchParams.keys()].map((name) => name.toLowerCase());
+    expect(asked).toContain("x-amz-signature");
+    expect(asked.filter((name) => name.includes("checksum"))).toEqual([]);
+  });
+});
+
 // ── R2: only when the env is present ─────────────────────────────────
 
 if (r2Config) {

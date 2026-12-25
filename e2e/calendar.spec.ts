@@ -80,6 +80,11 @@ test("draws the tasks on their days; Move… and a drag each move one, and a rep
   await entry(page, ws.second.title).getByRole("link").dragTo(day(page, target));
   await expect(day(page, target).getByTestId("calendar-entry").filter({ hasText: ws.second.title })).toBeVisible({ timeout: 20_000 });
   await expect(day(page, second).getByTestId("calendar-entry").filter({ hasText: ws.second.title })).toHaveCount(0);
+  // The task is drawn on its new day at once, so a reload before the save is
+  // answered can read the old one.
+  await expect(page.locator('[role="status"]', { hasText: `Moved ${ws.projectKey}-${ws.second.number}` })).toHaveCount(1, {
+    timeout: 20_000,
+  });
   await page.reload();
   await expect(day(page, target).getByTestId("calendar-entry").filter({ hasText: ws.second.title })).toBeVisible({ timeout: 20_000 });
 

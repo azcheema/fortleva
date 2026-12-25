@@ -429,24 +429,24 @@ export const isUniqueViolation = (e: unknown): boolean =>
  * undone, so redoing it is the textbook remedy and the only one — there
  * is nothing to "handle" and nothing to report to the member.
  *
- * THREE SHAPES, because Prisma surfaces the same 40P01 three ways, and
+ * THREE SHAPES, because Prisma surfaces the same 40P01 differently, and
  * WHICH ONE depends on the statement that hit it — verified against the
  * installed runtime rather than inferred (review), because the first
  * draft of this accepted only the raw one and would therefore have
  * missed every case the retry is actually for:
- *   • P2010 — a `$queryRaw`. `@prisma/adapter-pg` has no mapping for
- *     40P01, so it stays `kind: "postgres"` and the client's raw branch
- *     wraps it.
- *   • P2039 — ANY model call (`tx.milestone.update`, a `record()` audit
- *     write). The same driver error down the client's non-raw branch.
- *     This is the one that matters: once a queue lock has removed the
- *     cycle two rank writers made between themselves, what is LEFT is a
- *     cycle through another table, and that is a model call by
- *     definition.
- *   • P2034 — Prisma's own write-conflict/deadlock code.
+ *   • P2010 — a `$queryRaw`: the client's raw branch wraps whatever the
+ *     driver said.
+ *   • P2034 — ANY model call (`tx.milestone.update`, a `record()` audit
+ *     write), as Prisma's own write-conflict/deadlock code. This is the
+ *     one that matters: once a queue lock has removed the cycle two rank
+ *     writers made between themselves, what is LEFT is a cycle through
+ *     another table, and that is a model call by definition.
+ *   • P2039 — the same model call before Prisma 7.10, whose adapter had
+ *     no mapping for 40P01. Kept: a code nothing sends costs nothing.
  * The nested driver shape (`meta.driverAdapterError.cause.code`) is too
- * brittle to walk, and both the code and the words appear in the
- * message Prisma builds for all three, so that is what this reads.
+ * brittle to walk, and both the code and the words appear in the message
+ * Prisma builds for P2010 and P2039, so that is what this reads; P2034 is
+ * a deadlock by its code alone.
  *
  * Found on CI run 35440299558, where four concurrent milestone reorders
  * deadlocked on `SELECT … FOR UPDATE` and `retryOnRankCollision` —

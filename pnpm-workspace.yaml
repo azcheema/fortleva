@@ -6,3 +6,9 @@ allowBuilds:
   prisma: true
   sharp: false
   unrs-resolver: false
+
+# Prisma pins both exactly, to versions with known holes. Take a line out when
+# Prisma itself asks for a fixed one (`pnpm why effect`, `pnpm why mysql2`).
+overrides:
+  '@prisma/config>effect': '^3.22.6'
+  'prisma>mysql2': '^3.26.7'

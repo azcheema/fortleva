@@ -183,9 +183,9 @@ jobs:
       # which IS pure link compensation for a link that no longer
       # exists. Bring them down once the first green run gives numbers.
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -383,9 +383,9 @@ jobs:
       # edge goes, DELETE THIS LINE in the same commit.
       NEXT_SKIP_TYPECHECK: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -412,7 +412,7 @@ jobs:
         id: pw
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
@@ -423,15 +423,14 @@ jobs:
       # chance of a browser that cannot launch would risk a whole run to
       # save a rounding error.
       - run: pnpm exec playwright install --with-deps chromium
-      # next@16.3.0 turns `turbopackFileSystemCacheForBuild` ON BY
+      # Next (16.3 on) turns `turbopackFileSystemCacheForBuild` ON BY
       # DEFAULT and writes `.next/cache/turbopack`. Until this step
       # existed CI wrote that cache every run and NEVER READ IT — the
       # shipped doc is explicit that "builds only get faster when that
       # directory is restored before each build", and that an environment
       # which never preserves it should turn the cache OFF rather than
-      # pay to write it (node_modules/next/dist/docs/01-app/
-      # 03-api-reference/05-config/01-next-config-js/
-      # turbopackFileSystemCache.md).
+      # pay to write it (node_modules/next/dist/docs/app/api-reference/
+      # config/next-config-js/turbopackFileSystemCache.md).
       #
       # Keyed on the commit so every run writes a fresh entry, with
       # restore-keys falling back to the newest cache for the SAME
@@ -445,7 +444,7 @@ jobs:
       # OTHER branch instead — `turbopackFileSystemCacheForBuild: false`
       # under CI, which reclaims the write cost for free.
       - name: Restore the Next/Turbopack build cache
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
@@ -480,7 +479,7 @@ jobs:
       # finishes — so it is the only thing that survives a ceiling kill.
       - name: Upload Playwright report
         if: failure() || cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |

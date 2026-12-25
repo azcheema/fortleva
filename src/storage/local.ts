@@ -51,13 +51,16 @@ export class LocalDiskTransport implements StorageTransport {
 
   constructor(root: string = join(process.cwd(), ".dev-storage")) {
     assertNotProduction();
-    this.root = resolve(root);
+    // Hidden from the build's file tracer: a path it cannot read makes Next
+    // ship the WHOLE project, docs and tests included, with every page that
+    // can reach storage.
+    this.root = resolve(/*turbopackIgnore: true*/ root);
   }
 
   /** Absolute on-disk path; the key grammar already forbids traversal. */
   pathFor(key: string): string {
     assertStorageKey(key);
-    const p = resolve(this.root, ...key.split("/"));
+    const p = resolve(/*turbopackIgnore: true*/ this.root, ...key.split("/"));
     if (!p.startsWith(this.root)) throw new Error("storage: key escapes root");
     return p;
   }

@@ -46,7 +46,7 @@ describe("isDeadlock", () => {
     expect(isDeadlock(p2010)).toBe(true);
   });
 
-  it("matches a deadlock in a MODEL call (P2039) — the case the retry is for", () => {
+  it("matches a deadlock in a MODEL call as Prisma named it before 7.10 (P2039) — the case the retry is for", () => {
     // An `update`, or the audit write every mutation makes. Once the
     // advisory queue lock has removed the cycle between two rank
     // writers, a cycle through ANOTHER table is what remains, and that

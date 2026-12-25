@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { runAction, type ActionResult } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
+import { IMPORT_MAX_ROWS } from "@/modules/work/import/rules";
 import {
   finishImport,
   importBatch,
@@ -82,7 +83,7 @@ export async function previewMatchesAction(
   key: string,
   input: { projectId: string; source: "CSV" | "TRELLO"; sourceIds: string[] },
 ): Promise<ActionResult<{ willUpdate: number; willKeep: number }>> {
-  const shape = z.object({ projectId: uuid, source: z.enum(["CSV", "TRELLO"]), sourceIds: z.array(z.string()) });
+  const shape = z.object({ projectId: uuid, source: z.enum(["CSV", "TRELLO"]), sourceIds: z.array(z.string()).max(IMPORT_MAX_ROWS) });
   const parsed = shape.safeParse(input);
   if (!projectKey.safeParse(key).success || !parsed.success) return invalid();
   const ctx = await ctxOf();

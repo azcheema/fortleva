@@ -8,8 +8,13 @@ import { SECURITY_HEADERS, SHARE_PAGE_HEADERS } from "./src/config/security-head
 // process that dies with Windows' fail-fast 0xC0000409 when the commit
 // limit is reached — PLAN §0 trap, 2026-08-21). Unset = Next's default.
 const buildCpus = Number(process.env["NEXT_BUILD_CPUS"]);
-const experimental: NextConfig["experimental"] =
-  Number.isInteger(buildCpus) && buildCpus > 0 ? { cpus: buildCpus } : {};
+const experimental: NextConfig["experimental"] = {
+  // Since 16.4 `next dev` writes a second block of its own into AGENTS.md, and
+  // a coding agent's build EXITS 1 once an advisory names the installed
+  // version. The weekly audit (.github/workflows/audit.yml) is what says so.
+  agentUpgrade: false,
+  ...(Number.isInteger(buildCpus) && buildCpus > 0 ? { cpus: buildCpus } : {}),
+};
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
@@ -51,8 +56,8 @@ const nextConfig: NextConfig = {
   // (28 s measured on run 34155378723: "Compiled successfully in 44s"
   // at 19:29:06, "Generating static pages" at 19:29:34), which buys
   // nothing and is billed. Next 16 already dropped lint-during-build
-  // (node_modules/next/dist/docs/01-app/02-guides/upgrading/
-  // version-16.md), so this is the remaining duplicate.
+  // (node_modules/next/dist/docs/app/guides/upgrading/version-16.md),
+  // so this is the remaining duplicate.
   //
   // TWO conditions, and BOTH are load-bearing. The bypass must be
   // bound to the one build that has a compensating typecheck in front

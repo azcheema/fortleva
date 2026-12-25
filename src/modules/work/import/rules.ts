@@ -118,7 +118,10 @@ export const importRowSchema = z
       .array(
         z.object({
           name: trimmed(IMPORT_CHECKLIST_NAME_MAX).nullable(),
-          items: z.array(z.object({ text: trimmed(IMPORT_CHECKLIST_ITEM_MAX), done: z.boolean() })),
+          // A list longer than a whole row may hold is refused before its lines are read.
+          items: z
+            .array(z.object({ text: trimmed(IMPORT_CHECKLIST_ITEM_MAX), done: z.boolean() }))
+            .max(IMPORT_CHECKLIST_ITEMS_MAX),
         }),
       )
       .max(IMPORT_CHECKLISTS_MAX),
