@@ -1966,7 +1966,7 @@ model InvoiceLine {
 //    row is not whole minutes (a project that does not round). At most
 //    HOURS_PAGE_ROWS_MAX = 1 000 rows (react-pdf's layout time grows faster
 //    than the rows): past it the issue is refused (`hoursPageTooLong`). The
-//    PDF's template version is 3.
+//    PDF's template version is 3 (4 since slice 138's react-pdf 4.9.2).
 //  - `invoice` is class B: a main contact's RLS reads the column on a sent
 //    invoice; it holds nothing beyond the PDF's rows, each such task's
 //    title in full (the PDF prints at most PRINTED_TASK_MAX = 120 characters

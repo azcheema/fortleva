@@ -54,8 +54,12 @@ export type MadeReportPrint = {
   readonly content: MadeReportContent;
 };
 
-/** Which drawing this is. Raise it whenever this file changes what a PDF looks like. */
-export const MADE_REPORT_TEMPLATE_VERSION = 1;
+/**
+ * Which drawing this is. Raise it whenever this file changes what a PDF looks
+ * like. 2 — slice 138: react-pdf 4.9.2 (`INVOICE_PDF_TEMPLATE_VERSION` 4 says
+ * what moved).
+ */
+export const MADE_REPORT_TEMPLATE_VERSION = 2;
 
 /** A printed page has no theme: these are the PDF's own inks, not the app's tokens. */
 const INK = { text: "#1a1a1a", muted: "#5f5f5f", rule: "#d4d4d4", band: "#f4f4f4" } as const;

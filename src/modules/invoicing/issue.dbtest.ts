@@ -540,7 +540,7 @@ describe("the PDF", () => {
     expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(Number(file.sizeBytes)).toBe(bytes.byteLength);
     const audit = (await f.audits("invoice.pdf_generated")).at(-1)!;
-    expect(audit.metadata).toMatchObject({ fileObjectId: pdf.fileObjectId, sha256: file.sha256, templateVersion: 3 });
+    expect(audit.metadata).toMatchObject({ fileObjectId: pdf.fileObjectId, sha256: file.sha256, templateVersion: 4 });
     // Again: the same file, nothing new.
     expect((await ensureInvoicePdf(manager(), id)).fileObjectId).toBe(pdf.fileObjectId);
     expect(await f.platform.fileObject.count({ where: { tenantId: f.tenantId, kind: "INVOICE_PDF", invoices: { some: { id } } } })).toBe(1);

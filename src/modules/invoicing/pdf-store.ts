@@ -44,9 +44,13 @@ import { readIssuedInvoice, SnapshotUnreadable } from "./issued";
  * Which drawing this is. Raise it whenever `pdf/invoice-pdf.tsx` changes what a
  * PDF looks like. 2 — slice 108b: the credit note's drawing (an invoice's is
  * unchanged). 3 — slice 110b: the time breakdown page, when the invoice has
- * one (everything else unchanged).
+ * one (everything else unchanged). 4 — slice 138: react-pdf 4.9.2 kerns a text
+ * of only digits and signs once, not twice. An amount is usually half a point
+ * to two points wider, up to about 3 in Swedish format and 5.5 in English, and
+ * a spaced dash between capitals or digits sits half a point higher; same
+ * layout, same pages.
  */
-export const INVOICE_PDF_TEMPLATE_VERSION = 3;
+export const INVOICE_PDF_TEMPLATE_VERSION = 4;
 
 type Principal = { readonly type: "member"; readonly id: string } | { readonly type: "system" };
 

@@ -375,7 +375,7 @@ describe("making", () => {
       comingNext: "Launch in September.",
       projectIds: [ids.p1, ids.p2],
       asContactId: ids.dan,
-      templateVersion: 1,
+      templateVersion: 2,
       madeByMemberId: f.seats.owner.memberId,
     });
     expect(row.taskIds.sort()).toEqual([ids.doneAug, ids.doneAugLate, ids.p2Done, ids.p2Request].sort());

@@ -445,7 +445,7 @@ describe("odd titles, and the PDF itself", () => {
     const bytes = readFileSync(join(storageDir, file.r2Key));
     expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(bytes.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
-    expect((await f.audits("invoice.pdf_generated")).find((a) => a.targetId === id)?.metadata).toMatchObject({ templateVersion: 3 });
+    expect((await f.audits("invoice.pdf_generated")).find((a) => a.targetId === id)?.metadata).toMatchObject({ templateVersion: 4 });
   });
 });
 

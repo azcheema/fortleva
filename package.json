@@ -23,7 +23,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1193.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "@react-pdf/renderer": "4.9.0",
+    "@react-pdf/renderer": "4.9.2",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-list": "3.35.3",
     "@tiptap/extension-table": "3.35.3",

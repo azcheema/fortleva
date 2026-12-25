@@ -47,7 +47,8 @@ import type { ContractsCtx } from "./templates";
 /** Which drawing this is. Raise it whenever `pdf/contract-pdf.tsx` changes what a PDF looks like. */
 // 2 (slice 112b2, C85 (e)): the agency's signer is printed by name alone when
 // the workspace had no confirmed reply address at sending.
-export const CONTRACT_PDF_TEMPLATE_VERSION = 2;
+// 3 (slice 138): react-pdf 4.9.2 — the invoice's 4 says what moved.
+export const CONTRACT_PDF_TEMPLATE_VERSION = 3;
 
 export type ContractPdfKind = "sent" | "signed";
 
