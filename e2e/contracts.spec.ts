@@ -422,6 +422,14 @@ test.describe.serial("a contract signed or declined in the client's portal", () 
       await expect(client.getByTestId("portal-contract-body")).toContainText("Design and build of the new website.");
       await expect(client.getByTestId("portal-signature-agency")).toContainText("Erik Owner");
       await expect(client.getByTestId("portal-contract-fingerprint")).toContainText(/[0-9a-f]{64}/);
+      // The PDF first, on the page it is signed on: a saved file once left every
+      // action after it going to the storage's address, and nothing could be
+      // signed before a reload (`toDownload`). No bucket, no PDF.
+      if (HAS_R2) {
+        const saved = client.waitForEvent("download");
+        await client.getByTestId("portal-contract-download").click();
+        expect((await saved).suggestedFilename()).toMatch(/\.pdf$/);
+      }
       // Nothing to press until the box is ticked and the name typed.
       const sign = client.getByTestId("portal-contract-sign-confirm");
       await expect(sign).toBeDisabled();

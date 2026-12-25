@@ -208,7 +208,7 @@ test.describe("a client's Reports tab (owner)", () => {
     await expect(row).toHaveAttribute("data-visibility", "INTERNAL");
     await row.getByRole("button", { name: `Actions for ${name}` }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
-    await page.getByRole("button", { name: "Delete" }).last().click();
+    await page.getByRole("button", { name: "Yes" }).click();
     await expect(toast(page, "Report deleted.")).toBeVisible();
   });
 });
