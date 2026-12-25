@@ -5,6 +5,7 @@ import { withTenant } from "@/db";
 import {
   applyNotificationRetention,
   ARCHIVE_AFTER_DAYS,
+  archiveDue,
   KEEP_NEWEST,
   notificationRetentionTenants,
 } from "@/jobs/notification-retention";
@@ -255,23 +256,27 @@ describe("the housekeeping (C72 (f))", () => {
     expect(await applyNotificationRetention(a.tenantId, now)).toEqual({ archived: 0, deleted: 0 });
   });
 
-  it("archives beyond the receiver's newest 500, oldest first — per receiver, sparing a row snoozed ahead", async () => {
-    const employee = a.seats.employee.memberId;
+  /** Three rows past the cap, oldest first; the third is snoozed ahead, so it stays. */
+  const plantPastTheCap = async (): Promise<string[]> => {
     const ids = Array.from({ length: KEEP_NEWEST + 3 }, () => newId());
     await a.platform.notification.createMany({
       data: ids.map((id) => ({
         id,
         tenantId: a.tenantId,
         receiverType: "MEMBER" as const,
-        receiverId: employee,
+        receiverId: a.seats.employee.memberId,
         kind: "work_item.assigned",
         class: "INSTANT" as const,
         entityType: "WorkItem",
         entityId: randomUUID(),
-        // The third-oldest is snoozed ahead: it stays, though past the cap.
         ...(id === ids[2] ? { snoozedTill: ahead(1) } : {}),
       })),
     });
+    return ids;
+  };
+
+  it("archives beyond the receiver's newest 500, oldest first — per receiver, sparing a row snoozed ahead", async () => {
+    const ids = await plantPastTheCap();
     // Another receiver's few rows are not counted against this one's 500.
     const other = await plant(a, a.seats.owner.memberId);
 
@@ -285,6 +290,31 @@ describe("the housekeeping (C72 (f))", () => {
     expect(archived.map((x) => x.id)).toEqual([ids[0], ids[1]]);
     expect((await row(a, ids[2]!))?.archivedAt).toBeNull();
     expect((await row(a, other))?.archivedAt).toBeNull();
+  });
+
+  it("ranks and picks once, with the planner's good choices switched off", async () => {
+    await plantPastTheCap();
+    type PlanNode = { "Node Type": string; "Subplan Name"?: string; "Actual Loops": number; Plans?: PlanNode[] };
+    const nodes = (n: PlanNode): PlanNode[] => [n, ...(n.Plans ?? []).flatMap(nodes)];
+    const plan = await withTenant(a.tenantId, { type: "system" }, async (tx) => {
+      // The plans that hide a repeat are off: merge and hash joins, Materialize,
+      // and a Sort wherever an index can give the order instead.
+      await tx.$queryRaw`
+        SELECT set_config(name, 'off', true)
+          FROM unnest(ARRAY['enable_sort', 'enable_incremental_sort', 'enable_mergejoin', 'enable_hashjoin', 'enable_material']) AS name`;
+      // The job's own statement, explained as it runs.
+      let out: { "QUERY PLAN": { Plan: PlanNode }[] }[] = [];
+      const $executeRaw = async (sql: TemplateStringsArray, ...values: unknown[]) => {
+        out = await tx.$queryRaw(Object.assign([`EXPLAIN (ANALYZE, FORMAT JSON) ${sql[0]}`, ...sql.slice(1)], { raw: sql.raw }), ...values);
+        return 0;
+      };
+      await archiveDue({ $executeRaw } as unknown as typeof tx, a.tenantId, now);
+      return out[0]!["QUERY PLAN"][0]!.Plan;
+    });
+    const loops = (is: (n: PlanNode) => boolean) => nodes(plan).filter(is).map((n) => n["Actual Loops"]);
+    expect(loops((n) => n["Node Type"] === "WindowAgg"), "the ranking").toEqual([1]);
+    expect(loops((n) => n["Subplan Name"] === "CTE picked"), "the pick").toEqual([1]);
+    expect(await a.platform.notification.count({ where: { tenantId: a.tenantId, archivedAt: { not: null } } })).toBe(2);
   });
 
   it("deletes a row archived more than 12 months ago and keeps a younger one — writing nothing into the tenant's log", async () => {

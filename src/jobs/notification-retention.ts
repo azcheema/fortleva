@@ -1,4 +1,4 @@
-import { withPlatform, withTenant } from "@/db";
+import { withPlatform, withTenant, type TenantDb } from "@/db";
 
 /**
  * THE INBOX'S HOUSEKEEPING (Phase 5 slice 104; founder decision C72 (f);
@@ -103,25 +103,30 @@ export async function notificationRetentionTenants(now: Date = new Date()): Prom
   );
 }
 
-/** One batch of the archive: by age, or beyond the receiver's newest `KEEP_NEWEST`. */
-const archiveBatch = (tenantId: string, now: Date): Promise<number> =>
-  withTenant(
-    tenantId,
-    { type: "system" },
-    (tx) => tx.$executeRaw`
+/**
+ * One batch of the archive, in one statement (at most `BATCH` rows a call): by
+ * age, or beyond the receiver's newest `KEEP_NEWEST`. Apart from its
+ * transaction so that the dbtest can explain it as it runs.
+ *
+ * RANKED AND PICKED ONCE. The ranking is never joined back to its own table:
+ * on the inner side of a nested loop it is computed again for every row of the
+ * other side. And the pick is `MATERIALIZED`, so that the UPDATE's own join
+ * cannot run it again either. With statistics from before these rows came in,
+ * Postgres expects ONE row and may do both: 503 rows then ran for a minute on
+ * CI (2026-12-25).
+ */
+export const archiveDue = (tx: TenantDb, tenantId: string, now: Date): Promise<number> => tx.$executeRaw`
       WITH ranked AS (
-        SELECT id, row_number() OVER (PARTITION BY receiver_type, receiver_id ORDER BY id DESC) AS n
+        SELECT id, created_at, snoozed_till,
+               row_number() OVER (PARTITION BY receiver_type, receiver_id ORDER BY id DESC) AS n
           FROM notification
          WHERE tenant_id = ${tenantId} AND archived_at IS NULL
-      ), picked AS (
-        SELECT n.id
-          FROM notification n
-          JOIN ranked r ON r.id = n.id
-         WHERE n.tenant_id = ${tenantId}
-           AND n.archived_at IS NULL
-           AND (n.snoozed_till IS NULL OR n.snoozed_till <= ${now})
-           AND (GREATEST(n.created_at, n.snoozed_till) < ${archiveCutoff(now)} OR r.n > ${KEEP_NEWEST})
-         ORDER BY n.id
+      ), picked AS MATERIALIZED (
+        SELECT id
+          FROM ranked
+         WHERE (snoozed_till IS NULL OR snoozed_till <= ${now})
+           AND (GREATEST(created_at, snoozed_till) < ${archiveCutoff(now)} OR n > ${KEEP_NEWEST})
+         ORDER BY id
          LIMIT ${BATCH}
       )
       UPDATE notification
@@ -132,9 +137,13 @@ const archiveBatch = (tenantId: string, now: Date): Promise<number> =>
          -- against a row changed while the statement waited for it, so a
          -- member's snooze landing in that window is not archived away.
          AND (snoozed_till IS NULL OR snoozed_till <= ${now})
-         AND id IN (SELECT id FROM picked)`,
-    { timeoutMs: 30_000, lockTimeoutMs: 5_000 },
-  );
+         AND id IN (SELECT id FROM picked)`;
+
+const archiveBatch = (tenantId: string, now: Date): Promise<number> =>
+  withTenant(tenantId, { type: "system" }, (tx) => archiveDue(tx, tenantId, now), {
+    timeoutMs: 30_000,
+    lockTimeoutMs: 5_000,
+  });
 
 /**
  * One batch of the delete: archived more than `DELETE_AFTER_MONTHS` ago. The
