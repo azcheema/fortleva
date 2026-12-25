@@ -2,10 +2,8 @@
 
 import { PlayIcon, TimerIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Fragment, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { Fragment, useState } from "react";
 
 import { DataTable, EmptyState, Field, InlineEdit, RowActions, SectionCard, type RowAction } from "@/components/semantic";
 import { notifyTimerChanged } from "@/components/shell/timer-pill";
@@ -14,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SHOW_FROM } from "@/components/ui/table-rungs";
+import { useRun } from "@/components/use-run";
 import { canSplitSeconds } from "@/lib/duration";
 import { durationInputText, formatDurationSeconds, type DurationStyle } from "@/lib/format";
+import type { FormResult } from "@/lib/server-actions";
 import { cn } from "@/lib/utils";
 import type { EntryBilling } from "@/modules/time/entries";
 
@@ -75,18 +75,11 @@ export function TimeWeek({
   const t = useTranslations("time.week");
   const tCommon = useTranslations("common");
   const locale = useLocale();
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run: save } = useRun();
 
-  const run = (fn: () => Promise<{ ok: boolean; message: string; caution?: boolean }>) =>
-    start(async () => {
-      const r: { ok: boolean; message: string; caution?: boolean } = await fn().catch(() => ({ ok: false, message: t("failed") }));
-      if (!r.ok) toast.error(r.message);
-      else if (r.caution) toast.warning(r.message);
-      else toast.success(r.message);
-      notifyTimerChanged();
-      router.refresh();
-    });
+  const run = (fn: () => Promise<FormResult>) =>
+    // Either way: a save nobody answered may have gone through.
+    save(() => fn().finally(notifyTimerChanged));
 
   // Slice 110 (C80 (e)): an hour already on an invoice is still edited —
   // never locked (C75 (a)) — and the member is told the invoice does not
@@ -371,7 +364,6 @@ export function TimeWeek({
                             readOnly={e.locked || !e.projectKey}
                             density="table"
                             fit
-                            hiddenInput={false}
                             onCommit={(next) => edit(e, () => updateEntryAction(e.id, { billable: next === "yes" }))}
                           />
                         </TableCell>
@@ -390,7 +382,6 @@ export function TimeWeek({
                               density="table"
                               fit
                               align="end"
-                              hiddenInput={false}
                               inputProps={{ inputMode: "text", pattern: ".*" }}
                               onCommit={(next) => edit(e, () => updateEntryAction(e.id, { durationText: next }))}
                             />

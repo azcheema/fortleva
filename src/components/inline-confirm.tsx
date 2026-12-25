@@ -5,11 +5,18 @@ import { useEffect, useRef, useState } from "react";
 
 import { Pending } from "@/components/semantic/field";
 import { Button } from "@/components/ui/button";
+import { ESCAPE_LOCAL_ATTR } from "@/components/ui/escape-local";
 
 /**
  * Inline confirm (UI.md §5.9): the button becomes "Question? Yes / No"
- * in place — no modal. Esc or focus leaving the group cancels.
+ * in place — no modal. Esc or focus leaving the group cancels, and in a
+ * panel or a dialog Esc closes the question alone (`data-escape-local`).
  * `onConfirm` runs the (server) action; `pending` disables while it runs.
+ *
+ * A PRESS ON ITS BUTTONS MOVES NO FOCUS: Safari, and every browser on an
+ * iPhone, does not focus a button that is pressed but takes the focus from
+ * where it was, and that closed the question before "Yes" had counted
+ * (`visibility-question.tsx`, slice 72; here since slice 139).
  *
  * RESTING WEIGHT AND CONFIRM WEIGHT ARE SEPARATE. `variant` styles the
  * button at rest and defaults to `outline`; `tone` decides the weight of
@@ -77,7 +84,9 @@ export function InlineConfirm({
     <span
       role="group"
       data-slot="inline-confirm"
+      {...{ [ESCAPE_LOCAL_ATTR]: "" }}
       className="inline-flex items-center gap-1 text-xs"
+      onMouseDown={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         if (e.key === "Escape") setAsking(false);
       }}

@@ -7,7 +7,8 @@ import { z } from "zod";
 import { ROLE_TEMPLATES, type TemplateKey } from "@/authz/catalog";
 import { AuthzError } from "@/authz/errors";
 import { handleAuthzRedirect } from "@/authz/redirects";
-import { createRole, deleteRole, setRolePermissions } from "@/members/roles";
+import type { FormResult } from "@/lib/server-actions";
+import { changeRolePermissions, createRole, deleteRole } from "@/members/roles";
 import { requireTenantContext } from "@/members/tenant-context";
 
 export type RoleFormState = { ok: boolean; message: string } | null;
@@ -17,13 +18,13 @@ const uuid = z.uuid();
 const templateKeys = ROLE_TEMPLATES.map((t) => t.templateKey) as [TemplateKey, ...TemplateKey[]];
 
 /** MFA_REQUIRED → step-up/enrolment redirect (role:edit is ✦); other denials inline. */
-async function run(fn: () => Promise<string>): Promise<RoleFormState> {
+async function run(fn: () => Promise<string>): Promise<FormResult> {
   try {
     const message = await fn();
     revalidatePath(PATH);
     return { ok: true, message };
   } catch (e) {
-    handleAuthzRedirect(e, PATH);
+    handleAuthzRedirect(e, PATH, true);
     if (e instanceof AuthzError) return { ok: false, message: e.message };
     throw e;
   }
@@ -38,7 +39,7 @@ const createSchema = z.object({
 export async function createRoleAction(
   _prev: RoleFormState,
   formData: FormData,
-): Promise<RoleFormState> {
+): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("roles");
   const tCommon = await getTranslations("common");
@@ -62,22 +63,28 @@ export async function createRoleAction(
   });
 }
 
-export async function setRolePermissionsAction(
+const codesOf = (formData: FormData, name: "grant" | "revoke") =>
+  z.array(z.string().max(80)).safeParse(formData.getAll(name).map(String));
+
+/** The boxes that were changed, and only those (`useTicks`). */
+export async function changeRolePermissionsAction(
   _prev: RoleFormState,
   formData: FormData,
-): Promise<RoleFormState> {
+): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("roles");
   const tCommon = await getTranslations("common");
   const roleId = uuid.safeParse(formData.get("roleId"));
-  const codes = z.array(z.string().max(80)).safeParse(formData.getAll("codes").map(String));
-  if (!roleId.success || !codes.success) return { ok: false, message: tCommon("invalidInput") };
+  const grant = codesOf(formData, "grant");
+  const revoke = codesOf(formData, "revoke");
+  if (!roleId.success || !grant.success || !revoke.success) return { ok: false, message: tCommon("invalidInput") };
   return run(async () => {
-    const r = await setRolePermissions({
+    const r = await changeRolePermissions({
       tenantId: membership.tenantId,
       actor,
       roleId: roleId.data,
-      codes: codes.data,
+      grant: grant.data,
+      revoke: revoke.data,
     });
     const n = r.granted.length + r.revoked.length;
     return n === 0
@@ -89,7 +96,7 @@ export async function setRolePermissionsAction(
 export async function deleteRoleAction(
   _prev: RoleFormState,
   formData: FormData,
-): Promise<RoleFormState> {
+): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("roles");
   const tCommon = await getTranslations("common");

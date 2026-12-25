@@ -1,9 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +15,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useRun } from "@/components/use-run";
 
 import { setVaultSwitchAction } from "./actions";
 
@@ -57,22 +56,15 @@ export function VaultSwitch({
   const t = useTranslations(`settings.vault.${name}`);
   const tVault = useTranslations("settings.vault");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   const [confirming, setConfirming] = useState(false);
   const focusReturn = useFocusReturn();
 
   const send = (next: boolean) =>
-    start(async () => {
-      const r = await setVaultSwitchAction({ key: name, on: next });
-      setConfirming(false);
-      if (!r.ok) {
-        toast.error(r.message);
-        return;
-      }
-      toast.success(r.message);
-      router.refresh();
-    });
+    void run(
+      () => setVaultSwitchAction({ key: name, on: next }),
+      () => setConfirming(false),
+    );
 
   const id = `vault-switch-${name}`;
   // NOT disabled while a change is pending, only refused: the confirmation

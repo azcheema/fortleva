@@ -125,6 +125,36 @@ describe("updateItemDescription — the compare-and-set actually round-trips", (
   });
 });
 
+describe("getItemDetail — a client's request from before the document was stored with it", () => {
+  it("shows the text the client typed, and the first save keeps it", async () => {
+    const t = await task("Old request");
+    await f.platform.workItem.update({
+      where: { id: t.id },
+      data: { source: "PORTAL", descriptionText: "The form\nis broken\n\nPlease look" },
+    });
+    const { item } = await getItemDetail(ownerCtx(), projectId, t.number);
+    expect(item.description).toEqual(
+      doc(para(text("The form"), { type: "hardBreak" }, text("is broken")), para(text("Please look"))),
+    );
+    expect(item.descriptionToken).toBe(t.token);
+
+    const shown = item.description as { content: unknown[] };
+    const saved = await updateItemDescription(ownerCtx(), t.id, {
+      doc: doc(...shown.content, para(text("Seen"))),
+      baseToken: item.descriptionToken,
+    });
+    const after = (await getItemDetail(ownerCtx(), projectId, t.number)).item;
+    expect(after.descriptionToken).toBe(saved.token);
+    expect(JSON.stringify(after.description)).toContain("Please look");
+  });
+
+  it("invents nothing for a task of the agency's own", async () => {
+    const t = await task("Own task");
+    await f.platform.workItem.update({ where: { id: t.id }, data: { descriptionText: "Search text alone" } });
+    expect((await getItemDetail(ownerCtx(), projectId, t.number)).item.description).toBeNull();
+  });
+});
+
 describe("updateItemDescription — a stale editor is refused, never merged", () => {
   it("refuses a save whose base token is not the stored document, and leaves the stored words alone", async () => {
     const t = await task("Two editors");
@@ -144,6 +174,23 @@ describe("updateItemDescription — a stale editor is refused, never merged", ()
     });
     expect(row.descriptionText).toBe("Mine"); // the refusal wrote nothing
     expect((await getItemDetail(ownerCtx(), projectId, t.number)).item.descriptionToken).toBe(mine.token);
+  });
+
+  it("the same document sent again on the old token — its answer was lost — is a yes, and writes nothing", async () => {
+    const t = await task("Lost answer");
+    const words = doc({ type: "heading", attrs: { level: 2 }, content: [text("Rubrik")] }, para(text("Mine")));
+    const row = () =>
+      f.platform.workItem.findUniqueOrThrow({ where: { id: t.id }, select: { description: true, updatedAt: true } });
+
+    const first = await updateItemDescription(ownerCtx(), t.id, { doc: words, baseToken: t.token });
+    const before = await row();
+    await expect(updateItemDescription(ownerCtx(), t.id, { doc: words, baseToken: t.token })).resolves.toEqual(first);
+    expect(await row()).toEqual(before);
+
+    // …and so for a description that was emptied.
+    const empty = { doc: doc(para()), baseToken: first.token };
+    const cleared = await updateItemDescription(ownerCtx(), t.id, empty);
+    await expect(updateItemDescription(ownerCtx(), t.id, empty)).resolves.toEqual(cleared);
   });
 
   it("two saves racing on the SAME base token: exactly one lands", async () => {

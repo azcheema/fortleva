@@ -423,12 +423,12 @@ export async function setInvoiceSeries(tenantId: string, first: number): Promise
 }
 
 /**
- * Age the vault member's second factor past the vault window (C52): the
- * next visit to the Vault tab finds THE DOOR. Returns how many sessions
- * were aged.
+ * Age the vault member's second factor — past the vault window (C52), unless
+ * told how many minutes: the next visit to the Vault tab finds THE DOOR.
+ * Returns how many sessions were aged.
  */
-export async function ageVaultFactor(tenantId: string, email: string): Promise<number> {
-  const { aged } = await runCli<{ aged: number }>(["age-vault-factor", tenantId, email]);
+export async function ageVaultFactor(tenantId: string, email: string, minutes = 20): Promise<number> {
+  const { aged } = await runCli<{ aged: number }>(["age-vault-factor", tenantId, email, String(minutes)]);
   return aged;
 }
 

@@ -100,8 +100,14 @@ test.describe("portal task page", () => {
     // Nothing typed, nothing to send.
     await expect(send).toBeDisabled();
 
+    // LEFT BY A LINK, HALF-WRITTEN, it is still in the box on the way back.
     const words = `Går det bra att vi ses på fredag? ${Date.now()}`;
     await input.fill(words);
+    await page.locator('[data-slot="page-header"]').getByRole("link").first().click();
+    await page.waitForURL(`**/portal/projects/${seed.projectKey}`, { timeout: 30_000 });
+    await page.locator('[data-slot="portal-task-link"]', { hasText: seed.sharedTaskTitle }).first().click();
+    await page.waitForURL(`**/portal/tasks/${seed.sharedTaskId}`, { timeout: 30_000 });
+    await expect(input).toHaveValue(words);
     await expect(send).toBeEnabled();
     await send.click();
 

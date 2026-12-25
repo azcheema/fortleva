@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { SAVED_VIEW_NAME_MAX, type SavedViewKind } from "@/lib/saved-view-plan";
 
@@ -70,6 +71,7 @@ export function SavedViewControls({
   openHref: (id: string) => string;
 }) {
   const t = useTranslations("savedViews");
+  const failure = useFailureText();
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -113,7 +115,7 @@ export function SavedViewControls({
       }
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(t("failed"));
+      toast.error(failure(e));
     } finally {
       setPending(false);
     }
@@ -178,6 +180,7 @@ function SaveViewDialog({
   onSaved: (id: string) => void;
 }) {
   const t = useTranslations("savedViews");
+  const failure = useFailureText();
   const focusReturn = useFocusReturn();
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
@@ -204,7 +207,7 @@ function SaveViewDialog({
       setError(r.message);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      setError(t("failed"));
+      setError(failure(e));
     }
     setPending(false);
   }

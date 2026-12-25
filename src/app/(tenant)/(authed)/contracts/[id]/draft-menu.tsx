@@ -7,6 +7,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { RowActions } from "@/components/semantic";
+import { useReach } from "@/components/use-reach";
 
 import { deleteContractDraftAction } from "../actions";
 
@@ -19,6 +20,7 @@ import { deleteContractDraftAction } from "../actions";
 export function ContractDraftMenu({ contractId }: { contractId: string }) {
   const t = useTranslations("contracts.draft");
   const router = useRouter();
+  const reach = useReach();
   const [, start] = useTransition();
   return (
     <RowActions
@@ -32,7 +34,7 @@ export function ContractDraftMenu({ contractId }: { contractId: string }) {
           confirm: t("deleteConfirm"),
           onSelect: () =>
             start(async () => {
-              const r = await deleteContractDraftAction(contractId);
+              const r = await reach(() => deleteContractDraftAction(contractId));
               if (!r.ok) {
                 toast.error(r.message);
                 return;

@@ -16,6 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { bookYearEndAction } from "./actions";
@@ -53,7 +54,7 @@ export function BookYearEnd({
 }) {
   const t = useTranslations("invoices.bookkeeping.yearEnd");
   const tCommon = useTranslations("common");
-  const tLines = useTranslations("invoices.lines");
+  const failure = useFailureText();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -74,7 +75,7 @@ export function BookYearEnd({
       setOpen(false);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

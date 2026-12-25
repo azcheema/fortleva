@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
@@ -18,9 +17,10 @@ import {
   softDeleteDocument,
   type CreateUploadResult,
 } from "@/documents/service";
-import { domainBounceOf, orBounce } from "@/lib/bounce";
+import { domainBounceOf, downloadOrBounce } from "@/lib/bounce";
 import type { BounceCode } from "@/lib/bounce-code";
 import { DomainError } from "@/lib/domain-error";
+import type { DownloadAnswer } from "@/lib/download";
 import { safeNext } from "@/lib/safe-next";
 import { messageForError } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
@@ -28,10 +28,9 @@ import { requireTenantContext } from "@/members/tenant-context";
 /**
  * Server actions for files — used by /files and by the client/project
  * Files tabs. Tenant + actor come from the session
- * (requireTenantContext) — never from the form. A refusal is a message
- * for the actions that answer (upload, visibility) and a CODE in `?error=`
- * for the form POSTs that redirect (download, delete, sign-off ask —
- * `orBounce`); MFA denials become step-up navigation.
+ * (requireTenantContext) — never from the form. A refusal is a message, and
+ * for a download pressed before the page's script had run a CODE in
+ * `?error=` (`downloadOrBounce`); MFA denials become step-up navigation.
  */
 
 export type ActionResult<T = undefined> =
@@ -113,7 +112,7 @@ async function guard<T>(path: string, fn: () => Promise<T>): Promise<ActionResul
   try {
     return { ok: true, value: await fn() };
   } catch (e) {
-    handleAuthzRedirect(e, path);
+    handleAuthzRedirect(e, path, true);
     const key = fileErrorKeyOf(e);
     const message = key !== null ? (await getTranslations("files.errors"))(key) : await messageForError(e);
     if (message) return { ok: false, message };
@@ -210,52 +209,48 @@ const returnToOf = (formData: FormData): string => {
   return typeof v === "string" ? safeNext(v, "/files") : "/files";
 };
 
-// The three form POSTs below answer a refusal by sending the member back to
-// `returnTo` with its CODE in `?error=` (`orBounce`) — never the sentence,
-// which a link anyone writes could otherwise put on the page (slice 137).
-
-export async function downloadAction(formData: FormData): Promise<void> {
+// Refused before the page's script had run, it lands back on `returnTo` with the
+// refusal's CODE in `?error=` — never the sentence, which a link anyone writes
+// could otherwise put on the page (slice 137).
+export async function downloadAction(formData: FormData): Promise<DownloadAnswer> {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = returnToOf(formData);
   const { membership, actor } = await requireTenantContext();
-  const { url } = await orBounce(
+  // Off-origin, short-lived, Content-Disposition: attachment (SECURITY.md §5).
+  return downloadOrBounce(
     returnTo,
     () => getDownloadUrl({ tenantId: membership.tenantId, actor }, documentId),
     fileBounceOf,
   );
-  // Off-origin, short-lived, Content-Disposition: attachment (SECURITY.md §5).
-  redirect(url);
+}
+
+/** A press in a row's menu, answered in place: the page it is on may hold a file chosen for upload, or a line half typed. */
+async function fromRowMenu(returnTo: string, fn: () => Promise<unknown>): Promise<ActionResult> {
+  const r = await guard(returnTo, fn);
+  // After a refusal too: the file may be gone, or no longer the client's to
+  // sign, and the row that offered it still says otherwise.
+  revalidatePath(returnTo);
+  return r.ok ? { ok: true, value: undefined } : r;
 }
 
 /**
- * Ask the client to sign a deliverable off (Phase 3, sign-off): a form
- * POST from the row's menu, back to the page it was on, with the code of
- * the service's own refusal — not a DELIVERABLE, not shared, no committed
- * file, an open ask, a standing approval of the newest version: a
- * `domainErrors.*` key, which `fileBounceOf` falls back to.
+ * Ask the client to sign a deliverable off (Phase 3, sign-off). The
+ * service's own refusals — not a DELIVERABLE, not shared, no committed
+ * file, an open ask, a standing approval of the newest version — are
+ * `domainErrors.*` sentences, which `guard` falls back to.
  */
-export async function requestDocumentSignoffAction(formData: FormData): Promise<void> {
+export async function requestDocumentSignoffAction(formData: FormData): Promise<ActionResult> {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = returnToOf(formData);
   const { membership, actor } = await requireTenantContext();
-  await orBounce(
-    returnTo,
-    () => requestDocumentSignoff({ tenantId: membership.tenantId, actor }, documentId),
-    fileBounceOf,
-  );
-  revalidatePath(returnTo);
+  return fromRowMenu(returnTo, () => requestDocumentSignoff({ tenantId: membership.tenantId, actor }, documentId));
 }
 
-export async function deleteDocumentAction(formData: FormData): Promise<void> {
+export async function deleteDocumentAction(formData: FormData): Promise<ActionResult> {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = returnToOf(formData);
   const { membership, actor } = await requireTenantContext();
-  await orBounce(
-    returnTo,
-    () => softDeleteDocument({ tenantId: membership.tenantId, actor }, documentId),
-    fileBounceOf,
-  );
-  revalidatePath(returnTo);
+  return fromRowMenu(returnTo, () => softDeleteDocument({ tenantId: membership.tenantId, actor }, documentId));
 }
 
 const visibilitySchema = z.object({

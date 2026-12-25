@@ -49,12 +49,16 @@ test.describe("PWA shell", () => {
       await page.goto("/home");
       await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /manifest\.webmanifest/);
       await expect(page.locator('meta[name="apple-mobile-web-app-capable"], meta[name="mobile-web-app-capable"]').first()).toHaveCount(1);
-      const registered = await page.evaluate(async () => {
-        if (!("serviceWorker" in navigator)) return "unsupported";
-        const reg = await navigator.serviceWorker.getRegistration("/");
-        return reg ? "registered" : "missing";
-      });
-      expect(["registered", "unsupported"]).toContain(registered);
+      // Polled: the page registers it once its script is there, a moment after the load.
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            if (!("serviceWorker" in navigator)) return "unsupported";
+            const reg = await navigator.serviceWorker.getRegistration("/");
+            return reg ? "registered" : "missing";
+          }),
+        )
+        .toMatch(/^(registered|unsupported)$/);
     });
   });
 });

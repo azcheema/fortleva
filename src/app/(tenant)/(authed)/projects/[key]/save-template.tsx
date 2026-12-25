@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFailureText } from "@/components/use-reach";
+import { isActionRedirect } from "@/lib/action-redirect";
 import { MAX_TEMPLATE_NAME_LENGTH } from "@/lib/template-rules";
 import type { TemplateSaveSummary } from "@/lib/template-rules";
 
@@ -85,6 +87,7 @@ function SaveTemplateDialog({
   const tCommon = useTranslations("common");
   const format = useFormatter();
   const router = useRouter();
+  const failure = useFailureText();
   const focusReturn = useFocusReturn();
   const [summary, setSummary] = useState<TemplateSaveSummary | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -99,16 +102,15 @@ function SaveTemplateDialog({
     let live = true;
     // A thrown read (not a typed refusal) must still end the "Counting…"
     // line — a failure never looks like waiting (the fix review's LOW).
-    templateSaveSummaryAction(projectId).then(
-      (r) => {
+    templateSaveSummaryAction(projectId)
+      .then((r) => {
         if (!live) return;
         if (r.ok) setSummary(r.value);
         else setReadError(r.message);
-      },
-      () => {
-        if (live) setReadError(t("readFailed"));
-      },
-    );
+      })
+      .catch((e) => {
+        if (live && !isActionRedirect(e)) setReadError(t("readFailed"));
+      });
     return () => {
       live = false;
     };
@@ -124,11 +126,12 @@ function SaveTemplateDialog({
     let r: Awaited<ReturnType<typeof saveProjectAsTemplateAction>>;
     try {
       r = await saveProjectAsTemplateAction({ projectId, key: projectKey, name, replace: taken !== null });
-    } catch {
+    } catch (e) {
+      if (isActionRedirect(e)) return;
       // Thrown, not refused: say so, and give the button back (the fix
       // review's LOW — never a dialog stuck on "Saving…").
       setPending(false);
-      setError(t("failed"));
+      setError(failure(e));
       return;
     }
     if (r.ok) {
@@ -147,7 +150,8 @@ function SaveTemplateDialog({
   const anchor = summary ? format.dateTime(new Date(`${summary.anchor}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" }) : "";
 
   return (
-    <Dialog open onOpenChange={(o) => (o ? null : onClose())}>
+    // Never closed while it saves: a refusal is shown in here and nowhere else.
+    <Dialog open onOpenChange={(o) => (o || pending ? null : onClose())}>
       <DialogContent {...focusReturn} className="sm:max-w-md" data-testid="save-template-dialog">
         <DialogHeader>
           <DialogTitle>{t("dialogTitle")}</DialogTitle>

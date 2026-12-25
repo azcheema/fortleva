@@ -8,6 +8,7 @@ import { AuthShell } from "@/app/(tenant)/login/auth-shell";
 import { FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { useFocusHeadingOnChange } from "@/components/use-focus-heading";
+import { useReach } from "@/components/use-reach";
 
 import { setClientSummaryAction } from "./actions";
 
@@ -31,6 +32,7 @@ import { setClientSummaryAction } from "./actions";
  */
 export function SummarySwitchForm({ token, on: initial }: { token: string; on: boolean }) {
   const t = useTranslations("clientSummary");
+  const reach = useReach();
   const [on, setOn] = useState(initial);
   const [dead, setDead] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,18 +47,15 @@ export function SummarySwitchForm({ token, on: initial }: { token: string; on: b
     setBusy(true);
     setError(null);
     setSignIn(false);
-    let result: Awaited<ReturnType<typeof setClientSummaryAction>>;
-    try {
-      result = await setClientSummaryAction(token, !on);
-    } catch {
-      setBusy(false);
-      setError(t("unreachable"));
-      return;
-    }
+    const result = await reach(() => setClientSummaryAction(token, !on));
     setBusy(false);
     if (result.ok) {
       setOn(result.on);
       setChanged(true);
+      return;
+    }
+    if ("unreached" in result) {
+      setError(result.message);
       return;
     }
     if (result.reason === "tooMany") {

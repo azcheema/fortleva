@@ -10,6 +10,7 @@ import { Callout, Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFocusHeadingOnChange } from "@/components/use-focus-heading";
+import { useReach } from "@/components/use-reach";
 
 import { confirmEmailAction } from "./actions";
 import { ConfirmedState } from "./confirmed-state";
@@ -65,6 +66,7 @@ export function ConfirmForm({
 }) {
   const t = useTranslations("auth");
   const router = useRouter();
+  const reach = useReach();
   const [password, setPassword] = useState("");
   const [view, setView] = useState<View>("form");
   const [error, setError] = useState<string | null>(null);
@@ -76,12 +78,10 @@ export function ConfirmForm({
     setBusy(true);
     setError(null);
     setWrongPassword(false);
-    let result: Awaited<ReturnType<typeof confirmEmailAction>>;
-    try {
-      result = await confirmEmailAction(token, password);
-    } catch {
+    const result = await reach(() => confirmEmailAction(token, password));
+    if ("unreached" in result) {
       setBusy(false);
-      setError(t("confirmEmail.unreachable"));
+      setError(result.message);
       return;
     }
     if (result.ok && result.signedIn) {

@@ -6,6 +6,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { RowActions } from "@/components/semantic";
+import { useReach } from "@/components/use-reach";
 
 import { markInvoiceUnpaidAction } from "../actions";
 import { DOWNLOAD_PDF_ID, focusWhenRendered } from "./issue-dialog";
@@ -19,6 +20,7 @@ import { DOWNLOAD_PDF_ID, focusWhenRendered } from "./issue-dialog";
  */
 export function PaidMenu({ invoiceId, label }: { invoiceId: string; label: string }) {
   const t = useTranslations("invoices.payment");
+  const reach = useReach();
   const [, start] = useTransition();
   return (
     <RowActions
@@ -32,7 +34,7 @@ export function PaidMenu({ invoiceId, label }: { invoiceId: string; label: strin
           confirm: t("undoConfirm"),
           onSelect: () =>
             start(async () => {
-              const r = await markInvoiceUnpaidAction(invoiceId);
+              const r = await reach(() => markInvoiceUnpaidAction(invoiceId));
               if (!r.ok) {
                 toast.error(r.message);
                 return;

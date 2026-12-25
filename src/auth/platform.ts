@@ -4,7 +4,6 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins";
-import { nextCookies } from "better-auth/next-js";
 
 import { opsUrl, sessionCookieName } from "@/config";
 import { runtimeClient } from "@/db/client";
@@ -14,6 +13,7 @@ import { platformAuditSink } from "./platform-audit-hooks";
 import { refuseClosedEndpoint } from "./closed-endpoints";
 import { guardFactorEndpoints } from "./factor-guard";
 import { SESSION_ADDITIONAL_FIELDS, USER_ADDITIONAL_FIELDS } from "./index";
+import { nextCookiesPlugin } from "./next-cookies";
 import { passwordChangePlugin } from "./password-change";
 import { enforceAuthRateLimit } from "./rate-limit-hook";
 import { MEMBER_MIN_PASSWORD_LENGTH } from "./recovery-policy";
@@ -212,12 +212,12 @@ export const platformAuth = betterAuth({
   // auditPlugin AFTER twoFactor on purpose, same as the member instance:
   // its after-hooks must observe the FINAL newSession, which is null
   // while a 2FA challenge is pending and set only when sign-in really
-  // completed. Listed before nextCookies, which only serialises cookies.
+  // completed. Listed before nextCookiesPlugin, which only writes cookies.
   plugins: [
     passwordChangePlugin(),
     twoFactor({ issuer: "Fortleva Ops" }),
     auditPlugin(platformAuditSink),
-    nextCookies(),
+    nextCookiesPlugin(),
   ],
   trustedOrigins: [opsUrl.origin],
 });

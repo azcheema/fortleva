@@ -104,7 +104,6 @@ export function LabelsField({
     same: (a, b) => sameIds(a.labels, b.labels),
     adopt: (c) => ({ labels: c.labels, last: { name: c.label.name, verb: c.verb } }),
     announce: (v) => (v.last === null ? "" : t(VERB_KEY[v.last.verb], { name: v.last.name })),
-    failedMessage: t("labels.failed"),
   });
 
   const appliedKey = shown.labels.map((l) => l.id).join("\u0000");

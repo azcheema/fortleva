@@ -51,16 +51,29 @@ function DialogOverlay({
   )
 }
 
-/** --popover surface, 1px hairline, 10px radius, 20px padding, shadow-3. */
+/** A search box filters a list; nothing typed in one is lost by closing it. */
+const isSearch = (target: EventTarget): boolean => target instanceof Element && target.closest('[data-slot="command"]') !== null
+
+/**
+ * --popover surface, 1px hairline, 10px radius, 20px padding, shadow-3.
+ *
+ * ONCE SOMETHING IS FILLED IN, A PRESS BESIDE THE DIALOG NO LONGER CLOSES IT:
+ * it is the one way out that is mostly taken by accident, and it took the
+ * words with it. Cancel, the cross and Escape still do. `filled` is for one
+ * that OPENS with somebody's words in it: a refused reply, come back.
+ */
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  filled = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  filled?: boolean
 }) {
   const t = useTranslations("common")
+  const [filledIn, setFilledIn] = React.useState(filled)
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -71,8 +84,20 @@ function DialogContent({
           className
         )}
         {...props}
+        onInput={(event) => {
+          props.onInput?.(event)
+          if (!isSearch(event.target)) setFilledIn(true)
+        }}
         onEscapeKeyDown={letEscapeThrough(props.onEscapeKeyDown)}
-        onInteractOutside={keepOpenForToasts(props.onInteractOutside)}
+        onInteractOutside={keepOpenForToasts((event) => {
+          props.onInteractOutside?.(event)
+          if (filledIn) event.preventDefault()
+        })}
+        // This component outlives the dialog it draws: the next opening is blank.
+        onCloseAutoFocus={(event) => {
+          setFilledIn(false)
+          props.onCloseAutoFocus?.(event)
+        }}
       >
         {children}
         {showCloseButton && (

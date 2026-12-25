@@ -7,6 +7,8 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { actionFailure } from "@/lib/action-failure";
+import { isActionRedirect } from "@/lib/action-redirect";
 
 import { useVaultFailure } from "./use-vault-failure";
 import { VaultRefusal, vaultCall, type VaultAnswer, type VaultRefusalCode } from "./vault-call";
@@ -86,18 +88,15 @@ export function SecretField({
   const fail = useVaultFailure(failureNamespace);
   // The staff path never rejects (`vaultCall` turns every failure into a
   // code); a SERVER ACTION does — the network, a server error, an ended
-  // session's redirect (which the router follows by itself either way). So
-  // a rejection here is a refusal too, or the eye would stay busy for good
-  // (slice 91's code review).
+  // session. So a rejection here is a refusal too, or the eye would stay busy
+  // for good (slice 91's code review).
   const fetchField = async (kind: "reveal" | "copy"): Promise<VaultAnswer<{ value: string }>> => {
     if (!call) return vaultCall<{ value: string }>(credentialId, kind, field);
     try {
       return await call(kind, field);
     } catch (e) {
-      // An ended session's redirect is Next's own error (its digest says
-      // so): "signed out", which refreshes — not "something went wrong".
-      const digest = typeof e === "object" && e !== null ? (e as { digest?: unknown }).digest : undefined;
-      return { ok: false, error: typeof digest === "string" && digest.startsWith("NEXT_REDIRECT") ? "SIGNED_OUT" : "SERVER" };
+      // An ended session says where to sign in, not "something went wrong".
+      return { ok: false, error: isActionRedirect(e) || actionFailure(e) === "signedOut" ? "SIGNED_OUT" : "SERVER" };
     }
   };
   const [value, setValue] = useState<string | null>(null);

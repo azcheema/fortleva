@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
-import { field, has, runForm, type FormResult } from "@/lib/server-actions";
+import { field, has, runForm, strictDateField, type FormResult } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
 import {
   ASSET_FIELDS,
+  ASSET_TYPES,
   createAsset,
   deleteAsset,
   isAssetStatus,
@@ -42,34 +43,17 @@ const ctxOf = async () => {
 const pathOf = (clientId: string) => `/clients/${clientId.toLowerCase()}/assets`;
 
 /**
- * The posted `field.<key>` values — only the keys `type` has. A row whose
- * type select just changed still posts its OLD type's inputs; those are the
- * facts the type change drops, so they are not passed on (the service
- * would refuse a key the new type does not have).
+ * The posted `field.<key>` values: of the type the add form chose, or — a row
+ * saves one fact and does not say its type — of any type. The service holds a
+ * fact to the type the asset has.
  */
-function fieldsOf(formData: FormData, type: AssetType): Record<string, string> {
+function fieldsOf(formData: FormData, ...types: AssetType[]): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const { key } of ASSET_FIELDS[type]) {
-    const v = formData.get(`field.${key}`);
-    if (typeof v === "string") out[key] = v;
+  for (const { key } of types.flatMap((type) => ASSET_FIELDS[type])) {
+    const v = field(formData, `field.${key}`);
+    if (v !== null) out[key] = v;
   }
   return out;
-}
-
-/**
- * A posted `<input type="date">`: blank is no date; a real `YYYY-MM-DD` is
- * that day at UTC midnight; ANYTHING ELSE is `undefined`, which the actions
- * refuse. `dateField` reads an unparseable value as blank — and a browser's
- * date input takes a five-digit year — so a typo would have CLEARED the
- * stored date and said "Saved" (the code review). The service then holds
- * the year to 2000–2199.
- */
-function dayOf(formData: FormData, name: string): Date | null | undefined {
-  const v = field(formData, name);
-  if (v === null || v === "") return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
-  const d = new Date(`${v}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? undefined : d;
 }
 
 /** "Renews by itself": yes, no, or not known. */
@@ -81,7 +65,7 @@ export async function createAssetAction(_prev: FormResult | null, formData: Form
   // Where the asset hangs: the client as a whole ("") or one of its projects.
   const where = field(formData, "projectId") ?? "";
   const projectId = where === "" ? null : uuid.safeParse(where);
-  const expiresAt = dayOf(formData, "expiresAt");
+  const expiresAt = strictDateField(formData, "expiresAt");
   if (!clientId.success || !isAssetType(type) || (projectId !== null && !projectId.success) || expiresAt === undefined) {
     return invalid();
   }
@@ -115,12 +99,12 @@ export async function createAssetAction(_prev: FormResult | null, formData: Form
 export async function updateAssetAction(formData: FormData): Promise<FormResult> {
   const clientId = uuid.safeParse(formData.get("clientId"));
   const assetId = uuid.safeParse(formData.get("assetId"));
-  const type = field(formData, "type");
-  const expiresAt = dayOf(formData, "expiresAt");
-  if (!clientId.success || !assetId.success || !isAssetType(type) || expiresAt === undefined) return invalid();
+  const type = has(formData, "type") ? field(formData, "type") : undefined;
+  const expiresAt = strictDateField(formData, "expiresAt");
+  if (!clientId.success || !assetId.success || (type !== undefined && !isAssetType(type)) || expiresAt === undefined) return invalid();
   const ctx = await ctxOf();
   const tCommon = await getTranslations("common");
-  const patch: { -readonly [K in keyof AssetPatch]: AssetPatch[K] } = { type, fields: fieldsOf(formData, type) };
+  const patch: { -readonly [K in keyof AssetPatch]: AssetPatch[K] } = { type, fields: fieldsOf(formData, ...ASSET_TYPES) };
   if (has(formData, "name")) patch.name = field(formData, "name") ?? "";
   if (has(formData, "provider")) patch.provider = field(formData, "provider");
   if (has(formData, "identifier")) patch.identifier = field(formData, "identifier");

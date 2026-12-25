@@ -48,7 +48,7 @@ const invalid = async (): Promise<FormResult> => ({
   message: (await getTranslations("common"))("invalidInput"),
 });
 
-// ── Company card (AutoForm posts the whole card; the service writes what changed) ──
+// ── Company card (AutoForm posts the field that was changed) ──
 
 export async function updateClientCardAction(formData: FormData): Promise<FormResult> {
   const clientId = uuid.safeParse(formData.get("clientId"));
@@ -388,6 +388,11 @@ export async function createServiceAction(
   const t = await getTranslations("clients.services");
   const kind = kindOf(field(formData, "kind")) ?? "ONE_TIME";
   const billingInterval = intervalOf(field(formData, "billingInterval"));
+  // The form asks the interval and the renewal date for a recurring agreement
+  // only. A post where the two disagree is one whose kind select had fallen
+  // back to its first option: a ONE-TIME agreement was saved as a monthly one,
+  // and would have been invoiced every month.
+  if (kind === "RECURRING" ? billingInterval === null : billingInterval !== null || renewsAt !== null) return invalid();
   const projectRaw = field(formData, "projectId");
   const projectId = projectRaw && uuid.safeParse(projectRaw).success ? projectRaw : null;
   const name = field(formData, "name") ?? "";
@@ -411,9 +416,11 @@ export async function createServiceAction(
 }
 
 /**
- * An agreement's read-first row (slice 113; AutoForm posts the whole row):
- * only the fields the form posted are patched (`has`), a malformed date or
- * an unknown interval is refused, and the service audits what changed.
+ * An agreement's read-first row (slice 113): only the field the form posted is
+ * patched (`has`), a malformed date or an unknown interval is refused, and the
+ * service audits what changed. The row used to post every field, and put back
+ * what the page was drawn with: a renewal date the job has moved on since, an
+ * end date the row's menu wrote.
  * The KIND is not editable here (set when the agreement is added — the
  * code review's low: a select saving on change would clear a recurring
  * agreement's date on one keystroke), so a posted `kind` is ignored.
@@ -433,21 +440,9 @@ export async function updateAgreementAction(formData: FormData): Promise<FormRes
   if (has(formData, "name")) patch.name = field(formData, "name") ?? "";
   if (interval !== undefined) patch.billingInterval = interval;
   if (has(formData, "priceExVat")) patch.priceExVat = field(formData, "priceExVat");
-  // The currency select draws the workspace's default for an agreement that
-  // has none, so it is patched only when the member changed it — never a
-  // currency nobody chose, written by a save of another field (the re-check's
-  // low: it would also start showing a shared agreement's price in the portal).
-  if (has(formData, "currency") && field(formData, "currency") !== field(formData, "currencyWas")) patch.currency = field(formData, "currency");
-  // The renewal date MOVES ON BY ITSELF (the renewal job), so a page loaded
-  // before a move posts the OLD date with every save of the row — which would
-  // put the date back and drop its anchor (the design review's M3). The row
-  // posts the date it was drawn with (`renewsAtWas`); only a date the member
-  // actually changed is patched.
-  if (has(formData, "renewsAt") && field(formData, "renewsAt") !== field(formData, "renewsAtWas")) patch.renewsAt = renewsAt;
-  // Ending writes the end date from the row's menu, so the same rule: only a
-  // date the member changed (the code review's low — a page loaded before an
-  // End posted the old, empty date back over the day it ended).
-  if (has(formData, "endsAt") && field(formData, "endsAt") !== field(formData, "endsAtWas")) patch.endsAt = endsAt;
+  if (has(formData, "currency")) patch.currency = field(formData, "currency");
+  if (has(formData, "renewsAt")) patch.renewsAt = renewsAt;
+  if (has(formData, "endsAt")) patch.endsAt = endsAt;
   const r = await runForm(path(clientId.data), async () => {
     await updateService(ctx, serviceId.data, patch);
     return tCommon("saved");

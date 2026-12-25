@@ -156,15 +156,17 @@ export async function removeRole(input: {
 }
 
 /**
- * member:manage_roles ✦ — make the member's role set exactly `roleIds`
- * (the /members roles editor). Each add and each removal runs the full
- * guard set; the whole diff is one transaction.
+ * member:manage_roles ✦ — the CHANGES made to a member's roles (the /members
+ * roles editor), and nothing else: `useTicks` says why the screen never sends
+ * the whole set. Each add and each removal runs the full guard set; all of
+ * them are one transaction.
  */
-export async function setMemberRoles(input: {
+export async function changeMemberRoles(input: {
   tenantId: string;
   actor: MemberActor;
   memberId: string;
-  roleIds: readonly string[];
+  add: readonly string[];
+  remove: readonly string[];
 }): Promise<{ added: string[]; removed: string[] }> {
   return runGuarded(input.tenantId, input.actor, async (tx) => {
     await requireAccess(tx, input.tenantId, input.actor, "member:manage_roles");
@@ -178,19 +180,18 @@ export async function setMemberRoles(input: {
         })
       ).map((r) => r.roleId),
     );
-    const wanted = new Set(input.roleIds);
     const added: string[] = [];
     const removed: string[] = [];
     // Additions first: the last-owner invariant counts OTHER holders, so
     // order is irrelevant to it, and a member swapping roles is never
     // momentarily role-less.
-    for (const roleId of wanted) {
+    for (const roleId of new Set(input.add)) {
       if (!current.has(roleId) && (await assignRoleInTx(tx, input.tenantId, input.actor, input.memberId, roleId))) {
         added.push(roleId);
       }
     }
-    for (const roleId of current) {
-      if (!wanted.has(roleId) && (await removeRoleInTx(tx, input.actor, input.memberId, roleId))) {
+    for (const roleId of new Set(input.remove)) {
+      if (current.has(roleId) && (await removeRoleInTx(tx, input.actor, input.memberId, roleId))) {
         removed.push(roleId);
       }
     }

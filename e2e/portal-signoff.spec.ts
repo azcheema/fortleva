@@ -33,6 +33,7 @@ import { CONTACT_STORAGE_STATE, STORAGE_STATE, requireSeed, resetNotifications, 
  */
 
 const seed = requireSeed();
+const HAS_R2 = Boolean(process.env["R2_BUCKET"]);
 const NOTE = `Gör logotypen större ${seed.tenantSlug.slice("e2e-".length)}`;
 
 async function contactPage(browser: Browser) {
@@ -86,6 +87,19 @@ test.describe("portal sign-off", () => {
       const deliverableAsk = card.locator('[data-slot="portal-action-item"][data-kind="deliverable"]');
       await expect(versionAsk).toBeVisible();
       await expect(deliverableAsk).toBeVisible();
+
+      // ── The file first, on the page it is answered on: a saved file left
+      //    every action after it going to the storage's address, and nothing
+      //    could be signed off before a reload (`toDownload`). Without a
+      //    bucket nobody mints the address, and the row says so. ─────────
+      const row = page.locator('[data-slot="portal-project-files"] [data-slot="portal-file"]', {
+        hasText: seed.deliverableDocName,
+      });
+      const saved = HAS_R2 ? page.waitForEvent("download") : null;
+      await row.getByRole("button", { name: `Download ${seed.deliverableDocName}` }).click();
+      if (saved) await saved;
+      else await expect(row.getByRole("alert")).toBeVisible({ timeout: 30_000 * SLOW });
+
       // The card LINKS to the control (one per subject, on an element
       // that stays); "Review" jumps to the rail entry.
       await versionAsk.getByRole("link", { name: "Review" }).click();
@@ -114,9 +128,6 @@ test.describe("portal sign-off", () => {
       // ── Request changes on the deliverable, on its file row: the
       //    words first. Cancel returns focus to the button; the send
       //    button is dead until something is written. ─────────────────
-      const row = page.locator('[data-slot="portal-project-files"] [data-slot="portal-file"]', {
-        hasText: seed.deliverableDocName,
-      });
       await row.getByTestId("portal-signoff-changes").click();
       const note = row.getByLabel("What should change?");
       await expect(note).toBeFocused();
@@ -125,6 +136,11 @@ test.describe("portal sign-off", () => {
       await expect(row.getByTestId("portal-signoff-changes")).toBeFocused();
       await row.getByTestId("portal-signoff-changes").click();
       await row.getByLabel("What should change?").fill(NOTE);
+      // LEFT BY A LINK, NOT SENT, it is there, and open, on the way back.
+      await page.locator('[data-slot="page-header"]').getByRole("link").first().click();
+      await expect(page).toHaveURL(/\/portal$/, { timeout: 30_000 * SLOW });
+      await page.goBack();
+      await expect(row.getByLabel("What should change?")).toHaveValue(NOTE, { timeout: 30_000 * SLOW });
       await row.getByTestId("portal-signoff-send").click();
       await expect(row.locator('[data-slot="portal-signoff"]')).toHaveAttribute("data-status", "CHANGES_REQUESTED", {
         timeout: 30_000 * SLOW,

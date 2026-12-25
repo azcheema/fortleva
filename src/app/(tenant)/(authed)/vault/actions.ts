@@ -67,8 +67,8 @@ const ALL_SECRET_KEYS = new Set(Object.values(SECRET_FIELDS).flat());
 function secretsOf(formData: FormData): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of ALL_SECRET_KEYS) {
-    const v = formData.get(`secret.${key}`);
-    if (typeof v === "string") out[key] = v;
+    const v = field(formData, `secret.${key}`);
+    if (v !== null) out[key] = v;
   }
   return out;
 }
@@ -134,13 +134,17 @@ export async function replaceCredentialSecretAction(_prev: FormResult | null, fo
   const t = await getTranslations("vault");
   const totpText = field(formData, "totp") ?? "";
   const totp = has(formData, "removeTotp") ? null : totpText.trim() === "" ? undefined : totpText;
+  let change: "made" | "same" | "blank" = "made";
   const r = await runForm(path, async () => {
-    await replaceCredentialSecret(ctx, credentialId.data, {
+    ({ change } = await replaceCredentialSecret(ctx, credentialId.data, {
       secret: secretsOf(formData),
       ...(totp === undefined ? {} : { totp }),
-    });
+    }));
     return t("secret.changed");
   });
+  // Blank fields, or the very same values, change nothing: said as a refusal, so
+  // the dialog stays open and nobody leaves believing an old password is gone.
+  if (r.ok && change !== "made") return { ok: false, message: t(change === "same" ? "secret.same" : "secret.unchanged") };
   if (r.ok) revalidatePath(path);
   return r;
 }

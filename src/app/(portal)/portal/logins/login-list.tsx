@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { fieldLabelKey, isMultilineSecret } from "@/app/(tenant)/(authed)/vault/vault-shape";
 import { Button } from "@/components/ui/button";
 import { SecretField, type SecretFieldCall } from "@/components/vault/secret-field";
+import { actionFailure } from "@/lib/action-failure";
+import { isActionRedirect } from "@/lib/action-redirect";
 
 import { lookAtLoginAction, lookAtSealedLoginAction } from "./actions";
 
@@ -47,11 +49,22 @@ export function PortalLoginList({
   );
 }
 
+const CODE_OF = { signedOut: "SIGNED_OUT", updated: "UPDATED", unreachable: "NETWORK", server: "SERVER" } as const;
+
 function PortalLogin({ login, kind }: { login: PortalLoginRow; kind: "shown" | "sealed" }) {
   const t = useTranslations("portal.logins.row");
   const tVault = useTranslations("vault");
-  const call: SecretFieldCall = (look, field) =>
-    kind === "shown" ? lookAtLoginAction(login.id, field, look) : lookAtSealedLoginAction(login.id, field, look);
+  const call: SecretFieldCall = async (look, field) => {
+    try {
+      if (kind === "shown") return await lookAtLoginAction(login.id, field, look);
+      return await lookAtSealedLoginAction(login.id, field, look);
+    } catch (e) {
+      if (isActionRedirect(e)) throw e;
+      // The field takes a code, not a sentence: it says each one in this
+      // page's own words.
+      return { ok: false, error: CODE_OF[actionFailure(e)] };
+    }
+  };
   return (
     <li className="flex flex-col gap-2 px-4 py-3" data-testid="portal-login" data-name={login.name}>
       <div className="flex min-w-0 items-center gap-2">

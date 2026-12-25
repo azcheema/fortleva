@@ -2,9 +2,11 @@
 
 import { DownloadIcon, EyeOffIcon, FileChartColumnIcon, PencilIcon, SendIcon, Trash2Icon } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
+import { DownloadForm } from "@/components/download-form";
 import { DataTable, Field, FormMessage, RowActions, VisibilityBadge, visibilityRowCue, type RowAction } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,10 +22,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { HIDE_FROM } from "@/components/ui/table-rungs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 import { afterClosingLayers } from "@/lib/after-closing-layers";
 import { bytesParts } from "@/lib/format";
-import type { FormResult } from "@/lib/server-actions";
 import { cn } from "@/lib/utils";
 
 import { downloadAction } from "../../../files/actions";
@@ -197,7 +199,7 @@ function ReportRow({
   }
   const download = t("download", { name: row.name });
   const downloadButton = (
-    <form action={downloadAction}>
+    <DownloadForm action={downloadAction} says="toast">
       <input type="hidden" name="documentId" value={row.id} />
       <input type="hidden" name="returnTo" value={`/clients/${clientId}/reports`} />
       <Tooltip>
@@ -208,7 +210,7 @@ function ReportRow({
         </TooltipTrigger>
         <TooltipContent>{download}</TooltipContent>
       </Tooltip>
-    </form>
+    </DownloadForm>
   );
 
   return (
@@ -364,7 +366,7 @@ function EditForm({
 }) {
   const t = useTranslations("clients.reports.edit");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(editReportAction, null);
+  const [state, action, pending] = useFormAction(editReportAction);
   const [month, setMonth] = useState(row.month.slice(0, 7));
   const [name, setName] = useState(row.name);
 
@@ -376,17 +378,7 @@ function EditForm({
   }, [state, onDone]);
 
   return (
-    <form
-      onSubmit={(e) => {
-        // NOT a `<form action>`: React 19 resets one after EVERY action, a
-        // refusal included (AGENTS.md's standing trap).
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        startTransition(() => action(fd));
-      }}
-      className="flex flex-col gap-4"
-      data-testid="edit-report-form"
-    >
+    <ActionForm action={action} answer={state} saved="keep" className="flex flex-col gap-4" data-testid="edit-report-form">
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="documentId" value={row.id} />
       <input type="hidden" name="month" value={month} />
@@ -414,6 +406,6 @@ function EditForm({
           {pending ? t("submitting") : t("submit")}
         </Button>
       </DialogFooter>
-    </form>
+    </ActionForm>
   );
 }

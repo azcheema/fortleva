@@ -2,6 +2,7 @@ import { record } from "@/audit/record";
 import { assertInScope, isAuthorized } from "@/authz/authorize";
 import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
+import { amountText } from "@/lib/amount";
 import { dateColumn, isoDateOf, localDateString, monthStartOf } from "@/lib/duration";
 import { fail } from "@/lib/domain-error";
 import { emit } from "@/notify/emit";
@@ -98,10 +99,9 @@ const toView = (r: Row): BudgetView => ({
   status: r.status,
 });
 
-const AMOUNT_RE = /^\d{1,10}(?:[.,]\d{1,2})?$/;
 const normalizeAmount = (raw: string): string => {
-  const s = raw.trim().replace(",", ".");
-  if (!AMOUNT_RE.test(s) || Number(s) <= 0) fail("INVALID_INPUT", "amount must be a positive number");
+  const s = amountText(raw);
+  if (s === null || Number(s) <= 0) return fail("INVALID_INPUT", "amount must be a positive number");
   return s;
 };
 const normalizeThresholds = (t: readonly number[] | undefined): number[] => {

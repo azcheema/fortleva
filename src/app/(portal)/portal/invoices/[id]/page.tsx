@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getLocale, getTimeZone, getTranslations } from "next-intl/server";
 
+import { DownloadForm } from "@/components/download-form";
 import { Callout, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { isUuid } from "@/db/context";
@@ -130,13 +131,13 @@ export default async function PortalInvoicePage({
             </dl>
             {/* The PDF: a form post, never a link — the download is audited
                 and its link is minted on the way (`files/file-list.tsx`). */}
-            <form action={downloadInvoiceAction} className="mt-4">
+            <DownloadForm action={downloadInvoiceAction} says="here" className="mt-4">
               <input type="hidden" name="invoiceId" value={invoice.id} />
               <Button type="submit" variant="outline" size="sm" data-testid="portal-invoice-download">
                 <DownloadIcon aria-hidden="true" />
                 {t("download")}
               </Button>
-            </form>
+            </DownloadForm>
           </SectionCard>
 
           {open && payment && (payment.payLink || payment.bank) ? (

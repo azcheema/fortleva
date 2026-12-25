@@ -259,11 +259,11 @@ test.describe("document visibility", () => {
     const sweeps = () =>
       page.evaluate(() => (window as unknown as { __sweeps?: number }).__sweeps ?? -1);
 
-    // The exact string the failure path produces (files.errors.visibilityFailed).
+    // The words for an answer that is not the action's (common.failure.unreachable).
     // Asserting the TEXT is what makes this test its own name: a future
     // change that reported success on a failed flip would otherwise keep
     // it green while the product told the user the opposite of the truth.
-    const expected = "Could not change visibility";
+    const expected = "The connection failed before we heard back";
     try {
       await expect.poll(async () => (await seen()).some((t) => t.text.includes(expected))).toBe(true);
     } catch (error) {

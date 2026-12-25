@@ -6,14 +6,12 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 import { auth } from "@/auth";
-import { requireMemberSession } from "@/auth/session";
+import { getMemberSession, requireMemberSession } from "@/auth/session";
 import { LOCALES } from "@/i18n/config";
 import { runForm, type FormResult } from "@/lib/server-actions";
 import { recordOwnProfileChange, setOwnTimezone } from "@/members/profile";
 import { requireTenantContext } from "@/members/tenant-context";
 import { TIMEZONES } from "@/preferences/config";
-
-export type LocaleFormState = { ok: boolean; message: string } | null;
 
 const schema = z.object({
   locale: z.union([z.literal(""), z.enum(LOCALES)]),
@@ -27,9 +25,9 @@ const schema = z.object({
  * updateUser so the session cache sees the new value at once.
  */
 export async function setLocaleAction(
-  _prev: LocaleFormState,
+  _prev: FormResult | null,
   formData: FormData,
-): Promise<LocaleFormState> {
+): Promise<FormResult> {
   await requireMemberSession();
   const t = await getTranslations("account.language");
   const parsed = schema.safeParse({ locale: formData.get("locale") ?? "" });
@@ -66,7 +64,8 @@ const nameSchema = z.object({
  * updateUser so the session cache sees it immediately, then records
  * member.profile_updated in the active tenant's own log — the name is
  * what colleagues see, so its change belongs in the record they can
- * read. Field names only in the metadata, never the value.
+ * read. Field names only in the metadata, never the value. The name they
+ * already have is not a change: nothing is written, nothing recorded.
  */
 export async function setNameAction(
   _prev: FormResult | null,
@@ -78,8 +77,10 @@ export async function setNameAction(
   if (!parsed.success) return { ok: false, message: t("invalid") };
 
   return runForm("/account", async () => {
-    await auth.api.updateUser({ headers: await headers(), body: { name: parsed.data.name } });
-    await recordOwnProfileChange({ tenantId: membership.tenantId, actor }, "name");
+    if ((await getMemberSession())?.user.name !== parsed.data.name) {
+      await auth.api.updateUser({ headers: await headers(), body: { name: parsed.data.name } });
+      await recordOwnProfileChange({ tenantId: membership.tenantId, actor }, "name");
+    }
     revalidatePath("/", "layout");
     return t("saved");
   });

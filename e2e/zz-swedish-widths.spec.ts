@@ -223,15 +223,10 @@ test.describe("swedish · widths", () => {
     // Signed-out stops render no table and have no member whose language
     // could be switched, so they are not this walk's business.
     //
-    // NOR IS `expectsFailure`, and the reason is worth stating because it
-    // is the one place a shared stop list bites: `error-boundary` reaches
-    // its state by clicking a button it names in ENGLISH ("Download"), so
-    // in Swedish the click waits for a control that does not exist and
-    // takes the whole walk's budget with it — measured, 600 s. It also
-    // renders an error boundary, which has no table, so nothing is lost
-    // by leaving it to the English walk. Every other `drive` in the list
-    // is already locale-agnostic (a keystroke, a test id), and one that
-    // is not can never be walked here.
+    // NOR IS `expectsFailure`: an error boundary has no table. Every `drive`
+    // in the list is locale-agnostic (a keystroke, a test id): one that names
+    // a control in ENGLISH waits here for something that does not exist, and
+    // takes the whole walk's budget with it — measured, 600 s.
     // `session` stops are skipped for a THIRD reason, added with the
     // portal (2026-09-21): `setLanguage` below switches the MEMBER's
     // language, and a contact's comes from `Contact.locale`, so walking

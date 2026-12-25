@@ -22,7 +22,7 @@ import { decidePortalVersion } from "@/projects/portal-signoff";
  * a MEMBER session, so an action that took its identity from anywhere
  * else would let a member inside View-as stamp a claim in their client's
  * name. It cannot: no contact session is found on a member request and
- * the call redirects to `/portal/login`. Since this slice the member
+ * the call ends there, refused as signed out. Since this slice the member
  * planes also render the surface `inert`, so the button is not even
  * reachable there — but that is a courtesy on top of the mechanism, not
  * the mechanism.

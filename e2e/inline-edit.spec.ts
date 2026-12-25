@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { isActionPost } from "./fixtures/actions";
+import { typeDay } from "./fixtures/keys";
 import { readMilestone, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -12,12 +13,13 @@ import { readMilestone, requireSeed, type E2ESeed } from "./fixtures/tenant";
  * committed by Enter, and — the part that would have been catastrophic
  * to get wrong — that editing ONE field does not erase the others.
  *
- * That last one is hazard H1. `<AutoForm>` posts the whole FormData and
- * `updateMilestoneAction` used to read an absent field as an erase, so
- * a name edit that unmounted the date control would have silently
- * blanked the due date and reset the visibility to INTERNAL. Two
- * mitigations shipped — a hidden input at rest, and `has()` guards in
- * the action — and this spec is the regression gate for both.
+ * That last one is hazard H1, and it has bitten from both sides. An
+ * action read an absent field as an erase, so a name edit could have
+ * blanked the due date and reset the visibility. The cure for that sent
+ * the whole row every time — and with it whatever the page had been
+ * drawn with, so a name edit gave a client back a milestone somebody had
+ * made private meanwhile. Now a save carries the field that was changed
+ * and nothing else (UI.md §5.10), and this spec is the gate for both.
  *
  * Every fixture row lives in the throwaway "e2e-" tenant, and the test
  * restores the name it borrowed so the sweep photographs the fixture as
@@ -102,8 +104,8 @@ test.describe("inline edit", () => {
     await tabTo(page, trigger);
     await page.keyboard.press("Enter");
 
-    // Exactly one control, carrying the field name the action reads —
-    // and the hidden twin is gone, or FormData.get() would return it.
+    // Exactly one control, carrying the field name the action reads, and
+    // no hidden twin beside it.
     const field = nameField(row);
     await expect(field).toHaveCount(1);
     await expect(field).toBeFocused();
@@ -124,11 +126,8 @@ test.describe("inline edit", () => {
     // The due date is compared as a CALENDAR DAY, not as an instant, and
     // that is the honest comparison rather than a weakened one: the
     // control is an `<input type="date">`, so the field's precision has
-    // always been the day. The fixture seeds `Date.now() - 14d`, which
-    // carries a time of day; the first save through this form normalises
-    // it to midnight — exactly as the always-mounted date input did
-    // before the pass. Losing the DAY, or the visibility, would be the
-    // erase H1 is about, and neither happens.
+    // always been the day. Losing the DAY, or the visibility, would be
+    // the erase H1 is about, and neither happens.
     const after = await readMilestone(seed.datedMilestoneId);
     expect(after.name).toBe(edited);
     expect(after.dueAt?.slice(0, 10)).toBe(before.dueAt?.slice(0, 10));
@@ -136,8 +135,8 @@ test.describe("inline edit", () => {
     expect(posts()).toBeGreaterThan(0);
 
     // Put the fixture back the way the sweep expects to photograph it —
-    // and, because the value is now normalised, assert the second edit
-    // leaves the other two columns BYTE-identical.
+    // and assert the second edit leaves the other two columns
+    // BYTE-identical.
     const restored = page.waitForResponse((res) => isActionPost(res.request()));
     await tabTo(page, nameTrigger(rowFor(page, edited)));
     await page.keyboard.press("Enter");
@@ -149,6 +148,124 @@ test.describe("inline edit", () => {
     const settled = await readMilestone(seed.datedMilestoneId);
     expect(settled.dueAt).toBe(after.dueAt);
     expect(settled.visibility).toBe(after.visibility);
+  });
+
+  test("a name edited on a page from before a milestone was made private leaves it private", async ({ page, context }) => {
+    const original = (await readMilestone(seed.datedMilestoneId)).name;
+    const visibilityOf = async () => (await readMilestone(seed.datedMilestoneId)).visibility;
+    const saves = (p: Page) => p.waitForResponse((res) => isActionPost(res.request()));
+    await page.goto(`/projects/${seed.projectKey}/timeline`);
+    await expect(nameTrigger(rowFor(page, original))).toBeVisible();
+
+    // Somebody else, or the same person in another tab.
+    const elsewhere = await context.newPage();
+    const choose = async (value: "INTERNAL" | "CLIENT_VISIBLE") => {
+      await elsewhere.goto(`/projects/${seed.projectKey}/timeline`);
+      const row = rowFor(elsewhere, (await readMilestone(seed.datedMilestoneId)).name);
+      await row.getByRole("button", { name: /^Edit Visibility, currently / }).click();
+      const saved = saves(elsewhere);
+      await row.locator('select[name="visibility"]').selectOption(value);
+      await saved;
+      await expect.poll(visibilityOf).toBe(value);
+    };
+    await choose("INTERNAL");
+
+    try {
+      // This page still says the client can see it.
+      const row = rowFor(page, original);
+      await expect(row.locator("[data-slot=visibility-badge]")).toHaveAttribute("data-visibility", "CLIENT_VISIBLE");
+      const saved = saves(page);
+      await nameTrigger(row).click();
+      await page.keyboard.type(`${original} ab`);
+      await page.keyboard.press("Enter");
+      await saved;
+      await expect.poll(async () => (await readMilestone(seed.datedMilestoneId)).name).toBe(`${original} ab`);
+      expect(await visibilityOf()).toBe("INTERNAL");
+      // The answer brings the page up to date, so nobody shares by mistake.
+      await expect(rowFor(page, `${original} ab`).locator("[data-slot=visibility-badge]")).toHaveAttribute(
+        "data-visibility",
+        "INTERNAL",
+      );
+    } finally {
+      await choose("CLIENT_VISIBLE");
+      const row = rowFor(elsewhere, `${original} ab`);
+      if (await row.count()) {
+        const restored = saves(elsewhere);
+        await nameTrigger(row).click();
+        await elsewhere.keyboard.type(original);
+        await elsewhere.keyboard.press("Enter");
+        await restored;
+      }
+      await elsewhere.close();
+    }
+  });
+
+  test("a save that does not go through keeps the words, puts a choice back, and rides along with nothing", async ({
+    page,
+    context,
+  }) => {
+    const before = await readMilestone(seed.datedMilestoneId);
+    await page.goto(`/projects/${seed.projectKey}/timeline`);
+    const row = rowFor(page, before.name);
+    const badge = row.locator("[data-slot=visibility-badge]");
+    await expect(badge).toHaveAttribute("data-visibility", "CLIENT_VISIBLE");
+
+    await context.setOffline(true);
+    await row.getByRole("button", { name: /^Edit Visibility, currently / }).click();
+    await row.locator('select[name="visibility"]').selectOption("INTERNAL");
+    await expect(page.getByText(/The connection failed before we heard back/).first()).toBeVisible();
+    // The row may not claim to be private while the client can see it.
+    await expect(badge).toHaveAttribute("data-visibility", "CLIENT_VISIBLE");
+    await nameTrigger(row).click();
+    await page.keyboard.type("Words nobody took");
+    await page.keyboard.press("Enter");
+    await expect(row.getByRole("button", { name: /, not saved: Words nobody took$/ })).toBeVisible();
+    await context.setOffline(false);
+
+    // Another field saves, and carries neither of them.
+    const saved = page.waitForResponse((res) => isActionPost(res.request()));
+    const day = row.locator('input[type="date"]');
+    await row.locator('[data-slot=inline-edit][data-kind="date"]').first().click();
+    await typeDay(page, day, "2027-11-30");
+    await page.keyboard.press("Enter");
+    await saved;
+    await expect.poll(async () => (await readMilestone(seed.datedMilestoneId)).dueAt?.slice(0, 10)).toBe("2027-11-30");
+    const after = await readMilestone(seed.datedMilestoneId);
+    expect(after.name).toBe(before.name);
+    expect(after.visibility).toBe("CLIENT_VISIBLE");
+    await expect(row.getByRole("button", { name: /, not saved: Words nobody took$/ })).toBeVisible();
+
+    // Escape gives them up; the day goes back as the sweep photographs it.
+    await nameTrigger(row).click();
+    await page.keyboard.press("Escape");
+    await expect(nameTrigger(row)).toContainText(before.name);
+    const restored = page.waitForResponse((res) => isActionPost(res.request()));
+    await row.locator('[data-slot=inline-edit][data-kind="date"]').first().click();
+    await typeDay(page, day, before.dueAt!.slice(0, 10));
+    await page.keyboard.press("Enter");
+    await restored;
+    await expect
+      .poll(async () => (await readMilestone(seed.datedMilestoneId)).dueAt?.slice(0, 10))
+      .toBe(before.dueAt?.slice(0, 10));
+  });
+
+  test("half a date is not saved as no date", async ({ page }) => {
+    const before = await readMilestone(seed.datedMilestoneId);
+    await page.goto(`/projects/${seed.projectKey}/timeline`);
+    const row = rowFor(page, before.name);
+    const day = row.locator('[data-slot=inline-edit][data-kind="date"]').first();
+    const shown = await day.innerText();
+    await day.click();
+    await expect(row.locator('input[type="date"]')).toBeFocused();
+    // One part of three: to the page the box now holds nothing at all.
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("That date is not complete, or does not exist, so it was not saved.")).toBeVisible();
+    await expect(day).toHaveText(shown);
+    await expect(day).toBeFocused();
+    await page.reload();
+    await expect(day).toHaveText(shown);
+    expect((await readMilestone(seed.datedMilestoneId)).dueAt).toBe(before.dueAt);
   });
 
   test("Escape cancels without saving anything", async ({ page }) => {

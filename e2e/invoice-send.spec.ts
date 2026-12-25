@@ -50,9 +50,9 @@ const HAS_R2 = Boolean(process.env["R2_BUCKET"]);
 
 const toast = (page: Page, text: string | RegExp): Locator => page.locator("[data-sonner-toast]", { hasText: text });
 
-/** Open an InlineEdit by its label, type, and commit with Enter; waits for the action's answer. */
+/** Open an InlineEdit by its label, type, and commit with Enter; waits for the action's answer. A refused value stays in it, "not saved". */
 async function editInline(page: Page, scope: Locator, label: string, value: string): Promise<void> {
-  await scope.getByRole("button", { name: new RegExp(`^Edit ${label}, currently`) }).click();
+  await scope.getByRole("button", { name: new RegExp(`^Edit ${label}, (currently|not saved)`) }).click();
   const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined);
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");
@@ -190,9 +190,11 @@ test.describe.serial("sending an invoice, and the client's portal", () => {
       await expect(page.getByTestId("portal-pay-bank")).toContainText("Bankgiro");
       await expect(page.getByTestId("portal-pay-bank")).toContainText(`Quote invoice number ${number} with your payment.`);
       if (!HAS_R2) {
-        // No PDF in this harness: the download comes back with a sentence, never a raw error.
-        await page.getByTestId("portal-invoice-download").click();
-        await expect(page.getByTestId("portal-invoice-error")).toBeVisible();
+        // No PDF in this harness: the download is refused with a sentence under
+        // its button, never a raw error.
+        const download = page.getByTestId("portal-invoice-download");
+        await download.click();
+        await expect(page.locator("form", { has: download }).getByRole("alert")).toBeVisible();
       }
       await page.setViewportSize(VIEWPORTS.mobile);
       const audit = await page.evaluate(auditPage);

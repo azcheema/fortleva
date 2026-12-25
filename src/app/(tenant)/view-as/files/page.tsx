@@ -49,7 +49,7 @@ export default async function ViewAsFilesPage() {
       <ViewAsBanner name={target.name} />
       {/* LOOK, DON'T TOUCH — `inert` OUTSIDE the compared region, for the
           reason `/view-as` gives: every row here carries a download form
-          that can only bounce a member to the client sign-in page. */}
+          that can only refuse a member as signed out. */}
       <div inert>
         <PortalFilesView principal={principal} name={target.name} />
       </div>

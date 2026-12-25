@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 
+import { noDownload, toDownload, type DownloadAnswer } from "@/lib/download";
 import { field } from "@/lib/server-actions";
 import { decidePortalContract } from "@/modules/contracts/portal-sign";
 import { resolvePortalContractPdf } from "@/modules/contracts/portal-writes";
@@ -47,11 +48,11 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * DOWNLOAD the PDF as sent or the signed copy — the invoice download's shape
- * (`../invoices/actions.ts`): success redirects off-origin to a short-lived
- * attachment-only link; a refusal lands back on the contract's own page with
- * one of two words — `rate` (the reader's own budget) or `download`.
+ * (`../invoices/actions.ts`): success goes off-origin to a short-lived
+ * attachment-only link (`toDownload`); a refusal is one of two — `rate` (the
+ * reader's own budget) or `download` — said under the button (`noDownload`).
  */
-export async function downloadContractAction(formData: FormData): Promise<void> {
+export async function downloadContractAction(formData: FormData): Promise<DownloadAnswer> {
   const raw = field(formData, "contractId") ?? "";
   // Only an id shapes the landing path — never an open redirect.
   const contractId = ID.test(raw) ? raw : "";
@@ -60,7 +61,9 @@ export async function downloadContractAction(formData: FormData): Promise<void> 
   const { principal } = await requirePortalContext();
   const result = await runPortalAction("downloadContract", () => resolvePortalContractPdf(principal, contractId, kind));
   if (!result.ok) {
-    redirect(`${returnTo}?error=${result.code === "DOWNLOAD_RATE_LIMITED" ? "rate" : "download"}`);
+    const rate = result.code === "DOWNLOAD_RATE_LIMITED";
+    const message = rate ? result.message : (await getTranslations("portal.contracts"))("errors.download");
+    return noDownload(message, `${returnTo}?error=${rate ? "rate" : "download"}`);
   }
-  redirect(result.value.url);
+  return toDownload(result.value.url);
 }

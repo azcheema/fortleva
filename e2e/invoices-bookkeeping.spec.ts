@@ -66,8 +66,13 @@ test.describe.serial("the bookkeeping file", () => {
 
       const card = page.getByTestId("bookkeeping-settings");
       await card.getByRole("button", { name: /^Edit Book invoices, currently/ }).click();
+      const method = card.getByLabel("Book invoices", { exact: true });
+      // The list opens on "Not chosen". It opened on its first choice, and to
+      // pick that one was then no change: nothing was saved. `selectOption`
+      // below reports a change either way, so it cannot say so.
+      await expect(method).toHaveValue("");
       const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined);
-      await card.getByLabel("Book invoices", { exact: true }).selectOption({ label: "When they're issued (invoice method)" });
+      await method.selectOption({ label: "When they're issued (invoice method)" });
       await answered;
       await expect(toast(page, "Saved")).toBeVisible();
       await expect(card.getByRole("button", { name: "Edit Book invoices, currently When they're issued (invoice method)" })).toBeVisible();

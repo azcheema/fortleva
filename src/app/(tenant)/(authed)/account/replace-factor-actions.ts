@@ -23,7 +23,7 @@ const schema = z.object({
 
 export type ReplaceState =
   | { ok: true; totpUri: string; backupCodes: readonly string[] }
-  | { ok: false; message: string }
+  | { ok: false; message: string; refused?: "password" }
   | null;
 
 /**
@@ -49,7 +49,7 @@ export async function replaceFactorAction(_prev: ReplaceState, formData: FormDat
     case "wrong_password":
       // Saying WHICH half was wrong gives nothing away: `/verify-password`
       // answers exactly this to any session already.
-      return { ok: false, message: t("wrongPassword") };
+      return { ok: false, message: t("wrongPassword"), refused: "password" };
     case "rate_limited":
       return { ok: false, message: t("tooManyAttempts") };
     case "invalid_code":

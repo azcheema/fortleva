@@ -33,6 +33,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useReach } from "@/components/use-reach";
 import { DraftAssigneePicker, DraftDuePicker, DraftPriorityPicker } from "@/components/work-view/draft-pickers";
 import { useRootCreatePick } from "@/components/work-view/use-create-visibility";
 import type { Priority } from "@/lib/enum-map";
@@ -234,6 +235,8 @@ function QuickCreateBody({
   const t = useTranslations("shell.quickCreate");
   const tCommon = useTranslations("common");
   const tVis = useTranslations("visibility.create");
+  const reach = useReach();
+  const reachOptions = useReach("loads");
   const focusReturn = useFocusReturn();
   const [projects, setProjects] = useState<QuickCreateProject[]>([]);
   // The fuller form's half (slice 129) — null for a member who may not set
@@ -264,18 +267,21 @@ function QuickCreateBody({
   // a member who presses Escape while it is in flight has unmounted this.
   useEffect(() => {
     let alive = true;
-    void quickCreateOptionsAction().then((r) => {
-      if (!alive) return;
-      if (!r.ok) {
-        toast.error(r.message);
-        onDone();
-        return;
-      }
-      setProjects(r.value.projects);
-      setForm(r.value.form);
-      const inRoute = routeKey ? r.value.projects.find((p) => p.key === routeKey) : undefined;
-      setStage(inRoute ? { kind: "titling", project: inRoute } : { kind: "picking" });
-    });
+    void reachOptions(() => quickCreateOptionsAction())
+      // All that `reach` throws is Next's redirect: the page is leaving.
+      .catch(() => null)
+      .then((r) => {
+        if (!alive || r === null) return;
+        if (!r.ok) {
+          toast.error(r.message);
+          onDone();
+          return;
+        }
+        setProjects(r.value.projects);
+        setForm(r.value.form);
+        const inRoute = routeKey ? r.value.projects.find((p) => p.key === routeKey) : undefined;
+        setStage(inRoute ? { kind: "titling", project: inRoute } : { kind: "picking" });
+      });
     return () => {
       alive = false;
     };
@@ -310,21 +316,24 @@ function QuickCreateBody({
     const sentAssignee = form ? assignee : null;
     const sentDue = form ? due : null;
     const sentPriority: Priority = form ? priority : "NONE";
-    const r = await createTaskAction({
-      projectId: stage.project.id,
-      projectKey: stage.project.key,
-      title: trimmed,
-      visibility: sent,
-      description: sentDescription,
-      assigneeMemberId: sentAssignee,
-      priority: sentPriority,
-      targetDate: sentDue,
-    }).catch(() => ({ ok: false as const, message: t("failed") }));
+    const r = await reach(() =>
+      createTaskAction({
+        projectId: stage.project.id,
+        projectKey: stage.project.key,
+        title: trimmed,
+        visibility: sent,
+        description: sentDescription,
+        assigneeMemberId: sentAssignee,
+        priority: sentPriority,
+        targetDate: sentDue,
+      }),
+    ).catch(() => null);
     setPending(false);
+    if (r === null) return;
     if (!r.ok) {
       // An action failure must never look like a revert (standing trap):
-      // everything typed and picked stays exactly where it is, and the
-      // toast says why.
+      // everything typed and picked stays exactly where it is, focus too, and
+      // the toast says why.
       toast.error(r.message);
       return;
     }

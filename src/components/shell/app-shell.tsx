@@ -14,6 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useSyncExternalStore, useTransition } from "react";
+import { toast } from "sonner";
 
 import type { NavEntry } from "@/app/(tenant)/(authed)/nav";
 import type { TimerPillState } from "@/app/(tenant)/(authed)/time/actions";
@@ -41,6 +42,8 @@ import {
 } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useReach } from "@/components/use-reach";
+import { endWords } from "@/lib/kept-text";
 import type { SavedViewLink } from "@/lib/saved-view-plan";
 import type { ThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -51,6 +54,7 @@ import { ShortcutsOverlay } from "./shortcuts-overlay";
 import { QuickCreate } from "./quick-create";
 import { SavedViewsNav } from "./saved-views-nav";
 import { StopConfirm } from "./stop-confirm";
+import { ReadAgain } from "./read-again";
 import { WorkspaceWatch } from "./workspace-watch";
 import { TimerPillSlot } from "./timer-pill-slot";
 import { useGlobalHotkeys } from "./use-hotkeys";
@@ -198,6 +202,7 @@ export function AppShell({
   const tCommon = useTranslations("common");
   const pathname = usePathname();
   const router = useRouter();
+  const reach = useReach();
   const [, startTransition] = useTransition();
 
   // Rail state lives in localStorage; read via useSyncExternalStore so the
@@ -244,14 +249,24 @@ export function AppShell({
 
   const signOut = async () => {
     await clearPwaCaches();
-    await authClient.signOut();
+    // Nobody is taken to the sign-in form still signed in: a refused or lost
+    // sign-out says so, and the page stays with everything on it.
+    const r = await reach(() => authClient.signOut());
+    const failed = "unreached" in r ? r.message : r.error ? tCommon("failure.server") : null;
+    if (failed !== null) {
+      toast.error(failed);
+      return;
+    }
+    // The way to /login keeps this tab's memory, and the words half-written in it.
+    endWords();
     router.push("/login");
     router.refresh();
   };
   const switchLocale = (locale: string) => {
     startTransition(async () => {
-      await onSwitchLocale(locale);
-      router.refresh();
+      const unanswered = await reach(() => onSwitchLocale(locale));
+      if (unanswered) toast.error(unanswered.message);
+      else router.refresh();
     });
   };
 
@@ -570,6 +585,8 @@ export function AppShell({
           tenantName={tenantName}
           at={activeTenantAt}
         />
+
+        <ReadAgain />
 
         {/* 64px clears the 56px bar; the safe-area inset clears the home
             indicator underneath it on a notched phone. */}

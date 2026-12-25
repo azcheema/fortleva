@@ -76,7 +76,7 @@ test.describe("portal files", () => {
     await expect(surface).not.toContainText(seed.internalDeliverableDocName);
   });
 
-  test("a refused download lands back on the page with a banner and no reason", async ({ page }) => {
+  test("a refused download is said under its button, with no reason, and the page stays", async ({ page }) => {
     await page.goto("/portal/files");
     await expect(page.locator("[data-portal-surface]")).toBeVisible({ timeout: 30_000 });
     // Point the first row's form at a file that is not this client's —
@@ -88,12 +88,11 @@ test.describe("portal files", () => {
       (el as HTMLInputElement).value = "00000000-0000-7000-8000-000000000000";
     });
     await form.getByRole("button").click();
-    await expect(page).toHaveURL(/\/portal\/files\?error=download$/, { timeout: 30_000 });
-    const banner = page.getByTestId("portal-file-error");
-    await expect(banner).toBeVisible();
-    await expect(banner).toContainText("could not be downloaded");
+    const refusal = form.getByRole("alert");
+    await expect(refusal).toContainText("could not be downloaded", { timeout: 30_000 });
     // The word is the plane's one refusal — it names no reason.
-    await expect(banner).not.toContainText(/not found|forbidden|permission/i);
+    await expect(refusal).not.toContainText(/not found|forbidden|permission/i);
+    await expect(page).toHaveURL(/\/portal\/files$/);
   });
 
   test("the download is a real attachment", async ({ page }) => {
@@ -107,6 +106,23 @@ test.describe("portal files", () => {
     await page.getByRole("button", { name: `Download ${seed.deliverableDocName}` }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe(seed.deliverableDocName);
+  });
+});
+
+test.describe("portal files, before the page's script has run", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("a refused download is said on the page the press lands on, with no reason", async ({ page }) => {
+    await page.goto("/portal/files");
+    const form = page.locator('[data-slot="portal-file"]').first().locator("form");
+    await form.locator('input[name="documentId"]').evaluate((el) => {
+      (el as HTMLInputElement).value = "00000000-0000-7000-8000-000000000000";
+    });
+    await form.getByRole("button").click();
+    const banner = page.getByTestId("portal-file-error");
+    await expect(banner).toContainText("could not be downloaded", { timeout: 30_000 });
+    await expect(banner).not.toContainText(/not found|forbidden|permission/i);
+    await expect(page.locator('[data-slot="portal-file"]').first()).toBeVisible();
   });
 });
 

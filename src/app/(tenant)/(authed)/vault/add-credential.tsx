@@ -1,15 +1,17 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
+import { NAMES_A_LOGIN } from "@/components/vault/vault-lock-timer";
 import type { CredentialType } from "@/modules/vault";
 
 import { createCredentialAction } from "./actions";
@@ -51,8 +53,7 @@ export function AddCredentialForm({
 }) {
   const t = useTranslations("vault");
   const [type, setType] = useState<CredentialType>("LOGIN");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(createCredentialAction, null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(createCredentialAction);
   const nameRef = useRef<HTMLInputElement>(null);
   // The one-place line is no control's label, so the name field — the first
   // thing typed — carries it as its description: a screen reader says where
@@ -62,19 +63,19 @@ export function AddCredentialForm({
 
   useEffect(() => {
     if (state?.ok) {
-      toast.success(state.message);
-      formRef.current?.reset();
+      toast.success(state.message, { id: NAMES_A_LOGIN });
       nameRef.current?.focus();
     }
   }, [state]);
 
   return (
-    <form
-      ref={formRef}
+    <ActionForm
       action={action}
-      // React resets a form after its action (AGENTS.md's trap), which puts
-      // the UNCONTROLLED type select back on LOGIN: the fields it asks for
-      // must follow, or a reset form would post one type with another's keys.
+      answer={state}
+      saved="clear"
+      // The reset puts the UNCONTROLLED type select back on LOGIN: the fields
+      // it asks for must follow, or the next login would post one type with
+      // another's keys.
       onReset={() => setType("LOGIN")}
       className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       data-testid="add-credential"
@@ -176,6 +177,6 @@ export function AddCredentialForm({
         </Button>
         {state && !state.ok ? <FormMessage state={state} /> : null}
       </div>
-    </form>
+    </ActionForm>
   );
 }

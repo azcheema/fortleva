@@ -9,13 +9,13 @@ import { createInvite } from "@/members/invites";
 import {
   reactivateMember,
   revokeInvite,
-  setMemberRoles,
+  changeMemberRoles,
   suspendMember,
 } from "@/members/admin";
 import { requireTenantContext } from "@/members/tenant-context";
 import { resetMemberTwoFactor, signOutMemberEverywhere } from "@/auth/member-reset";
 import { AuthzError } from "@/authz/errors";
-import { messageForError } from "@/lib/server-actions";
+import { messageForError, type FormResult } from "@/lib/server-actions";
 import { handleAuthzRedirect } from "@/authz/redirects";
 
 const inviteSchema = z.object({
@@ -54,7 +54,7 @@ export async function inviteMemberAction(
   } catch (e) {
     // MFA_REQUIRED (deferred denial, AUTHZ.md §7.5) becomes navigation to
     // step-up / enrolment; every other denial is shown inline.
-    handleAuthzRedirect(e, "/members");
+    handleAuthzRedirect(e, "/members", true);
     if (e instanceof AuthzError) {
       return { ok: false, message: e.message };
     }
@@ -85,34 +85,40 @@ const uuid = z.uuid();
  * ✦ path in the UI); other AuthzErrors → inline message; anything else
  * rethrows.
  */
-async function runAdmin(fn: () => Promise<string>): Promise<AdminFormState> {
+async function runAdmin(fn: () => Promise<string>): Promise<FormResult> {
   try {
     const message = await fn();
     revalidatePath("/members");
     return { ok: true, message };
   } catch (e) {
-    handleAuthzRedirect(e, "/members");
+    handleAuthzRedirect(e, "/members", true);
     if (e instanceof AuthzError) return { ok: false, message: e.message };
     throw e;
   }
 }
 
-export async function setMemberRolesAction(
+const roleIdsOf = (formData: FormData, name: "add" | "remove") =>
+  z.array(uuid).safeParse(formData.getAll(name).map(String));
+
+/** The boxes that were changed, and only those (`useTicks`). */
+export async function changeMemberRolesAction(
   _prev: AdminFormState,
   formData: FormData,
-): Promise<AdminFormState> {
+): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("members");
   const tCommon = await getTranslations("common");
   const memberId = uuid.safeParse(formData.get("memberId"));
-  const roleIds = z.array(uuid).safeParse(formData.getAll("roleIds").map(String));
-  if (!memberId.success || !roleIds.success) return { ok: false, message: tCommon("invalidInput") };
+  const add = roleIdsOf(formData, "add");
+  const remove = roleIdsOf(formData, "remove");
+  if (!memberId.success || !add.success || !remove.success) return { ok: false, message: tCommon("invalidInput") };
   return runAdmin(async () => {
-    const r = await setMemberRoles({
+    const r = await changeMemberRoles({
       tenantId: membership.tenantId,
       actor,
       memberId: memberId.data,
-      roleIds: roleIds.data,
+      add: add.data,
+      remove: remove.data,
     });
     const n = r.added.length + r.removed.length;
     return n === 0
@@ -124,7 +130,7 @@ export async function setMemberRolesAction(
 export async function setMemberStatusAction(
   _prev: AdminFormState,
   formData: FormData,
-): Promise<AdminFormState> {
+): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("members");
   const tCommon = await getTranslations("common");
@@ -151,7 +157,7 @@ export async function setMemberStatusAction(
 export async function revokeInviteAction(
   _prev: AdminFormState,
   formData: FormData,
-): Promise<AdminFormState> {
+): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("members");
   const tCommon = await getTranslations("common");
@@ -169,20 +175,20 @@ export async function revokeInviteAction(
  * on every device. `member:reset_two_factor` is ✦, so a stale factor
  * becomes the step-up redirect; every refusal is a localised message.
  */
-async function runSecurity(fn: () => Promise<string>): Promise<AdminFormState> {
+async function runSecurity(fn: () => Promise<string>): Promise<FormResult> {
   try {
     const message = await fn();
     revalidatePath("/members");
     return { ok: true, message };
   } catch (e) {
-    handleAuthzRedirect(e, "/members");
+    handleAuthzRedirect(e, "/members", true);
     const message = await messageForError(e);
     if (message) return { ok: false, message };
     throw e;
   }
 }
 
-export async function resetMemberTwoFactorAction(memberId: unknown): Promise<AdminFormState> {
+export async function resetMemberTwoFactorAction(memberId: unknown): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("members.security");
   const tCommon = await getTranslations("common");
@@ -195,7 +201,7 @@ export async function resetMemberTwoFactorAction(memberId: unknown): Promise<Adm
   });
 }
 
-export async function signOutMemberEverywhereAction(memberId: unknown): Promise<AdminFormState> {
+export async function signOutMemberEverywhereAction(memberId: unknown): Promise<FormResult> {
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("members.security");
   const tCommon = await getTranslations("common");

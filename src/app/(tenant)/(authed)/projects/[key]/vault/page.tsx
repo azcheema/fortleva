@@ -9,7 +9,7 @@ import { projectSurface, projectWhere } from "@/app/(tenant)/(authed)/vault/surf
 import { NoRevealLine, openVaultPage, rowAbilitiesOf, VaultList } from "@/app/(tenant)/(authed)/vault/vault-page";
 import { EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { VaultLockTimer } from "@/components/vault/vault-lock-timer";
+import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import { CREDENTIAL_TYPES, listCredentials, listLoginAsks, loginAskTargets, SECRET_FIELDS } from "@/modules/vault";
 
 import { loadProject } from "../data";
@@ -53,67 +53,72 @@ export default async function ProjectVaultPage({ params }: { params: Promise<{ k
   const t = await getTranslations("vault");
   const canAdd = open.can.create && project.status !== "ARCHIVED";
   const can = rowAbilitiesOf(open);
+  const until = { locksAt: open.locksAt.toISOString(), msLeft };
 
   return (
     <div className="flex flex-col gap-6">
       <SectionCard
         title={t("list.title")}
         description={t("list.logged")}
-        actions={<VaultLockTimer locksAt={open.locksAt.toISOString()} msLeft={msLeft} />}
+        actions={<VaultLockTimer {...until} locked={t("lock.locked")} />}
         contentClassName="p-0"
       >
-        {credentials.length === 0 ? (
-          <div className="px-4">
-            {canAdd ? (
-              <EmptyState
-                variant="empty"
-                icon={KeyRoundIcon}
-                title={t("project.empty")}
-                body={t("project.emptyDescription")}
-                action={
-                  <Button asChild size="sm">
-                    <Link href="#new-credential">
-                      <PlusIcon />
-                      {t("add.title")}
-                    </Link>
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                variant="forbidden"
-                icon={KeyRoundIcon}
-                title={t("project.emptyReadOnly")}
-                body={t("project.emptyReadOnlyDescription")}
-              />
-            )}
-          </div>
-        ) : (
-          <>
-            <NoRevealLine can={can} />
-            <VaultList surface={surface} items={credentials} can={can} showProject={false} />
-          </>
-        )}
+        <WhileVaultOpen {...until}>
+          {credentials.length === 0 ? (
+            <div className="px-4">
+              {canAdd ? (
+                <EmptyState
+                  variant="empty"
+                  icon={KeyRoundIcon}
+                  title={t("project.empty")}
+                  body={t("project.emptyDescription")}
+                  action={
+                    <Button asChild size="sm">
+                      <Link href="#new-credential">
+                        <PlusIcon />
+                        {t("add.title")}
+                      </Link>
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  variant="forbidden"
+                  icon={KeyRoundIcon}
+                  title={t("project.emptyReadOnly")}
+                  body={t("project.emptyReadOnlyDescription")}
+                />
+              )}
+            </div>
+          ) : (
+            <>
+              <NoRevealLine can={can} />
+              <VaultList surface={surface} items={credentials} can={can} showProject={false} />
+            </>
+          )}
+        </WhileVaultOpen>
       </SectionCard>
 
-      <LoginAsksSection
-        surface={surface}
-        clientId={project.client.id}
-        clientName={project.client.name}
-        asks={asks}
-        targets={targets}
-      />
+      <WhileVaultOpen {...until}>
+        <LoginAsksSection
+          surface={surface}
+          clientId={project.client.id}
+          clientName={project.client.name}
+          asks={asks}
+          targets={targets}
+        />
 
-      {canAdd ? (
-        <SectionCard id="new-credential" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
-          <AddCredentialForm
-            surface={surface}
-            where={[{ value: projectWhere(project.id), label: `${project.key} · ${project.name}` }]}
-            types={CREDENTIAL_TYPES}
-            fieldsByType={SECRET_FIELDS}
-          />
-        </SectionCard>
-      ) : null}
+        {canAdd ? (
+          <SectionCard id="new-credential" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
+            <AddCredentialForm
+              surface={surface}
+              where={[{ value: projectWhere(project.id), label: `${project.key} · ${project.name}` }]}
+              types={CREDENTIAL_TYPES}
+              fieldsByType={SECRET_FIELDS}
+            />
+          </SectionCard>
+        ) : null}
+      </WhileVaultOpen>
     </div>
   );
 }

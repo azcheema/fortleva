@@ -1,9 +1,9 @@
 /**
  * A REFUSAL CARRIED BACK IN `?error=` IS A CODE, NEVER A SENTENCE (slice 137;
- * slice 130's security LOW-1). A form-POST action that cannot answer with a
- * toast — a file's download, its delete or sign-off ask from a row menu, an
- * export's download — redirects back to the page it came from with the
- * refusal in the address. That address is a link anyone can write and send:
+ * slice 130's security LOW-1). A download pressed before the page's script has
+ * run — a file's, an export's — is answered by a redirect back to the page it
+ * came from with the refusal in the address, for there is nobody to tell it to.
+ * That address is a link anyone can write and send:
  * while it carried the sentence itself, the page drew whatever text the link
  * held in a danger callout, in the product's own voice. Now it carries the KEY
  * of one of our own messages, and the page looks it up (`bounceMessage`);

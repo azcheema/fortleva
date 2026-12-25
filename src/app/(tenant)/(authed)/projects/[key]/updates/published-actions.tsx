@@ -19,6 +19,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useReach } from "@/components/use-reach";
 import type { ActionResult } from "@/lib/server-actions";
 import { UPDATE_EDIT_NOTE_MAX } from "@/modules/work/update-body";
 
@@ -61,28 +62,33 @@ export function PublishedActions({
   const tCommon = useTranslations("common");
   const format = useFormatter();
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState(editNote ?? "");
   const focusReturn = useFocusReturn();
 
-  const run = (fn: () => Promise<ActionResult<void>>, done: string) =>
+  // Not the shared `useRun`, which refreshes after a refusal too: a post
+  // archived meanwhile draws no such controls, and the refresh would take the
+  // note dialog away with the words in it.
+  const run = (fn: () => Promise<ActionResult<void>>, done: string, onOk?: () => void) =>
     start(async () => {
-      const r = await fn().catch(() => ({ ok: false as const, message: t("toasts.failed") }));
+      const r = await reach(fn);
       if (!r.ok) {
         toast.error(r.message || t("toasts.failed"));
         return;
       }
       toast.success(done);
+      onOk?.();
       router.refresh();
     });
 
   const saveNote = () => {
     const trimmed = note.trim();
-    setNoteOpen(false);
     run(
       () => annotateUpdateAction({ projectKey, id, editNote: trimmed === "" ? null : trimmed }),
       trimmed === "" ? t("toasts.noteCleared") : t("toasts.annotated"),
+      () => setNoteOpen(false),
     );
   };
 

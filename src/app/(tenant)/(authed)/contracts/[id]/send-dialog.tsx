@@ -17,7 +17,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useReach } from "@/components/use-reach";
 
 import { sendContractAction } from "../actions";
 import { focusSignaturesNext, SENT_HEADING_ID } from "./sent-contract";
@@ -31,7 +31,7 @@ const NAME_MAX = 200;
  * in the draft, a main contact of the client in the portal. No authenticator
  * code (C85 (c)). The send is bound to the draft as the page read it
  * (`seen`): a draft changed since — by a colleague, in another tab — is
- * refused and the person looks again. Shown only once the draft is saved,
+ * refused, `onChanged` puts it on the screen, and the person looks again. Shown only once the draft is saved,
  * has a signer who can sign and holds no fill-in (UI.md §3.1: hidden, never
  * disabled — the editor says what is missing instead).
  * Opened from a trigger, so focus returns to it — and once sent, the page
@@ -42,14 +42,17 @@ export function SendDialog({
   seen,
   title,
   signerName,
+  onChanged,
 }: {
   contractId: string;
   seen: string;
   title: string;
   signerName: string;
+  onChanged: () => void;
 }) {
   const t = useTranslations("contracts.send");
   const tCommon = useTranslations("common");
+  const reach = useReach();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [typedName, setTypedName] = useState("");
@@ -61,9 +64,10 @@ export function SendDialog({
     if (busy || typedName.trim() === "") return;
     setBusy(true);
     try {
-      const r = await sendContractAction(contractId, seen, typedName);
+      const r = await reach(() => sendContractAction(contractId, seen, typedName));
       if (!r.ok) {
         toast.error(r.message);
+        if (r.code === "CONTRACT_CHANGED") onChanged();
         return;
       }
       if (r.caution) toast.warning(r.message);
@@ -72,9 +76,8 @@ export function SendDialog({
       sentRef.current = true;
       focusSignaturesNext();
       setOpen(false);
-    } catch (e) {
-      if (isActionRedirect(e)) return;
-      toast.error(t("unreachable"));
+    } catch {
+      // Next's redirect: the page is already leaving.
     } finally {
       setBusy(false);
     }

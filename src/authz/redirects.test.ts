@@ -27,6 +27,12 @@ describe("MFA_REQUIRED → navigation (AUTHZ.md §7.5 deferred denial)", () => {
     expect(mfaRedirectTarget(new Error("boom"), "/x")).toBeNull();
   });
 
+  it("carries that somebody pressed a button for it, so the page can say that it was not done", () => {
+    expect(mfaRedirectTarget(new AuthzError("MFA_REQUIRED", "step_up"), "/settings/roles", true)).toBe(
+      "/account/step-up?next=%2Fsettings%2Froles&tried=1",
+    );
+  });
+
   it("handleAuthzRedirect redirects only for MFA_REQUIRED and returns otherwise", () => {
     expect(() => handleAuthzRedirect(new AuthzError("MFA_REQUIRED", "step_up"), "/members")).toThrow(
       "NEXT_REDIRECT:/account/step-up?next=%2Fmembers",

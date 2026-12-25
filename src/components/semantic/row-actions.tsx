@@ -2,6 +2,7 @@
 
 import { MoreHorizontalIcon, type LucideProps } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { InlineConfirm } from "@/components/inline-confirm";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useReach } from "@/components/use-reach";
 import {
   hasEnabledAction,
   rowActionFormData,
@@ -50,8 +52,8 @@ export type RowActionsProps = {
   label: string;
   /**
    * At most ONE ghost `size="icon-sm"` icon button — the row's everyday
-   * verb. Pass the whole node (a `<form action={…}>` for a server
-   * action that redirects, such as download).
+   * verb. Pass the whole node (a `<form action={…}>`, a `<DownloadForm>`,
+   * a link).
    */
   primary?: React.ReactNode;
   items: readonly RowAction[];
@@ -61,6 +63,7 @@ export type RowActionsProps = {
 export function RowActions({ label, primary, items, className }: RowActionsProps) {
   const [askingKey, setAskingKey] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const reach = useReach();
   const returnFocus = useRef(false);
 
   const setTrigger = (el: HTMLButtonElement | null) => {
@@ -76,7 +79,8 @@ export function RowActions({ label, primary, items, className }: RowActionsProps
     if (!action) return;
     const fd = rowActionFormData(item.hidden);
     startTransition(async () => {
-      await action(fd);
+      const r = await reach(() => action(fd));
+      if (!r.ok) toast.error(r.message);
     });
   };
 

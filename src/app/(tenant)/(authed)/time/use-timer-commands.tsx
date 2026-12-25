@@ -7,6 +7,8 @@ import { toast } from "sonner";
 
 import { openStopConfirm } from "@/components/shell/stop-confirm";
 import { syncTimerSnapshot } from "@/components/shell/timer-pill";
+import { useReach } from "@/components/use-reach";
+import { isActionRedirect } from "@/lib/action-redirect";
 
 import { startTimerAction, stopTimerAction, undoStartAction, type TargetInput } from "./actions";
 
@@ -54,6 +56,7 @@ export function useTimerCommands(
 } {
   const t = useTranslations("time.timer");
   const router = useRouter();
+  const reach = useReach();
   const [pending, setPending] = useState(false);
   // How many verbs are out. A count, not a flag: an undo may overlap the
   // start whose toast offered it, and the first to finish must not clear
@@ -73,31 +76,37 @@ export function useTimerCommands(
   const flyAlone = (verb: () => Promise<void>) => (flights.current > 0 ? Promise.resolve() : fly(verb));
   const launch = (flight: () => Promise<void>) => {
     if (options.inTransition) options.inTransition(flight);
-    else void flight();
+    else
+      void flight().catch((e: unknown) => {
+        // Next's redirect, which `reach` throws on: Next is already leaving.
+        if (!isActionRedirect(e)) throw e;
+      });
   };
 
   // After every answer, success or not: a refused start may have been
   // refused BECAUSE the client's picture was stale (a notice published
-  // since, a timer stopped in another tab).
-  const settle = async () => {
+  // since, a timer stopped in another tab). A verb nobody answered may have
+  // gone through, so the timer is re-read then too — but the page is not
+  // refreshed, which would take it away (`useReach`).
+  const settle = async (answer: { ok: boolean }) => {
     await syncTimerSnapshot();
-    router.refresh();
+    if (!("unreached" in answer)) router.refresh();
   };
 
   const undo = (startedId: string, resumeId: string) =>
     launch(() => fly(async () => {
-      const u = await undoStartAction({ startedId, resumeId }).catch(() => ({ ok: false as const, message: t("failed") }));
+      const u = await reach(() => undoStartAction({ startedId, resumeId }));
       if (!u.ok) toast.error(u.message);
       else toast.success(u.message);
-      await settle();
+      await settle(u);
     }));
 
   const start = (target: TargetInput, onStarted?: () => void) =>
     launch(() => flyAlone(async () => {
-      const r = await startTimerAction(target).catch(() => ({ ok: false as const, message: t("failed") }));
+      const r = await reach(() => startTimerAction(target));
       if (!r.ok) {
         toast.error(r.message);
-        await settle();
+        await settle(r);
         return;
       }
       const { startedId, stoppedId, stoppedLabel } = r.value;
@@ -121,16 +130,16 @@ export function useTimerCommands(
         toast.success(t("started"));
       }
       onStarted?.();
-      await settle();
+      await settle(r);
     }));
 
   const stop = () =>
     launch(() => flyAlone(async () => {
-      const r = await stopTimerAction().catch(() => ({ ok: false as const, message: t("failed") }));
+      const r = await reach(() => stopTimerAction());
       // Success is not a toast: the stop confirm shows what was saved.
       if (!r.ok) toast.error(r.message);
       else openStopConfirm(r.value);
-      await settle();
+      await settle(r);
     }));
 
   return { pending, start, stop };

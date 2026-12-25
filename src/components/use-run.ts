@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { useReach } from "@/components/use-reach";
 import type { FormResult } from "@/lib/server-actions";
 
 /**
@@ -26,24 +27,31 @@ import type { FormResult } from "@/lib/server-actions";
  * fifth with a fallback message in `backlog/backlog-table.tsx`), and a
  * rule that lives in four copies is a rule that will hold in three.
  *
- * `useAdmin` and the backlog's variant are deliberately left alone: the
- * first tolerates a nullable result and the second carries a fallback
- * message, so folding them in would widen this signature for callers
- * that do not want it.
+ * A CALL NOBODY ANSWERED IS A REFUSAL TOO (`useReach`): it is toasted and the
+ * page stays as it was — not refreshed here, which could take the page with it
+ * (`<ReadAgain>` does it when that is safe).
+ *
+ * `run` answers whether it went through, which is what a standalone
+ * `<InlineEdit onCommit>` needs to mark refused words "Not saved":
+ * `onCommit={(next) => run(() => saveAction(next))}`.
  */
 export const useRun = () => {
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
-  const run = (fn: () => Promise<FormResult>, onOk?: (r: FormResult) => void) =>
-    start(async () => {
-      const r = await fn();
-      if (r.ok) {
-        // A caution (slice 103) worked but warns — never a green tick.
-        if (r.caution) toast.warning(r.message);
-        else toast.success(r.message);
-        onOk?.(r);
-      } else toast.error(r.message);
-      router.refresh();
-    });
+  const run = (fn: () => Promise<FormResult>, onOk?: (r: FormResult) => void): Promise<boolean> =>
+    new Promise((answered) =>
+      start(async () => {
+        const r = await reach(fn);
+        if (r.ok) {
+          // A caution (slice 103) worked but warns — never a green tick.
+          if (r.caution) toast.warning(r.message);
+          else toast.success(r.message);
+          onOk?.(r);
+        } else toast.error(r.message);
+        answered(r.ok);
+        if (!("unreached" in r)) router.refresh();
+      }),
+    );
   return { pending, run };
 };

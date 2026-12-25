@@ -1,18 +1,17 @@
 "use client";
 
 import { CoffeeIcon, LogInIcon, LogOutIcon, PlayIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { MetricTile, SectionCard } from "@/components/semantic";
 import { notifyTimerChanged } from "@/components/shell/timer-pill";
 import { useServerNow } from "@/components/shell/use-server-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 import { secondsSince } from "@/lib/duration";
 import { formatDurationSeconds, type DurationStyle } from "@/lib/format";
+import type { FormResult } from "@/lib/server-actions";
 
 import { clockInAction, clockOutAction, confirmShiftAction, startBreakAction, stopBreakAction } from "./actions";
 
@@ -54,8 +53,7 @@ export function ShiftStrip({
 }) {
   const t = useTranslations("time.shift");
   const locale = useLocale();
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run: save } = useRun();
   const live = openShift !== null || runningStartedAt !== null;
   const nowSrv = useServerNow(serverNow, live);
 
@@ -78,17 +76,9 @@ export function ShiftStrip({
   const unallocated = shiftSeconds - breakSeconds - trackedSeconds;
   const fmt = (seconds: number) => formatDurationSeconds(locale, seconds, durationStyle);
 
-  const run = (fn: () => Promise<{ ok: boolean; message: string }>, after?: () => void) =>
-    start(async () => {
-      const r = await fn().catch(() => ({ ok: false, message: t("failed") }));
-      if (!r.ok) toast.error(r.message);
-      else {
-        toast.success(r.message);
-        after?.();
-      }
-      notifyTimerChanged();
-      router.refresh();
-    });
+  const run = (fn: () => Promise<FormResult>) =>
+    // Either way: a save nobody answered may have gone through.
+    save(() => fn().finally(notifyTimerChanged));
 
   const provisional = [...shiftsToday, ...(openShift ? [openShift] : [])].filter((s) => s.needsReview);
 
@@ -101,7 +91,7 @@ export function ShiftStrip({
           {openShift ? (
             <>
               {onBreak ? (
-                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(stopBreakAction)} data-testid="shift-end-break">
+                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => stopBreakAction())} data-testid="shift-end-break">
                   <PlayIcon aria-hidden="true" />
                   {t("endBreak")}
                 </Button>
@@ -140,7 +130,7 @@ export function ShiftStrip({
               </Button>
             </>
           ) : (
-            <Button type="button" size="sm" disabled={pending} onClick={() => run(clockInAction)} data-testid="shift-clock-in">
+            <Button type="button" size="sm" disabled={pending} onClick={() => run(() => clockInAction())} data-testid="shift-clock-in">
               <LogInIcon aria-hidden="true" />
               {t("clockIn")}
             </Button>

@@ -11,8 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useFailureText } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
-import type { FormResult } from "@/lib/server-actions";
+import { isActionRedirect } from "@/lib/action-redirect";
 import { VAT_RATES, type VatProfile } from "@/modules/invoicing/vat";
 
 import { addLineAction, moveLineAction, removeLineAction, updateLineAction } from "../actions";
@@ -51,8 +52,8 @@ type PendingFocus = { readonly kind: "row"; readonly lineId: string } | { readon
  * THE DRAFT'S LINES (Phase 4 slice 107) — a real table (rule 3: every value
  * is text until clicked), each cell its own commit through `updateLineAction`
  * with a one-field patch, the time grid's pattern: a refusal is toasted and
- * that cell goes back to what is saved (`resetKey` per cell) — never a cell
- * left showing a value the server did not take. The amount is the server's
+ * that cell marks its words "Not saved" — never a cell left showing a value
+ * the server did not take as if it had. The amount is the server's
  * (quantity × price, to the öre) and refreshes with the page.
  *
  * COLUMNS BY WIDTH (UI.md §10.12, measured by the visual walk's craft audit):
@@ -87,8 +88,8 @@ export function InvoiceLines({
   const format = useFormatter();
   const locale = useLocale();
   const { run } = useRun();
+  const failure = useFailureText();
   const router = useRouter();
-  const [resets, setResets] = useState<Record<string, number>>({});
   const [newText, setNewText] = useState("");
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
@@ -123,13 +124,8 @@ export function InvoiceLines({
   const pct = (decimal: string) => t("rate", { rate: Number(decimal) });
   const rates = VAT_RATES[vatProfile];
 
-  const cellKey = (lineId: string, field: string) => `${lineId}:${field}`;
   const commit = (lineId: string, field: string, value: string) =>
-    run(async () => {
-      const r: FormResult = await updateLineAction(invoiceId, lineId, { [field]: value });
-      if (!r.ok) setResets((s) => ({ ...s, [cellKey(lineId, field)]: (s[cellKey(lineId, field)] ?? 0) + 1 }));
-      return r;
-    });
+    run(() => updateLineAction(invoiceId, lineId, { [field]: value }));
 
   const add = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -147,11 +143,13 @@ export function InvoiceLines({
         toast.error(r.message);
         return;
       }
-      setNewText("");
+      // Only what was sent: the next line may be typed already.
+      setNewText((now) => (now.trim() === description ? "" : now));
       toast.success(r.message);
       router.refresh();
-    } catch {
-      toast.error(t("unreachable"));
+    } catch (err) {
+      if (isActionRedirect(err)) return;
+      toast.error(failure(err));
     } finally {
       addingRef.current = false;
       setAdding(false);
@@ -222,9 +220,7 @@ export function InvoiceLines({
                           placeholder={line.description}
                           readOnly={ro}
                           density="table"
-                          hiddenInput={false}
                           inputProps={{ maxLength: 2000, required: true }}
-                          resetKey={resets[cellKey(line.id, "description")] ?? 0}
                           onCommit={(next) => commit(line.id, "description", next)}
                         />
                       </div>
@@ -257,9 +253,7 @@ export function InvoiceLines({
                       density="table"
                       fit
                       align="end"
-                      hiddenInput={false}
                       inputProps={{ inputMode: "decimal", maxLength: 16 }}
-                      resetKey={resets[cellKey(line.id, "quantity")] ?? 0}
                       onCommit={(next) => commit(line.id, "quantity", next)}
                     />
                   </TableCell>
@@ -273,9 +267,7 @@ export function InvoiceLines({
                       readOnly={ro}
                       density="table"
                       fit
-                      hiddenInput={false}
                       inputProps={{ maxLength: 20 }}
-                      resetKey={resets[cellKey(line.id, "unit")] ?? 0}
                       onCommit={(next) => commit(line.id, "unit", next)}
                     />
                   </TableCell>
@@ -291,9 +283,7 @@ export function InvoiceLines({
                       density="table"
                       fit
                       align="end"
-                      hiddenInput={false}
                       inputProps={{ inputMode: "decimal", maxLength: 20 }}
-                      resetKey={resets[cellKey(line.id, "unitPrice")] ?? 0}
                       onCommit={(next) => commit(line.id, "unitPrice", next)}
                     />
                   </TableCell>
@@ -313,8 +303,6 @@ export function InvoiceLines({
                         density="table"
                         fit
                         align="end"
-                        hiddenInput={false}
-                        resetKey={resets[cellKey(line.id, "vatRate")] ?? 0}
                         onCommit={(next) => commit(line.id, "vatRate", next)}
                       />
                     ) : (

@@ -114,6 +114,10 @@ const scheduleBy = (
     timeZone: ZONE,
   });
 
+/** An edit by somebody who has the stored version on their screen. */
+const editBy = async (ctx: { tenantId: string; actor: ReturnType<typeof actorFor> }, id: string, text: string) =>
+  updateUpdateDraft(ctx, id, fields(text), (await rowOf(id)).updatedAt);
+
 const rowOf = (id: string) =>
   f.platform.projectUpdate.findFirstOrThrow({
     where: { tenantId: f.tenantId, id },
@@ -244,7 +248,7 @@ describe("scheduling a draft (C112)", () => {
   });
 
   it("is LOCKED: edit, discard and Publish now are refused — and the database refuses an edit", async () => {
-    expect(await domainCode(updateUpdateDraft(ctxOf("manager"), id, fields(`Changed ${run}`)))).toBe("UPDATE_SCHEDULED");
+    expect(await domainCode(editBy(ctxOf("manager"), id, `Changed ${run}`))).toBe("UPDATE_SCHEDULED");
     expect(await domainCode(discardUpdateDraft(ctxOf("manager"), id))).toBe("UPDATE_SCHEDULED");
     expect(await domainCode(publishUpdate(ctxOf("manager"), id, { visibility: "INTERNAL" }))).toBe("UPDATE_SCHEDULED");
     // The belt: an edit that read the draft before it was scheduled. Through
@@ -274,7 +278,7 @@ describe("scheduling a draft (C112)", () => {
     const row = await rowOf(id);
     expect([row.scheduledFor, row.scheduledByMemberId, row.scheduledVisibility]).toEqual([null, null, null]);
     expect((await auditsOf(id)).at(-1)!.action).toBe("project_update.unscheduled");
-    await updateUpdateDraft(ctxOf("employee"), id, fields(`Edited again ${run}`));
+    await editBy(ctxOf("employee"), id, `Edited again ${run}`);
     // Already unscheduled is a quiet no-op.
     await unscheduleUpdate(ctxOf("manager"), id);
     expect((await auditsOf(id)).filter((a) => a.action === "project_update.unscheduled")).toHaveLength(1);
@@ -282,9 +286,9 @@ describe("scheduling a draft (C112)", () => {
 
   it("Schedule and Publish now bind to the version the composer's save returned", async () => {
     const other = await draftBy(ctxOf("manager"), pOn, `Versioned ${run}`);
-    const saved = await updateUpdateDraft(ctxOf("manager"), other, fields(`Versioned, saved ${run}`));
+    const saved = await editBy(ctxOf("manager"), other, `Versioned, saved ${run}`);
     // Somebody else saves in between — only `create` needed for that.
-    await updateUpdateDraft(ctxOf("employee"), other, fields(`Changed by the employee ${run}`));
+    await updateUpdateDraft(ctxOf("employee"), other, fields(`Changed by the employee ${run}`), saved.updatedAt);
     const stale = { expectedUpdatedAt: saved.updatedAt };
     expect(
       await domainCode(
@@ -297,7 +301,7 @@ describe("scheduling a draft (C112)", () => {
     const row = await rowOf(other);
     expect([row.status, row.scheduledFor]).toEqual(["DRAFT", null]);
     // The version the latest write returned passes.
-    const fresh = await updateUpdateDraft(ctxOf("manager"), other, fields(`Versioned, final ${run}`));
+    const fresh = await editBy(ctxOf("manager"), other, `Versioned, final ${run}`);
     await scheduleUpdate(ctxOf("manager"), other, {
       visibility: "CLIENT_VISIBLE",
       date: DAY,

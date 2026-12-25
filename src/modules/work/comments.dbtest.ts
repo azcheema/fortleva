@@ -32,6 +32,8 @@ let projectId: string;
 const contact = { id: randomUUID() };
 
 const doc = (words: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: words }] }] });
+/** An internal note nobody has edited yet, as the page shows it. */
+const NOTE = { visibility: "INTERNAL", editedAt: null } as const;
 
 beforeAll(async () => {
   f = await setupTenant("work");
@@ -176,7 +178,7 @@ describe("updateComment / deleteComment — own is routine, someone else's is no
     const { id } = await createItem(ownerCtx(), { projectId, title: "Edited thread" });
     const theirs = await createComment(employeeCtx(), id, { doc: doc("first draft"), visibility: "INTERNAL" });
 
-    const own = await updateComment(employeeCtx(), theirs.id, { doc: doc("second draft") });
+    const own = await updateComment(employeeCtx(), theirs.id, { doc: doc("second draft"), seen: NOTE });
     expect(own.editedAt).toBeInstanceOf(Date);
     const row = await f.platform.comment.findUniqueOrThrow({ where: { id: theirs.id } });
     expect(row.bodyText).toBe("second draft");
@@ -185,13 +187,16 @@ describe("updateComment / deleteComment — own is routine, someone else's is no
 
     // The employee cannot edit the owner's comment (no comment:edit_any).
     const owners = await createComment(ownerCtx(), id, { doc: doc("owner's note"), visibility: "INTERNAL" });
-    await expect(updateComment(employeeCtx(), owners.id, { doc: doc("defaced") })).rejects.toMatchObject({
+    await expect(updateComment(employeeCtx(), owners.id, { doc: doc("defaced"), seen: NOTE })).rejects.toMatchObject({
       reason: "FORBIDDEN",
     });
     expect((await f.platform.comment.findUniqueOrThrow({ where: { id: owners.id } })).bodyText).toBe("owner's note");
 
     // The owner editing the employee's: allowed, and audited.
-    await updateComment(ownerCtx(), theirs.id, { doc: doc("corrected by the owner") });
+    await updateComment(ownerCtx(), theirs.id, {
+      doc: doc("corrected by the owner"),
+      seen: { visibility: "INTERNAL", editedAt: own.editedAt },
+    });
     const audit = await auditsFor(theirs.id);
     expect(audit.map((a) => a.action)).toEqual(["comment.edited_by_other"]);
     expect(audit[0]!.metadata).toMatchObject({ workItemId: id, authorMemberId: f.seats.employee.memberId });
@@ -214,13 +219,61 @@ describe("updateComment / deleteComment — own is routine, someone else's is no
         select: { id: true },
       }),
     );
-    await expect(updateComment(ownerCtx(), carol.id, { doc: doc("rewritten") })).rejects.toMatchObject({
-      reason: "FORBIDDEN",
-    });
+    await expect(
+      updateComment(ownerCtx(), carol.id, { doc: doc("rewritten"), seen: { visibility: "CLIENT_VISIBLE", editedAt: null } }),
+    ).rejects.toMatchObject({ reason: "FORBIDDEN" });
     expect((await f.platform.comment.findUniqueOrThrow({ where: { id: carol.id } })).bodyText).toBe("Ser bra ut");
     // …but comment:delete may remove one.
     await deleteComment(ownerCtx(), carol.id);
     expect((await f.platform.comment.findUniqueOrThrow({ where: { id: carol.id } })).deletedAt).not.toBeNull();
+  });
+
+  it("an edit is only put over the comment it was typed over: not over newer words, nor in front of other readers", async () => {
+    const { id } = await createItem(ownerCtx(), { projectId, title: "Moved under an edit" });
+    await changeItemVisibility(ownerCtx(), id, "CLIENT_VISIBLE");
+    const note = await createComment(employeeCtx(), id, { doc: doc("ask them for more"), visibility: "INTERNAL" });
+    const stored = () => f.platform.comment.findUniqueOrThrow({ where: { id: note.id } });
+
+    // Shown to the client while an edit of the note was open: words for
+    // colleagues do not follow it there.
+    await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", NOTE);
+    await expect(
+      updateComment(employeeCtx(), note.id, { doc: doc("they can pay twice that"), seen: NOTE }),
+    ).rejects.toMatchObject({ code: "COMMENT_CHANGED" });
+    expect((await stored()).bodyText).toBe("ask them for more");
+
+    // …nor over a text somebody else has saved since.
+    const shown = { visibility: "CLIENT_VISIBLE", editedAt: null } as const;
+    const { editedAt } = await updateComment(ownerCtx(), note.id, { doc: doc("the owner's words"), seen: shown });
+    await expect(updateComment(employeeCtx(), note.id, { doc: doc("mine"), seen: shown })).rejects.toMatchObject({
+      code: "COMMENT_CHANGED",
+    });
+    // The same words, sent again because the answer never came: they are here.
+    expect(await updateComment(ownerCtx(), note.id, { doc: doc("the owner's words"), seen: shown })).toEqual({ id: note.id, editedAt });
+    expect(await stored()).toMatchObject({ bodyText: "the owner's words", editedAt });
+    expect((await auditsFor(note.id)).filter((a) => a.action === "comment.edited_by_other")).toHaveLength(1);
+
+    // Typed over the comment as it is: saved.
+    const mine = await updateComment(employeeCtx(), note.id, { doc: doc("mine"), seen: { visibility: "CLIENT_VISIBLE", editedAt } });
+    expect((await stored()).bodyText).toBe("mine");
+
+    // Private again under an open edit: an answer to the client is no note.
+    // Whoever makes it so need not have read the newest text (`NOTE` never saw it).
+    await setCommentVisibility(ownerCtx(), note.id, "INTERNAL", NOTE);
+    await expect(
+      updateComment(employeeCtx(), note.id, {
+        doc: doc("Dear client"),
+        seen: { visibility: "CLIENT_VISIBLE", editedAt: mine.editedAt },
+      }),
+    ).rejects.toMatchObject({ code: "COMMENT_CHANGED" });
+    expect(await stored()).toMatchObject({ bodyText: "mine", visibility: "INTERNAL" });
+
+    // And to show it to the client is to show the text that was read.
+    await expect(setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", NOTE)).rejects.toMatchObject({
+      code: "COMMENT_EDITED_SINCE",
+    });
+    expect(await stored()).toMatchObject({ visibility: "INTERNAL" });
+    expect(await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", mine)).toMatchObject({ changed: true });
   });
 
   it("own delete under comment:create; another's needs comment:delete; both audit comment.deleted with ids only", async () => {
@@ -249,7 +302,7 @@ describe("updateComment / deleteComment — own is routine, someone else's is no
     expect(await reasonOf(owners.id)).toEqual([["comment.deleted", "removed_by_author"]]);
     // A deleted comment is gone from every write path.
     await expect(deleteComment(employeeCtx(), mine.id)).rejects.toMatchObject({ reason: "NOT_FOUND" });
-    await expect(updateComment(employeeCtx(), mine.id, { doc: doc("ghost") })).rejects.toMatchObject({
+    await expect(updateComment(employeeCtx(), mine.id, { doc: doc("ghost"), seen: NOTE })).rejects.toMatchObject({
       reason: "NOT_FOUND",
     });
     // …and its index row with it (the feed evicts on deleted_at).
@@ -265,10 +318,10 @@ describe("setCommentVisibility", () => {
     const { id } = await createItem(ownerCtx(), { projectId, title: "Flipped thread" });
     const note = await createComment(ownerCtx(), id, { doc: doc("note"), visibility: "INTERNAL" });
 
-    await expect(setCommentVisibility(employeeCtx(), note.id, "CLIENT_VISIBLE")).rejects.toMatchObject({
+    await expect(setCommentVisibility(employeeCtx(), note.id, "CLIENT_VISIBLE", NOTE)).rejects.toMatchObject({
       reason: "FORBIDDEN",
     });
-    await expect(setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE")).rejects.toMatchObject({
+    await expect(setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", NOTE)).rejects.toMatchObject({
       code: "SUBJECT_NOT_VISIBLE",
     });
     // …and the panel is not offered a verb the service would refuse: on
@@ -283,13 +336,13 @@ describe("setCommentVisibility", () => {
     expect((await getItemDetail(ownerCtx(), projectId, number)).comments.rows[0]).toMatchObject({
       canChangeVisibility: true,
     });
-    expect(await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE")).toEqual({
+    expect(await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", NOTE)).toEqual({
       id: note.id,
       visibility: "CLIENT_VISIBLE",
       changed: true,
     });
-    expect(await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE")).toMatchObject({ changed: false });
-    expect(await setCommentVisibility(ownerCtx(), note.id, "INTERNAL")).toMatchObject({ changed: true });
+    expect(await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", NOTE)).toMatchObject({ changed: false });
+    expect(await setCommentVisibility(ownerCtx(), note.id, "INTERNAL", NOTE)).toMatchObject({ changed: true });
     const audit = await auditsFor(note.id);
     expect(audit.map((a) => a.action)).toEqual(["comment.visibility_changed", "comment.visibility_changed"]);
     expect(audit[0]!.metadata).toMatchObject({ from: "INTERNAL", to: "CLIENT_VISIBLE", workItemId: id });
@@ -313,7 +366,7 @@ describe("setCommentVisibility", () => {
         select: { id: true },
       }),
     );
-    await expect(setCommentVisibility(ownerCtx(), carol.id, "INTERNAL")).rejects.toMatchObject({
+    await expect(setCommentVisibility(ownerCtx(), carol.id, "INTERNAL", NOTE)).rejects.toMatchObject({
       reason: "FORBIDDEN",
     });
   });
@@ -508,7 +561,7 @@ describe("the share lock (20260915120000), pinned deterministically: who waits o
       // history row's FOR KEY SHARE does not conflict with the holder's
       // NO KEY UPDATE either.
       const lowered = await Promise.race([
-        setCommentVisibility(ownerCtx(), shared2.id, "INTERNAL"),
+        setCommentVisibility(ownerCtx(), shared2.id, "INTERNAL", NOTE),
         new Promise<"waited">((r) => setTimeout(() => r("waited"), 5_000)),
       ]);
       expect(lowered).toMatchObject({ id: shared2.id, visibility: "INTERNAL", changed: true });
@@ -526,7 +579,7 @@ describe("the share lock (20260915120000), pinned deterministically: who waits o
     expect((await f.platform.comment.findUniqueOrThrow({ where: { id: shared.id } })).visibility).toBe("INTERNAL");
     expect((await f.platform.comment.findUniqueOrThrow({ where: { id: note.id } })).visibility).toBe("INTERNAL");
     // With the task free, the service's raise goes through.
-    expect(await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE")).toMatchObject({ changed: true });
+    expect(await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", NOTE)).toMatchObject({ changed: true });
   });
 });
 

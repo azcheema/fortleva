@@ -5,6 +5,7 @@ import { assertInScope, requireRecentMfa } from "@/authz/authorize";
 import { decryptFieldV2, encryptFieldV2 } from "@/crypto/field-encryption";
 import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
+import { amountText } from "@/lib/amount";
 import { dateColumn, isoDateOf } from "@/lib/duration";
 import { fail } from "@/lib/domain-error";
 import { retryOnDeadlock } from "@/lib/retry";
@@ -39,12 +40,8 @@ export type RateSnapshot = {
 
 export const COST_REVEAL_WINDOW_MINUTES = 10;
 
-const AMOUNT_RE = /^\d{1,10}(?:[.,]\d{1,2})?$/;
-const normalizeAmount = (raw: string): string => {
-  const s = raw.trim().replace(",", ".");
-  if (!AMOUNT_RE.test(s)) fail("INVALID_INPUT", "amount must be a non-negative number with at most two decimals");
-  return s;
-};
+const normalizeAmount = (raw: string): string =>
+  amountText(raw) ?? fail("INVALID_INPUT", "amount must be a non-negative number with at most two decimals");
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isoDate = (raw: string): string => {
   if (!DATE_RE.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) fail("INVALID_INPUT", "date");
@@ -226,28 +223,45 @@ function axesFor(
   }
 }
 
+/**
+ * Refuses an axis outside the tenant or the member's reach, and answers with
+ * what the ones it let through are CALLED — "Anna · WEB · Website", or null for
+ * the workspace default — so the sentence that confirms a new card can say
+ * whose rate it is.
+ */
 async function assertCardScope(
   tx: TenantDb,
   ctx: TimeCtx,
   axes: { memberId: string | null; projectId: string | null; serviceId: string | null },
-): Promise<void> {
-  if (axes.projectId) await assertInScope(tx, ctx.actor, { projectId: axes.projectId });
+): Promise<string | null> {
+  const names: string[] = [];
+  if (axes.projectId) {
+    await assertInScope(tx, ctx.actor, { projectId: axes.projectId });
+    const project = await tx.project.findFirst({
+      where: { tenantId: ctx.tenantId, id: axes.projectId },
+      select: { key: true, name: true },
+    });
+    if (project) names.push(project.key, project.name);
+  }
   if (axes.serviceId) {
     const service = await tx.service.findFirst({
       where: { tenantId: ctx.tenantId, id: axes.serviceId },
-      select: { clientId: true, projectId: true },
+      select: { name: true, clientId: true, projectId: true },
     });
     if (!service) fail("INVALID_INPUT", "unknown agreement");
     if (service!.projectId) await assertInScope(tx, ctx.actor, { projectId: service!.projectId });
     else await assertInScope(tx, ctx.actor, { clientId: service!.clientId });
+    names.push(service!.name);
   }
   if (axes.memberId) {
     const member = await tx.member.findFirst({
       where: { tenantId: ctx.tenantId, id: axes.memberId },
-      select: { id: true },
+      select: { user: { select: { name: true } } },
     });
     if (!member) fail("INVALID_INPUT", "unknown member");
+    names.unshift(member!.user.name);
   }
+  return names.length > 0 ? names.join(" · ") : null;
 }
 
 async function requireKindAccess(tx: TenantDb, ctx: TimeCtx, kind: RateKind, verb: "manage" | "view") {
@@ -280,7 +294,7 @@ export async function createRateCard(
     effectiveFrom: string;
     closeOpen?: boolean;
   },
-): Promise<RateCardView> {
+): Promise<RateCardView & { appliesTo: string | null }> {
   const amount = normalizeAmount(input.amount);
   const effectiveFrom = isoDate(input.effectiveFrom);
   const currency = input.currency.trim().toUpperCase();
@@ -293,7 +307,7 @@ export async function createRateCard(
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
     guarded(async () => {
       await requireKindAccess(tx, ctx, input.kind, "manage");
-      await assertCardScope(tx, ctx, axes);
+      const appliesTo = await assertCardScope(tx, ctx, axes);
 
       if (input.closeOpen) {
         const open = await tx.rateCard.findFirst({
@@ -357,7 +371,7 @@ export async function createRateCard(
           effectiveFrom,
         }),
       });
-      return toView(row);
+      return { ...toView(row), appliesTo };
     }),
   );
 }

@@ -14,8 +14,9 @@ import { requireSeed } from "./fixtures/tenant";
  * follows), and an invalid value is refused rather than written.
  *
  * The inline-edit contract is also pinned, because it is where this
- * product has already shipped a bug: a rejected save must keep the
- * typed text on screen, and Escape must save nothing.
+ * product has already shipped a bug: Escape must save nothing. (That a save
+ * nobody answered keeps the typed text is `inline-edit.spec.ts`'s, and a
+ * refused one `assets.spec.ts`'s.)
  */
 
 /** The rest-mode trigger for the name, whatever it currently reads. */
@@ -86,17 +87,20 @@ test.describe("account display name", () => {
     await expect(page.getByText("Discarded Name")).toHaveCount(0);
   });
 
-  test("an empty name is refused and the field stays open", async ({ page }) => {
+  test("an empty name is refused and nothing is written", async ({ page }) => {
     await page.goto("/account");
     const original = (await nameTrigger(page).innerText()).trim();
 
     await nameTrigger(page).click();
     const input = page.locator('input[name="name"]');
     await input.fill("   ");
+    const answered = page.waitForResponse((res) => isActionPost(res.request()));
     await input.press("Enter");
 
-    // Refused: nothing written, and the typed text is not silently
-    // replaced by the server value while the edit is still on screen.
+    // Refused aloud; there are no words to keep, so the name stands there again.
+    await answered;
+    await expect(page.getByText(/^Enter a name/)).toBeVisible();
+    await expect(nameTrigger(page)).toContainText(original);
     await page.reload();
     await expect(nameTrigger(page)).toContainText(original);
   });

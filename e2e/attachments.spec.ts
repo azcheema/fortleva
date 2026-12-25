@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { isActionPost } from "./fixtures/actions";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -23,6 +24,8 @@ let seed!: E2ESeed;
 const SLOW = process.env["CI"] ? 3 : 1;
 const HAS_R2 = Boolean(process.env["R2_BUCKET"]);
 let uploadedName: string | null = null;
+/** Nobody's document. */
+const NO_FILE = "00000000-0000-7000-8000-000000000000";
 
 test.beforeAll(() => {
   seed = requireSeed();
@@ -73,6 +76,52 @@ test("the backlog key opens the item peek; an INTERNAL task locks the upload's v
   await expect(page).toHaveURL(new RegExp(`/projects/${seed.projectKey}/backlog$`));
 });
 
+test("a refused download is said on the page it was asked for on", async ({ page }) => {
+  await page.goto("/files");
+  const form = page.locator("form", { has: page.getByRole("button", { name: /^Download / }) }).first();
+  // The page's script has this form in hand once a key reaches it: hydrated
+  // later, React would put the real file's id back.
+  await form.getByRole("button").press("Shift");
+  // No such file: refused before any storage is touched.
+  await form.locator('input[name="documentId"]').evaluate((el, id) => {
+    (el as HTMLInputElement).value = id;
+  }, NO_FILE);
+  await form.getByRole("button").click();
+  await expect(page.locator("[data-sonner-toast]", { hasText: "File not found." })).toBeVisible({ timeout: 20_000 * SLOW });
+  await expect(page).toHaveURL(/\/files$/);
+});
+
+test("a refused delete is said where it was pressed, and the file chosen for upload is still chosen", async ({ page }) => {
+  await page.goto("/files");
+  const row = page
+    .locator('[data-slot="table-row"]', { has: page.getByRole("button", { name: /^Download / }) })
+    .first();
+  const id = await row.locator('input[name="documentId"]').inputValue();
+  const chosen = page.locator('[data-slot="file-drop"]');
+  // Until the field names it: one set before the page's script is there is lost.
+  await expect(async () => {
+    await page
+      .locator("#upload-file")
+      .setInputFiles({ name: "chosen.txt", mimeType: "text/plain", buffer: Buffer.from("not sent yet\n") });
+    await expect(chosen).toContainText("chosen.txt", { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+
+  // Somebody else has deleted it meanwhile, as far as the server can tell.
+  await page.route("**/*", async (route) => {
+    const body = isActionPost(route.request()) ? route.request().postData() : null;
+    await route.fallback(body?.includes(id) ? { postData: body.replaceAll(id, NO_FILE) } : {});
+  });
+  await row.getByRole("button", { name: /Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  // On the page: the question stands where the row's Download was.
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(page.locator("[data-sonner-toast]", { hasText: "File not found." })).toBeVisible({ timeout: 20_000 * SLOW });
+  await page.unroute("**/*");
+  await expect(page).toHaveURL(/\/files$/);
+  await expect(chosen).toContainText("chosen.txt");
+  expect(await page.locator("#upload-file").evaluate((el) => (el as HTMLInputElement).files?.length)).toBe(1);
+});
+
 test("upload from the peek follows the task's visibility, downloads back, and the paperclip counts it", async ({
   page,
 }) => {
@@ -96,7 +145,7 @@ test("upload from the peek follows the task's visibility, downloads back, and th
   await expect(row).toBeVisible({ timeout: 30_000 * SLOW });
   await expect(row).toHaveAttribute("data-visibility", "INTERNAL");
 
-  // The download is a presigned redirect the browser saves.
+  // The action answers with a presigned address, which the browser saves.
   const [download] = await Promise.all([
     page.waitForEvent("download", { timeout: 30_000 * SLOW }),
     row.getByRole("button", { name: `Download ${name}` }).click(),

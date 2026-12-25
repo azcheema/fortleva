@@ -7,6 +7,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { RowActions } from "@/components/semantic";
+import { useReach } from "@/components/use-reach";
 
 import { deleteDraftAction } from "../actions";
 
@@ -19,6 +20,7 @@ import { deleteDraftAction } from "../actions";
 export function DraftMenu({ invoiceId, label, creditNote }: { invoiceId: string; label: string; creditNote: boolean }) {
   const t = useTranslations("invoices.draft");
   const router = useRouter();
+  const reach = useReach();
   const [, start] = useTransition();
   return (
     <RowActions
@@ -32,7 +34,7 @@ export function DraftMenu({ invoiceId, label, creditNote }: { invoiceId: string;
           confirm: creditNote ? t("creditDeleteConfirm") : t("deleteConfirm"),
           onSelect: () =>
             start(async () => {
-              const r = await deleteDraftAction(invoiceId);
+              const r = await reach(() => deleteDraftAction(invoiceId));
               if (!r.ok) {
                 toast.error(r.message);
                 return;

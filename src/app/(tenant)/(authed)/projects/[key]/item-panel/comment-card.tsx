@@ -3,17 +3,21 @@
 import { EyeIcon, LockIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { focusKeptText, useKeepUnsaved, useKeptText } from "@/components/kept-text";
 import { RelativeTime } from "@/components/relative-time";
 import { RichText } from "@/components/rich-text/render";
 import { RowActions, VisibilityBadge, visibilityRowCue, type RowAction } from "@/components/semantic";
+import { useReach } from "@/components/use-reach";
+import { isStoredText } from "@/lib/rich-text/stored";
+import { sameContent } from "@/lib/same-content";
 import { cn } from "@/lib/utils";
 import type { ItemSurface } from "@/lib/work-view";
 
 import { deleteCommentAction, listMentionableAction, setCommentVisibilityAction, updateCommentAction } from "./actions";
-import { LazyCommentEditor } from "./lazy-comment-editor";
+import { LazyCommentEditor, refocusCommentText } from "./lazy-comment-editor";
 
 /**
  * One posted comment (UI.md §5.4, slice 10): the author, when, its own
@@ -34,7 +38,16 @@ import { LazyCommentEditor } from "./lazy-comment-editor";
  * words between the save and the refresh. A failure is TOLD and the
  * panel is refreshed too — a comment a colleague deleted meanwhile must
  * not keep rendering with its menu — while the editor's text stays the
- * member's. The visibility flip is never optimistic (§10.4): the chip
+ * member's, with focus on it. A call nobody answered (`useReach`) is told
+ * the same way and refreshes nothing: that would take the page, and the
+ * text, with it. An edit the panel was closed over is open again, with its
+ * words, the next time the task is (`useKeptText`); Cancel gives it up. But
+ * not over a comment whose text, or whose READERS, have changed since: then the
+ * card asks first, or words meant for colleagues would stand ready to be sent
+ * to the client. The same for an edit that was open all the while: the save
+ * says which comment it was typed over, and the server refuses any other
+ * (COMMENT_CHANGED). An edit typed on while its save was on the way stays open:
+ * those words were not in it. The visibility flip is never optimistic (§10.4): the chip
  * holds the canonical value until the server answers. A deletion is
  * announced by a toast, not by a live region inside the row: the row
  * unmounts on the very render that would have spoken.
@@ -63,6 +76,11 @@ export type CommentCardData = {
   body: unknown;
 };
 
+/** What an edit is typed over, and what "Show to client" shows: this text, for these readers. */
+type Seen = Pick<CommentCardData, "visibility" | "editedAt">;
+const seenIn = ({ visibility, editedAt }: Seen): Seen => ({ visibility, editedAt });
+const versionOf = ({ visibility, editedAt }: Seen) => `${visibility}/${editedAt ?? ""}`;
+
 export function CommentCard({
   comment,
   itemId,
@@ -89,8 +107,46 @@ export function CommentCard({
   const tRich = useTranslations("richText");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const reach = useReach();
+  const cardRef = useRef<HTMLLIElement>(null);
   const [isPending, startTransition] = useTransition();
-  const [editing, setEditing] = useState(false);
+  const kept = useKeptText<unknown>(`comment-edit/${comment.id}`, versionOf(comment), (words) => isStoredText(words, comment.body));
+  // The words the box starts from, or null: then it is the comment itself.
+  const [start, setStart] = useState(() => (comment.canEdit ? kept.words : null));
+  // "kept" is an edit put back, which takes no focus: nobody asked for it.
+  const [editing, setEditing] = useState<"no" | "asked" | "kept">(start === null ? "no" : "kept");
+  const [draft, setDraft] = useState<unknown>(start);
+  // Held from when the edit began: a colleague may move the comment under it.
+  const [against, setAgainst] = useState(() => seenIn(comment));
+  /** The draft as it is when a save's answer comes. */
+  const newest = useRef(draft);
+  useEffect(() => {
+    newest.current = draft;
+  });
+  useKeepUnsaved(kept, editing === "no" ? null : draft, versionOf(against));
+  const edit = (from: unknown) => {
+    setStart(from);
+    setDraft(from);
+    // Open already, the edit shows the comment it was begun over.
+    if (editing === "no") setAgainst(seenIn(comment));
+    setEditing("asked");
+  };
+  // The question about older words was answered with yes.
+  const [answered, setAnswered] = useState(kept.turn);
+  if (answered !== kept.turn) {
+    setAnswered(kept.turn);
+    edit(kept.words);
+  }
+  const close = () => {
+    setDraft(null);
+    setStart(null);
+    setEditing("no");
+  };
+  // Refused over a comment that has changed: the field is gone, and the question stands there.
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (asked > 0) focusKeptText(cardRef.current);
+  }, [asked]);
   const [announced, setAnnounced] = useState("");
   const address = { commentId: comment.id, itemNumber, projectKey, surface };
   const who = comment.authorName ?? tCommon("unknown");
@@ -102,48 +158,53 @@ export function CommentCard({
   const save = (doc: unknown): Promise<boolean> =>
     new Promise((resolve) => {
       startTransition(async () => {
-        const r = await updateCommentAction({ ...address, doc }).catch(() => ({
-          ok: false as const,
-          message: t("failed.edit"),
-        }));
+        const r = await reach(() => updateCommentAction({ ...address, doc, seen: against }));
         if (r.ok) {
           setAnnounced(t("announce.edited"));
-          setEditing(false);
+          const now = { ...against, editedAt: r.value.editedAt?.toISOString() ?? null };
+          setAgainst(now);
+          // Said here too, for a panel closed while the save was on its way.
+          kept.landed(doc, versionOf(now));
+          if (newest.current === null || sameContent(newest.current, doc)) close();
         } else {
           toast.error(r.message);
+          if (r.code === "COMMENT_CHANGED") {
+            // Not put over the comment as it is now: the card asks, as it does
+            // about an edit that was left.
+            kept.aside(newest.current ?? doc);
+            close();
+            setAsked((n) => n + 1);
+          } else refocusCommentText(cardRef.current);
         }
-        router.refresh();
+        if (!("unreached" in r)) router.refresh();
         resolve(false);
       });
     });
 
   const remove = () => {
     startTransition(async () => {
-      const r = await deleteCommentAction(address).catch(() => ({ ok: false as const, message: t("failed.delete") }));
+      const r = await reach(() => deleteCommentAction(address));
       if (r.ok) toast.success(t("announce.deleted"));
       else toast.error(r.message);
-      router.refresh();
+      if (!("unreached" in r)) router.refresh();
     });
   };
 
   const flip = () => {
     const visibility = comment.visibility === "INTERNAL" ? "CLIENT_VISIBLE" : "INTERNAL";
     startTransition(async () => {
-      const r = await setCommentVisibilityAction({ ...address, visibility }).catch(() => ({
-        ok: false as const,
-        message: t("failed.visibility"),
-      }));
+      const r = await reach(() => setCommentVisibilityAction({ ...address, visibility, seen: seenIn(comment) }));
       if (r.ok) {
         setAnnounced(t(r.value.visibility === "CLIENT_VISIBLE" ? "announce.madeVisible" : "announce.madePrivate"));
       } else {
         toast.error(r.message);
       }
-      router.refresh();
+      if (!("unreached" in r)) router.refresh();
     });
   };
 
   const items: RowAction[] = [];
-  if (comment.canEdit) items.push({ key: "edit", label: tCommon("edit"), icon: PencilIcon, onSelect: () => setEditing(true) });
+  if (comment.canEdit) items.push({ key: "edit", label: tCommon("edit"), icon: PencilIcon, onSelect: () => edit(null) });
   if (comment.canChangeVisibility) {
     items.push(
       comment.visibility === "INTERNAL"
@@ -165,7 +226,7 @@ export function CommentCard({
     ? {
         enabled: comment.visibility === "INTERNAL",
         load: async () => {
-          const r = await listMentionableAction({ itemId, itemNumber, projectKey, surface });
+          const r = await reach(() => listMentionableAction({ itemId, itemNumber, projectKey, surface }));
           if (!r.ok) throw new Error(r.message);
           return r.value;
         },
@@ -184,6 +245,7 @@ export function CommentCard({
 
   return (
     <li
+      ref={cardRef}
       id={`comment-${comment.id}`}
       data-testid="item-comment"
       data-comment-id={comment.id}
@@ -195,23 +257,26 @@ export function CommentCard({
         <RelativeTime at={comment.createdAt} now={now} />
         {comment.editedAt ? <span>{t("edited")}</span> : null}
         <VisibilityBadge value={comment.visibility} size="sm" />
-        {items.length > 0 && !editing ? (
+        {items.length > 0 && editing === "no" ? (
           <RowActions label={tCommon("actionsFor", { name: who })} items={items} className="ms-auto" />
         ) : null}
       </div>
-      {editing ? (
+      {comment.canEdit ? kept.offer : null}
+      {editing !== "no" ? (
         <LazyCommentEditor
-          initialDoc={comment.body}
+          key={kept.turn}
+          initialDoc={start ?? comment.body}
           placeholder={t("placeholder")}
           ariaLabel={t("editLabel")}
           toolbarLabel={tRich("toolbar.comment")}
           submitLabel={t("update")}
           cancelLabel={tCommon("cancel")}
           busy={isPending}
-          autoFocus
+          autoFocus={editing === "asked"}
+          onChange={setDraft}
           onSubmit={save}
           onCancel={() => {
-            if (!isPending) setEditing(false);
+            if (!isPending) close();
           }}
           mentions={mentions}
           mentionNames={mentionNames}

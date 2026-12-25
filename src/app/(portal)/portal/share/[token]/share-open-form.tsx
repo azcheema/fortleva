@@ -3,13 +3,14 @@
 import { CopyIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { fieldLabelKey, isMultilineSecret } from "@/app/(tenant)/(authed)/vault/vault-shape";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useReach } from "@/components/use-reach";
 import { vaultClipboard } from "@/components/vault/vault-clipboard";
 import type { SharedSecret } from "@/modules/vault";
 
@@ -37,35 +38,47 @@ const MASK = "••••••••••";
 export function ShareOpenForm({ token }: { token: string }) {
   const t = useTranslations("auth.portalShare");
   const router = useRouter();
+  const reach = useReach();
   const [step, setStep] = useState<"start" | "code">("start");
   const [secret, setSecret] = useState<SharedSecret | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; message: string } | null>(null);
   const [sending, startSend] = useTransition();
   const [opening, startOpen] = useTransition();
+  const codeRef = useRef<HTMLInputElement>(null);
+
+  // Whatever the answer at the code step, a code is typed next, and one that
+  // is already in the field was refused or replaced by a newer mail: selected,
+  // so that typing overwrites it.
+  useEffect(() => {
+    if (!message || sending || opening) return;
+    codeRef.current?.focus();
+    codeRef.current?.select();
+  }, [message, sending, opening]);
 
   const send = () =>
     startSend(async () => {
-      const r = await sendShareCodeAction(token);
-      if (!r.ok && r.dead) {
+      const r = await reach(() => sendShareCodeAction(token));
+      if ("dead" in r && r.dead) {
         router.refresh();
         return;
       }
       setMessage(r);
       // A code that went out a moment ago, or the last code still live,
-      // is still worth typing: every answer but a dead link moves on.
+      // is still worth typing: every answer but a dead link moves on. No
+      // answer at all does too: the code may be on its way.
       setStep("code");
     });
 
   const open = (form: HTMLFormElement) => {
     const code = new FormData(form).get("code");
     startOpen(async () => {
-      const r = await openShareLinkAction(token, typeof code === "string" ? code : "");
+      const r = await reach(() => openShareLinkAction(token, typeof code === "string" ? code : ""));
       if (r.ok) {
         setSecret(r.secret);
         setMessage(null);
         return;
       }
-      if (r.dead) {
+      if ("dead" in r && r.dead) {
         router.refresh();
         return;
       }
@@ -97,6 +110,7 @@ export function ShareOpenForm({ token }: { token: string }) {
         >
           <Field label={t("code")} htmlFor="share-code" hint={t("codeHint")} required>
             <Input
+              ref={codeRef}
               id="share-code"
               name="code"
               required
@@ -108,7 +122,7 @@ export function ShareOpenForm({ token }: { token: string }) {
             />
           </Field>
           {message ? <FormMessage state={message} /> : null}
-          <Button type="submit" size="lg" className="w-full" disabled={opening}>
+          <Button type="submit" size="lg" className="w-full" disabled={opening || sending}>
             {opening ? t("opening") : t("open")}
           </Button>
           <Button type="button" variant="ghost" className="w-full" onClick={send} disabled={sending || opening}>

@@ -103,11 +103,9 @@ export type TriageEntry = {
   readonly number: number;
   readonly title: string;
   /**
-   * The paragraph the contact typed, as PLAIN TEXT. `createRequest`
-   * lands a portal submission in `descriptionText` and leaves
-   * `description` NULL on purpose — the editor's schema check runs on
-   * the member plane, not the contact's — so this is text, never
-   * markup, and the surface renders it as text.
+   * What the contact typed, as PLAIN TEXT and with their own line breaks:
+   * `createRequest` keeps it in `descriptionText` beside the document the
+   * task's panel shows. The lane draws the text; no markup is involved.
    */
   readonly body: string | null;
   /** The contact who asked, resolved to a name, or null when a member filed it. */

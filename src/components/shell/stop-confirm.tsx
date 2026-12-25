@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useReach } from "@/components/use-reach";
 import { durationInputText, formatDurationClock } from "@/lib/format";
 
 import { useScopeKeys } from "./use-hotkeys";
@@ -156,6 +157,7 @@ function StopForm({
 }) {
   const t = useTranslations("time.stopConfirm");
   const router = useRouter();
+  const reach = useReach();
   // The duration as INPUT text — whole minutes, the spelling the parser
   // reads back. Sent only when the member changed it, so an untouched
   // entry keeps its raw seconds; and sent anchored at the END, so the
@@ -184,12 +186,15 @@ function StopForm({
       return;
     }
     setSaving(seq, true);
-    const r = await updateEntryAction(entry.entryId, patch).catch(() => ({ ok: false, message: t("failed") }));
+    // All that `reach` throws is Next's redirect: the page is leaving. The
+    // shell stays, and this dialog with it, so its save is over either way.
+    const r = await reach(() => updateEntryAction(entry.entryId, patch)).catch(() => null);
     setSaving(seq, false);
+    if (r === null) return;
     if (!r.ok) {
       // The dialog stays open with what was typed: a refusal (a duration
       // the parser cannot read, an instant task's emptied note) is fixed
-      // where it was made.
+      // where it was made, and a save nobody answered is sent again from here.
       toast.error(r.message);
       return;
     }

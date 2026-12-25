@@ -193,7 +193,7 @@ describe("the portal request intake", () => {
     const created = await createPortalRequest(principal(), {
       projectId: pOn,
       title: `  A new landing page ${run}  `,
-      body: `  Something about the spring campaign ${run}  `,
+      body: `  Something about the spring campaign ${run}\r\nwith <b>three</b> pages\n\n- [ ] by March  `,
     });
 
     const rows = await requestsOf(pOn);
@@ -219,10 +219,34 @@ describe("the portal request intake", () => {
     expect(row.assigneeContactId).toBeNull();
     // TRIGGER-DERIVED, never written by the service (AGENTS.md).
     expect(row.portalEnabled).toBe(true);
-    // Trimmed, and the body is PLAIN TEXT with no document beside it.
     expect(row.title).toBe(`A new landing page ${run}`);
-    expect(row.descriptionText).toBe(`Something about the spring campaign ${run}`);
-    expect(row.description).toBeNull();
+    // The client's words are the task's DESCRIPTION, which is what the panel
+    // draws once the request is accepted: built here from the text, as
+    // paragraphs and line breaks. Their markup is text, and so is their "- [ ]".
+    expect(row.description).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: `Something about the spring campaign ${run}` },
+            { type: "hardBreak" },
+            { type: "text", text: "with <b>three</b> pages" },
+          ],
+        },
+        { type: "paragraph", content: [{ type: "text", text: "- [ ] by March" }] },
+      ],
+    });
+    expect(row.checklistTotal).toBe(0);
+    // Beside it, the text as they typed it: the triage lane keeps their line breaks.
+    expect(row.descriptionText).toBe(`Something about the spring campaign ${run}\r\nwith <b>three</b> pages\n\n- [ ] by March`);
+  });
+
+  it("stores no description for a request with no body", async () => {
+    await createPortalRequest(principal(), { projectId: pOn, title: `Only a title ${run}`, body: "   " });
+    const [row] = await requestsOf(pOn);
+    expect(row!.description).toBeNull();
+    expect(row!.descriptionText).toBeNull();
   });
 
   it("is readable by the submitter through the projection, as 'Requested'", async () => {

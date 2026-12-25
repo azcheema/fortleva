@@ -6,7 +6,6 @@ import { useRef, useState } from "react";
 import { InlineConfirm, InlineEdit } from "@/components/semantic";
 import { Switch } from "@/components/ui/switch";
 import { useRun } from "@/components/use-run";
-import type { FormResult } from "@/lib/server-actions";
 import { VAT_PROFILES, VAT_RATES, type VatProfile } from "@/modules/invoicing/vat";
 
 import { setVatProfileAction, updateDraftDetailsAction } from "../actions";
@@ -31,8 +30,8 @@ export type DraftDetailsValues = {
  * THE DRAFT'S DETAILS (Phase 4 slice 107) — each value read-first and saved
  * on its own commit (the time grid's pattern: a standalone `<InlineEdit>`
  * that calls its action with a one-field patch), so one refused value never
- * poisons another. A refusal is toasted and that value goes back to what is
- * saved (`resetKey` per field).
+ * poisons another. A refusal is toasted, and the field keeps the words marked
+ * "Not saved" (a pick goes back) — `run`'s answer tells it.
  *
  * THE VAT TREATMENT asks first when changing it would take a line off a rate
  * it cannot keep at 12 or 6 % (only Swedish VAT has those): the select shows
@@ -79,7 +78,8 @@ export function DraftDetails({
   const tCommon = useTranslations("common");
   const { run } = useRun();
   const breakdown = useRun();
-  const [resets, setResets] = useState<Record<string, number>>({});
+  /** Puts the VAT select back when its QUESTION was answered No, or its Yes was refused. */
+  const [vatReset, setVatReset] = useState(0);
   const [askingFor, setAskingFor] = useState<VatProfile | null>(null);
   const vatRef = useRef<HTMLDivElement>(null);
   const questionRef = useRef<HTMLDivElement>(null);
@@ -95,24 +95,15 @@ export function DraftDetails({
     if (active && active !== document.body && !questionRef.current?.contains(active)) return;
     requestAnimationFrame(() => vatRef.current?.querySelector<HTMLElement>("button, select")?.focus());
   };
-  const bump = (name: string) => setResets((r) => ({ ...r, [name]: (r[name] ?? 0) + 1 }));
+  const putVatBack = () => setVatReset((n) => n + 1);
   const ro = !editable;
   /** What a credit note keeps from its invoice. */
   const fixed = ro || creditNote;
 
-  /** Run a one-field save; on refusal put that field back. */
-  const save = (name: string, call: () => Promise<FormResult>) =>
-    run(async () => {
-      const r = await call();
-      if (!r.ok) bump(name);
-      return r;
-    });
-
   const detail = (name: keyof DraftDetailsValues, next: string) =>
-    save(name, () => updateDraftDetailsAction(invoiceId, { [name]: next }));
+    run(() => updateDraftDetailsAction(invoiceId, { [name]: next }));
 
-  const changeProfile = (next: VatProfile) =>
-    save("vatProfile", () => setVatProfileAction(invoiceId, next));
+  const changeProfile = (next: VatProfile) => run(() => setVatProfileAction(invoiceId, next));
 
   const prop = (label: string, control: React.ReactNode, wide = false) => (
     <div className={wide ? "flex min-w-0 flex-col gap-0.5 sm:col-span-2" : "flex min-w-0 flex-col gap-0.5"}>
@@ -146,18 +137,17 @@ export function DraftDetails({
             placeholder={vatLabel(values.vatProfile)}
             options={VAT_PROFILES.map((p) => ({ value: p, label: vatLabel(p) }))}
             readOnly={fixed}
-            hiddenInput={false}
-            resetKey={resets.vatProfile ?? 0}
+            resetKey={vatReset}
             className={fixed ? "px-2.5" : undefined}
             onCommit={(next) => {
               const profile = VAT_PROFILES.find((p) => p === next);
-              if (!profile || profile === values.vatProfile) return;
+              if (!profile) return;
               const losing = values.vatProfile === "SE_DOMESTIC" && !VAT_RATES[profile].includes(1200n) ? reducedRateLines : 0;
               if (losing > 0) {
                 setAskingFor(profile);
                 return;
               }
-              changeProfile(profile);
+              return changeProfile(profile);
             }}
           />
           </div>,
@@ -182,7 +172,7 @@ export function DraftDetails({
                     return;
                   }
                   setAskingFor(null);
-                  bump("vatProfile");
+                  putVatBack();
                   returnFocus();
                 });
               }}
@@ -190,7 +180,9 @@ export function DraftDetails({
                 confirmedRef.current = true;
                 const profile = askingFor;
                 setAskingFor(null);
-                changeProfile(profile);
+                void changeProfile(profile).then((ok) => {
+                  if (!ok) putVatBack();
+                });
                 returnFocus();
               }}
             />
@@ -206,8 +198,6 @@ export function DraftDetails({
             placeholder={values.currency}
             options={currencies.map((c) => ({ value: c, label: c }))}
             readOnly={fixed}
-            hiddenInput={false}
-            resetKey={resets.currency ?? 0}
             className={fixed ? "px-2.5" : undefined}
             onCommit={(next) => detail("currency", next)}
           />,
@@ -222,9 +212,7 @@ export function DraftDetails({
             placeholder={String(values.paymentTermsDays)}
             display={<span className="num">{t("days", { days: values.paymentTermsDays })}</span>}
             readOnly={ro}
-            hiddenInput={false}
             inputProps={{ inputMode: "numeric", maxLength: 3, pattern: "[0-9]*" }}
-            resetKey={resets.paymentTermsDays ?? 0}
             className={ro ? "px-2.5" : undefined}
             onCommit={(next) => detail("paymentTermsDays", next)}
           />,
@@ -243,8 +231,6 @@ export function DraftDetails({
               { value: "en", label: t("locale.en") },
             ]}
             readOnly={fixed}
-            hiddenInput={false}
-            resetKey={resets.locale ?? 0}
             className={fixed ? "px-2.5" : undefined}
             onCommit={(next) => detail("locale", next)}
           />,
@@ -259,8 +245,6 @@ export function DraftDetails({
             placeholder={t("noProject")}
             options={projectOptions}
             readOnly={fixed}
-            hiddenInput={false}
-            resetKey={resets.projectId ?? 0}
             className={fixed ? "px-2.5" : undefined}
             onCommit={(next) => detail("projectId", next)}
           />,
@@ -274,9 +258,7 @@ export function DraftDetails({
             label={t("fields.periodStart")}
             placeholder={tCommon("notSet")}
             readOnly={fixed}
-            hiddenInput={false}
             inputProps={{ min: "2000-01-01", max: "2199-12-31" }}
-            resetKey={resets.periodStart ?? 0}
             className={fixed ? "px-2.5" : undefined}
             onCommit={(next) => detail("periodStart", next)}
           />,
@@ -290,9 +272,7 @@ export function DraftDetails({
             label={t("fields.periodEnd")}
             placeholder={tCommon("notSet")}
             readOnly={fixed}
-            hiddenInput={false}
             inputProps={{ min: "2000-01-01", max: "2199-12-31" }}
-            resetKey={resets.periodEnd ?? 0}
             className={fixed ? "px-2.5" : undefined}
             onCommit={(next) => detail("periodEnd", next)}
           />,
@@ -306,9 +286,7 @@ export function DraftDetails({
             label={t("fields.buyerReference")}
             placeholder={tCommon("notSet")}
             readOnly={ro}
-            hiddenInput={false}
             inputProps={{ maxLength: 100, autoComplete: "off" }}
-            resetKey={resets.buyerReference ?? 0}
             className={ro ? "px-2.5" : undefined}
             onCommit={(next) => detail("buyerReference", next)}
           />,
@@ -322,9 +300,7 @@ export function DraftDetails({
             label={t("fields.ourReference")}
             placeholder={tCommon("notSet")}
             readOnly={ro}
-            hiddenInput={false}
             inputProps={{ maxLength: 100, autoComplete: "off" }}
-            resetKey={resets.ourReference ?? 0}
             className={ro ? "px-2.5" : undefined}
             onCommit={(next) => detail("ourReference", next)}
           />,
@@ -338,8 +314,6 @@ export function DraftDetails({
             label={t("fields.note")}
             placeholder={t("notePlaceholder")}
             readOnly={ro}
-            hiddenInput={false}
-            resetKey={resets.note ?? 0}
             className={ro ? "px-2.5" : "min-w-0"}
             onCommit={(next) => detail("note", next)}
           />,
@@ -362,9 +336,7 @@ export function DraftDetails({
                 placeholder={ro ? t("payLinkNone") : t("payLinkPlaceholder")}
                 display={values.payLinkUrl ? <span className="break-all">{values.payLinkUrl}</span> : undefined}
                 readOnly={ro}
-                hiddenInput={false}
                 inputProps={{ maxLength: 500, inputMode: "url", autoComplete: "off", spellCheck: false }}
-                resetKey={resets.payLinkUrl ?? 0}
                 className={ro ? "px-2.5" : "min-w-0"}
                 onCommit={(next) => detail("payLinkUrl", next)}
               />

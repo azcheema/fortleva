@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 
 import { requireMemberSession } from "@/auth/session";
 import { enrolUrl, safeNextPath } from "@/authz/redirects";
-import { Page, SectionCard } from "@/components/semantic";
+import { Callout, Page, SectionCard } from "@/components/semantic";
 
 import { StepUpForm } from "./step-up-form";
 
@@ -29,11 +29,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function StepUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; tried?: string | string[] }>;
 }) {
   const session = await requireMemberSession();
   // A repeated `next` is an array, which no check could read as a path (it threw — a 500).
-  const raw = (await searchParams).next;
+  const { next: raw, tried } = await searchParams;
   const next = safeNextPath(typeof raw === "string" ? raw : null);
   const enrolled = (session.user as { twoFactorEnabled?: boolean }).twoFactorEnabled === true;
   if (!enrolled) redirect(enrolUrl(next));
@@ -51,6 +51,7 @@ export default async function StepUpPage({
             <p className="mt-1 text-sm text-muted-foreground">{t("description")}</p>
           </div>
         </div>
+        {tried === "1" ? <Callout tone="caution">{t("tried")}</Callout> : null}
         <SectionCard>
           <StepUpForm next={next} />
         </SectionCard>

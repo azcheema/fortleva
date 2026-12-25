@@ -105,7 +105,7 @@ export default async function ViewAsPage() {
           client presses, this route would otherwise put a working-looking
           button in front of a member — and `requirePortalContext()` finds
           no contact session on a member request, so pressing it can only
-          bounce them to the client sign-in page. That is the exact
+          be refused as signed out. That is the exact
           outcome slice 6a moved the request FORM off this page to avoid;
           a per-row tick cannot be moved anywhere, so the surface is made
           inert instead.

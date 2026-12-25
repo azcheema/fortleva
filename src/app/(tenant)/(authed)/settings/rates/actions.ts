@@ -79,19 +79,16 @@ export async function createRateCardAction(_prev: RateFormState, formData: FormD
   });
   if (!parsed.success) return { ok: false, message: tCommon("invalidInput") };
   const input = parsed.data;
-  // Only the axes the scope carries reach the service; a stale hidden
-  // value from a previous scope choice must not turn TENANT into MEMBER.
-  const axes = {
-    memberId: input.scope === "MEMBER" || input.scope === "PROJECT_MEMBER" ? input.memberId : null,
-    projectId: input.scope === "PROJECT" || input.scope === "PROJECT_MEMBER" ? input.projectId : null,
-    serviceId: input.scope === "SERVICE" ? input.serviceId : null,
-  };
   const ctx = await ctxOf();
   const returnTo = returnToOf(formData);
   const r = await runForm(returnTo, async () => {
-    await createRateCard(ctx, { ...input, ...axes });
+    // Every posted id goes to the service as it came, and the service refuses
+    // one the scope does not carry. This action used to drop them: when the
+    // scope select fell back to its first option under a member already picked,
+    // that person's rate was saved as the WORKSPACE's, and said "added".
+    const card = await createRateCard(ctx, input);
     const date = format.dateTime(new Date(`${input.effectiveFrom}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
-    return t("form.created", { date });
+    return t("form.created", { appliesTo: card.appliesTo ?? t("workspaceDefault"), date });
   });
   if (r.ok) revalidate(returnTo);
   return r;

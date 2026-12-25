@@ -1,13 +1,11 @@
 "use client";
 
 import { ShieldCheckIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 
 import { acknowledgeNoticeAction } from "./actions";
 
@@ -24,25 +22,20 @@ export function NoticeGate({
   notice: { id: string; version: number; title: string; body: string };
 }) {
   const t = useTranslations("time.notice");
-  const router = useRouter();
-  const [pending, start] = useTransition();
-
-  const acknowledge = () =>
-    start(async () => {
-      const r = await acknowledgeNoticeAction(notice.id).catch(() => ({ ok: false as const, message: t("failed") }));
-      if (!r.ok) toast.error(r.message);
-      else {
-        toast.success(r.message);
-        router.refresh();
-      }
-    });
+  const { pending, run } = useRun();
 
   return (
     <SectionCard
       title={notice.title}
       description={t("description", { version: notice.version })}
       actions={
-        <Button type="button" size="sm" onClick={acknowledge} disabled={pending} data-testid="notice-acknowledge">
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => void run(() => acknowledgeNoticeAction(notice.id))}
+          disabled={pending}
+          data-testid="notice-acknowledge"
+        >
           <ShieldCheckIcon aria-hidden="true" />
           {t("acknowledge")}
         </Button>

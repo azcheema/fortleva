@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Pending } from "@/components/semantic/field";
 import { Button } from "@/components/ui/button";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { createExportAction } from "./actions";
@@ -20,7 +21,7 @@ import { createExportAction } from "./actions";
 export function MakeFile() {
   const t = useTranslations("invoices.bookkeeping.next");
   const tCommon = useTranslations("common");
-  const tLines = useTranslations("invoices.lines");
+  const failure = useFailureText();
   const [busy, setBusy] = useState(false);
 
   const make = async () => {
@@ -34,7 +35,7 @@ export function MakeFile() {
       toast.success(r.value.waiting > 0 ? t("madeWaiting", { number: r.value.number, count: r.value.waiting }) : t("made", { number: r.value.number }));
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

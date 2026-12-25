@@ -2,8 +2,9 @@
 
 import { ArrowDownIcon, ArrowUpIcon, CircleCheckIcon, FlagIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { DataTable, Field, FormMessage, InlineEdit, RowActions, type RowAction } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 import { afterClosingLayers } from "@/lib/after-closing-layers";
 import {
@@ -42,7 +44,6 @@ import {
   renameStageAction,
   setDefaultStageAction,
   setStageApprovalAction,
-  type AddStageState,
   type StageScope,
 } from "./actions";
 
@@ -336,17 +337,17 @@ function RemoveDialog({
 export function AddStageForm({ scope }: { scope: StageScope }) {
   const t = useTranslations("stageEditor.add");
   const tKind = useTranslations("states.stateCategory");
-  const [state, action, pending] = useActionState<AddStageState, FormData>(addStageAction, null);
+  const [state, action, pending] = useFormAction(addStageAction);
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="add-stage-form">
+    <ActionForm action={action} answer={state} saved="clear" className="flex flex-col gap-4" data-testid="add-stage-form">
       <input type="hidden" name="scope" value={scope.kind} />
       {scope.kind === "project" ? <input type="hidden" name="projectId" value={scope.projectId} /> : null}
       <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
         <Field htmlFor="stage-name" label={t("name")} required>
-          <Input id="stage-name" name="name" required maxLength={MAX_STAGE_NAME_LENGTH} data-testid="stage-name" />
+          <Input id="stage-name" name="name" required maxLength={MAX_STAGE_NAME_LENGTH} disabled={pending} data-testid="stage-name" />
         </Field>
         <Field htmlFor="stage-kind" label={t("kind")} hint={t("kindHelp")}>
-          <NativeSelect id="stage-kind" name="kind" defaultValue="IN_PROGRESS" data-testid="stage-kind">
+          <NativeSelect id="stage-kind" name="kind" defaultValue="IN_PROGRESS" disabled={pending} data-testid="stage-kind">
             {STAGE_KINDS.map((k) => (
               <option key={k} value={k}>
                 {tKind(k)}
@@ -362,6 +363,6 @@ export function AddStageForm({ scope }: { scope: StageScope }) {
         </Button>
         <FormMessage state={state} className="text-xs" />
       </div>
-    </form>
+    </ActionForm>
   );
 }

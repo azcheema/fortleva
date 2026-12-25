@@ -83,6 +83,15 @@ test.describe("portal request intake", () => {
     await expect(page).toHaveURL(/\/portal\/requests\/new$/);
     await expect(page.getByLabel("More detail")).toHaveValue(body);
 
+    // Left half-written, it is there on the way back, and the page says so.
+    const notice = page.getByTestId("kept-text-notice");
+    await expect(notice).toHaveCount(0);
+    await page.locator('[data-slot="page-header"]').getByRole("link").first().click();
+    await expect(page).toHaveURL(/\/portal$/, { timeout: 30_000 });
+    await cta.click();
+    await expect(notice).toHaveAttribute("data-is", "restored", { timeout: 30_000 });
+    await expect(page.getByLabel("More detail")).toHaveValue(body);
+
     await page.getByLabel("What do you need?").fill(title);
     await page.getByRole("button", { name: "Send request" }).click();
 
@@ -93,6 +102,10 @@ test.describe("portal request intake", () => {
     await expect(page).toHaveURL(/\/portal$/, { timeout: 30_000 });
     await expect(page.getByText(title)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Requested", { exact: true })).toBeVisible();
+    // Sent, so the next one starts blank.
+    await cta.click();
+    await expect(page.getByLabel("More detail")).toHaveValue("", { timeout: 30_000 });
+    await expect(notice).toHaveCount(0);
 
     // ── What the portal never shows, read from the database ──────────
     const rows = await readPortalRequests(seed.tenantId);

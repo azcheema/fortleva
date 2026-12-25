@@ -1,17 +1,21 @@
 "use client";
 
-import { Extension } from "@tiptap/core";
+import { Extension, isNodeEmpty } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { PluginKey } from "@tiptap/pm/state";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { Suggestion } from "@tiptap/suggestion";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Pending } from "@/components/semantic/field";
+import { keepName, keptName } from "@/lib/kept-text";
 import { commentExtensions } from "@/lib/rich-text/extensions";
+import { withLastLine } from "@/lib/rich-text/last-line";
 import { MENTION_NODE } from "@/lib/rich-text/mention-node";
+import { beginsWith, withoutPosted } from "@/lib/rich-text/posted";
 import { cn } from "@/lib/utils";
 
 import { EditorToolbar, markStates, toolbarMarks, type MarkKey } from "./editor-toolbar";
@@ -25,7 +29,9 @@ import { EditorToolbar, markStates, toolbarMarks, type MarkKey } from "./editor-
  * it `onSubmit`, which answers whether the text may be cleared (a post
  * that landed) or must stay (a refusal — a failed action must never
  * look like a revert, and retyping a lost comment is the worst of
- * both).
+ * both). `onChange` hands the draft up as it is typed, so the caller can
+ * keep it past the panel's closing (`useKeptText`) — and tells what of it is
+ * on its way from what is not, because only the document itself knows.
  *
  * `⌘Enter` posts from inside the text (§6, `item` scope: the one key
  * the composer owns), handled in ProseMirror's own keymap so no newline
@@ -61,7 +67,8 @@ import { EditorToolbar, markStates, toolbarMarks, type MarkKey } from "./editor-
  * (Reply to client, or a client-visible comment)
  * turns the trigger off: a client never reads a teammate's name, and the
  * server refuses such a body anyway. A chip stores the member's id only;
- * the name it shows comes from `mentionNames` and the loaded list.
+ * the name it shows comes from `mentionNames`, the loaded list, or — in a draft
+ * kept from last time, before either knows it — what was kept with the draft.
  */
 const COMMENT_MARKS: readonly MarkKey[] = ["bold", "italic", "strike", "code", "bulletList", "orderedList"];
 
@@ -86,6 +93,13 @@ type ListState = {
   /** The last load of the people failed — said, never shown as "no one matches". */
   readonly failed: boolean;
 };
+
+/**
+ * The document as JSON the server action can actually carry: ProseMirror builds
+ * attributes with `Object.create(null)`, which React's serialiser cannot encode
+ * (the standing trap). Null when there is nothing in it.
+ */
+const payloadOf = (doc: PMNode): unknown | null => (isNodeEmpty(doc) ? null : JSON.parse(JSON.stringify(doc.toJSON())));
 
 /** A name matches when it, or any word in it, starts with what was typed. */
 function filterPeople(people: readonly MentionPerson[], query: string): MentionPerson[] {
@@ -134,7 +148,7 @@ class MentionBridge {
 
   /** The name a chip shows while it is edited. */
   label(id: string | null): string {
-    return (id ? this.names.get(id) : undefined) ?? "…";
+    return (id ? (this.names.get(id) ?? keptName(id)) : null) ?? "…";
   }
 
   /** The people — asked for once, on the first `@`; asked again after a failure. */
@@ -144,7 +158,7 @@ class MentionBridge {
       this.people = (config ? config.load() : Promise.resolve([] as readonly MentionPerson[]))
         .then((people) => {
           this.lastFailed = false;
-          for (const p of people) this.names.set(p.id, p.name);
+          for (const p of people) this.remember(p);
           return [...people];
         })
         .catch(() => {
@@ -164,6 +178,7 @@ class MentionBridge {
 
   remember(person: MentionPerson): void {
     this.names.set(person.id, person.name);
+    keepName(person.id, person.name);
   }
 
   show(next: Omit<ListState, "failed"> | null, command: ((person: MentionPerson) => void) | null): void {
@@ -265,6 +280,7 @@ export function CommentEditor({
   cancelLabel,
   busy,
   autoFocus = false,
+  onChange,
   onSubmit,
   onCancel,
   footerStart,
@@ -285,8 +301,18 @@ export function CommentEditor({
   /** The submit is in flight: the verb is disabled and the text stays. */
   busy: boolean;
   autoFocus?: boolean;
-  /** Resolves true when the text may be cleared (it landed); false keeps it. */
-  onSubmit: (doc: unknown) => Promise<boolean>;
+  /**
+   * Every change, for the caller to keep until it is posted: the whole text,
+   * and what of it was typed since the last `onSubmit` — the same, unless that
+   * one is still on its way. Null when nothing is left.
+   */
+  onChange?: (doc: unknown | null, since: unknown | null) => void;
+  /**
+   * Resolves true when the text may be cleared (it landed); false keeps it.
+   * `whole` is for a no that comes back to a field gone on with, or gone: the
+   * text as it stands or stood, null when it no longer begins with `doc`.
+   */
+  onSubmit: (doc: unknown, whole: () => unknown | null) => Promise<boolean>;
   onCancel?: () => void;
   footerStart?: React.ReactNode;
   /** @mentions (slice 125) — absent, `@` is just a character. */
@@ -304,6 +330,18 @@ export function CommentEditor({
   // The newest handlers, read by ProseMirror's keymap (bound once).
   const submitRef = useRef<() => void>(() => {});
   const cancelRef = useRef<(() => void) | undefined>(onCancel);
+  const changeRef = useRef(onChange);
+  // What was sent and is not answered yet, and the text as it stands: read
+  // when the answer comes, by when the field can be gone.
+  const onWayRef = useRef<PMNode | null>(null);
+  const textRef = useRef<PMNode | null>(null);
+  const report = (e: Editor) => {
+    const { doc, tr } = e.state;
+    textRef.current = doc;
+    const words = payloadOf(doc);
+    const sent = onWayRef.current;
+    changeRef.current?.(words, sent !== null && withoutPosted(tr, sent) ? payloadOf(tr.doc) : words);
+  };
 
   // The mention plumbing lives in ONE plain object made once (a class, not
   // refs): the suggestion plugin is built with the extensions and reads the
@@ -343,18 +381,21 @@ export function CommentEditor({
     [testId, ariaLabel, ariaDescribedBy, hasMentions],
   );
 
+  const [content] = useState(() => withLastLine(initialDoc));
   const editor = useEditor({
     extensions,
-    content: (initialDoc as object | null) ?? undefined,
+    content,
     // SSR: render nothing on the server rather than a mismatched tree.
     immediatelyRender: false,
     autofocus: autoFocus ? "end" : false,
     editorProps,
+    onUpdate: ({ editor: e }) => report(e),
   });
 
   useEffect(() => {
     cancelRef.current = onCancel;
-  }, [onCancel]);
+    changeRef.current = onChange;
+  }, [onCancel, onChange]);
 
   /**
    * ESCAPE, TAKEN AT THE WINDOW'S CAPTURE PHASE — before the sheet's layer,
@@ -496,17 +537,22 @@ export function CommentEditor({
     (row ?? box)?.scrollIntoView({ block: "nearest" });
   }, [open, lit]);
 
-  /**
-   * The document as JSON the server action can actually carry:
-   * ProseMirror builds attributes with `Object.create(null)`, which
-   * React's serialiser cannot encode (the standing trap).
-   */
   const submit = async () => {
     if (!editor || editor.isEmpty || busy) return;
-    const payload: unknown = JSON.parse(JSON.stringify(editor.getJSON()));
-    const clear = await onSubmit(payload);
-    // `clearContent(true)` emits an update, so `empty` follows by itself.
-    if (clear) editor.commands.clearContent(true);
+    const posted = editor.state.doc;
+    onWayRef.current = posted;
+    report(editor);
+    const clear = await onSubmit(payloadOf(posted), () => {
+      const now = textRef.current;
+      return now !== null && beginsWith(now, posted) ? payloadOf(now) : null;
+    });
+    onWayRef.current = null;
+    if (editor.isDestroyed) return;
+    // `clearContent(true)` emits an update, so `empty` follows by itself. Words
+    // typed while it was on its way were not posted: they stay, alone.
+    if (clear && editor.state.doc.eq(posted)) editor.commands.clearContent(true);
+    else if (clear) editor.commands.command(({ tr }) => withoutPosted(tr, posted));
+    report(editor);
   };
   useEffect(() => {
     submitRef.current = () => void submit();
@@ -519,7 +565,9 @@ export function CommentEditor({
     editor,
     selector: ({ editor: e }) => (e ? { marks: markStates(e, COMMENT_MARKS), empty: e.isEmpty } : null),
   });
-  const empty = state?.empty ?? true;
+  // `useEditorState` says nothing before the editor's first transaction, and
+  // words put back make none: Post stood disabled under them until a click.
+  const empty = state?.empty ?? editor?.isEmpty ?? true;
 
   return (
     <div ref={rootRef} className="flex flex-col gap-2">

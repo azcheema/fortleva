@@ -9,7 +9,9 @@
  *     was REDIRECTED (a session that ended is sent to the sign-in page,
  *     which `fetch` follows); `SERVER` for any other answer that is not
  *     the edge's JSON (a framework 500 is not a signed-out member — slice
- *     85's code review); `NETWORK` when nothing came back.
+ *     85's code review); `NETWORK` when nothing came back. `UPDATED` is the
+ *     client's page alone, whose looks are server actions: it was opened
+ *     before a deploy, and only a reload helps.
  *
  * Never cached, never retried: a reveal is an audited act, and a retry
  * would be a second one.
@@ -26,6 +28,7 @@ export type VaultRefusalCode =
   | "INVALID_INPUT"
   | "CROSS_SITE"
   | "SIGNED_OUT"
+  | "UPDATED"
   | "SERVER"
   | "NETWORK";
 

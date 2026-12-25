@@ -10,6 +10,8 @@ import { MetricTile, SectionCard } from "@/components/semantic";
 import { TIMER_EVENT, useTimerEvents } from "@/components/shell/timer-pill";
 import { useServerNow } from "@/components/shell/use-server-now";
 import { Button } from "@/components/ui/button";
+import { useTellUpdated } from "@/components/use-tell-updated";
+import { whenServerAnswers } from "@/lib/ask-server";
 import { secondsSince } from "@/lib/duration";
 import { formatDurationClock, formatDurationSeconds, type DurationStyle } from "@/lib/format";
 
@@ -48,16 +50,25 @@ const STALE_AFTER_MS = 60_000;
  * the strip shares the pill's triggers (`useTimerEvents`) and refreshes
  * the page's server data — on a timer event at once, on a tab return
  * only after a real absence, so alt-tabbing does not re-render /home.
+ *
+ * THAT RETURN ASKS BEFORE IT REFRESHES (`whenServerAnswers`): a laptop that
+ * has just woken has no connection yet, and Next answers a refresh it cannot
+ * fetch with a browser navigation — Home replaced by the browser's own error
+ * page. After a deploy it loads the whole page, over a new task half typed in
+ * its dialog: that is said instead.
  */
 export function HomeTimeStrip(props: HomeTimeStripProps) {
   const t = useTranslations("home.time");
   const router = useRouter();
+  const tellUpdated = useTellUpdated();
   const awaySince = useRef<number | null>(null);
+  const stopAsking = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopAsking.current?.(), []);
 
   // Remember when the tab went away; the return side is the shared trigger below.
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") awaySince.current = Date.now();
+      if (document.visibilityState === "hidden" && awaySince.current === null) awaySince.current = Date.now();
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
@@ -71,9 +82,16 @@ export function HomeTimeStrip(props: HomeTimeStripProps) {
       }
       const since = awaySince.current;
       awaySince.current = null;
-      if (since !== null && Date.now() - since > STALE_AFTER_MS) router.refresh();
+      if (since === null || Date.now() - since <= STALE_AFTER_MS) return;
+      stopAsking.current?.();
+      stopAsking.current = whenServerAnswers((answer) => {
+        if (answer === "yes") router.refresh();
+        else if (answer === "updated") tellUpdated();
+        // Signed out: the page stays as it was, and the next return asks again.
+        else if (awaySince.current === null) awaySince.current = since;
+      });
     },
-    [router],
+    [router, tellUpdated],
   );
   useTimerEvents(onTimerEvent);
 

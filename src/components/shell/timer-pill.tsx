@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { getTimerStateAction, stopTimerAction, type TimerPillState } from "@/app/(tenant)/(authed)/time/actions";
 import { Button } from "@/components/ui/button";
+import { useReach } from "@/components/use-reach";
 import { secondsSince } from "@/lib/duration";
 import { formatDurationClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -185,6 +186,7 @@ export function TimerPill({ initial, className }: { initial: TimerPillState | nu
   const t = useTranslations("shell.timer");
   const locale = useLocale();
   const router = useRouter();
+  const reach = useReach();
   const [pending, startTransition] = useTransition();
   const owner = useRef(false);
   const baseTitle = useRef<string | null>(null);
@@ -259,16 +261,29 @@ export function TimerPill({ initial, className }: { initial: TimerPillState | nu
     if (baseTitle.current !== null) document.title = `${clock} · ${baseTitle.current}`;
   }, [clock, running]);
 
+  // One stop at a time, for `T` too — but never by `pending`, which lasts until
+  // the revalidated page has redrawn: a `T` meant for the next timer would do
+  // nothing until then (`use-timer-commands.tsx`).
+  const stopping = useRef(false);
   const stop = useCallback(() => {
+    if (stopping.current) return;
+    stopping.current = true;
     startTransition(async () => {
-      const r = await stopTimerAction().catch(() => ({ ok: false as const, message: t("stopFailed") }));
+      const r = await reach(() => stopTimerAction()).catch((redirect: unknown) => {
+        // Next is leaving the page, but not always the shell this lives in.
+        stopping.current = false;
+        throw redirect;
+      });
       // Success is not a toast: the stop confirm shows what was saved.
       if (!r.ok) toast.error(r.message);
       else openStopConfirm(r.value);
+      // Asked again whatever the answer: a stop whose answer was lost may have
+      // landed. Until a read says so, the clock here goes on running.
       await sync();
-      router.refresh();
+      stopping.current = false;
+      if (!("unreached" in r)) router.refresh();
     });
-  }, [router, sync, t]);
+  }, [reach, router, sync]);
 
   // `T`: stop the running timer, else go to /time (UI.md §6).
   //

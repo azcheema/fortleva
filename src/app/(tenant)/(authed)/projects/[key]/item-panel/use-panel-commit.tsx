@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { useReach } from "@/components/use-reach";
 import type { ActionResult } from "@/lib/server-actions";
 
 /**
@@ -13,9 +14,9 @@ import type { ActionResult } from "@/lib/server-actions";
  * server's answer, so the eight cannot drift into eight different ideas
  * of "saved".
  *
- * · A TRANSITION, never a `<form action>`: React 19 resets a form action
- *   at the start of every action, so a control inside one shows stale
- *   server state (the standing trap).
+ * · A TRANSITION, never a `<form action>`: React 19 resets such a form
+ *   after every action, so a control inside one shows stale server state
+ *   (the standing trap).
  * · `useOptimistic` over the REQUIRED server props: the optimistic slice
  *   unwinds to them by itself when the transition ends, which is why a
  *   failure needs no hand-written revert. `optimistic: false` (V alone,
@@ -44,7 +45,9 @@ import type { ActionResult } from "@/lib/server-actions";
  * · A failure is TOLD (the standing rule), and — unless a newer commit
  *   has superseded it (below) — refreshes: "the panel shows the current
  *   X" must be true after the toast, not merely the value this panel
- *   rendered from.
+ *   rendered from. A call NOBODY ANSWERED (`useReach`) is a failure like
+ *   the others but for the refresh: Next would answer one it cannot fetch
+ *   by leaving the page, and take what is typed elsewhere on it along.
  * · `changed: false` does NOT mean "nothing to do" — it means the server
  *   disagreed with the props this panel rendered from, because someone
  *   else had already made the change. Returning early there once let the
@@ -89,8 +92,6 @@ export function usePanelCommit<Shown, Committed extends { changed: boolean }>(op
   adopt: (committed: Committed) => Shown;
   /** Translated past tense for the live region. */
   announce: (shown: Shown) => string;
-  /** Toast text when the action itself throws. */
-  failedMessage: string;
   /**
    * Show the pick before the server answers — the default, and the rule
    * for every property but one. `false` for Visibility (UI.md §10.4:
@@ -116,6 +117,7 @@ export function usePanelCommit<Shown, Committed extends { changed: boolean }>(op
   intent: () => Shown;
 } {
   const router = useRouter();
+  const reach = useReach();
   const [, startTransition] = useTransition();
   const [announced, setAnnounced] = useState("");
   const [shown, setShown] = useOptimistic(opts.canonical, (_current: Shown, next: Shown) => next);
@@ -146,9 +148,7 @@ export function usePanelCommit<Shown, Committed extends { changed: boolean }>(op
     inFlight.current = { value: next };
     startTransition(async () => {
       if (opts.optimistic !== false) setShown(next);
-      const r = await call().catch(
-        (): ActionResult<Committed> => ({ ok: false, message: opts.failedMessage }),
-      );
+      const r = await reach(call);
       const superseded = latest.current !== token;
       if (!r.ok) {
         toast.error(r.message);
@@ -163,14 +163,14 @@ export function usePanelCommit<Shown, Committed extends { changed: boolean }>(op
           setShown(saved.value);
           setAnnounced(opts.announce(saved.value));
         } else if (opts.optimistic !== false) {
-          // Nothing was written: back to the LIVE prop now, not when the
-          // refresh lands — an optimistic island would otherwise keep the
-          // failed pick on screen for a whole round trip (or for as long
-          // as the network stays down), and drop a retry of it as a
-          // no-op. A non-optimistic island shows the prop already.
+          // Nothing was written that anybody told us of: back to the LIVE
+          // prop now, not when the refresh lands — an optimistic island would
+          // otherwise keep the failed pick on screen for a whole round trip
+          // (or for as long as the network stays down), and drop a retry of
+          // it as a no-op. A non-optimistic island shows the prop already.
           setShown(canonicalNow.current);
         }
-        router.refresh();
+        if (!("unreached" in r)) router.refresh();
         return;
       }
       if (superseded) {

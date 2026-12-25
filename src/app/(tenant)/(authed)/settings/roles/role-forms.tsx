@@ -3,12 +3,12 @@
 import { MODULES } from "@/authz/catalog";
 
 import { CheckIcon, MinusIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { InlineConfirm } from "@/components/inline-confirm";
+import { useKeepUnsaved, useKeptText } from "@/components/kept-text";
 import { Callout, Field, FormMessage } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,14 +23,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useFormAction } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
+import { useTicks } from "@/components/use-ticks";
 import { cn } from "@/lib/utils";
 
-import {
-  createRoleAction,
-  deleteRoleAction,
-  setRolePermissionsAction,
-  type RoleFormState,
-} from "./actions";
+import { changeRolePermissionsAction, createRoleAction, deleteRoleAction } from "./actions";
 
 export type PermissionGroup = {
   module: string;
@@ -55,6 +53,12 @@ function PermissionCode({ code, granted }: { code: string; granted: boolean }) {
   );
 }
 
+/** A role's card is closed when the page is drawn, and changes nobody sees are as good as lost. */
+const openItsCard = (el: HTMLElement | null) => {
+  const card = el?.closest("details");
+  if (card) card.open = true;
+};
+
 /**
  * One role's permission matrix.
  *
@@ -67,8 +71,11 @@ function PermissionCode({ code, granted }: { code: string; granted: boolean }) {
  * System roles render as a read-only ledger (tick / dash) rather than
  * 63 disabled checkboxes: they cannot be edited, so a checkbox would
  * be a control that lies. Custom roles get real checkboxes when the
- * viewer holds role:edit (a stale factor is resolved by the step-up
- * redirect on save).
+ * viewer holds role:edit.
+ *
+ * WHAT WAS CHANGED AND NOT SAVED IS KEPT: a save with an old code goes to the
+ * page that asks for a fresh one, and the ticks were gone on the way back with
+ * nothing to say so — an owner could believe a permission was taken away.
  */
 export function RolePermissionsForm({
   role,
@@ -85,17 +92,35 @@ export function RolePermissionsForm({
   canEdit: boolean;
 }) {
   const t = useTranslations("roles");
-  const [state, action, pending] = useActionState<RoleFormState, FormData>(
-    setRolePermissionsAction,
-    null,
-  );
+  const [state, action, pending] = useFormAction(changeRolePermissionsAction);
   const held = new Set(role.codes);
   const revoked = new Set(role.revokedCodes);
   const editable = canEdit && !role.isSystem;
+  const kept = useKeptText<readonly (readonly [code: string, on: boolean])[]>(`role/${role.id}`, null, (changed) =>
+    changed.every(([code, on]) => held.has(code) === on),
+  );
+  const ticks = useTicks(held, state, new Map(kept.words ?? []));
+  const changes = [...ticks.mine];
+  useKeepUnsaved(kept, changes.length > 0 ? changes : null, null);
 
   return (
-    <form action={action} className="mt-3 flex flex-col gap-3">
+    <ActionForm action={action} answer={state} saved="keep" className="mt-3 flex flex-col gap-3">
       <input type="hidden" name="roleId" value={role.id} />
+      {changes.map(([code, on]) => (
+        <input key={code} type="hidden" name={on ? "grant" : "revoke"} value={code} />
+      ))}
+      {editable && kept.words !== null ? (
+        <div ref={openItsCard} data-testid="role-unsaved">
+          <Callout tone="caution" title={t("unsaved.title")}>
+            <div className="flex flex-col items-start gap-3">
+              <p>{t("unsaved.body")}</p>
+              <Button type="button" variant="outline" size="sm" disabled={pending} onClick={ticks.forget}>
+                {t("unsaved.drop")}
+              </Button>
+            </div>
+          </Callout>
+        </div>
+      ) : null}
       {role.isSystem ? <Callout tone="info">{t("systemReadOnly")}</Callout> : null}
       {revoked.size > 0 ? (
         <Callout tone="caution" title={t("tombstoneTitle")}>
@@ -145,9 +170,8 @@ export function RolePermissionsForm({
                     {editable ? (
                       <Label className={rowClass} title={p.description}>
                         <Checkbox
-                          name="codes"
-                          value={p.code}
-                          defaultChecked={granted}
+                          checked={ticks.isOn(p.code)}
+                          onCheckedChange={(on) => ticks.set(p.code, on === true)}
                           disabled={pending}
                         />
                         {body}
@@ -188,7 +212,7 @@ export function RolePermissionsForm({
           <FormMessage state={state} className="text-xs" />
         </div>
       ) : null}
-    </form>
+    </ActionForm>
   );
 }
 
@@ -201,8 +225,7 @@ export function RolePermissionsForm({
 export function DeleteRoleForm({ roleId, name }: { roleId: string; name: string }) {
   const t = useTranslations("roles");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   return (
     <InlineConfirm
       label={tCommon("delete")}
@@ -212,15 +235,10 @@ export function DeleteRoleForm({ roleId, name }: { roleId: string; name: string 
       size="sm"
       pending={pending}
       onConfirm={() =>
-        start(async () => {
+        void run(() => {
           const fd = new FormData();
           fd.set("roleId", roleId);
-          const r = await deleteRoleAction(null, fd);
-          if (r) {
-            if (r.ok) toast.success(r.message);
-            else toast.error(r.message);
-          }
-          router.refresh();
+          return deleteRoleAction(null, fd);
         })
       }
     />
@@ -233,20 +251,26 @@ export function CreateRoleForm({
   templates: { templateKey: string; displayName: string }[];
 }) {
   const t = useTranslations("roles.create");
-  const [state, action, pending] = useActionState<RoleFormState, FormData>(createRoleAction, null);
+  const [state, action, pending] = useFormAction(createRoleAction);
   const [templateKey, setTemplateKey] = useState("blank");
   return (
-    <form action={action} className="flex max-w-lg flex-col gap-4">
+    <ActionForm
+      action={action}
+      answer={state}
+      saved="clear"
+      onReset={() => setTemplateKey("blank")}
+      className="flex max-w-lg flex-col gap-4"
+    >
       <Field label={t("name")} htmlFor="role-name" required>
-        <Input id="role-name" type="text" name="name" required minLength={2} maxLength={60} />
+        <Input id="role-name" type="text" name="name" required minLength={2} maxLength={60} disabled={pending} />
       </Field>
       <Field label={t("description")} htmlFor="role-description">
-        <Input id="role-description" type="text" name="description" maxLength={200} />
+        <Input id="role-description" type="text" name="description" maxLength={200} disabled={pending} />
       </Field>
       <Field label={t("startFrom")} htmlFor="role-template" hint={t("startFromHint")}>
         {/* Radix Select cannot carry an empty-string item value; "blank" maps to "" for the action. */}
         <input type="hidden" name="templateKey" value={templateKey === "blank" ? "" : templateKey} />
-        <Select value={templateKey} onValueChange={setTemplateKey}>
+        <Select value={templateKey} onValueChange={setTemplateKey} disabled={pending}>
           <SelectTrigger id="role-template" className="w-full">
             <SelectValue />
           </SelectTrigger>
@@ -264,6 +288,6 @@ export function CreateRoleForm({
         {pending ? t("submitting") : t("submit")}
       </Button>
       <FormMessage state={state} />
-    </form>
+    </ActionForm>
   );
 }

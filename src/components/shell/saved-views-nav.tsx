@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { returnFocusTo, useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { afterClosingLayers } from "@/lib/after-closing-layers";
 import { SAVED_VIEW_NAME_MAX, viewParamOf, type SavedViewLink } from "@/lib/saved-view-plan";
@@ -187,6 +188,7 @@ export function SavedViewsNav({
 
 function RenameDialog({ view, onClose }: { view: SavedViewLink; onClose: () => void }) {
   const t = useTranslations("savedViews");
+  const failure = useFailureText();
   const focusReturn = useFocusReturn();
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(view.name);
@@ -213,7 +215,7 @@ function RenameDialog({ view, onClose }: { view: SavedViewLink; onClose: () => v
       setError(r.message);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      setError(t("failed"));
+      setError(failure(e));
     }
     setPending(false);
   }
@@ -277,6 +279,7 @@ function DeleteDialog({
   tasksEntry: HTMLElement | null;
 }) {
   const t = useTranslations("savedViews");
+  const failure = useFailureText();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -312,7 +315,7 @@ function DeleteDialog({
       setError(r.message);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      setError(t("failed"));
+      setError(failure(e));
     }
     setPending(false);
   }

@@ -4,12 +4,13 @@ import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { BracesIcon, ChevronDownIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EditorToolbar, markStates, toolbarMarks, type MarkKey } from "@/components/rich-text/editor-toolbar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { contractExtensions } from "@/lib/rich-text/extensions";
+import { withLastLine } from "@/lib/rich-text/last-line";
 import { cn } from "@/lib/utils";
 import { FILL_IN_KEYS, fillInToken } from "@/modules/contracts/fill-ins";
 
@@ -75,9 +76,10 @@ export function ContractBodyEditor({
     [id, testId, ariaLabel],
   );
 
+  const [content] = useState(() => withLastLine(initialDoc));
   const editor = useEditor({
     extensions,
-    content: (initialDoc as object | null) ?? undefined,
+    content,
     immediatelyRender: false,
     editable: !readOnly,
     editorProps,

@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { RelativeTime } from "@/components/relative-time";
+import { useReach } from "@/components/use-reach";
 import { focusedKeyApplies, focusedKeyGuards, keyEventShape, ownsArrows, rovingStep } from "@/lib/keymap";
 import { SNOOZE_PRESETS, snoozeUntil } from "@/lib/snooze";
 import type { ActionResult } from "@/lib/server-actions";
@@ -147,6 +148,7 @@ export function InboxList({
   const tCommon = useTranslations("common");
   const format = useFormatter();
   const router = useRouter();
+  const reach = useReach();
   const [pending, startTransition] = useTransition();
   const sectionRef = useRef<HTMLElement>(null);
   const focusAfter = useRef<FocusAfter | null>(null);
@@ -206,13 +208,12 @@ export function InboxList({
     }
     startTransition(async () => {
       applyPatch(p);
-      const r = await fn().catch(() => null);
-      if (r === null || !r.ok) {
-        toast.error(r?.message ?? t("failed"));
-      }
-      // Refresh either way: on failure it is what puts the real row back
-      // (an optimistic patch that is never reconciled is a lie).
-      router.refresh();
+      const r = await reach(fn);
+      if (!r.ok) toast.error(r.message);
+      // After a refusal too: the server has just said the row is not what this
+      // page drew. Not when nobody answered (`use-reach.ts`) — the patch goes
+      // with the transition, and the row is back as it was.
+      if (!("unreached" in r)) router.refresh();
     });
   };
 

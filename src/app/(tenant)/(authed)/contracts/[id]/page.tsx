@@ -153,6 +153,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
         {draft ? (
         <DraftEditor
           contractId={contract.id}
+          updatedAt={contract.updatedAt.toISOString()}
           initial={{
             title: contract.title,
             signerContactId: contract.signer ? contract.signer.id : "",
@@ -175,7 +176,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           signers={contract.signers}
           signer={contract.signer}
           canEdit={draft && verbs.edit}
-          send={verbs.send ? { seen: contract.updatedAt.toISOString() } : null}
+          canSend={verbs.send}
         />
         ) : null}
       </div>

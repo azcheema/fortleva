@@ -6,13 +6,19 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { StartsAgain, useDrawnAgain, useKeepUnsaved, useKeptText, type KeptText } from "@/components/kept-text";
 import { InlineConfirm, SectionCard, StatusIcon, VisibilityBadge } from "@/components/semantic";
 import { Field } from "@/components/semantic/field";
 import { UpdateView } from "@/components/updates/update-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
+import { useReach } from "@/components/use-reach";
+import { useWholeDate } from "@/components/use-whole-date";
 import { PROJECT_HEALTHS, STATUS_MAP, type ProjectHealth } from "@/lib/enum-map";
+import { stopsAtBadDate } from "@/lib/half-date";
+import { isStoredText } from "@/lib/rich-text/stored";
+import { sameContent } from "@/lib/same-content";
 import { TONE_CHIP } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 import { MAX_TITLE_LENGTH } from "@/lib/work-view/model";
@@ -66,6 +72,15 @@ import { isBlank, SectionEditor } from "./section-editor";
  * both cover the window publish will use (`metricsWindowFor`); when the
  * author changes a date the composer re-asks the server, which is the
  * one place that rule is written.
+ *
+ * LEAVING THE PAGE LOSES NOTHING (`useKeptText`): what is unsaved waits in this
+ * tab's memory and is here on the next visit, under a line that says so. That
+ * covers the first save of a new update too, which moves to the draft's own
+ * address and so builds the editors again: what was typed meanwhile comes with.
+ *
+ * A SAVE WRITES THE WHOLE DRAFT, so only over the version this page holds. Saved
+ * by a colleague since, it is refused: the page starts again from theirs, with
+ * what was typed here on offer above it.
  */
 
 /** What each heading holds, by the frame's slot id (a fixed key, or `custom-<n>`). */
@@ -73,11 +88,32 @@ type SectionDocs = Readonly<Record<string, unknown>>;
 
 export type ComposerDraft = {
   readonly id: string | null;
+  /** The version the page read (ISO), or null for a new one. */
+  readonly updatedAt: string | null;
   readonly health: ProjectHealth;
   readonly title: string | null;
   readonly periodStart: string | null;
   readonly periodEnd: string | null;
   readonly body: UpdateBody;
+};
+
+/** Everything the row may not have yet. */
+type Unsaved = Omit<ComposerDraft, "id" | "updatedAt">;
+
+/** The row it saves to, and the version last read or written. A new update's first save gives it both. */
+type Row = Pick<ComposerDraft, "id" | "updatedAt">;
+
+/** A title as it is stored: blank is none. */
+const titleOf = (typed: string): string | null => (typed.trim() === "" ? null : typed.trim());
+
+/** Whether the row already holds all of it: the answer was lost, not the save. */
+const isStored = (words: Unsaved, stored: Unsaved): boolean => {
+  const sections = (of: Unsaved) => of.body.sections.map(({ key, title }) => ({ key, title }));
+  const around = (of: Unsaved) => ({ ...of, title: titleOf(of.title ?? ""), body: { ...of.body, sections: sections(of) } });
+  return (
+    sameContent(around(words), around(stored)) &&
+    words.body.sections.every((s, i) => isStoredText(s.body, stored.body.sections[i]?.body))
+  );
 };
 
 const withInclude = (metrics: PortalSnapshot, include: UpdateMetricsInclude): PortalSnapshot => {
@@ -86,13 +122,7 @@ const withInclude = (metrics: PortalSnapshot, include: UpdateMetricsInclude): Po
   return out as PortalSnapshot;
 };
 
-export function UpdateComposer({
-  projectId,
-  projectKey,
-  draft,
-  context: initialContext,
-  schedule,
-}: {
+type ComposerProps = {
   projectId: string;
   projectKey: string;
   draft: ComposerDraft;
@@ -103,7 +133,42 @@ export function UpdateComposer({
    * will read them in. Offered when the context says the member may publish.
    */
   schedule: { readonly timeZone: string; readonly today: string };
-}) {
+};
+
+export function UpdateComposer(props: ComposerProps) {
+  return <StartsAgain field="update-title">{(again) => <OpenDraft {...props} again={again} />}</StartsAgain>;
+}
+
+function OpenDraft(props: ComposerProps & { again: () => void }) {
+  const { id, updatedAt, ...stored } = props.draft;
+  const [row, setRow] = useState<Row>({ id, updatedAt });
+  const kept = useKeptText<Unsaved>(
+    row.id === null ? `update/new/${props.projectId}` : `update/${row.id}`,
+    row.updatedAt,
+    (words) => isStored(words, stored),
+  );
+  useDrawnAgain(kept, (putBack) => {
+    if (!putBack && row.id === id) setRow({ id, updatedAt });
+  });
+  return (
+    <>
+      {kept.notice}
+      <Composer key={kept.turn} {...props} row={row} onRow={setRow} kept={kept} />
+    </>
+  );
+}
+
+function Composer({
+  projectId,
+  projectKey,
+  draft,
+  context: initialContext,
+  schedule,
+  row,
+  onRow,
+  kept,
+  again,
+}: ComposerProps & { row: Row; onRow: (row: Row) => void; kept: KeptText<Unsaved>; again: () => void }) {
   const t = useTranslations("projects.updates.composer");
   const tPublish = useTranslations("projects.updates.publish");
   const format = useFormatter();
@@ -111,23 +176,33 @@ export function UpdateComposer({
   const tHealth = useTranslations("states.projectHealth");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
 
-  const [id, setId] = useState(draft.id);
-  const [health, setHealth] = useState<ProjectHealth>(draft.health);
-  const [title, setTitle] = useState(draft.title ?? "");
-  const [periodStart, setPeriodStart] = useState(draft.periodStart ?? "");
-  const [periodEnd, setPeriodEnd] = useState(draft.periodEnd ?? "");
+  const id = row.id;
+  // What was left here unsaved, or the draft as the page read it.
+  const [from] = useState<Unsaved>(() => kept.words ?? draft);
+  const [health, setHealth] = useState<ProjectHealth>(from.health);
+  const [title, setTitle] = useState(from.title ?? "");
+  const [periodStart, setPeriodStart] = useState(from.periodStart ?? "");
+  const [periodEnd, setPeriodEnd] = useState(from.periodEnd ?? "");
   // The frame, once (see the header): the project's layout, then what the
   // draft holds beyond it.
-  const [frame] = useState(() => layoutFrame(initialContext.layout, draft.body));
+  const [frame] = useState(() => layoutFrame(initialContext.layout, from.body));
   const slots = frame.slots;
   const [docs, setDocs] = useState<SectionDocs>(frame.docs);
-  const [include, setInclude] = useState<UpdateMetricsInclude>(draft.body.metrics.include);
+  const [include, setInclude] = useState<UpdateMetricsInclude>(from.body.metrics.include);
   const [context, setContext] = useState(initialContext);
-  // A NEW update that opened pre-filled (C70 (d)) holds text nobody has
-  // saved yet, so it says "unsaved" from the start.
-  const [dirty, setDirty] = useState(draft.id === null && draft.body.sections.length > 0);
+  // Edits counted, and the count the last save SENT: an edit made while a save
+  // is on its way is still unsaved when it lands.
+  const [edits, setEdits] = useState(kept.words === null ? 0 : 1);
+  const [savedEdits, setSavedEdits] = useState(0);
+  const touch = useCallback(() => setEdits((n) => n + 1), []);
+  const edited = edits !== savedEdits;
+  // A NEW update that opened pre-filled (C70 (d)) holds text nobody has saved
+  // yet, so it says "unsaved" from the start — but it is not the author's, so
+  // it is not kept: the next new update is filled in afresh.
+  const dirty = edited || (id === null && draft.body.sections.length > 0);
   const [publishing, setPublishing] = useState(false);
   // Work the post NAMES that only the team can see — asked of the server as
   // the publish dialog opens (slice 102's reviews: every new update now opens
@@ -136,21 +211,36 @@ export function UpdateComposer({
   const [checking, setChecking] = useState(false);
   const checkSeq = useRef(0);
   const editors = useRef<Record<string, Editor | null>>({});
+  const boxRef = useRef<HTMLDivElement>(null);
+  const starts = useWholeDate(periodStart);
+  const ends = useWholeDate(periodEnd);
 
   const period = { periodStart: periodStart || null, periodEnd: periodEnd || null };
+  const body = bodyOfFrame(slots, docs, include);
+  const words: Unsaved = {
+    health,
+    title,
+    periodStart: starts.whole || null,
+    periodEnd: ends.whole || null,
+    body,
+  };
+  useKeepUnsaved(kept, edited ? words : null, row.updatedAt);
 
-  // Re-ask the server when the window changes — after the first render,
-  // whose context the page already loaded for these dates.
-  const firstRender = useRef(true);
+  // Re-ask the server when the window is not the one the context was read
+  // for — the page read it for the draft's own dates.
+  const contextFor = useRef(`${draft.periodStart ?? ""}|${draft.periodEnd ?? ""}`);
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
+    const wanted = `${periodStart}|${periodEnd}`;
+    if (contextFor.current === wanted) return;
     let cancelled = false;
-    void composerContextAction({ projectId, projectKey, ...period, excludeId: id }).then((r) => {
-      if (!cancelled && r.ok) setContext(r.value);
-    });
+    void reach(() => composerContextAction({ projectId, projectKey, ...period, excludeId: id })).then(
+      (r) => {
+        if (cancelled || !r.ok) return;
+        contextFor.current = wanted;
+        setContext(r.value);
+      },
+      () => undefined, // Next's redirect: the page is already leaving.
+    );
     return () => {
       cancelled = true;
     };
@@ -159,8 +249,8 @@ export function UpdateComposer({
 
   const onSection = useCallback((slotId: string) => (doc: unknown | null) => {
     setDocs((prev) => ({ ...prev, [slotId]: doc }));
-    setDirty(true);
-  }, []);
+    touch();
+  }, [touch]);
   const onEditor = useCallback((slotId: string) => (editor: Editor | null) => {
     editors.current[slotId] = editor;
   }, []);
@@ -169,10 +259,11 @@ export function UpdateComposer({
     projectId,
     projectKey,
     id,
+    seen: row.updatedAt,
     health,
-    title: title.trim() === "" ? null : title.trim(),
+    title: titleOf(title),
     ...period,
-    body: bodyOfFrame(slots, docs, include),
+    body,
   });
 
   /**
@@ -186,25 +277,29 @@ export function UpdateComposer({
       // More headings with text than a post holds — reachable only when a
       // draft keeps headings its layout has since dropped (the design
       // review's L7): said plainly, rather than the server's "invalid input".
-      if (bodyOfFrame(slots, docs, include).sections.length > UPDATE_SECTIONS_MAX) {
+      if (body.sections.length > UPDATE_SECTIONS_MAX) {
         toast.error(t("tooManySections", { max: UPDATE_SECTIONS_MAX }));
         resolve(null);
         return;
       }
       start(async () => {
-        const r = await saveUpdateDraftAction(input()).catch(() => ({ ok: false as const, message: t("failed") }));
+        const r = await reach(() => saveUpdateDraftAction(input()));
         if (!r.ok) {
           toast.error(r.message || t("failed"));
+          if (r.code === "CHANGED_SINCE_OPENED") again();
           resolve(null);
           return;
         }
-        setId(r.value.id);
-        setDirty(false);
+        // Said here too, for a page left while the save was on its way.
+        kept.landed(words, r.value.updatedAt);
+        onRow(r.value);
+        setSavedEdits(edits);
         resolve(r.value);
       });
     });
 
-  const onSaveDraft = () =>
+  const onSaveDraft = () => {
+    if (pending || stopsAtBadDate(boxRef.current)) return;
     void save().then((saved) => {
       if (saved) {
         toast.success(t("saved"));
@@ -212,6 +307,7 @@ export function UpdateComposer({
         else router.refresh();
       }
     });
+  };
 
   const onPublish = async (visibility: "INTERNAL" | "CLIENT_VISIBLE", later: PublishLater | null) => {
     const saved = await save();
@@ -220,21 +316,20 @@ export function UpdateComposer({
       // Slice 135 (C112): scheduled, not published — the page then shows it
       // locked, with Unschedule.
       start(async () => {
-        const r = await scheduleUpdateAction({
-          projectKey,
-          id: saved.id,
-          visibility,
-          ...later,
-          expectedUpdatedAt: saved.updatedAt,
-        }).catch(() => ({
-          ok: false as const,
-          message: t("failed"),
-        }));
-        setPublishing(false);
+        const r = await reach(() =>
+          scheduleUpdateAction({
+            projectKey,
+            id: saved.id,
+            visibility,
+            ...later,
+            expectedUpdatedAt: saved.updatedAt,
+          }),
+        );
         if (!r.ok) {
           toast.error(r.message || t("failed"));
           return;
         }
+        setPublishing(false);
         // The hour as STORED, on the member's clock — on a spring-forward
         // day a 02:00 that does not exist is 03:00, and the toast says so.
         const at = new Date(r.value.scheduledFor);
@@ -248,20 +343,19 @@ export function UpdateComposer({
       return;
     }
     start(async () => {
-      const r = await publishUpdateAction({
-        projectKey,
-        id: saved.id,
-        visibility,
-        expectedUpdatedAt: saved.updatedAt,
-      }).catch(() => ({
-        ok: false as const,
-        message: t("failed"),
-      }));
-      setPublishing(false);
+      const r = await reach(() =>
+        publishUpdateAction({
+          projectKey,
+          id: saved.id,
+          visibility,
+          expectedUpdatedAt: saved.updatedAt,
+        }),
+      );
       if (!r.ok) {
         toast.error(r.message || t("failed"));
         return;
       }
+      setPublishing(false);
       const { seq } = r.value;
       toast.success(
         r.value.visibility === "INTERNAL"
@@ -275,21 +369,26 @@ export function UpdateComposer({
     });
   };
 
-  const onDiscard = () =>
+  const onDiscard = () => {
+    if (!id) {
+      // Given up, so not kept — and outside the transition, which would hold
+      // this back until the page has gone.
+      setSavedEdits(edits);
+      router.push(`/projects/${projectKey}/updates`);
+      return;
+    }
     start(async () => {
-      if (!id) {
-        router.push(`/projects/${projectKey}/updates`);
-        return;
-      }
-      const r = await discardUpdateDraftAction({ projectKey, id }).catch(() => ({ ok: false as const, message: t("failed") }));
+      const r = await reach(() => discardUpdateDraftAction({ projectKey, id }));
       if (!r.ok) {
         toast.error(r.message || t("failed"));
         return;
       }
+      setSavedEdits(edits);
       toast.success(t("discarded"));
       router.push(`/projects/${projectKey}/updates`);
       router.refresh();
     });
+  };
 
   // The post's lines — the title and every section's — sent to the server,
   // which answers with the PRIVATE work of the project they name, as it
@@ -301,11 +400,12 @@ export function UpdateComposer({
   // at (blank, or longer than any title) are not sent, so one long paragraph
   // can never get the whole ask refused.
   const openPublish = () => {
+    if (pending || stopsAtBadDate(boxRef.current)) return;
     const lines = [
       title,
       // The workspace's own headings that carry text are lines of the post
       // too (the design review's nit) — an admin may have named one after work.
-      ...bodyOfFrame(slots, docs, include).sections.flatMap((s) => (s.key === "CUSTOM" && s.title ? [s.title] : [])),
+      ...body.sections.flatMap((s) => (s.key === "CUSTOM" && s.title ? [s.title] : [])),
       ...Object.values(editors.current).flatMap((e) => (e ? e.getText({ blockSeparator: "\n" }).split("\n") : [])),
     ]
       .map((l) => l.trim())
@@ -348,11 +448,11 @@ export function UpdateComposer({
   const preview = {
     seq: null,
     health,
-    title: title.trim() === "" ? null : title.trim(),
+    title: titleOf(title),
     periodStart: periodStart ? new Date(`${periodStart}T00:00:00Z`) : null,
     periodEnd: periodEnd ? new Date(`${periodEnd}T00:00:00Z`) : null,
     publishedAt: null,
-    body: bodyOfFrame(slots, docs, include),
+    body,
     metrics: withInclude(context.metrics, include),
     editNote: null,
   };
@@ -364,7 +464,7 @@ export function UpdateComposer({
     changes.requestsReceived.length === 0;
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-5" data-testid="update-composer">
+    <div ref={boxRef} className="grid grid-cols-1 gap-6 xl:grid-cols-5" data-testid="update-composer">
       <div className="flex flex-col gap-4 xl:col-span-3">
         <SectionCard title={id ? t("editTitle") : t("title")}>
           <div className="flex flex-col gap-4">
@@ -385,7 +485,7 @@ export function UpdateComposer({
                       data-testid={`health-${value}`}
                       onClick={() => {
                         setHealth(value);
-                        setDirty(true);
+                        touch();
                       }}
                       className={cn(
                         "inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -412,7 +512,7 @@ export function UpdateComposer({
                   placeholder={t("titlePlaceholder")}
                   onChange={(e) => {
                     setTitle(e.target.value);
-                    setDirty(true);
+                    touch();
                   }}
                 />
               </Field>
@@ -424,8 +524,10 @@ export function UpdateComposer({
                   max={periodEnd || undefined}
                   onChange={(e) => {
                     setPeriodStart(e.target.value);
-                    setDirty(true);
+                    starts.look(e.target);
+                    touch();
                   }}
+                  onBlur={(e) => starts.look(e.target)}
                 />
               </Field>
               <Field htmlFor="update-to" label={t("periodTo")} hint={t("periodHint")}>
@@ -436,8 +538,10 @@ export function UpdateComposer({
                   min={periodStart || undefined}
                   onChange={(e) => {
                     setPeriodEnd(e.target.value);
-                    setDirty(true);
+                    ends.look(e.target);
+                    touch();
                   }}
+                  onBlur={(e) => ends.look(e.target)}
                 />
               </Field>
             </div>
@@ -483,7 +587,7 @@ export function UpdateComposer({
                     disabled={group === "hours" && hoursOff}
                     onChange={(e) => {
                       setInclude({ ...include, [group]: e.target.checked });
-                      setDirty(true);
+                      touch();
                     }}
                     data-testid={`include-${group}`}
                   />
@@ -508,10 +612,10 @@ export function UpdateComposer({
             {dirty ? <span className="text-xs text-muted-foreground">{t("unsaved")}</span> : null}
           </div>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onSaveDraft} disabled={pending} data-testid="save-draft">
+            <Button type="button" variant="outline" size="sm" onClick={onSaveDraft} aria-disabled={pending} data-testid="save-draft">
               {t("saveDraft")}
             </Button>
-            <Button type="button" size="sm" onClick={openPublish} disabled={pending} data-testid="open-publish">
+            <Button type="button" size="sm" onClick={openPublish} aria-disabled={pending} data-testid="open-publish">
               {t("publish")}
             </Button>
           </div>

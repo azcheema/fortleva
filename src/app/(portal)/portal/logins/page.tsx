@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { Page, PageHeader, SectionCard } from "@/components/semantic";
-import { VaultLockTimer } from "@/components/vault/vault-lock-timer";
+import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import {
   listPortalLogins,
   listSealedPortalLogins,
@@ -74,7 +74,7 @@ export default async function PortalLoginsPage() {
       ? await portalReadOrNull("listSealedPortalLogins", () => listSealedPortalLogins(ctx, door))
       : null;
 
-  const msLeft = door ? msUntil(door.openUntil) : 0;
+  const until = door ? { locksAt: door.openUntil.toISOString(), msLeft: msUntil(door.openUntil) } : null;
   const nothing = state === null && !sealedHere;
 
   return (
@@ -84,7 +84,7 @@ export default async function PortalLoginsPage() {
           <PageHeader
             title={t("title")}
             description={t("description")}
-            actions={door ? <VaultLockTimer locksAt={door.openUntil.toISOString()} msLeft={msLeft} /> : undefined}
+            actions={until ? <VaultLockTimer {...until} locked={t("locked")} /> : undefined}
           />
           {nothing ? <PortalTasksEmpty /> : null}
           {state !== null && !door ? (
@@ -92,13 +92,15 @@ export default async function PortalLoginsPage() {
               <LoginsDoor initialStep={state.state === "waiting" ? "code" : "password"} />
             </SectionCard>
           ) : null}
-          {door && logins && logins.length > 0 ? (
-            <SectionCard contentClassName="p-0">
-              <p className="hairline-b px-4 py-2 text-xs text-muted-foreground">{t("logged")}</p>
-              <PortalLoginList logins={logins} kind="shown" />
-            </SectionCard>
+          {until && logins && logins.length > 0 ? (
+            <WhileVaultOpen {...until}>
+              <SectionCard contentClassName="p-0">
+                <p className="hairline-b px-4 py-2 text-xs text-muted-foreground">{t("logged")}</p>
+                <PortalLoginList logins={logins} kind="shown" />
+              </SectionCard>
+            </WhileVaultOpen>
           ) : null}
-          {sealedHere && sealed ? <SealedSection state={sealed} doorOpen={door !== null} opened={opened} /> : null}
+          {sealedHere && sealed ? <SealedSection state={sealed} door={until} opened={opened} /> : null}
         </div>
       </Page>
     </PortalFrame>

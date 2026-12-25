@@ -1,15 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
 import type { AssetType } from "@/modules/vault";
 
 import { createAssetAction } from "./actions";
@@ -30,13 +31,8 @@ const FIRST_TYPE: AssetType = "DOMAIN";
  * still SAID, and the name field carries that line as its description —
  * the vault form's rule (slice 86's reviews).
  *
- * NOT A `<form action>`: React 19 resets such a form after EVERY action,
- * a refusal included, so one mistyped web address would have emptied ten
- * typed fields under the member while showing them why (the code review;
- * UI.md says the same of the portal's forms). The submit is dispatched in
- * a transition instead, and the form is reset only on success — where the
- * uncontrolled type select goes back to its default and the fields it asks
- * for must follow (`onReset`).
+ * A saved asset empties the form: the uncontrolled type select goes back to
+ * its default, and the fields it asks for must follow (`onReset`).
  */
 export function AddAssetForm({
   clientId,
@@ -56,8 +52,7 @@ export function AddAssetForm({
 }) {
   const t = useTranslations("assets");
   const [type, setType] = useState<AssetType>(FIRST_TYPE);
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(createAssetAction, null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(createAssetAction);
   const nameRef = useRef<HTMLInputElement>(null);
   const whereId = useId();
   const fixedWhere = where.length === 1 ? whereId : undefined;
@@ -65,19 +60,15 @@ export function AddAssetForm({
   useEffect(() => {
     if (state?.ok) {
       toast.success(state.message);
-      formRef.current?.reset();
       nameRef.current?.focus();
     }
   }, [state]);
 
   return (
-    <form
-      ref={formRef}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        startTransition(() => action(fd));
-      }}
+    <ActionForm
+      action={action}
+      answer={state}
+      saved="clear"
       onReset={() => setType(FIRST_TYPE)}
       className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       data-testid="add-asset"
@@ -186,6 +177,6 @@ export function AddAssetForm({
         </Button>
         {state && !state.ok ? <FormMessage state={state} /> : null}
       </div>
-    </form>
+    </ActionForm>
   );
 }

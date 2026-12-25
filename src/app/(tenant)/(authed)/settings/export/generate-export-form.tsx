@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
+import { useReach } from "@/components/use-reach";
 import type { FormResult } from "@/lib/server-actions";
 
 import { generateExportAction } from "./actions";
@@ -22,6 +23,7 @@ import { generateExportAction } from "./actions";
 export function GenerateExportForm() {
   const t = useTranslations("settings.export");
   const router = useRouter();
+  const reach = useReach();
   const [pending, startTransition] = useTransition();
   const [state, setState] = useState<FormResult | null>(null);
 
@@ -39,7 +41,7 @@ export function GenerateExportForm() {
           type="button"
           size="lg"
           disabled={pending}
-          onClick={() => startTransition(async () => setState(await generateExportAction()))}
+          onClick={() => startTransition(async () => setState(await reach(() => generateExportAction())))}
         >
           <PackageIcon />
           {pending ? t("generating") : t("generate")}

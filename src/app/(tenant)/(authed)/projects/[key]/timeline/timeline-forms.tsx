@@ -14,9 +14,10 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { InlineConfirm } from "@/components/inline-confirm";
 import {
@@ -35,6 +36,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useFormAction, useReach } from "@/components/use-reach";
 import { STATUS_MAP } from "@/lib/enum-map";
 import { isoDate, type FormResult } from "@/lib/server-actions";
 import { cn } from "@/lib/utils";
@@ -51,15 +53,20 @@ import {
   updateVersionAction,
 } from "../actions";
 
+/**
+ * The shared `useRun` with a `quiet` success, for a move or a status change
+ * the rail itself shows. Not refreshed after a call nobody answered (`useReach`).
+ */
 const useRun = () => {
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<FormResult>, quiet = false) =>
     start(async () => {
-      const r = await fn();
+      const r = await reach(fn);
       if (!r.ok) toast.error(r.message);
       else if (!quiet) toast.success(r.message);
-      router.refresh();
+      if (!("unreached" in r)) router.refresh();
     });
   return { pending, run };
 };
@@ -353,36 +360,27 @@ export function CreateMilestoneForm({ projectId, projectKey }: { projectId: stri
   const t = useTranslations("projects.timeline");
   const tVis = useTranslations("visibility");
   // The form owns the visibility state (the standing trap: a control
-  // holding its own defaulted state desyncs from a form reset). On
-  // success the action wrapper re-seeds it to INTERNAL — the safe
-  // default — so the DOM, the React state and the warm styling can
-  // never disagree. On failure it keeps the member's choice: a failed
+  // holding its own defaulted state desyncs from a form reset). The
+  // reset after a save re-seeds it to INTERNAL — the safe default — so
+  // the DOM, the React state and the warm styling can never disagree. A
+  // refusal resets nothing and keeps the member's choice: a failed
   // action must never look like a revert.
   const [visibility, setVisibility] = useState<"INTERNAL" | "CLIENT_VISIBLE">("INTERNAL");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(
-    async (prev, formData) => {
-      const result = await createMilestoneAction(prev, formData);
-      if (result?.ok) setVisibility("INTERNAL");
-      return result;
-    },
-    null,
-  );
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(createMilestoneAction);
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (state?.ok) {
-      formRef.current?.reset();
-      nameRef.current?.focus();
-    }
+    if (state?.ok) nameRef.current?.focus();
   }, [state]);
   return (
     // Container breakpoints, not viewport ones: this form lives in a card
     // that is half the content column wide (the card carries @container),
     // so `sm:` gave it four columns inside 538px and clipped the name
     // field to the width of "Des".
-    <form
-      ref={formRef}
+    <ActionForm
       action={action}
+      answer={state}
+      saved="clear"
+      onReset={() => setVisibility("INTERNAL")}
       className="grid grid-cols-1 items-end gap-3 @2xl:grid-cols-[1fr_9rem_11rem_auto]"
     >
       <input type="hidden" name="projectId" value={projectId} />
@@ -408,7 +406,7 @@ export function CreateMilestoneForm({ projectId, projectKey }: { projectId: stri
         {t("addMilestone")}
       </Button>
       {state && !state.ok ? <FormMessage state={state} className="@2xl:col-span-4" /> : null}
-    </form>
+    </ActionForm>
   );
 }
 
@@ -607,19 +605,16 @@ export function VersionItem({
 
 export function CreateVersionForm({ projectId, projectKey }: { projectId: string; projectKey: string }) {
   const t = useTranslations("projects.timeline");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(createVersionAction, null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(createVersionAction);
   const versionRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (state?.ok) {
-      formRef.current?.reset();
-      versionRef.current?.focus();
-    }
+    if (state?.ok) versionRef.current?.focus();
   }, [state]);
   return (
-    <form
-      ref={formRef}
+    <ActionForm
       action={action}
+      answer={state}
+      saved="clear"
       className="grid grid-cols-1 items-end gap-3 @lg:grid-cols-[8rem_1fr_auto]"
     >
       <input type="hidden" name="projectId" value={projectId} />
@@ -644,6 +639,6 @@ export function CreateVersionForm({ projectId, projectKey }: { projectId: string
         {t("addVersion")}
       </Button>
       {state && !state.ok ? <FormMessage state={state} className="@lg:col-span-3" /> : null}
-    </form>
+    </ActionForm>
   );
 }

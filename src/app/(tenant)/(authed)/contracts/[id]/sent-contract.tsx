@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { ContractBodyEditor } from "@/components/contracts/contract-body-editor";
 import { Callout, RowActions, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useReach } from "@/components/use-reach";
 import type { ContractSignatureView, ContractStatus } from "@/modules/contracts";
 
 import { changeContractAction, contractPdfUrlAction, newVersionAction, withdrawContractAction } from "../actions";
@@ -79,36 +79,25 @@ export function SentContract({
   const t = useTranslations("contracts.sent");
   const format = useFormatter();
   const router = useRouter();
+  const reach = useReach();
   const [busy, setBusy] = useState<"sent" | "signed" | null>(null);
   const [, start] = useTransition();
   useEffect(() => {
     if (takeSignaturesFocus()) document.getElementById(SENT_HEADING_ID)?.focus();
   }, []);
 
-  /** An action's call, its failure a toast — never the error boundary, never a revert-looking silence. */
-  const act = (fn: () => Promise<void>) =>
-    start(async () => {
-      try {
-        await fn();
-      } catch (e) {
-        if (isActionRedirect(e)) return;
-        toast.error(t("unreachable"));
-      }
-    });
-
   const download = async (kind: "sent" | "signed") => {
     if (busy) return;
     setBusy(kind);
     try {
-      const r = await contractPdfUrlAction(contractId, kind);
+      const r = await reach(() => contractPdfUrlAction(contractId, kind));
       if (!r.ok) {
         toast.error(r.message);
         return;
       }
       window.location.assign(r.value);
-    } catch (e) {
-      if (isActionRedirect(e)) return;
-      toast.error(t("unreachable"));
+    } catch {
+      // Next's redirect: the page is already leaving.
     } finally {
       setBusy(null);
     }
@@ -125,8 +114,8 @@ export function SentContract({
             tone: "danger" as const,
             confirm: t("changeConfirm"),
             onSelect: () =>
-              act(async () => {
-                const r = await changeContractAction(contractId);
+              start(async () => {
+                const r = await reach(() => changeContractAction(contractId));
                 if (!r.ok) {
                   toast.error(r.message);
                   return;
@@ -146,8 +135,8 @@ export function SentContract({
             tone: "danger" as const,
             confirm: t("withdrawConfirm"),
             onSelect: () =>
-              act(async () => {
-                const r = await withdrawContractAction(contractId);
+              start(async () => {
+                const r = await reach(() => withdrawContractAction(contractId));
                 if (!r.ok) {
                   toast.error(r.message);
                   return;
@@ -165,8 +154,8 @@ export function SentContract({
             label: t("newVersion"),
             icon: FilePenLineIcon,
             onSelect: () =>
-              act(async () => {
-                const r = await newVersionAction(contractId);
+              start(async () => {
+                const r = await reach(() => newVersionAction(contractId));
                 if (!r.ok) {
                   toast.error(r.message);
                   return;

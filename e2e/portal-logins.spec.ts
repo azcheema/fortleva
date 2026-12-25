@@ -31,6 +31,25 @@ const seed = requireSeed();
 
 test.use({ storageState: CONTACT_STORAGE_STATE, locale: "en-US" });
 
+/** First, while the door still asks: a press the page's script is not there for is the browser's own. */
+test.describe("the door before its script has run", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("a password sent by the browser itself is in no address", async ({ page }) => {
+    const addresses: string[] = [];
+    page.on("request", (r) => addresses.push(r.url()));
+    await page.goto("/portal/logins");
+    const door = page.getByTestId("logins-door");
+    await expect(door).toHaveAttribute("data-step", "password", { timeout: 30_000 });
+    await door.getByLabel("Your portal password").fill("typed-too-early");
+    const before = addresses.length;
+    await door.getByRole("button", { name: "Continue" }).click();
+    await expect.poll(() => addresses.length).toBeGreaterThan(before);
+    expect(addresses.filter((address) => address.includes("typed-too-early"))).toEqual([]);
+    expect(page.url()).not.toContain("typed-too-early");
+  });
+});
+
 test.describe.serial("logins shown to a client — behind the client's door", () => {
   test("the nav offers Logins; the door asks the password, then a mailed code; the eye shows the password", async ({
     page,

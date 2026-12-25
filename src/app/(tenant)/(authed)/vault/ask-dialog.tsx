@@ -2,9 +2,10 @@
 
 import { MailQuestionIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
 import type { AskPlace, AskTarget, CredentialType } from "@/modules/vault";
 
 import { askForLoginAction } from "./actions";
@@ -34,10 +35,8 @@ import { clientWhere, projectWhere, type VaultSurface } from "./surface";
  *
  * A dialog with its own trigger (Radix returns focus to it on close). Its
  * form lives INSIDE the content, which Radix unmounts on close, so every
- * opening starts blank and a success closes it. Dispatched from `onSubmit`
- * in a transition, never through React's form-action path — AGENTS.md's
- * React 19 trap: a refusal would reset the native selects to their first
- * option while state kept the pick.
+ * opening starts blank. A success closes it; a refusal leaves everything as
+ * typed and picked.
  */
 export function AskForLoginDialog({
   surface,
@@ -110,7 +109,7 @@ function AskForm({
   const t = useTranslations("vault.asks.dialog");
   const tVault = useTranslations("vault");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(askForLoginAction, null);
+  const [state, action, pending] = useFormAction(askForLoginAction);
   const whereOf = (p: AskPlace) => (p.projectId === null ? clientWhere(clientId) : projectWhere(p.projectId));
   const [where, setWhere] = useState(places[0] ? whereOf(places[0]) : "");
   const [contactId, setContactId] = useState(contacts[0]?.id ?? "");
@@ -127,13 +126,10 @@ function AskForm({
   }, [state, onDone]);
 
   return (
-    <form
+    <ActionForm
       action={action}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        startTransition(() => action(fd));
-      }}
+      answer={state}
+      saved="keep"
       className="flex flex-col gap-3"
       data-testid="ask-for-login-form"
     >
@@ -229,6 +225,6 @@ function AskForm({
           {pending ? t("submitting") : t("submit")}
         </Button>
       </DialogFooter>
-    </form>
+    </ActionForm>
   );
 }

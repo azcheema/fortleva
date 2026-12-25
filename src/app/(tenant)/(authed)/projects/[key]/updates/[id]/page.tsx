@@ -78,6 +78,7 @@ export default async function UpdatePage({ params }: { params: Promise<{ key: st
           projectKey={project.key}
           draft={{
             id: update.id,
+            updatedAt: update.updatedAt.toISOString(),
             health: update.health,
             title: update.title,
             periodStart: update.periodStart,

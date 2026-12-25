@@ -6,6 +6,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { InlineConfirm } from "@/components/semantic";
+import { useReach } from "@/components/use-reach";
 
 import { discardUpdateDraftAction } from "./actions";
 
@@ -18,6 +19,7 @@ import { discardUpdateDraftAction } from "./actions";
 export function DraftActions({ projectKey, id }: { projectKey: string; id: string }) {
   const t = useTranslations("projects.updates.composer");
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
   return (
     <InlineConfirm
@@ -28,10 +30,7 @@ export function DraftActions({ projectKey, id }: { projectKey: string; id: strin
       tone="danger"
       onConfirm={() =>
         start(async () => {
-          const r = await discardUpdateDraftAction({ projectKey, id }).catch(() => ({
-            ok: false as const,
-            message: t("failed"),
-          }));
+          const r = await reach(() => discardUpdateDraftAction({ projectKey, id }));
           if (!r.ok) {
             toast.error(r.message || t("failed"));
             return;

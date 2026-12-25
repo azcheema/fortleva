@@ -2,9 +2,10 @@
 
 import { MailIcon, PauseIcon, PlayIcon, Trash2Icon, UserMinusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { Field, FormMessage, InlineEdit, RowActions, StatusBadge, UndeliverableNote } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
@@ -12,13 +13,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 // THE LEAF, NEVER THE SERVICE. `@/clients/contact-access` reaches
 // `withTenant` → Prisma → `pg`, and this is a browser module.
 import { isInvitableStatus } from "@/clients/portal-status";
 import type { ContactRow } from "@/clients/service";
 import type { RowAction } from "@/components/semantic";
-import type { FormResult } from "@/lib/server-actions";
 
 import {
   createContactAction,
@@ -67,10 +68,7 @@ export type ContactRowAbilities = {
  * One contact row. A list of people is CONTENT (founder mandate 1): the
  * five permanently-mounted inputs are gone, every value renders as
  * text, and a click, Enter, Space or F2 turns one into the control it
- * already looked like. Auto-save semantics are untouched — the same
- * `<Input>` / `<NativeSelect>` mount inside the same `<AutoForm>`, and
- * `<InlineEdit>` keeps a hidden input at rest so the posted FormData is
- * byte-identical (WORKLIST hazard H1).
+ * already looked like, which saves itself.
  *
  * The remove verb moved into the row's `⋯` menu: a solid red button on
  * every row of every table was the highest-chroma object on the page.
@@ -396,23 +394,18 @@ export function CreateContactForm({
   canInvite: boolean;
 }) {
   const t = useTranslations("clients.contacts");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(
-    createContactAction,
-    null,
-  );
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(createContactAction);
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (state?.ok) {
       // A caution (slice 103: added, but the invitation's mail did not go).
       if (state.caution) toast.warning(state.message);
       else toast.success(state.message);
-      formRef.current?.reset();
       nameRef.current?.focus();
     }
   }, [state]);
   return (
-    <form ref={formRef} action={action} className="grid grid-cols-2 items-end gap-3 sm:grid-cols-6">
+    <ActionForm action={action} answer={state} saved="clear" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-6">
       <input type="hidden" name="clientId" value={clientId} />
       <Field label={t("name")} htmlFor="ct-name">
         <Input id="ct-name" ref={nameRef} name="name" required disabled={pending} />
@@ -449,8 +442,8 @@ export function CreateContactForm({
         today was added before there was anything to tick — and this
         saves the second trip for the ones added from now on.
 
-        A Radix `<Checkbox>` rather than `<NativeCheckbox>`: this is a
-        plain `<form action>`, not an `<AutoForm>`, so nothing here needs
+        A Radix `<Checkbox>` rather than `<NativeCheckbox>`: this is an
+        `<ActionForm>`, not an `<AutoForm>`, so nothing here needs
         a bubbling `change` event, and Radix's hidden bubble input posts
         the value. Inside an AutoForm it would have auto-submitted the
         row on every toggle.
@@ -467,6 +460,6 @@ export function CreateContactForm({
         </Label>
       ) : null}
       {state && !state.ok ? <FormMessage state={state} className="col-span-2 sm:col-span-6" /> : null}
-    </form>
+    </ActionForm>
   );
 }

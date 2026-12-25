@@ -1,11 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { InlineConfirm } from "@/components/semantic";
+import { useRun } from "@/components/use-run";
 
 import { signOutDeviceAction, signOutOtherDevicesAction } from "./devices-actions";
 
@@ -17,8 +15,7 @@ import { signOutDeviceAction, signOutOtherDevicesAction } from "./devices-action
  */
 export function SignOutDevice({ sessionId, label }: { sessionId: string; label: string }) {
   const t = useTranslations("account.devices");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   return (
     <InlineConfirm
       label={t("signOut")}
@@ -27,11 +24,9 @@ export function SignOutDevice({ sessionId, label }: { sessionId: string; label: 
       variant="ghost"
       tone="danger"
       onConfirm={() =>
-        start(async () => {
-          const r = await signOutDeviceAction(sessionId).catch(() => ({ ok: false as const, message: t("failed") }));
-          if (r.ok) toast.success(t("signedOut", { device: label }));
-          else toast.error(r.message);
-          router.refresh();
+        void run(async () => {
+          const r = await signOutDeviceAction(sessionId);
+          return r.ok ? { ok: true, message: t("signedOut", { device: label }) } : r;
         })
       }
     />
@@ -40,8 +35,7 @@ export function SignOutDevice({ sessionId, label }: { sessionId: string; label: 
 
 export function SignOutOthers() {
   const t = useTranslations("account.devices");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   return (
     <InlineConfirm
       label={t("signOutOthers")}
@@ -50,11 +44,9 @@ export function SignOutOthers() {
       variant="outline"
       tone="danger"
       onConfirm={() =>
-        start(async () => {
-          const r = await signOutOtherDevicesAction().catch(() => ({ ok: false as const, message: t("failed") }));
-          if (r.ok) toast.success(t("signedOutOthers", { count: r.value }));
-          else toast.error(r.message);
-          router.refresh();
+        void run(async () => {
+          const r = await signOutOtherDevicesAction();
+          return r.ok ? { ok: true, message: t("signedOutOthers", { count: r.value }) } : r;
         })
       }
     />

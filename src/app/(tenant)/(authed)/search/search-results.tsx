@@ -17,7 +17,7 @@ import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/semantic";
 import { StatusIcon } from "@/components/semantic";
-import { VaultLockTimer } from "@/components/vault/vault-lock-timer";
+import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import { STATUS_MAP, type StatusValue } from "@/lib/enum-map";
 import type { SearchEntityType } from "@/search/shape";
 
@@ -83,18 +83,20 @@ export type ResultsOutcome =
     };
 
 export function SearchResults({ outcome }: { outcome: ResultsOutcome }) {
+  const t = useTranslations("vault.lock");
   if (outcome.kind !== "results") return <ResultsBody outcome={outcome} />;
   // A login on screen means the vault is open: say until when, and LOCK
-  // the page then (slice 97's security review) — `VaultLockTimer` refreshes
-  // it at the window's end, on Back and on return, as every vault page
-  // does, and the server's answer then has no login in it.
+  // the page then (slice 97's security review). At the window's end, on
+  // Back and on return `VaultLockTimer` has the page read again, as on
+  // every vault page, and the server's answer then has no login in it;
+  // with nobody to answer they go by themselves (`WhileVaultOpen`, below).
   const showsLogin = outcome.hits.some((h) => h.entityType === "CREDENTIAL_ITEM");
   const lock = showsLogin ? outcome.vaultLock : null;
   if (outcome.vault !== "locked" && lock === null) return <ResultsBody outcome={outcome} />;
   return (
     <div className="flex flex-col gap-4">
       {outcome.vault === "locked" ? <VaultLockedLine /> : null}
-      {lock ? <VaultLockTimer locksAt={lock.locksAt} msLeft={lock.msLeft} /> : null}
+      {lock ? <VaultLockTimer {...lock} locked={t("locked")} /> : null}
       <ResultsBody outcome={outcome} />
     </div>
   );
@@ -172,7 +174,7 @@ function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
     <div data-testid="search-results" className="flex flex-col gap-6">
       {groups.map((group) => {
         const Icon = ICON[group.type];
-        return (
+        const section = (
           <section key={group.type}>
             <h2 className="eyebrow text-muted-foreground">
               {t(`types.${TYPE_KEY[group.type]}` as "types.workItem")}
@@ -213,6 +215,13 @@ function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
               })}
             </ul>
           </section>
+        );
+        return group.type === "CREDENTIAL_ITEM" && outcome.vaultLock ? (
+          <WhileVaultOpen key={group.type} {...outcome.vaultLock}>
+            {section}
+          </WhileVaultOpen>
+        ) : (
+          section
         );
       })}
     </div>

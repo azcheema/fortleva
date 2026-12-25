@@ -1,6 +1,8 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { SectionCard } from "@/components/semantic";
+import type { VaultWindow } from "@/components/vault/use-vault-deadline";
+import { WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import { SEALED_ASKS_PER_DAY, type PortalLogin, type SealedPortalState } from "@/modules/vault";
 
 import { PortalLoginList } from "./login-list";
@@ -20,12 +22,12 @@ import { SealedAskForm, SealedConfirm, SealedWithdraw } from "./sealed-controls"
  */
 export async function SealedSection({
   state,
-  doorOpen,
+  door,
   opened,
 }: {
   state: SealedPortalState;
-  /** The client's door is open in this session. */
-  doorOpen: boolean;
+  /** How long the client's door stays open in this session; null while it is shut. */
+  door: VaultWindow | null;
   /** What the open ask shows behind the open door; null otherwise. */
   opened: { readonly openUntil: Date; readonly logins: readonly PortalLogin[] } | null;
 }) {
@@ -34,6 +36,7 @@ export async function SealedSection({
   const when = (d: Date) =>
     format.dateTime(d, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+  const doorOpen = door !== null;
   const ask = state.ask;
   const s = ask?.state ?? null;
   const live = s !== null && (s.kind === "waiting" || s.kind === "confirmable" || s.kind === "opening" || s.kind === "open");
@@ -133,20 +136,20 @@ export async function SealedSection({
               t("countWhileOpen", { count: state.count })
             : t("count", { count: state.count })
       }
-      contentClassName={opened && doorOpen ? "p-0" : undefined}
+      contentClassName={opened && door ? "p-0" : undefined}
     >
       <div
-        className={opened && doorOpen ? "flex flex-col" : "flex flex-col gap-4"}
+        className={opened && door ? "flex flex-col" : "flex flex-col gap-4"}
         data-testid="sealed-section"
         data-state={s?.kind ?? "none"}
       >
-        {opened && doorOpen ? (
-          <>
+        {opened && door ? (
+          <WhileVaultOpen {...door}>
             <p className="hairline-b px-4 py-2 text-xs text-muted-foreground">
               {t("openList", { date: when(opened.openUntil) })}
             </p>
             <PortalLoginList logins={opened.logins} kind="sealed" />
-          </>
+          </WhileVaultOpen>
         ) : (
           <>
             {body}

@@ -1,25 +1,26 @@
+import { amountText } from "@/lib/amount";
+
 /**
- * The inline-edit state machine (UI.md rule 3, §5.10).
+ * The inline-edit state machine (UI.md rule 3, §5.11).
  *
- * Kept out of the component so the part that can be wrong — when a
- * value is posted, when it is restored, what the hidden input carries
- * between a local commit and the server round trip — is testable
- * without a DOM.
+ * Kept out of the component so the part that can be wrong — what the field
+ * shows between a commit and the server's answer to it, and after one it did
+ * not get — is testable without a DOM.
  *
  * The contract the machine encodes:
  *
- *  - `value` is what the field will POST. It starts at the value the
- *    server rendered and only moves on a commit, so `<AutoForm>`'s
- *    whole-FormData post stays byte-identical to the always-mounted
- *    control it replaces (WORKLIST hazard H1).
- *  - `cancel` (Escape) never moves `value` — the control is restored to
- *    it *before* blurring, so AutoForm's focus snapshot sees no change
- *    and no request is sent.
- *  - a failed save does NOT roll `value` back. Reverting to the server
- *    value while the user's text is still on screen is the exact bug
- *    this product already shipped once.
- *  - `reseed` is the server re-render: it is authoritative and clears
- *    the invalid flag.
+ *  - A FIELD FOLLOWS THE SERVER unless the member has a value of their
+ *    `own`: a commit the server has not answered with a fresh render yet,
+ *    or one it refused. `own: null` is "whatever the last render said",
+ *    so putting a field back is forgetting `own`, never copying a value
+ *    that may be out of date by the time it lands.
+ *  - A REFUSED EDIT KEEPS THE MEMBER'S WORDS. It goes back to rest, marked,
+ *    and opens again on those words. Nothing is held open: a row of many
+ *    fields with an open control in it fights the member for focus (slice 87
+ *    patched that three times, then dropped the words instead).
+ *  - A refused CHOICE goes back (there are no words to keep, and a
+ *    visibility must never show what is not so), and so does an emptied
+ *    field.
  */
 
 export type InlineEditKind = "text" | "multiline" | "date" | "select";
@@ -28,29 +29,49 @@ export type InlineEditMode = "rest" | "editing";
 
 export type InlineEditState = {
   mode: InlineEditMode;
-  /** The value the hidden input posts while at rest. */
-  value: string;
-  /** The last commit failed; the control stays open and aria-invalid. */
-  invalid: boolean;
+  /** It holds money or hours: see `sameWords`. */
+  amount: boolean;
+  /** The member's own value, or null: the field shows what the server rendered. */
+  own: string | null;
+  /** The server refused `own`, or nobody answered: shown, and marked. */
+  refused: boolean;
+  /** What was their own before `own`: a refresh asked for then may still bring it. */
+  earlier: readonly string[];
 };
 
 export type InlineEditEvent =
   /** Click, Enter, Space or F2 on the resting trigger. */
   | { type: "activate" }
-  /** Escape: restore and leave without saving. */
+  /** The control was left without a change. */
+  | { type: "leave" }
+  /** Escape: leave without saving — and give a refused edit up. */
   | { type: "cancel" }
-  /** Blur (text, multiline, date) or change (select). */
-  | { type: "commit"; value: string }
-  /** The server action came back not-ok. */
-  | { type: "fail" }
-  /** A fresh server render. */
-  | { type: "reseed"; value: string };
+  /** Blur (text, multiline, date) or change (select). `saved`: what the page shows as stored. */
+  | { type: "commit"; value: string; saved: string }
+  /** The save came back not-ok. `keep` is `keepsWords(kind)`. */
+  | { type: "refuse"; keep: boolean }
+  /** A fresh server render brought another value. */
+  | { type: "server"; value: string }
+  /** The caller did not carry the commit out (`InlineEditProps.resetKey`). */
+  | { type: "reset" };
 
-export const inlineEditInitial = (value: string): InlineEditState => ({
+export const inlineEditInitial: InlineEditState = {
   mode: "rest",
-  value,
-  invalid: false,
-});
+  amount: false,
+  own: null,
+  refused: false,
+  earlier: [],
+};
+
+/** What the field shows, and what its control opens on. */
+export const shownValue = (state: InlineEditState, saved: string): string => state.own ?? saved;
+
+/** Whether what it shows is NOT SAVED. Refused words that are what the page has as stored are nobody's loss. */
+export const isUnsaved = (state: InlineEditState, saved: string): boolean =>
+  state.refused && !sameWords(shownValue(state, saved), saved, state.amount);
+
+/** Back to what the server says, without closing a control that is open. */
+const putBack = ({ mode, amount }: InlineEditState): InlineEditState => ({ ...inlineEditInitial, mode, amount });
 
 export function inlineEditReducer(
   state: InlineEditState,
@@ -59,17 +80,58 @@ export function inlineEditReducer(
   switch (event.type) {
     case "activate":
       return state.mode === "editing" ? state : { ...state, mode: "editing" };
+    case "leave":
+      return { ...state, mode: "rest" };
     case "cancel":
-      return { mode: "rest", value: state.value, invalid: false };
-    case "commit":
-      return { mode: "rest", value: event.value, invalid: false };
-    case "fail":
-      // The edited value stands; only the mode and the flag move.
-      return { mode: "editing", value: state.value, invalid: true };
-    case "reseed":
-      return { mode: "rest", value: event.value, invalid: false };
+      return { ...(state.refused ? putBack(state) : state), mode: "rest" };
+    case "commit": {
+      // Changed back to what the page still shows: no fresh value will come to
+      // end it, so whichever comes next is news, the one in between too.
+      const back = sameWords(event.value, event.saved, state.amount);
+      return {
+        ...state,
+        mode: "rest",
+        own: back ? event.saved : event.value,
+        refused: false,
+        earlier: back || state.own === null ? [] : [...state.earlier, state.own],
+      };
+    }
+    case "refuse":
+      return event.keep && state.own?.trim() ? { ...state, refused: true } : putBack(state);
+    case "server":
+      if (state.own !== null && event.value !== state.own) {
+        // A typo corrected at once: the first save's refresh, not news.
+        if (state.earlier.includes(event.value)) return state;
+        // The words of a refused edit outlive somebody else's change to the
+        // same field — unless they are what is saved now (the answer was lost,
+        // not the save).
+        if (state.refused && !sameWords(event.value, state.own, state.amount)) return state;
+      }
+      return putBack(state);
+    case "reset":
+      return putBack(state);
   }
 }
+
+/** Typed values are kept when refused; a pick is made again in one click. */
+export const keepsWords = (kind: InlineEditKind): boolean => kind !== "select";
+
+/** A textarea reads its newlines back as LF whatever it was given. */
+export const sameText = (a: string, b: string): boolean =>
+  a === b || a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
+
+/**
+ * The same thing to whoever typed it: a server trims, and keeps an AMOUNT typed
+ * as "25 000" as "25000.00". Only in a field that holds one (`inputMode` is
+ * "decimal"): version 1.10 is not version 1.1, nor is a telephone number the
+ * same without its first zero.
+ */
+export const sameWords = (a: string, b: string, amount: boolean): boolean => {
+  if (sameText(a.trim(), b.trim())) return true;
+  if (!amount) return false;
+  const [x, y] = [amountText(a), amountText(b)];
+  return x !== null && y !== null && Number(x) === Number(y);
+};
 
 /**
  * Which DOM event `<AutoForm>` already listens for. A native <select>
@@ -128,7 +190,9 @@ export const optionLabel = (
  * anything new, and a filtered state cannot be entered — only kept.
  *
  * `value === ""` means "none" by the convention these cells share, and
- * "none" is always a real option, so it is never prepended.
+ * "none" is always a real option, so it is never prepended. Where it is not
+ * one (a bookkeeping method nobody has chosen yet), `<InlineEdit>` opens the
+ * list on its placeholder by itself.
  *
  * A MISSING LABEL STILL GETS AN OPTION, labelled with the raw value —
  * which looks like the very thing this helper exists to keep off the

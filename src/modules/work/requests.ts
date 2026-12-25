@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { deny } from "@/authz/errors";
 import { nextCounter, type TenantDb } from "@/db";
 import { fail } from "@/lib/domain-error";
+import { normalizeDescription } from "@/lib/rich-text/normalize";
 
+import { portalCommentDoc } from "./portal-comment-input";
 import { bottomRank, lockContactRequestBudget, lockProjectRanks } from "./rank-lock";
 import { ensureProjectStates } from "./states";
 
@@ -60,9 +62,13 @@ export type RequestInput = {
    * document here would mean admitting whatever a client's browser
    * chose to send into a `jsonb` column that the member panel renders:
    * the editor's own schema check runs in the member app, not on this
-   * plane. It lands in `descriptionText`, which is what the search feed
-   * and the panel's preview already read, and `description` stays NULL —
-   * so the panel shows the text and nobody has to trust it as markup.
+   * plane. So the SERVER builds the document from the text, out of
+   * paragraphs and line breaks alone, and passes it through the gate
+   * every description goes through (the contact's comment is made the
+   * same way, `portal-comment-input.ts`). Until slice 139 only
+   * `descriptionText` was written: the panel draws `description`, so the
+   * moment a request was accepted the client's words were on no screen
+   * the agency has.
    */
   readonly body: string | null;
   /** The contact who submitted it — `reportedByContactId`, attribution only. */
@@ -194,6 +200,7 @@ export async function createRequest(
   // bottom" can mint the same key under READ COMMITTED (rank-lock.ts).
   await lockProjectRanks(tx, input.projectId);
   const rank = await bottomRank(tx, tenantId, input.projectId);
+  const words = input.body === null ? null : normalizeDescription(portalCommentDoc(input.body));
 
   await tx.workItem.create({
     data: {
@@ -213,7 +220,10 @@ export async function createRequest(
       type: "TASK",
       kind: "REQUEST",
       title: input.title,
-      descriptionText: input.body,
+      // The text beside the document stays as it was TYPED, line breaks
+      // included: the triage lane shows it, and the text the gate derives
+      // joins a paragraph's lines with spaces.
+      ...(words?.doc ? { description: words.doc as object, descriptionText: input.body } : {}),
       stateId: triage!.id,
       // `work_item_state_sync` derives this from the state anyway; set
       // so the insert and the row agree without a round trip.
@@ -230,11 +240,10 @@ export async function createRequest(
       // `listPortalTasks` shows it under "Requested".
       //
       // WHAT THEY GET BACK IS THE TITLE, NOT THE BODY, and a security
-      // review was right to sharpen this: `listPortalTasks`' select is
-      // id/title/category/dates/phase, so the paragraph typed into
-      // `descriptionText` is stored and never projected. Enough to see
-      // that the request exists and is being looked at; the body comes
-      // back with a portal detail view, which does not exist yet.
+      // review was right to sharpen this: no portal projection selects
+      // `description` or `descriptionText` (`portal-projections.test.ts`),
+      // so the paragraph is stored for the agency and never sent back.
+      // Enough to see that the request exists and is being looked at.
       visibility: "CLIENT_VISIBLE",
       reportedByContactId: input.reportedByContactId,
       // Nobody at the agency created it and nobody is assigned it yet.

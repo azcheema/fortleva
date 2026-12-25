@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
@@ -48,5 +48,7 @@ export async function verifyStepUpAction(
     if (result.reason === "rate_limited") return { ok: false, message: t("tooManyAttempts") };
     return { ok: false, message: t("mismatch") };
   }
-  redirect(next);
+  // In the code page's own place: Back would otherwise say once more that what
+  // was tried is not done, after it has been.
+  redirect(next, RedirectType.replace);
 }

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 
 import { switchWorkspaceAction } from "@/app/(tenant)/(authed)/dashboard/actions";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useReach } from "@/components/use-reach";
+import { whenServerAnswers } from "@/lib/ask-server";
 import {
   isHere,
   isStale,
@@ -100,6 +103,7 @@ export function WorkspaceWatch({
 }) {
   const t = useTranslations("shell.workspaceChanged");
   const router = useRouter();
+  const reach = useReach();
   const [stale, setStale] = useState(false);
 
   useEffect(() => {
@@ -159,14 +163,24 @@ export function WorkspaceWatch({
     // answer — a new `tenantId` and a new `at`, so this watcher restarts
     // on the truth rather than waiting to be corrected by a tab that may
     // not exist.
+    //
+    // WHETHER ANYBODY IS THERE IS ASKED FIRST: a page is restored without a
+    // connection too (`whenServerAnswers` says what a refresh would do then).
+    // Any answer will do: with no session the refresh ends on the sign-in
+    // form, as it should, and after a deploy it loads the whole page. With none
+    // it is asked again until there is one, because until then this tab does
+    // not know which workspace it would write to.
+    let stopAsking: (() => void) | undefined;
     const onPageShow = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       post({ kind: "who" });
-      router.refresh();
+      stopAsking?.();
+      stopAsking = whenServerAnswers(() => router.refresh());
     };
     window.addEventListener("pageshow", onPageShow);
 
     return () => {
+      stopAsking?.();
       window.removeEventListener("pageshow", onPageShow);
       channel.onmessage = null;
       channel.close();
@@ -184,6 +198,14 @@ export function WorkspaceWatch({
   const focusReturn = useFocusReturn();
   const name = tenantName ?? "";
 
+  // The action answers by redirecting, so anything it RETURNS here is `reach`
+  // saying that nobody did. The dialog stands and says why: thrown on, it would
+  // take the whole shell with it.
+  const stay = async (formData: FormData) => {
+    const unanswered = await reach(() => switchWorkspaceAction(formData));
+    if (unanswered) toast.error(unanswered.message);
+  };
+
   return (
     <Dialog open={stale} onOpenChange={() => undefined}>
       <DialogContent showCloseButton={false} data-testid="workspace-changed" {...focusReturn}>
@@ -200,7 +222,8 @@ export function WorkspaceWatch({
               the membership under RLS before it writes, so a tab left
               open past a membership being revoked lands on the picker
               with a notice rather than anywhere it should not be. */}
-          <form action={switchWorkspaceAction}>
+          {/* eslint-disable-next-line no-restricted-syntax -- one hidden field: nothing typed to lose */}
+          <form action={stay}>
             <input type="hidden" name="tenantId" value={tenantId ?? ""} />
             <Button type="submit" variant="outline">
               {t("stay", { name })}

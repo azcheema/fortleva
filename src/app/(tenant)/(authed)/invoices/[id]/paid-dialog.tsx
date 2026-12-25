@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { markInvoicePaidAction } from "../actions";
@@ -53,7 +54,7 @@ export function PaidDialog({
 }) {
   const t = useTranslations("invoices.payment");
   const tCommon = useTranslations("common");
-  const tLines = useTranslations("invoices.lines");
+  const failure = useFailureText();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [paidOn, setPaidOn] = useState(today);
@@ -74,7 +75,7 @@ export function PaidDialog({
       setOpen(false);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

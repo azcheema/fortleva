@@ -67,7 +67,7 @@ export type AssetView = {
   readonly url: string | null;
   readonly identifier: string | null;
   readonly status: AssetStatus;
-  /** A renewal DATE, stored as UTC midnight (`normalizeExpiryDay`; the tab's actions parse it with `dayOf`). */
+  /** A renewal DATE, stored as UTC midnight (`normalizeExpiryDay`; the tab's actions parse it with `strictDateField`). */
   readonly expiresAt: Date | null;
   /** Renews by itself: yes, no, or not known. */
   readonly autoRenew: boolean | null;

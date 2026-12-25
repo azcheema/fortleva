@@ -48,6 +48,9 @@ const isInstalled = (): boolean =>
   window.matchMedia?.("(display-mode: standalone)").matches === true ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
+/** Fortleva as an app on an iPhone or iPad: no tabs, and cookies of its own, apart from Safari's. */
+export const isHomeScreenApp = (): boolean => isAppleMobile() && isInstalled();
+
 export type PushSupport = "supported" | "ios-install" | "unsupported";
 
 /**

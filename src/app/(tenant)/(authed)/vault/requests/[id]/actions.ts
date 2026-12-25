@@ -70,8 +70,7 @@ export async function denySealedAskAction(_prev: FormResult | null, formData: Fo
   if (!id.success) return invalid();
   const path = pathOf(id.data);
   const t = await getTranslations("vault.requests");
-  const reason = formData.get("reason");
-  const text = typeof reason === "string" ? reason : "";
+  const text = field(formData, "reason") ?? "";
   if (text.trim().length > SEALED_REASON_MAX) return { ok: false, message: t("reasonTooLong", { max: SEALED_REASON_MAX }) };
   const { membership, actor } = await requireTenantContext();
   const r = await runForm(path, async () => {

@@ -2,14 +2,16 @@
 
 import { SendIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState, useRef } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { Field, FormMessage } from "@/components/semantic";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useFormAction } from "@/components/use-reach";
+import { useStoredFields } from "@/components/use-stored-fields";
 
-import { publishNoticeAction, type TimeSettingsFormState } from "./actions";
+import { publishNoticeAction } from "./actions";
 
 /**
  * Publish a new staff-notice version (SECURITY.md §9.7.5): both locales
@@ -28,11 +30,18 @@ export function NoticePublishForm({
 }) {
   const t = useTranslations("settings.time.notice.publish");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState<TimeSettingsFormState, FormData>(publishNoticeAction, null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(publishNoticeAction);
+  const fields = useStoredFields(texts, state);
 
   return (
-    <form ref={formRef} action={action} className="flex flex-col gap-4" data-testid="notice-publish-form">
+    <ActionForm
+      {...fields}
+      action={action}
+      answer={state}
+      saved="keep"
+      className="flex flex-col gap-4"
+      data-testid="notice-publish-form"
+    >
       {texts.map((x) => (
         <fieldset key={x.locale} className="flex flex-col gap-3" disabled={pending}>
           <legend className="eyebrow text-muted-foreground">{tCommon(`languageName.${x.locale}` as "languageName.en")}</legend>
@@ -64,10 +73,10 @@ export function NoticePublishForm({
           tone="neutral"
           size="sm"
           pending={pending}
-          onConfirm={() => formRef.current?.requestSubmit()}
+          onConfirm={() => fields.ref.current?.requestSubmit()}
         />
         <FormMessage state={state} className="text-xs" />
       </div>
-    </form>
+    </ActionForm>
   );
 }

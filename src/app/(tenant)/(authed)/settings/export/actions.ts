@@ -7,15 +7,17 @@ import { z } from "zod";
 
 import { getExportDownloadUrl } from "@/documents/service";
 import { deleteExport, generateTenantExport } from "@/export/service";
-import { orBounce } from "@/lib/bounce";
+import { downloadOrBounce } from "@/lib/bounce";
 import { withBounce } from "@/lib/bounce-code";
-import { runForm, type FormResult } from "@/lib/server-actions";
+import { DomainError } from "@/lib/domain-error";
+import type { DownloadAnswer } from "@/lib/download";
+import { runAction, runForm, type ActionResult, type FormResult } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
 
 /**
  * Server actions for /settings/export — every one `tenant:export` (✦):
- * runForm (generate) and orBounce (download, delete) turn MFA_REQUIRED into
- * step-up navigation back here.
+ * runForm (generate), downloadOrBounce and runAction (delete) turn MFA_REQUIRED
+ * into step-up navigation back here.
  * Generate; DOWNLOAD (slice 136b: its own path, `getExportDownloadUrl` —
  * presigned, attachment-only, audited file.downloaded + export.downloaded —
  * no longer Files' `downloadAction`, which now never reaches an export); and
@@ -42,23 +44,25 @@ export async function generateExportAction(): Promise<FormResult> {
 
 const uuid = z.uuid();
 
-// A refusal comes back here as its CODE in `?error=`, never its sentence
-// (`orBounce`, slice 137).
-
-/** The row's download: off to the presigned URL, or back here with the refusal. */
-export async function downloadExportAction(formData: FormData): Promise<void> {
+/**
+ * The row's download. Refused before the page's script had run, it comes back
+ * here with the refusal's CODE in `?error=`, never its sentence (slice 137).
+ */
+export async function downloadExportAction(formData: FormData): Promise<DownloadAnswer> {
   const id = uuid.safeParse(formData.get("documentId"));
   const ctx = await ctxOf();
   if (!id.success) redirect(withBounce(PATH, "domain.INVALID_INPUT"));
-  const { url } = await orBounce(PATH, () => getExportDownloadUrl(ctx, id.data));
-  redirect(url);
+  return downloadOrBounce(PATH, () => getExportDownloadUrl(ctx, id.data));
 }
 
-/** The row menu's Delete, after its confirmation. */
-export async function deleteExportAction(formData: FormData): Promise<void> {
+/** The row menu's Delete, after its confirmation. Refused or not, the list is drawn again: the export may be gone. */
+export async function deleteExportAction(formData: FormData): Promise<ActionResult<void>> {
   const id = uuid.safeParse(formData.get("documentId"));
   const ctx = await ctxOf();
-  if (!id.success) redirect(withBounce(PATH, "domain.INVALID_INPUT"));
-  await orBounce(PATH, () => deleteExport(ctx, id.data));
+  const r = await runAction(PATH, async () => {
+    if (!id.success) throw new DomainError("INVALID_INPUT");
+    await deleteExport(ctx, id.data);
+  });
   revalidatePath(PATH);
+  return r;
 }

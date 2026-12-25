@@ -58,6 +58,7 @@ export default async function ContractTemplatePage({ params }: { params: Promise
       <div className="mt-6">
         <TemplateEditor
           templateId={template.id}
+          updatedAt={template.updatedAt.toISOString()}
           initialName={template.name}
           initialBody={template.body}
         />

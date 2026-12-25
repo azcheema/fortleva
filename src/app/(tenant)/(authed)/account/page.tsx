@@ -38,7 +38,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * two-factor") arrives to do exactly one thing, so the two-factor card
  * comes first and the reason is a caution INSIDE it — the banner used
  * to say "enrol below" above a Change-password card, with the card it
- * meant 350px further down and nothing linking to it.
+ * meant 350px further down and nothing linking to it. It stays first once
+ * two-factor is on: moved, it would be a new card, and the backup codes that
+ * the last one had just handed out would be gone from the screen.
  *
  * Language and time zone are one "Regional" card: each was a card whose
  * only control repeated its own heading.
@@ -54,7 +56,8 @@ export default async function AccountPage({
     (session.user as { twoFactorEnabled?: boolean }).twoFactorEnabled ?? false;
   const userLocale = (session.user as { locale?: string | null }).locale;
   const notice = (await searchParams).notice;
-  const steppedUp = notice === "mfa_required" && !twoFactorEnabled;
+  const sentHere = notice === "mfa_required";
+  const steppedUp = sentHere && !twoFactorEnabled;
   // Personal time zone lives on the active membership (Member.timezone);
   // the workspace default is the tenant's `ui.timezone` preference.
   const membership = await getActiveMembership(session);
@@ -117,13 +120,13 @@ export default async function AccountPage({
       <PageHeader title={t("security")} description={session.user.email} />
 
       <div className="mt-6 flex flex-col gap-4">
-        {steppedUp ? totpCard : null}
+        {sentHere ? totpCard : null}
 
         <SectionCard title={t("password.title")} description={t("password.description")}>
           <ChangePasswordForm />
         </SectionCard>
 
-        {steppedUp ? null : totpCard}
+        {sentHere ? null : totpCard}
 
         <DevicesCard devices={devices} now={now} />
 

@@ -1,9 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 
 import { Field } from "@/components/semantic";
 import {
@@ -13,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { FormResult } from "@/lib/server-actions";
+import { useRun } from "@/components/use-run";
 import { TIMEZONES } from "@/preferences/config";
 
 import { setTimezoneAction } from "./actions";
@@ -39,27 +37,24 @@ export function TimezoneForm({
   workspaceDefault: string;
 }) {
   const t = useTranslations("account.timezone");
-  const router = useRouter();
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(setTimezoneAction, null);
-  const [, startTransition] = useTransition();
+  const { pending, run } = useRun();
   const [value, setValue] = useState(current || WORKSPACE_DEFAULT);
-
-  useEffect(() => {
-    if (!state) return;
-    if (state.ok) {
-      toast.success(state.message);
-      router.refresh();
-    } else {
-      toast.error(state.message);
-    }
-  }, [state, router]);
+  // The page read again: a change whose answer was lost went through after all.
+  const [seen, setSeen] = useState(current);
+  if (seen !== current) {
+    setSeen(current);
+    setValue(current || WORKSPACE_DEFAULT);
+  }
 
   const onChange = (next: string) => {
     setValue(next);
     const fd = new FormData();
     // Radix cannot carry an empty-string item value; the sentinel maps to "".
     fd.set("timezone", next === WORKSPACE_DEFAULT ? "" : next);
-    startTransition(() => action(fd));
+    void run(() => setTimezoneAction(null, fd)).then((saved) => {
+      // Refused or unanswered: back to the last one the server confirmed, beside the reason.
+      if (!saved) setValue(value);
+    });
   };
 
   return (

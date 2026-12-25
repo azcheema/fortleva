@@ -527,18 +527,21 @@ export async function updateCredential(
  * when `null`, and leaves it alone when absent or empty. The secret being
  * changed is kept as a version, re-encrypted under the version row's own
  * AAD, and the newest ten are kept. Changing a secret is not revealing
- * one: nothing is returned, and the editor never sees the old value.
+ * one: nothing is returned, and the editor never sees the old value — but
+ * is told when the one they typed is the one already stored (`change`).
  * Only a REPLACED value is a rotation (it stamps `lastRotatedAt`) — a
  * field's or the seed's; an ADDED or REMOVED field or seed is not. It clears
  * `needsRotation` only when no old value survives (C62 (b), below); a patch
  * that changes nothing — the same values or seed, blanks, a `null` seed
- * where there is none — writes and records nothing.
+ * where there is none — writes and records nothing, and says which it was
+ * (`change`), so that nobody is told a secret was changed when it was not, nor
+ * told to type a value that a lost answer had already saved.
  */
 export async function replaceCredentialSecret(
   ctx: VaultCtx,
   credentialId: string,
   input: { readonly secret?: Readonly<Record<string, string | null>>; readonly totp?: string | null },
-): Promise<CredentialView> {
+): Promise<CredentialView & { readonly change: "made" | "same" | "blank" }> {
   const id = idOf(credentialId, "credentialId");
   const seedText = typeof input.totp === "string" ? input.totp.trim() : "";
   const totpChanged = input.totp === null || seedText !== "";
@@ -554,11 +557,13 @@ export async function replaceCredentialSecret(
           const anchor = await liveAnchor(tx, ctx.tenantId, id);
           await assertAnchorInScope(tx, ctx.actor, anchor);
           const patch = normalizeSecretPatch(anchor.type, input.secret);
-          const currentView = () =>
-            tx.credentialItem.findFirstOrThrow({ where: { tenantId: ctx.tenantId, id }, select: viewSelect });
+          const asItIs = async (change: "same" | "blank") => ({
+            ...(await tx.credentialItem.findFirstOrThrow({ where: { tenantId: ctx.tenantId, id }, select: viewSelect })),
+            change,
+          });
           // A form that posted only blanks asked for nothing: answered with
           // the credential as it is, and nothing is locked or written.
-          if (Object.keys(patch).length === 0 && !totpChanged) return currentView();
+          if (Object.keys(patch).length === 0 && !totpChanged) return asItIs("blank");
           // The member types the secret: a removal racing this must see it or
           // refuse it — and must not have its flag cleared by a change that
           // was queued behind it (slice 94's security review). The key comes
@@ -648,7 +653,7 @@ export async function replaceCredentialSecret(
               : false;
           const clearsMark = (fieldsClear && !keepsTakenSeed) || finishesHeld;
           // The same values again are not a change: nothing written, nothing recorded.
-          if (next === null && !seedChange) return currentView();
+          if (next === null && !seedChange) return asItIs("same");
 
           let newVersion: number | null = null;
           if (next !== null && current !== null) {
@@ -698,7 +703,7 @@ export async function replaceCredentialSecret(
               ...(newVersion === null ? {} : { version: newVersion }),
             },
           });
-          return row;
+          return { ...row, change: "made" as const };
         }),
       opts,
     ),

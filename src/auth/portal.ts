@@ -1,7 +1,6 @@
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware, APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { nextCookies } from "better-auth/next-js";
 
 import { afterResponse } from "./after-response";
 import { refuseClosedEndpoint, refusePortalServerOnlyOverHttp } from "./closed-endpoints";
@@ -12,6 +11,7 @@ import { absoluteUrl, appUrl, portalAuthSecret, sessionCookieName } from "@/conf
 import { portalAuthClient, withTenant } from "@/db";
 import { send, type SendOutcome } from "@/mailer";
 
+import { nextCookiesPlugin } from "./next-cookies";
 import { enforceAuthRateLimit } from "./rate-limit-hook";
 
 /**
@@ -699,7 +699,7 @@ export const portalAuth = betterAuth({
     // No twoFactor (v2), no admin(), no passkey. Enable nothing unused
     // — and on the plane whose users are strangers to the tenant, the
     // bar for adding one is higher, not lower.
-    nextCookies(), // must be last (Better Auth docs)
+    nextCookiesPlugin(), // must be last (Better Auth docs)
   ],
   onAPIError: {
     onError(error) {

@@ -82,16 +82,16 @@ test.describe("a client's Assets tab (owner)", () => {
     await page.reload();
     await expect(rowOf(page, name).getByRole("button", { name: "Edit Provider, currently One.com" })).toBeVisible();
 
-    // A REFUSED value is said out loud and the row goes back to what is
-    // saved — so the refused text can never ride along on the row's next
-    // save (the reviews' M1: the row posts every field on every save).
+    // A REFUSED value is said out loud and stays in the row, marked — and it
+    // never rides along on the row's next save (the reviews' M1), which the
+    // next edit below proves.
     await rowOf(page, name).getByRole("button", { name: /^Edit Renewal cost, currently / }).click();
     const refused = page.waitForResponse((res) => isActionPost(res.request()));
     await page.keyboard.type("abc");
     await page.keyboard.press("Enter");
     await refused;
     await expect(page.getByText("Invalid input.").first()).toBeVisible();
-    await expect(rowOf(page, name).getByRole("button", { name: "Edit Renewal cost, currently 99.00" })).toBeVisible();
+    await expect(rowOf(page, name).getByRole("button", { name: "Edit Renewal cost, not saved: abc" })).toBeVisible();
     // The NEXT edit of the row — another field — saves: the row is not poisoned.
     await rowOf(page, name).getByRole("button", { name: "Edit Provider, currently One.com" }).click();
     const next = page.waitForResponse((res) => isActionPost(res.request()));

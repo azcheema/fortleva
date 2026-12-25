@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 import { assignMemberToProject, unassignMemberFromProject } from "@/clients/assignments";
-import { dateField, field, has, runForm, type FormResult } from "@/lib/server-actions";
+import { field, has, runForm, strictDateField, tickOf, type FormResult } from "@/lib/server-actions";
 import type { RoundingMode, RoundingRule, RoundingStep } from "@/modules/invoicing/hours-lines";
 import { requireTenantContext } from "@/members/tenant-context";
 import {
@@ -86,8 +86,12 @@ export async function updateProjectAction(formData: FormData): Promise<FormResul
   ] as const) {
     if (has(formData, f)) patch[f] = field(formData, f) ?? "";
   }
-  if (has(formData, "startDate")) patch.startDate = dateField(formData, "startDate");
-  if (has(formData, "launchDate")) patch.launchDate = dateField(formData, "launchDate");
+  for (const f of ["startDate", "launchDate"] as const) {
+    if (!has(formData, f)) continue;
+    const day = strictDateField(formData, f);
+    if (day === undefined) return invalid();
+    patch[f] = day;
+  }
   if (has(formData, "leadMemberId")) patch.leadMemberId = field(formData, "leadMemberId") || null;
   if (has(formData, "updateCadence")) {
     patch.updateCadence = oneOf(CADENCES, field(formData, "updateCadence")) ?? "NONE";
@@ -99,8 +103,8 @@ export async function updateProjectAction(formData: FormData): Promise<FormResul
   // workspace's default; any id is checked by the service to be one of this
   // workspace's layouts.
   if (has(formData, "updateTemplateId")) patch.updateTemplateId = field(formData, "updateTemplateId") || null;
-  // Checkbox: present ⇒ on; the form always carries a marker so "off" is distinguishable.
-  if (has(formData, "defaultBillableMarker")) patch.defaultBillable = formData.get("defaultBillable") === "on";
+  const defaultBillable = tickOf(formData, "defaultBillable");
+  if (defaultBillable !== undefined) patch.defaultBillable = defaultBillable;
   const r = await runForm(projectPath(key), async () => {
     await updateProject(ctx, projectId.data, patch);
     return tCommon("saved");
@@ -311,14 +315,15 @@ export async function createMilestoneAction(
 ): Promise<FormResult> {
   const projectId = uuid.safeParse(formData.get("projectId"));
   const key = field(formData, "projectKey") ?? "";
-  if (!projectId.success || !key) return invalid();
+  const dueAt = strictDateField(formData, "dueAt");
+  if (!projectId.success || !key || dueAt === undefined) return invalid();
   const ctx = await ctxOf();
   const tCommon = await getTranslations("common");
   const r = await runForm(projectPath(key, "/timeline"), async () => {
     await createMilestone(ctx, {
       projectId: projectId.data,
       name: field(formData, "name") ?? "",
-      dueAt: dateField(formData, "dueAt"),
+      dueAt,
       visibility: field(formData, "visibility") === "CLIENT_VISIBLE" ? "CLIENT_VISIBLE" : "INTERNAL",
     });
     return tCommon("saved");
@@ -330,16 +335,16 @@ export async function createMilestoneAction(
 export async function updateMilestoneAction(formData: FormData): Promise<FormResult> {
   const milestoneId = uuid.safeParse(formData.get("milestoneId"));
   const key = field(formData, "projectKey") ?? "";
-  if (!milestoneId.success || !key) return invalid();
+  const dueAt = strictDateField(formData, "dueAt");
+  if (!milestoneId.success || !key || dueAt === undefined) return invalid();
   const ctx = await ctxOf();
   const tCommon = await getTranslations("common");
   const r = await runForm(projectPath(key, "/timeline"), async () => {
-    // Absent field = not edited, NEVER an erase (WORKLIST hazard H1).
-    // <InlineEdit> keeps a hidden input at rest so the FormData is
-    // unchanged, but a partial post must still be safe on its own.
+    // Absent field = not edited, NEVER an erase (WORKLIST hazard H1): the
+    // row posts the one that changed.
     await updateMilestone(ctx, milestoneId.data, {
       ...(has(formData, "name") ? { name: field(formData, "name") ?? "" } : {}),
-      ...(has(formData, "dueAt") ? { dueAt: dateField(formData, "dueAt") } : {}),
+      ...(has(formData, "dueAt") ? { dueAt } : {}),
       ...(has(formData, "visibility")
         ? {
             visibility:

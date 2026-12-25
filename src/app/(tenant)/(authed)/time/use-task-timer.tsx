@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useReach } from "@/components/use-reach";
 
 import { acknowledgeNoticeAction, staffNoticeAction, type TimerPillState } from "./actions";
 import { NoticeBody } from "./notice-gate";
@@ -73,6 +74,7 @@ export function useTaskTimer(initial: TimerPillState | null): {
   const tCommon = useTranslations("common");
   const { runningItemId, noticeRequired } = useTimerFacts(initial);
   const { pending, start, stop } = useTimerCommands();
+  const reach = useReach();
   // The notice's own round trips (fetch, acknowledge) — plain state, not a
   // transition, for `useTimerCommands`' reason: a transition around an
   // action that revalidates stays pending until the whole page re-renders.
@@ -107,9 +109,10 @@ export function useTaskTimer(initial: TimerPillState | null): {
 
   const openNotice = async (itemId: string, label: string | null) => {
     setNoticePending(true);
-    const r = await staffNoticeAction().catch(() => ({ ok: false as const, message: t("timer.noticeFailed") }));
+    // Only Next's redirect rejects (`useReach`), and Next is already leaving.
+    const r = await reach(() => staffNoticeAction()).catch(() => null);
     setNoticePending(false);
-    if (!alive.current) return;
+    if (r === null || !alive.current) return;
     if (!r.ok) {
       toast.error(r.message);
       return;
@@ -132,8 +135,9 @@ export function useTaskTimer(initial: TimerPillState | null): {
 
   const acknowledgeAndStart = async (id: string, itemId: string) => {
     setNoticePending(true);
-    const r = await acknowledgeNoticeAction(id).catch(() => ({ ok: false as const, message: tNotice("failed") }));
+    const r = await reach(() => acknowledgeNoticeAction(id)).catch(() => null);
     setNoticePending(false);
+    if (r === null) return;
     if (!r.ok) {
       toast.error(r.message);
       return;

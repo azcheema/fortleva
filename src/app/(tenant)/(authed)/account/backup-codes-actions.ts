@@ -37,7 +37,7 @@ const schema = z.object({
 
 export type ReissueState =
   | { ok: true; codes: string[] }
-  | { ok: false; message: string }
+  | { ok: false; message: string; refused?: "password" }
   | null;
 
 /**
@@ -126,7 +126,9 @@ export async function reissueBackupCodesAction(
     if (error instanceof APIError && error.status === "TOO_MANY_REQUESTS") {
       return { ok: false, message: t("tooManyAttempts") };
     }
-    return { ok: false, message: t("failed") };
+    // The code was right, so it is the password that is typed again
+    // (`useRefusedCode`): the sentence says "check your password" too.
+    return { ok: false, message: t("failed"), refused: "password" };
   }
   if (codes.length === 0) return { ok: false, message: t("failed") };
 

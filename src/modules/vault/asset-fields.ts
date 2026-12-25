@@ -170,9 +170,8 @@ export function applyAssetFieldsPatch(
     if (current[key] !== undefined) before[key] = current[key];
   }
   // Only facts that CHANGE are measured — so a row an import stored between
-  // this cap and the database's can still be renamed or retired from the
-  // tab, whose every save re-posts the type's facts as they are (the
-  // narrow review, then the code review).
+  // this cap and the database's can still be renamed or retired (the narrow
+  // review, then the code review).
   const encoded = JSON.stringify(out);
   if (encoded !== JSON.stringify(before) && new TextEncoder().encode(encoded).length > FIELDS_BYTES_MAX) {
     return fail("INVALID_INPUT", "fields are too long");
@@ -226,7 +225,7 @@ export function normalizeCurrency(raw: unknown): string | null {
 
 /**
  * A renewal DATE, held to the convention every reader assumes: UTC
- * midnight (`dateField`'s, the form's). A writer that sends another time
+ * midnight (the form's). A writer that sends another time
  * of day — an import, a script — has its date's UTC day kept and the time
  * dropped, so the shown date and the reminder offsets can never drift by
  * a day between writers (the migration's pre-apply review). The time is

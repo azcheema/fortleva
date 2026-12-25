@@ -17,8 +17,8 @@ import { updateNotificationPreferencesAction } from "./actions";
 
 /**
  * The member's own notification settings. Auto-saves per field
- * (`AutoForm`, UI.md §5.10 — no Save buttons), and each card posts only
- * its own fields, so the two halves cannot clobber each other.
+ * (`AutoForm`, UI.md §5.10 — no Save buttons), and a save carries that field
+ * alone, so no two of them can clobber each other.
  *
  * ONLY WIRED SETTINGS APPEAR HERE. `NotificationPreference` also holds
  * `inAppLevel` and a timezone, which nothing on this page sets, so
@@ -88,12 +88,10 @@ const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
  * often, at what hour of the member's own day, and on what weekday when
  * weekly. Native selects inside the `AutoForm`, like the email level above.
  *
- * The weekday select is RENDERED only while "every week" is chosen, and that
- * is what keeps the auto-save honest: `AutoForm` posts every field the form
- * holds, so a hidden-but-present weekday would be re-saved on every change of
- * the hour. Absent, the action leaves it as it was. `cadence` is mirrored only
- * to decide that — the selects stay uncontrolled (the React 19 form-reset
- * trap does not bite an `AutoForm`, which never uses `<form action>`).
+ * The weekday select is rendered only while "every week" is chosen. `cadence`
+ * is mirrored only to decide that — the selects stay uncontrolled (the React 19
+ * form-reset trap does not bite an `AutoForm`, which never uses
+ * `<form action>`).
  */
 export function SummaryForm({
   prefs,
@@ -165,13 +163,6 @@ export function SummaryForm({
  * NATIVE, NOT THE RADIX `Switch`: `<AutoForm>` saves on a real change
  * event, which is the note `TimePreferencesForm` already carries — a
  * Radix switch inside one looks right and never saves.
- *
- * The hidden companion field is what makes the checkbox's ABSENCE
- * meaningful: the form posts everything, an unchecked box sends
- * nothing, and a server action that read a missing field as "off" would
- * silence a setting the member never touched. The marker says "this
- * form owns the box", so absent then legitimately means off — the same
- * hazard UI.md §5.11 records for `InlineEdit`.
  */
 export function WeeklyReminderForm({ prefs }: { prefs: MemberNotificationPreferences }) {
   const t = useTranslations("settings.notifications");
@@ -181,7 +172,6 @@ export function WeeklyReminderForm({ prefs }: { prefs: MemberNotificationPrefere
   const [on, setOn] = useState(prefs.weeklyTimeReminder);
   return (
     <AutoForm action={updateNotificationPreferencesAction}>
-      <input type="hidden" name="weeklyTimeReminderPresent" value="1" />
       <div className="flex items-start gap-2">
         <NativeCheckbox
           id="n-weekly"
@@ -213,21 +203,17 @@ export function WeeklyReminderForm({ prefs }: { prefs: MemberNotificationPrefere
 /**
  * QUIET HOURS (Phase 5 slice 105; founder decision C73 (e), (f)): hours of the
  * member's own day — and, ticked, the whole weekend — in which work emails
- * wait. One `AutoForm`, native controls, two hidden markers (the weekly
- * reminder's pattern: an unticked box posts nothing, so the marker is what
- * makes its absence mean "off").
+ * wait. One `AutoForm`, native controls.
  *
- * WHAT EACH CHANGE POSTS, because `AutoForm` builds its FormData in the
- * CAPTURE phase, before this component's own `onChange` re-renders:
- *   - ticking the box posts the box alone — the hour selects are not on the
- *     page yet — and the service keeps the saved hours, else 19:00–07:00,
- *     which are exactly what the selects then open on;
- *   - unticking it posts the box's absence AND both selects, still on the
- *     page — the action reads that as OFF and ignores them (the design
- *     review's M1);
- *   - a select posts both hours. The hour the other select holds is DISABLED
- *     in it, so the same hour twice cannot be chosen (the server refuses it
- *     too, `QUIET_HOURS_SAME`).
+ * Ticking the box keeps the saved hours, else 19:00–07:00 (the service's
+ * rule), which are exactly what the selects then open on; an hour is saved
+ * beside the other one as it is stored. The hour the other select holds is
+ * DISABLED in it, so the same hour twice cannot be chosen (the server refuses
+ * it too, `QUIET_HOURS_SAME`).
+ *
+ * The controls' defaults are what the SERVER holds, never the mirrored state:
+ * a default is how `<AutoForm>` tells a change of the server's from the
+ * member's own.
  */
 export function QuietHoursForm({
   prefs,
@@ -251,14 +237,12 @@ export function QuietHoursForm({
   const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
   return (
     <AutoForm action={updateNotificationPreferencesAction}>
-      <input type="hidden" name="quietHoursPresent" value="1" />
-      <input type="hidden" name="quietWeekendsPresent" value="1" />
       <div className="flex flex-col gap-4">
         <div className="flex items-start gap-2">
           <NativeCheckbox
             id="n-quiet"
             name="quietHours"
-            defaultChecked={on}
+            defaultChecked={prefs.quietHoursFrom !== null}
             onChange={(e) => {
               const checked = e.currentTarget.checked;
               setOn(checked);
@@ -281,7 +265,7 @@ export function QuietHoursForm({
               <NativeSelect
                 id="n-quiet-from"
                 name="quietHoursFrom"
-                defaultValue={String(from)}
+                defaultValue={String(prefs.quietHoursFrom ?? DEFAULT_QUIET_FROM)}
                 onChange={(e) => setFrom(Number(e.currentTarget.value))}
                 data-testid="quiet-from"
               >
@@ -296,7 +280,7 @@ export function QuietHoursForm({
               <NativeSelect
                 id="n-quiet-to"
                 name="quietHoursTo"
-                defaultValue={String(to)}
+                defaultValue={String(prefs.quietHoursTo ?? DEFAULT_QUIET_TO)}
                 onChange={(e) => setTo(Number(e.currentTarget.value))}
                 data-testid="quiet-to"
               >

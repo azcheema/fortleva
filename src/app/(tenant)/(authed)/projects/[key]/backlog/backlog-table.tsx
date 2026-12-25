@@ -54,6 +54,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useReach } from "@/components/use-reach";
 import { BulkBar } from "@/components/work-view/bulk-bar";
 import { CopyTaskDialog, type CopySubject } from "@/components/work-view/copy-task-dialog";
 import { MoveTaskDialog, type MoveSubject } from "@/components/work-view/move-task-dialog";
@@ -68,7 +69,6 @@ import { isoDateOf, parseEstimateMinutes } from "@/lib/duration";
 import { PRIORITIES, type Priority } from "@/lib/enum-map";
 import { wroteSomething } from "@/lib/action-result";
 import { durationInputText, formatDay, formatDuration, type DurationStyle } from "@/lib/format";
-import { isActionRedirect } from "@/lib/action-redirect";
 import { withCurrentOption } from "@/lib/inline-edit";
 import { focusedKeyApplies, focusedKeyGuards, keyEventShape, ownsArrows, rovingStep } from "@/lib/keymap";
 import type { ActionResult, FormResult } from "@/lib/server-actions";
@@ -114,6 +114,7 @@ import type { PrivacyPreview, ResolvedItemList } from "@/modules/work";
 
 import type { TimerPillState } from "../../../time/actions";
 import { useTaskTimer } from "../../../time/use-task-timer";
+import { usePeekOpen } from "../item-panel/peek-shell";
 import { useEndRequest } from "../triage/end-request";
 
 import {
@@ -168,14 +169,20 @@ type RunResult = FormResult | ActionResult<unknown>;
  * `ActionResult<DeletedView>` (its own toast, through `onValue`) and the six
  * property setters' `ActionResult`, whose success carries the canonical
  * row instead of a sentence. The table re-renders from the server either
- * way, on failure too. ONE toast policy for both: nothing on success
- * unless asked — `serverMessage` toasts a `FormResult`'s own sentence,
- * `success` toasts the caller's, and never for an `ActionResult` whose
- * row says `changed: false` (claiming "saved" for a write that did not
- * happen is the sentence use-panel-commit.tsx refuses too).
+ * way, on failure too — but not after a call nobody answered (`useReach`):
+ * that refresh would take the page with it. ONE toast policy for both:
+ * nothing on success unless asked — `serverMessage` toasts a
+ * `FormResult`'s own sentence, `success` toasts the caller's, and never
+ * for an `ActionResult` whose row says `changed: false` (claiming "saved"
+ * for a write that did not happen is the sentence use-panel-commit.tsx
+ * refuses too).
+ *
+ * `run` answers whether it went through, and a cell's `onCommit` RETURNS
+ * that: it is how `<InlineEdit>` learns to mark refused words "Not saved".
  */
-const useRun = (fallbackMessage: string) => {
+const useRun = () => {
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
   const run = (
     fn: () => Promise<RunResult>,
@@ -186,32 +193,27 @@ const useRun = (fallbackMessage: string) => {
       successOf?: (value: unknown) => string | null;
       /** Shows the success ITSELF from the answer — the delete's toast, which carries Undo (slice 126). */
       onValue?: (value: unknown) => void;
-      /** Runs when the write was refused or failed — nothing was written. */
+      /** Runs when the write was refused, or nobody answered. */
       onFail?: () => void;
     } = {},
-  ) =>
-    start(async () => {
-      let r: RunResult;
-      try {
-        r = await fn();
-      } catch (err) {
-        // A redirect (a session that ended) navigates on its own — never a
-        // "failed" toast flashed over a page that is leaving (slice 126).
-        if (isActionRedirect(err)) return;
-        r = { ok: false, message: fallbackMessage };
-      }
-      if (!r.ok) {
-        opts.onFail?.();
-        toast.error(r.message);
-      }
-      else if (opts.onValue && "value" in r) opts.onValue(r.value);
-      else if (opts.serverMessage && "message" in r) toast.success(r.message);
-      else if (opts.successOf && "value" in r) {
-        const sentence = opts.successOf(r.value);
-        if (sentence) toast.success(sentence);
-      } else if (opts.success && wroteSomething(r)) toast.success(opts.success);
-      router.refresh();
-    });
+  ): Promise<boolean> =>
+    new Promise((answered) =>
+      start(async () => {
+        const r = await reach(fn);
+        if (!r.ok) {
+          opts.onFail?.();
+          toast.error(r.message);
+        }
+        else if (opts.onValue && "value" in r) opts.onValue(r.value);
+        else if (opts.serverMessage && "message" in r) toast.success(r.message);
+        else if (opts.successOf && "value" in r) {
+          const sentence = opts.successOf(r.value);
+          if (sentence) toast.success(sentence);
+        } else if (opts.success && wroteSomething(r)) toast.success(opts.success);
+        answered(r.ok);
+        if (!("unreached" in r)) router.refresh();
+      }),
+    );
   return { pending, run };
 };
 
@@ -465,7 +467,7 @@ export function BacklogTable({
   durationStyle,
   basePath,
   includeArchived,
-  peekOpen,
+  peekOpen: peekDrawn,
   timer,
   openView,
 }: {
@@ -505,7 +507,8 @@ export function BacklogTable({
   const tPriority = useTranslations("states.priority");
   const tRepeat = useTranslations("projects.item.repeat");
   const router = useRouter();
-  const { run } = useRun(t("actionFailed"));
+  const reach = useReach();
+  const { run } = useRun();
   const deletedToast = useDeletedToast(projectKey);
   const { partsOf, detailsOf, hasBelow, portalOff } = usePrivacyCopy();
   // Per row: bumped when a pick from the visibility cell wrote nothing (yet).
@@ -514,6 +517,7 @@ export function BacklogTable({
   // Per row: the newest visibility pick's sequence number.
   const rowPicks = useRef<Record<string, number>>({});
   const searchParams = useSearchParams();
+  const peekOpen = usePeekOpen(peekDrawn);
   const [params, setParams] = useQueryStates(workViewParsers, {
     shallow: true,
     history: "replace",
@@ -544,15 +548,12 @@ export function BacklogTable({
         // `surface: "backlog"` is the step-up return address, not a path:
         // without it a move that hits MFA_REQUIRED lands the member on
         // the board, which is not the page they were working on.
-        const r = await moveItemAction({ ...move, projectKey, surface: "backlog" }).catch(() => ({
-          ok: false as const,
-          message: tView("move.failed"),
-        }));
+        const r = await reach(() => moveItemAction({ ...move, projectKey, surface: "backlog" }));
         if (!r.ok) toast.error(r.message);
-        router.refresh();
+        if (!("unreached" in r)) router.refresh();
       });
     },
-    [applyOptimistic, projectKey, router, tView],
+    [applyOptimistic, projectKey, router, reach],
   );
 
   const archivedHref = workViewHref(basePath, searchParams, {
@@ -714,7 +715,8 @@ export function BacklogTable({
   // (Chromium fires no blur when a focused element is removed, so the
   // text would vanish with no commit and no toast). Beyond it the edit is
   // abandoned — the same outcome as clicking elsewhere, and a bounded
-  // loss is better than an unbounded mount.
+  // loss is better than an unbounded mount. A REFUSED edit at rest is not
+  // pinned: its words last as long as its row is mounted (UI.md §5.11).
   // ONE definition of the reach, read by the pin here and by `J K` below:
   // a step whose target lies outside it is refused rather than named,
   // because a named row the pin will not mount leaves focus on `<body>`
@@ -946,9 +948,9 @@ export function BacklogTable({
     // it is enough — the focused-row effect restores it from <body>.
     const firstSelected = selected[0]?.id ?? null;
     startTransition(async () => {
-      const r = await fn().catch(() => ({ ok: false as const, message: tView("bulk.failed") }));
+      const r = await reach(fn);
       if (!r.ok) {
-        toast.error(r.message ?? tView("bulk.failed"));
+        toast.error(r.message);
         return;
       }
       const changed = r.value.changed;
@@ -1004,12 +1006,13 @@ export function BacklogTable({
           },
         },
       );
-    void previewMakePrivateAction([item.id], projectKey)
-      .catch(() => ({ ok: false as const, message: tView("bulk.failed") }))
+    void reach(() => previewMakePrivateAction([item.id], projectKey))
+      // All that `reach` throws is Next's redirect: the page is leaving.
+      .catch(() => null)
       .then((r) => {
         // A NEWER pick on this row is the member's word — the panel's
         // `previewToken`, per row (slice 72's fourth review).
-        if (rowPicks.current[item.id] !== pick) return;
+        if (r === null || rowPicks.current[item.id] !== pick) return;
         if (!r.ok) {
           backToServer();
           toast.error(r.message);
@@ -1101,11 +1104,11 @@ export function BacklogTable({
     const token = ++barCheckToken.current;
     setBarAsk(null);
     setBarChecking(true);
-    void previewMakePrivateAction(ids, projectKey)
-      .catch(() => ({ ok: false as const, message: tView("bulk.failed") }))
+    void reach(() => previewMakePrivateAction(ids, projectKey))
+      .catch(() => null)
       .then((r) => {
         // Dropped if another ask started, or the selection moved on.
-        if (token !== barCheckToken.current || selectedKeyNow.current !== key) return;
+        if (r === null || token !== barCheckToken.current || selectedKeyNow.current !== key) return;
         setBarChecking(false);
         if (!r.ok) {
           toast.error(r.message);
@@ -1787,7 +1790,6 @@ export function BacklogTable({
                         label={t("titleLabel")}
                         placeholder={t("titleLabel")}
                         readOnly={!data.caps.canEdit}
-                        hiddenInput={false}
                         className="w-full"
                         display={
                           <span
@@ -1797,10 +1799,14 @@ export function BacklogTable({
                             {item.title}
                           </span>
                         }
-                        onCommit={(next) => {
-                          if (next.trim() && next !== item.title)
-                            run(() => renameItemAction(item.id, projectKey, next));
-                        }}
+                        // EVERY CELL SENDS WHAT WAS COMMITTED, never only when it
+                        // differs from the row: the row is old until the refresh
+                        // after a save, so a second thought ("Done", no, "To
+                        // do") would be swallowed and the first one would stand.
+                        // Each setter changes nothing on an unchanged value.
+                        // An emptied title goes too: the server refuses it,
+                        // which puts the saved one back in the cell.
+                        onCommit={(next) => run(() => renameItemAction(item.id, projectKey, next))}
                       />
                       <LabelChips labels={item.labels} surface="row" />
                     </span>
@@ -1826,7 +1832,6 @@ export function BacklogTable({
                         item.stateName,
                       )}
                       readOnly={!data.caps.canEdit}
-                      hiddenInput={false}
                       // CAPPED, like the assignee below: a state's name is the
                       // tenant's own text, and a nowrap cell grows with it —
                       // measured, a 29-character name widened this column by
@@ -1841,18 +1846,17 @@ export function BacklogTable({
                           {item.stateName}
                         </span>
                       }
-                      onCommit={(next) => {
-                        if (next !== item.stateId)
-                          run(() =>
-                            setItemStateAction({
-                              itemId: item.id,
-                              projectKey,
-                              itemNumber: item.number,
-                              surface: "backlog",
-                              stateId: next,
-                            }),
-                          );
-                      }}
+                      onCommit={(next) =>
+                        run(() =>
+                          setItemStateAction({
+                            itemId: item.id,
+                            projectKey,
+                            itemNumber: item.number,
+                            surface: "backlog",
+                            stateId: next,
+                          }),
+                        )
+                      }
                     />
                   </TableCell>
                   <TableCell priority="lower" data-testid="backlog-priority">
@@ -1866,7 +1870,6 @@ export function BacklogTable({
                       placeholder={tPriority("NONE")}
                       options={priorityOptions}
                       readOnly={!data.caps.canEdit}
-                      hiddenInput={false}
                       display={
                         item.priority !== "NONE" ? (
                           <PriorityIndicator value={item.priority as Priority} showLabel />
@@ -1874,8 +1877,8 @@ export function BacklogTable({
                       }
                       onCommit={(next) => {
                         const chosen = next === "" ? "NONE" : next;
-                        if (chosen !== item.priority && (PRIORITIES as readonly string[]).includes(chosen))
-                          run(() =>
+                        if ((PRIORITIES as readonly string[]).includes(chosen))
+                          return run(() =>
                             setItemPriorityAction({
                               itemId: item.id,
                               projectKey,
@@ -1931,7 +1934,6 @@ export function BacklogTable({
                         item.assigneeContactName ?? item.assigneeName,
                       )}
                       readOnly={!data.caps.canEdit}
-                      hiddenInput={false}
                       display={
                         (item.assigneeContactName ?? item.assigneeName) ? (
                           <span
@@ -1949,20 +1951,18 @@ export function BacklogTable({
                         // THE CURRENT VALUE MAY BE A CONTACT ID, and it is
                         // the one option this cell may not act on: it is
                         // prepended for display, `assignItem` would refuse
-                        // it as NOT_FOUND (it resolves members), and
-                        // re-picking what is already set is a no-op
-                        // whichever kind holds the task.
-                        if (next === item.assigneeContactId) return;
-                        if (next !== (item.assigneeContactId ?? item.assigneeMemberId ?? ""))
-                          run(() =>
-                            setItemAssigneeAction({
-                              itemId: item.id,
-                              projectKey,
-                              itemNumber: item.number,
-                              surface: "backlog",
-                              memberId: next === "" ? null : next,
-                            }),
-                          );
+                        // it as NOT_FOUND (it resolves members). `false` puts
+                        // the cell back on what the row says.
+                        if (next === item.assigneeContactId) return Promise.resolve(false);
+                        return run(() =>
+                          setItemAssigneeAction({
+                            itemId: item.id,
+                            projectKey,
+                            itemNumber: item.number,
+                            surface: "backlog",
+                            memberId: next === "" ? null : next,
+                          }),
+                        );
                       }}
                     />
                   </TableCell>
@@ -1979,7 +1979,6 @@ export function BacklogTable({
                       label={t("estimateLabel")}
                       placeholder={t("estimatePlaceholder")}
                       readOnly={!data.caps.canEdit}
-                      hiddenInput={false}
                       display={
                         item.estimateMinutes != null ? (
                           <span className="num text-sm">{formatDuration(locale, item.estimateMinutes, durationStyle)}</span>
@@ -1989,18 +1988,17 @@ export function BacklogTable({
                         const minutes = parseEstimateMinutes(next);
                         if (minutes === undefined) {
                           toast.error(t("invalidEstimate"));
-                          return;
+                          return Promise.resolve(false);
                         }
-                        if (minutes !== item.estimateMinutes)
-                          run(() =>
-                            setItemEstimateAction({
-                              itemId: item.id,
-                              projectKey,
-                              itemNumber: item.number,
-                              surface: "backlog",
-                              estimateMinutes: minutes,
-                            }),
-                          );
+                        return run(() =>
+                          setItemEstimateAction({
+                            itemId: item.id,
+                            projectKey,
+                            itemNumber: item.number,
+                            surface: "backlog",
+                            estimateMinutes: minutes,
+                          }),
+                        );
                       }}
                     />
                   </TableCell>
@@ -2014,7 +2012,6 @@ export function BacklogTable({
                       label={t("dueLabel")}
                       placeholder={t("duePlaceholder")}
                       readOnly={!data.caps.canEdit}
-                      hiddenInput={false}
                       // The browser refuses what isIsoDate would (year range),
                       // so a typo year never sits in the cell looking saved.
                       inputProps={{ min: "1970-01-01", max: "2100-12-31" }}
@@ -2028,19 +2025,17 @@ export function BacklogTable({
                           </span>
                         ) : null
                       }
-                      onCommit={(next) => {
-                        const current = item.targetDate ? isoDateOf(item.targetDate) : "";
-                        if (next !== current)
-                          run(() =>
-                            setItemDueDateAction({
-                              itemId: item.id,
-                              projectKey,
-                              itemNumber: item.number,
-                              surface: "backlog",
-                              targetDate: next === "" ? null : next,
-                            }),
-                          );
-                      }}
+                      onCommit={(next) =>
+                        run(() =>
+                          setItemDueDateAction({
+                            itemId: item.id,
+                            projectKey,
+                            itemNumber: item.number,
+                            surface: "backlog",
+                            targetDate: next === "" ? null : next,
+                          }),
+                        )
+                      }
                     />
                   </TableCell>
                   <TableCell priority="medium">
@@ -2050,7 +2045,6 @@ export function BacklogTable({
                       density="table"
                       fit
                       readOnly={!data.caps.canChangeVisibility}
-                      hiddenInput={false}
                       onCommit={(next) => {
                         // NO `next === item.visibility` early return: the
                         // prop lags a share by the whole refresh, so it
@@ -2066,7 +2060,10 @@ export function BacklogTable({
                         // preview still out for an older one is dropped.
                         const pick = (rowPicks.current[item.id] = (rowPicks.current[item.id] ?? 0) + 1);
                         if (next === "CLIENT_VISIBLE") {
-                          run(
+                          // A refused share (a private parent) puts the cell
+                          // back on the row by itself, unless a newer pick
+                          // has spoken since (`onCommit`'s answer).
+                          return run(
                             () =>
                               setItemVisibilityAction({
                                 itemId: item.id,
@@ -2075,17 +2072,8 @@ export function BacklogTable({
                                 surface: "backlog",
                                 visibility: next,
                               }),
-                            {
-                              success: t("visibilityShared", { key: `${projectKey}-${item.number}` }),
-                              // A refused share (a private parent) wrote
-                              // nothing: the cell goes back to the row —
-                              // unless a newer pick has spoken since.
-                              onFail: () => {
-                                if (rowPicks.current[item.id] === pick) resetCell(item.id);
-                              },
-                            },
+                            { success: t("visibilityShared", { key: `${projectKey}-${item.number}` }) },
                           );
-                          return;
                         }
                         makeRowPrivate(item, pick);
                       }}
@@ -2389,6 +2377,7 @@ function CreateRow({
   const t = useTranslations("projects.backlog");
   const tVis = useTranslations("visibility.create");
   const router = useRouter();
+  const reach = useReach();
   const [, start] = useTransition();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
@@ -2412,10 +2401,7 @@ function CreateRow({
     setBusy(true);
     const sent = send;
     start(async () => {
-      const r = await createItemAction(projectId, projectKey, value, sent).catch(() => ({
-        ok: false as const,
-        message: t("actionFailed"),
-      }));
+      const r = await reach(() => createItemAction(projectId, projectKey, value, sent));
       setBusy(false);
       // Back to the field only if focus is nowhere or still in this row —
       // a member who moved on meanwhile is not pulled back.

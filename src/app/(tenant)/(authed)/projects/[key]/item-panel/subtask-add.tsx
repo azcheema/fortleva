@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { CreateVisibilitySelect, EmptyState, VisibilityBadge } from "@/components/semantic";
 import { ESCAPE_LOCAL_ATTR } from "@/components/ui/escape-local";
 import { Input } from "@/components/ui/input";
+import { useReach } from "@/components/use-reach";
 import { onCreateGroupBlur, useChildCreateLowered } from "@/components/work-view/use-create-visibility";
 import { MAX_TITLE_LENGTH, childCreateVisibility, type ItemSurface } from "@/lib/work-view";
 
@@ -32,9 +33,10 @@ import { useShownVisibility } from "./shown-visibility";
  * `router.refresh()` is issued INSIDE the same transition, so React
  * keeps it pending until the refreshed tree — the server's row — has
  * committed, and the pending rows vanish on exactly that render. A
- * failure is TOLD and the title STAYS in the field — a failed action
- * must never look like a revert, and retyping a lost title is the worst
- * of both — which is also why Escape does nothing while a create is in
+ * failure is TOLD and the title STAYS in the field, a call nobody
+ * answered (`useReach`) like a refusal — a failed action must never look
+ * like a revert, and retyping a lost title is the worst of both — which
+ * is also why Escape does nothing while a create is in
  * flight: a field closed by Escape has nowhere to keep a title the
  * server then refuses. `busy` is the action's own flight (the next
  * Enter may go the moment it answers, before the refresh lands);
@@ -102,6 +104,7 @@ export function SubtaskAdd({
 }) {
   const t = useTranslations("projects.item.subtasks");
   const router = useRouter();
+  const reach = useReach();
   const [isPending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
@@ -134,15 +137,17 @@ export function SubtaskAdd({
     // or "Private to team" when the member chose it.
     const sent = send;
     startTransition(async () => {
-      const r = await createSubtaskAction({
-        parentId,
-        parentNumber,
-        projectId,
-        projectKey,
-        surface,
-        title: value,
-        visibility: sent,
-      }).catch(() => ({ ok: false as const, message: t(`failed.${level}`) }));
+      const r = await reach(() =>
+        createSubtaskAction({
+          parentId,
+          parentNumber,
+          projectId,
+          projectKey,
+          surface,
+          title: value,
+          visibility: sent,
+        }),
+      );
       setBusy(false);
       const active = document.activeElement;
       if (active === null || active === document.body || groupRef.current?.contains(active)) {

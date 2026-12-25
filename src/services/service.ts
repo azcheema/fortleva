@@ -10,6 +10,7 @@ import type {
   ServiceStatus,
   Visibility,
 } from "@/generated/prisma/enums";
+import { amountText } from "@/lib/amount";
 import { fail } from "@/lib/domain-error";
 import { dateColumn, localDateString } from "@/lib/duration";
 import { newId } from "@/lib/ids";
@@ -146,10 +147,7 @@ const assertTarget = async (
 /** Decimal(12,2) input: "1 200,50" / "1200.50" ⇒ "1200.50"; null clears. */
 export const parsePrice = (raw: string | null | undefined): string | null => {
   const s = clean(raw);
-  if (s === null) return null;
-  const normalized = s.replace(/\s/g, "").replace(",", ".");
-  if (!/^\d{1,10}(\.\d{1,2})?$/.test(normalized)) fail("INVALID_INPUT", "price");
-  return normalized;
+  return s === null ? null : (amountText(s) ?? fail("INVALID_INPUT", "price"));
 };
 
 export type ServiceInput = {

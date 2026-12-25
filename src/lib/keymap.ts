@@ -216,6 +216,10 @@ export function decide(
  * no `alert-dialog.tsx` and no `context-menu.tsx` in `src/components/ui`;
  * do not add selectors for files that do not exist (the unit test pins
  * that every selector here matches a slot the components actually emit).
+ *
+ * `kept-text` is no layer: it is the notice above words that were not saved,
+ * which takes the focus when the field somebody was typing in has gone. Whoever
+ * was typing types on.
  */
 export const SUPPRESS_SELECTOR = [
   '[data-slot="dropdown-menu-content"]',
@@ -223,6 +227,7 @@ export const SUPPRESS_SELECTOR = [
   '[data-slot="select-content"]',
   '[data-slot="popover-content"]',
   '[data-slot="command"]',
+  '[data-slot="kept-text"]',
   '[role="menu"]',
   '[role="listbox"]',
 ].join(",");
@@ -333,7 +338,7 @@ export const isEditableTarget = (target: EventTarget | null): boolean => {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 };
 
-/** …and while focus is inside a menu, listbox, select, popover or command list. */
+/** …and while focus is inside a menu, listbox, select, popover or command list, or on the notice above unsaved words. */
 export const inMenuLayer = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest(SUPPRESS_SELECTOR) !== null;
 

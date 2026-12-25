@@ -2,7 +2,6 @@
 
 import { ArchiveIcon, ArchiveRestoreIcon, ExternalLinkIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
 import { AutoForm } from "@/components/auto-form";
 import { InlineEdit, RowActions, type RowAction } from "@/components/semantic";
@@ -34,16 +33,11 @@ export type AssetRowAbilities = { readonly manage: boolean; readonly delete: boo
  * beside the name ("Expires in 12 days") is computed on the server from the
  * member's today, so it is the same text the server rendered.
  *
- * A REFUSED SAVE PUTS THE ROW BACK (slice 87's reviews): the row posts all
- * of its fields on every save, so a value the service refused, left in its
- * field's hidden input, would fail every later save of the row too while
- * the field at rest showed the old value. So a refusal is toasted (AutoForm)
- * and every value at rest is reseeded to the server's (`resetKey`): the
- * row is never poisoned, and the toast says the save failed — explicit,
- * never a silent revert (AGENTS.md). The refused TEXT is not kept: holding
- * refused fields open (`invalid`) was tried and, in a row of many fields,
- * made focus traps and stuck rows across three review rounds; the one
- * field a member just typed is cheap to type again.
+ * A REFUSED EDIT KEEPS ITS WORDS, marked "Not saved", and the row goes on
+ * saving: `<AutoForm>` and `<InlineEdit>` see to both. (Slice 87 first held
+ * refused fields OPEN, which in a row of many fields made focus traps and
+ * stuck rows across three review rounds, and then dropped the words; a marked
+ * value at rest does neither.)
  *
  * Retiring is not dangerous — the record stays and can come back — so it
  * acts on one click (a `confirm` on a non-danger item is dead string,
@@ -74,14 +68,6 @@ export function AssetRow({
   const Icon = ASSET_ICON[item.type];
   const cue = expiryCue(item.status, item.daysLeft);
   const readOnly = !can.manage;
-
-  // Bumped on every refused save: each value at rest goes back to the
-  // server's (see above). A control the member is still typing in keeps
-  // its text — InlineEdit applies a reset only once they leave it, and a
-  // commit supersedes it.
-  const [resetKey, setResetKey] = useState(0);
-  /** What every editable value takes: the row's reset. */
-  const track = () => ({ resetKey });
 
   const items: RowAction[] = [];
   if (can.manage) {
@@ -161,7 +147,6 @@ export function AssetRow({
             inputProps={{ required: true, maxLength: 200 }}
             controlClassName="font-medium"
             display={<span className="font-medium">{item.name}</span>}
-            {...track()}
           />
           <Badge variant="neutral">{t(`types.${item.type}`)}</Badge>
           {showProject && item.project ? (
@@ -186,7 +171,6 @@ export function AssetRow({
             options={types.map((k) => ({ value: k, label: t(`types.${k}`) }))}
             readOnly={readOnly}
             density="table"
-            {...track()}
           />,
         )}
         {prop(
@@ -200,7 +184,6 @@ export function AssetRow({
             readOnly={readOnly}
             density="table"
             inputProps={{ maxLength: 200, autoComplete: "off" }}
-            {...track()}
           />,
         )}
         {prop(
@@ -214,7 +197,6 @@ export function AssetRow({
             readOnly={readOnly}
             density="table"
             inputProps={{ maxLength: 255, autoComplete: "off", spellCheck: false }}
-            {...track()}
           />,
         )}
         {prop(
@@ -230,7 +212,6 @@ export function AssetRow({
               density="table"
               inputProps={{ maxLength: 2048, inputMode: "url", autoComplete: "off" }}
               className="min-w-0 flex-1"
-              {...track()}
             />
             {item.url ? (
               <Button asChild variant="ghost" size="icon-sm">
@@ -253,7 +234,6 @@ export function AssetRow({
             readOnly={readOnly}
             density="table"
             inputProps={{ min: DAY_MIN, max: DAY_MAX }}
-            {...track()}
           />,
         )}
         {prop(
@@ -267,7 +247,6 @@ export function AssetRow({
             options={autoRenewOptions}
             readOnly={readOnly}
             density="table"
-            {...track()}
           />,
         )}
         {prop(
@@ -292,7 +271,6 @@ export function AssetRow({
               density="table"
               fit
               inputProps={{ maxLength: 16, inputMode: "decimal", autoComplete: "off" }}
-              {...track()}
             />
             {!readOnly && item.renewalCost !== null ? (
               <InlineEdit
@@ -302,8 +280,8 @@ export function AssetRow({
                 label={t("row.currency")}
                 placeholder={item.currency ?? defaultCurrency}
                 // A stored currency outside the offered six (an import's
-                // CHF) stays a choice — else the select opens on another
-                // and the row's every save would rewrite it (the fix-pass review).
+                // CHF) stays a choice — else the select opens on another (the
+                // fix-pass review).
                 options={withCurrentOption(
                   currencies.map((c) => ({ value: c, label: c })),
                   item.currency ?? "",
@@ -311,7 +289,6 @@ export function AssetRow({
                 )}
                 density="table"
                 fit
-                {...track()}
               />
             ) : null}
           </>,
@@ -332,7 +309,6 @@ export function AssetRow({
                 spellCheck: false,
                 ...(kind === "count" ? { inputMode: "numeric" as const } : {}),
               }}
-              {...track()}
             />,
             false,
             key,
@@ -350,7 +326,6 @@ export function AssetRow({
                 readOnly={readOnly}
                 density="table"
                 className="min-w-0 flex-1"
-                {...track()}
               />,
               true,
             )
@@ -364,11 +339,7 @@ export function AssetRow({
       {readOnly ? (
         <div className="flex flex-col gap-2">{body}</div>
       ) : (
-        <AutoForm
-          action={updateAssetAction}
-          className="flex flex-col gap-2"
-          onError={() => setResetKey((k) => k + 1)}
-        >
+        <AutoForm action={updateAssetAction} className="flex flex-col gap-2">
           <input type="hidden" name="clientId" value={clientId} />
           <input type="hidden" name="assetId" value={item.id} />
           {body}

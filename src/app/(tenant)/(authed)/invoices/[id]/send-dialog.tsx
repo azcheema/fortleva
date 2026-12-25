@@ -18,6 +18,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useFailureText } from "@/components/use-reach";
+import { actionFailure } from "@/lib/action-failure";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { markInvoiceSentAction, sendInvoiceAction } from "../actions";
@@ -65,7 +67,7 @@ export function SendDialog({
 }) {
   const t = useTranslations("invoices.send");
   const tCommon = useTranslations("common");
-  const tLines = useTranslations("invoices.lines");
+  const failure = useFailureText();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [to, setTo] = useState(billingEmail ?? "");
@@ -97,7 +99,12 @@ export function SendDialog({
       finish(await sendInvoiceAction(invoiceId, [to, ...extra]));
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      // The mail may have gone, and the server refuses a second one for a
+      // minute only — so never "try again". Its own sentence is asked for
+      // all the same: that is what has the page read again (`<ReadAgain>`).
+      const why = actionFailure(e);
+      const said = failure(e);
+      toast.error(why === "unreachable" || why === "server" ? t("unanswered") : said);
     } finally {
       setBusy(false);
     }
@@ -110,7 +117,7 @@ export function SendDialog({
       finish(await markInvoiceSentAction(invoiceId));
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

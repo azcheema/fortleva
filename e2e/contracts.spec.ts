@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
+import { isActionPost } from "./fixtures/actions";
 import { CONTACT_STORAGE_STATE, STORAGE_STATE, clearContractNotices, plantUploadedContract, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -29,6 +30,43 @@ const HAS_R2 = Boolean(process.env["R2_BUCKET"]);
 
 const toast = (page: Page, text: string | RegExp): Locator => page.locator("[data-sonner-toast]", { hasText: text });
 
+/** A draft for the seeded client, with nothing in its text yet. */
+async function startBlank(page: Page, title: string): Promise<void> {
+  await page.goto("/contracts");
+  const form = page.getByTestId("new-contract");
+  await form.getByLabel("Client", { exact: true }).selectOption(seed.clientId);
+  const signer = form.getByLabel("Who signs for the client");
+  await expect(signer.locator("option", { hasText: seed.contactName })).toHaveCount(1);
+  await signer.selectOption({ label: seed.contactName });
+  await form.getByLabel("Template").selectOption({ label: "Blank contract" });
+  await form.getByLabel("Title").fill(title);
+  await page.getByTestId("new-contract-create").click();
+  await expect(page).toHaveURL(/\/contracts\/[0-9a-f-]{36}$/);
+}
+
+/** The server's answers wait until the function this gives back is called. */
+async function holdAnswers(page: Page): Promise<() => void> {
+  let answer: () => void = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/*", async (route) => {
+    if (isActionPost(route.request())) await answered;
+    await route.fallback();
+  });
+  return answer;
+}
+
+/** Off by a link and back, with something typed and not saved: it waits, and says so (`useKeptText`). */
+async function leaveAndComeBack(page: Page): Promise<void> {
+  const here = page.url();
+  await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Clients", exact: true }).click();
+  await expect(page).toHaveURL(/\/clients$/);
+  await page.goBack();
+  await expect(page).toHaveURL(here);
+  await expect(page.getByTestId("kept-text-notice")).toBeVisible();
+}
+
 test.describe.serial("contract templates and drafts, as the owner", () => {
   test.use({ storageState: STORAGE_STATE, locale: "en-US" });
 
@@ -57,6 +95,9 @@ test.describe.serial("contract templates and drafts, as the owner", () => {
     await page.keyboard.type(", signed by ");
     await insert("signer_name");
     await page.keyboard.type(".");
+    await expect(body).toContainText("This contract is between us and {{client_name}}, signed by {{signer_name}}.");
+    await leaveAndComeBack(page);
+    await expect(page.getByTestId("template-name")).toHaveValue(templateName);
     await expect(body).toContainText("This contract is between us and {{client_name}}, signed by {{signer_name}}.");
     await page.getByTestId("template-save").click();
     await expect(toast(page, "Template created.")).toBeVisible();
@@ -91,6 +132,10 @@ test.describe.serial("contract templates and drafts, as the owner", () => {
     await page.keyboard.type(" Dated {{today}}.");
     await page.getByTestId("contract-title").fill(`${templateName} — draft`);
     await expect(page.getByTestId("contract-unsaved")).toBeVisible();
+    await leaveAndComeBack(page);
+    await expect(page.getByTestId("contract-title")).toHaveValue(`${templateName} — draft`);
+    await expect(body).toContainText("Dated {{today}}.");
+    await expect(page.getByTestId("contract-unsaved")).toBeVisible();
     await page.getByTestId("contract-save").click();
     await expect(toast(page, "Saved.")).toBeVisible();
     await expect(page.getByTestId("contract-remaining")).toContainText("Today's date");
@@ -118,33 +163,171 @@ test.describe.serial("contract templates and drafts, as the owner", () => {
     await page.waitForURL(/\/contracts$/, { timeout: 15_000 });
   });
 
+  test("a draft somebody else has saved since is not written over: their change stays, and the text typed here is offered", async ({
+    page,
+    context,
+  }) => {
+    await startBlank(page, `Care plan ${suffix}`);
+    const title = page.getByTestId("contract-title");
+    const body = page.getByTestId("contract-body");
+    const notice = page.getByTestId("kept-text-notice");
+    await expect(title).toHaveValue(`Care plan ${suffix}`);
+
+    // Somebody else, or the same person in another tab.
+    const saveElsewhere = async (newTitle: string, text = "") => {
+      const elsewhere = await context.newPage();
+      await elsewhere.goto(page.url());
+      if (text !== "") {
+        await elsewhere.getByTestId("contract-body").click();
+        await elsewhere.keyboard.type(text);
+      }
+      await elsewhere.getByTestId("contract-title").fill(newTitle);
+      await elsewhere.getByTestId("contract-save").click();
+      await expect(toast(elsewhere, "Saved.")).toBeVisible();
+      await elsewhere.close();
+    };
+    await saveElsewhere(`Care plan ${suffix}, agreed`);
+
+    // Refused while the title is being looked at: the letters typed next still
+    // go there, and not to the app, where C is a new task.
+    const answer = await holdAnswers(page);
+    await body.click();
+    await page.keyboard.type("Monthly support, 10 hours.");
+    await page.getByTestId("contract-save").click();
+    await title.focus();
+    answer();
+    await expect(toast(page, /A newer version has been saved since you opened this/)).toBeVisible({ timeout: 30_000 });
+    await expect(title).toHaveValue(`Care plan ${suffix}, agreed`);
+    await expect(title).toBeFocused();
+    await expect(body).not.toContainText("Monthly support");
+    await expect(notice).toHaveAttribute("data-is", "offered");
+    await page.unroute("**/*");
+
+    // They save a text too, and the page is read again under the question, as
+    // it is by a timer that stops: put back, the words stand over a text that
+    // has never been on this screen, so a save shows it first.
+    await saveElsewhere(`Care plan ${suffix}, signed`, "Support is paid yearly.");
+    await page.evaluate(() => (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh());
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Care plan ${suffix}, signed`);
+    await expect(title).toHaveValue(`Care plan ${suffix}, agreed`);
+    const back = notice.getByRole("button", { name: "Put my text back" });
+    await back.click();
+    await expect(body).toContainText("Monthly support, 10 hours.");
+    await page.getByTestId("contract-save").click();
+    await expect(body).toContainText("Support is paid yearly.");
+    await expect(body).not.toContainText("Monthly support");
+
+    // Only what was typed here comes back: the title stays theirs.
+    await back.click();
+    await expect(body).toContainText("Monthly support, 10 hours.");
+    await expect(title).toHaveValue(`Care plan ${suffix}, signed`);
+    await page.getByTestId("contract-save").click();
+    await expect(toast(page, "Saved.")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await page.reload();
+    await expect(title).toHaveValue(`Care plan ${suffix}, signed`);
+    await expect(body).toContainText("Monthly support, 10 hours.");
+
+    await page.getByRole("button", { name: "Contract actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete draft" }).click();
+    await page.getByRole("button", { name: "Yes" }).click();
+    await expect(toast(page, "Draft deleted.")).toBeVisible();
+  });
+
+  // An answer can come when the text it is about has left the screen. What is
+  // there then is the page's own text, and neither Save nor Send may name the
+  // newer one for it: a client would be sent words the sender had thrown away.
+  test("a save answered after its text was thrown away is not taken for what is on the screen", async ({ page }) => {
+    await startBlank(page, `Late answer ${suffix}`);
+    const title = page.getByTestId("contract-title");
+    const body = page.getByTestId("contract-body");
+    const notice = page.getByTestId("kept-text-notice");
+    await body.click();
+    await page.keyboard.type("Monthly support, 10 hours.");
+    await leaveAndComeBack(page);
+    await expect(body).toContainText("Monthly support, 10 hours.");
+
+    const answer = await holdAnswers(page);
+    await page.getByTestId("contract-save").click();
+    await notice.getByRole("button", { name: "Throw it away" }).click();
+    await notice.getByRole("button", { name: "Yes" }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(body).not.toContainText("Monthly support");
+    answer();
+    await expect(toast(page, "Saved.")).toBeVisible();
+    await expect(body).not.toContainText("Monthly support");
+    await page.unroute("**/*");
+
+    await title.fill(`Late answer ${suffix}, renamed`);
+    await page.getByTestId("contract-save").click();
+    await expect(toast(page, /A newer version has been saved since you opened this/)).toBeVisible({ timeout: 30_000 });
+    await expect(body).toContainText("Monthly support, 10 hours.");
+    await expect(title).toHaveValue(`Late answer ${suffix}`);
+    await expect(notice).toHaveAttribute("data-is", "offered");
+
+    await page.getByRole("button", { name: "Contract actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete draft" }).click();
+    await page.getByRole("button", { name: "Yes" }).click();
+    await expect(toast(page, "Draft deleted.")).toBeVisible();
+  });
+
   // Slice 112b (C84 (b)–(d), C85): a blank draft written, its signer picked and
   // saved, then signed for and sent — the sender's typed name is the
-  // agency's signature; withdrawn; and a new version opened from it.
-  test("a contract is signed for and sent, withdrawn, and opened again as version 2", async ({ page }) => {
-    await page.goto("/contracts");
-    const form = page.getByTestId("new-contract");
-    await form.getByLabel("Client", { exact: true }).selectOption(seed.clientId);
-    const signer = form.getByLabel("Who signs for the client");
-    await expect(signer.locator("option", { hasText: seed.contactName })).toHaveCount(1);
-    await signer.selectOption({ label: seed.contactName });
-    await form.getByLabel("Template").selectOption({ label: "Blank contract" });
-    await form.getByLabel("Title").fill(`Retainer ${suffix}`);
-    await page.getByTestId("new-contract-create").click();
-    await expect(page).toHaveURL(/\/contracts\/[0-9a-f-]{36}$/);
+  // agency's signature, and only under the text they had before them;
+  // withdrawn; and a new version opened from it.
+  test("a contract is signed for and sent, withdrawn, and opened again as version 2", async ({ page, context }) => {
+    await startBlank(page, `Retainer, first draft ${suffix}`);
 
     // Not ready until it has text and is saved: the page says what is missing.
     await expect(page.getByTestId("contract-not-ready")).toBeVisible();
     const body = page.getByTestId("contract-body");
     await body.click();
     await page.keyboard.type("Monthly support, 10 hours.");
+    // Half a date reads as none: Save stops at the box instead of storing that.
+    const ends = page.getByTestId("contract-ends");
+    await ends.fill("2027-10-31");
+    await ends.press("Backspace");
+    await page.getByTestId("contract-save").click();
+    await expect(ends).toBeFocused();
+    await expect(page.getByTestId("contract-unsaved")).toBeVisible();
+    await ends.fill("2027-10-31");
     await page.getByTestId("contract-save").click();
     await expect(toast(page, "Saved.")).toBeVisible();
     await expect(page.getByTestId("contract-unsaved")).toHaveCount(0);
+    // Nor is it kept as none for the way back: the whole one before it is. With
+    // all three parts gone it is no date, on purpose.
+    await page.getByTestId("contract-title").fill(`Retainer, second draft ${suffix}`);
+    await ends.press("Backspace");
+    await leaveAndComeBack(page);
+    await expect(page.getByTestId("contract-title")).toHaveValue(`Retainer, second draft ${suffix}`);
+    await expect(ends).toHaveValue("2027-10-31");
+    await ends.focus();
+    for (const key of ["Backspace", "ArrowRight", "Backspace", "ArrowRight", "Backspace"]) await page.keyboard.press(key);
+    await leaveAndComeBack(page);
+    await expect(ends).toHaveValue("");
+    await page.getByTestId("contract-save").click();
+    await expect(page.getByTestId("contract-unsaved")).toHaveCount(0);
 
+    // Changed elsewhere since: not sent, and what it says now is on the screen.
+    const elsewhere = await context.newPage();
+    await elsewhere.goto(page.url());
+    await elsewhere.getByTestId("contract-title").fill(`Retainer ${suffix}`);
+    await elsewhere.getByTestId("contract-save").click();
+    await expect(toast(elsewhere, "Saved.")).toBeVisible();
+    await elsewhere.close();
     await page.getByTestId("contract-send-open").click();
     const dialog = page.getByTestId("contract-send-dialog");
+    await dialog.getByTestId("contract-send-name").fill("Erik Owner");
+    await dialog.getByTestId("contract-send-confirm").click();
+    await expect(toast(page, "The contract was changed since you opened it.")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("contract-status")).toHaveText("Draft");
+    await expect(page.getByTestId("contract-title")).toHaveValue(`Retainer ${suffix}`);
+    await expect(page.getByTestId("contract-title")).toBeFocused();
+
+    await page.getByTestId("contract-send-open").click();
     await expect(dialog).toContainText(seed.contactName);
+    await expect(dialog.getByTestId("contract-send-name")).toHaveValue("");
     await dialog.getByTestId("contract-send-name").fill("Erik Owner");
     await dialog.getByTestId("contract-send-confirm").click();
     // No bucket in the harness: the send stands, its PDF follows later.
@@ -203,16 +386,7 @@ test.describe.serial("a contract signed or declined in the client's portal", () 
 
   /** A blank contract for the seeded client, signed for and sent by the owner — its id. */
   async function sendOne(page: Page, title: string): Promise<string> {
-    await page.goto("/contracts");
-    const form = page.getByTestId("new-contract");
-    await form.getByLabel("Client", { exact: true }).selectOption(seed.clientId);
-    const signer = form.getByLabel("Who signs for the client");
-    await expect(signer.locator("option", { hasText: seed.contactName })).toHaveCount(1);
-    await signer.selectOption({ label: seed.contactName });
-    await form.getByLabel("Template").selectOption({ label: "Blank contract" });
-    await form.getByLabel("Title").fill(title);
-    await page.getByTestId("new-contract-create").click();
-    await expect(page).toHaveURL(/\/contracts\/[0-9a-f-]{36}$/);
+    await startBlank(page, title);
     await page.getByTestId("contract-body").click();
     await page.keyboard.type("Design and build of the new website.");
     await page.getByTestId("contract-save").click();

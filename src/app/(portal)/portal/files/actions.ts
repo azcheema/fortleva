@@ -1,8 +1,9 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 
 import { resolvePortalDownload } from "@/documents/portal-writes";
+import { noDownload, toDownload, type DownloadAnswer } from "@/lib/download";
 import { field } from "@/lib/server-actions";
 import { runPortalAction } from "@/portal/action";
 import { requirePortalContext } from "@/portal/context";
@@ -19,7 +20,7 @@ import { requirePortalContext } from "@/portal/context";
  * not the same as being safe), and an action that took its identity
  * from anywhere else would let a member inside View-as be audited as
  * downloading in their client's name. It cannot: no contact session is
- * found on a member request and the call redirects to `/portal/login`.
+ * found on a member request, and the call ends there.
  *
  * **THE DOCUMENT ID IS AN ARGUMENT AND THAT IS SAFE, because it is not
  * an identity** — the same argument `setTaskDoneAction` makes for its
@@ -29,20 +30,20 @@ import { requirePortalContext } from "@/portal/context";
  * not satisfy them is NOT_FOUND. It names WHICH row; it never widens
  * which rows are reachable.
  *
- * SUCCESS REDIRECTS OFF-ORIGIN, to the short-lived presigned URL with
+ * SUCCESS GOES OFF-ORIGIN, to the short-lived presigned URL with
  * `Content-Disposition: attachment` (SECURITY §5) — the same mechanism
- * the member plane's `downloadAction` uses, and called OUTSIDE the
- * runner because `redirect()` works by throwing.
+ * the member plane's `downloadAction` uses (`toDownload`), and called
+ * OUTSIDE the runner because `redirect()` works by throwing.
  *
- * A REFUSAL LANDS BACK ON THE PAGE WITH ONE OF TWO WORDS. There is no
- * toast on this plane, so the page renders the refusal in place from
- * `?error=`. The word is `rate` for the one disclosable reason — the
- * contact's own download budget, a fact about themselves — and
- * `download` for everything else, because every other reason is a fact
- * about the agency (`src/portal/action.ts`'s bargain; the reason goes
- * to the server log). `returnTo` is the page the form was on and is
- * validated to a portal path: a same-plane, same-origin absolute path
- * or the files page, never an open redirect.
+ * A REFUSAL IS ONE OF TWO. There is no toast on this plane: it is said under
+ * the button, or — for a press made before the page's script ran — by the page
+ * itself, from `?error=` (`noDownload`). `rate` is the one disclosable reason,
+ * the contact's own download budget, a fact about themselves; `download` is
+ * everything else, because every other reason is a fact about the agency
+ * (`src/portal/action.ts`'s bargain; the reason goes to the server log).
+ * `returnTo` is the page the form was on and is validated to a portal path: a
+ * same-plane, same-origin absolute path or the files page, never an open
+ * redirect.
  */
 const RETURN_TO = /^\/portal(?:\/[A-Za-z0-9._~-]+)*$/;
 
@@ -57,13 +58,15 @@ const returnToOf = (raw: string | null): string =>
     ? raw
     : "/portal/files";
 
-export async function downloadDocumentAction(formData: FormData): Promise<void> {
+export async function downloadDocumentAction(formData: FormData): Promise<DownloadAnswer> {
   const documentId = field(formData, "documentId") ?? "";
   const returnTo = returnToOf(field(formData, "returnTo"));
   const { principal } = await requirePortalContext();
   const result = await runPortalAction("downloadDocument", () => resolvePortalDownload(principal, documentId));
   if (!result.ok) {
-    redirect(`${returnTo}?error=${result.code === "DOWNLOAD_RATE_LIMITED" ? "rate" : "download"}`);
+    const rate = result.code === "DOWNLOAD_RATE_LIMITED";
+    const message = rate ? result.message : (await getTranslations("portal.files"))("errors.download");
+    return noDownload(message, `${returnTo}?error=${rate ? "rate" : "download"}`);
   }
-  redirect(result.value.url);
+  return toDownload(result.value.url);
 }

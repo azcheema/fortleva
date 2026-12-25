@@ -12,9 +12,10 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { Field, FormMessage, InlineEdit, RowActions, type RowAction } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 import { SecretField } from "@/components/vault/secret-field";
 import { TotpField } from "@/components/vault/totp-field";
@@ -419,17 +421,17 @@ function ChangeSecretForm({
   // revalidation drops its row — this form with it — in the same commit,
   // so an effect would never run (slice 94's code review; slice 93b's
   // lesson). A toast is not React state; it outlives the row.
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(async (prev, formData) => {
+  const [state, action, pending] = useFormAction(async (prev: FormResult | null, formData: FormData) => {
     const result = await replaceCredentialSecretAction(prev, formData);
     if (result?.ok) {
       toast.success(result.message);
       onDone();
     }
     return result;
-  }, null);
+  });
 
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <ActionForm action={action} answer={state} saved="clear" className="flex flex-col gap-3">
       <input type="hidden" name="surface" value={surface} />
       <input type="hidden" name="credentialId" value={item.id} />
       {fields.map((key) => (
@@ -480,6 +482,6 @@ function ChangeSecretForm({
           {pending ? t("secret.changing") : t("secret.submit")}
         </Button>
       </DialogFooter>
-    </form>
+    </ActionForm>
   );
 }

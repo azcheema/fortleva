@@ -1,10 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { Disclosure, Field, FormMessage, InlineEdit } from "@/components/semantic";
@@ -13,9 +13,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { useFormAction } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
 import type { ClientDetail } from "@/clients/service";
 import type { InlineEditOption } from "@/lib/inline-edit";
-import type { FormResult } from "@/lib/server-actions";
 
 import {
   createServiceAction,
@@ -66,10 +67,6 @@ type CardField = {
  *  - the org. number leads, not the name — the name is already the h1
  *    60px above, and stating it twice in the first two lines of a page
  *    is the duplication this pass removes everywhere else.
- *
- * The posted FormData is unchanged: `<InlineEdit>` renders a hidden
- * input at rest (WORKLIST hazard H1), including for the fields inside
- * the closed disclosure, which are hidden but still in the DOM.
  */
 export function ClientCardForm({ client, editable }: { client: ClientDetail; editable: boolean }) {
   const t = useTranslations("clients.overview");
@@ -206,18 +203,11 @@ export function ClientNotesForm({ client }: { client: ClientDetail }) {
  */
 export function ArchiveClientControl({ client }: { client: ClientDetail }) {
   const t = useTranslations("clients.overview");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   const archived = client.status === "ARCHIVED";
-  const run = () =>
-    start(async () => {
-      const r = await setClientArchivedAction(client.id, !archived);
-      if (r.ok) toast.success(r.message);
-      else toast.error(r.message);
-      router.refresh();
-    });
+  const flip = () => void run(() => setClientArchivedAction(client.id, !archived));
   return archived ? (
-    <Button type="button" variant="outline" size="sm" disabled={pending} onClick={run}>
+    <Button type="button" variant="outline" size="sm" disabled={pending} onClick={flip}>
       {t("unarchive")}
     </Button>
   ) : (
@@ -228,7 +218,7 @@ export function ArchiveClientControl({ client }: { client: ClientDetail }) {
       tone="danger"
       size="sm"
       pending={pending}
-      onConfirm={run}
+      onConfirm={flip}
     />
   );
 }
@@ -248,21 +238,18 @@ export function CreateServiceForm({
 }) {
   const t = useTranslations("clients.services");
   const [kind, setKind] = useState<"ONE_TIME" | "RECURRING">("RECURRING");
-  const formRef = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(
-    async (prev, formData) => {
-      const r = await createServiceAction(prev, formData);
-      if (r.ok) {
-        toast.success(r.message);
-        formRef.current?.reset();
-        setKind("RECURRING");
-      }
-      return r;
-    },
-    null,
-  );
+  const [state, action, pending] = useFormAction(createServiceAction);
+  useEffect(() => {
+    if (state?.ok) toast.success(state.message);
+  }, [state]);
   return (
-    <form ref={formRef} action={action} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <ActionForm
+      action={action}
+      answer={state}
+      saved="clear"
+      onReset={() => setKind("RECURRING")}
+      className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+    >
       <input type="hidden" name="clientId" value={clientId} />
       <Field label={t("name")} htmlFor="s-name" className="col-span-2">
         <Input id="s-name" name="name" required disabled={pending} />
@@ -340,6 +327,6 @@ export function CreateServiceForm({
         </Button>
         {state && !state.ok ? <FormMessage state={state} className="text-xs" /> : null}
       </div>
-    </form>
+    </ActionForm>
   );
 }

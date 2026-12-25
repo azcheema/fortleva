@@ -291,7 +291,10 @@ describe("editing and raising", () => {
     const { id } = await createItem(ownerCtx(), { projectId, title: "Edited" });
     const c = await createComment(ownerCtx(), id, { doc: doc(text("for "), mention(extra.viaClient)), visibility: "INTERNAL" });
     await f.platform.notification.updateMany({ where: { tenantId: f.tenantId, entityId: id }, data: { readAt: new Date() } });
-    await updateComment(ownerCtx(), c.id, { doc: doc(text("for "), mention(extra.viaProject)) });
+    let { editedAt } = await updateComment(ownerCtx(), c.id, {
+      doc: doc(text("for "), mention(extra.viaProject)),
+      seen: { visibility: "INTERNAL", editedAt: null },
+    });
     expect((await mentionRows(c.id)).map((r) => r.mentionedMemberId)).toEqual([extra.viaProject]);
     const told = await noticesOf("comment.mentioned", id);
     expect(told.filter((n) => n.receiverId === extra.viaClient)).toHaveLength(1); // the first, read — nothing new
@@ -300,11 +303,19 @@ describe("editing and raising", () => {
     // the text: the edit is not refused for them, and adds no one.
     await f.platform.member.update({ where: { id: extra.viaProject }, data: { status: "SUSPENDED" } });
     try {
-      await updateComment(ownerCtx(), c.id, { doc: doc(text("still for "), mention(extra.viaProject)) });
+      ({ editedAt } = await updateComment(ownerCtx(), c.id, {
+        doc: doc(text("still for "), mention(extra.viaProject)),
+        seen: { visibility: "INTERNAL", editedAt },
+      }));
       expect((await mentionRows(c.id)).map((r) => r.mentionedMemberId)).toEqual([extra.viaProject]);
       // …but adding someone who cannot open it is refused, and nothing changes.
       expect(
-        await code(updateComment(ownerCtx(), c.id, { doc: doc(mention(extra.viaProject), mention(extra.nowhere)) })),
+        await code(
+          updateComment(ownerCtx(), c.id, {
+            doc: doc(mention(extra.viaProject), mention(extra.nowhere)),
+            seen: { visibility: "INTERNAL", editedAt },
+          }),
+        ),
       ).toBe("MENTION_NOT_ALLOWED");
     } finally {
       await f.platform.member.update({ where: { id: extra.viaProject }, data: { status: "ACTIVE" } });
@@ -315,14 +326,22 @@ describe("editing and raising", () => {
     const { id } = await createItem(ownerCtx(), { projectId, title: "Raise" });
     await changeItemVisibility(ownerCtx(), id, "CLIENT_VISIBLE");
     const note = await createComment(ownerCtx(), id, { doc: doc(mention(extra.viaClient), text(" see")), visibility: "INTERNAL" });
-    expect(await code(setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE"))).toBe("COMMENT_HAS_MENTION");
+    expect(await code(setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", { editedAt: null }))).toBe("COMMENT_HAS_MENTION");
     const reply = await createComment(ownerCtx(), id, { doc: doc(text("Hi!")), visibility: "CLIENT_VISIBLE" });
-    expect(await code(updateComment(ownerCtx(), reply.id, { doc: doc(text("Hi "), mention(extra.viaClient)) }))).toBe(
-      "COMMENT_MENTION_VISIBLE",
-    );
+    expect(
+      await code(
+        updateComment(ownerCtx(), reply.id, {
+          doc: doc(text("Hi "), mention(extra.viaClient)),
+          seen: { visibility: "CLIENT_VISIBLE", editedAt: null },
+        }),
+      ),
+    ).toBe("COMMENT_MENTION_VISIBLE");
     // Once the mention is gone the raise goes through.
-    await updateComment(ownerCtx(), note.id, { doc: doc(text("see the brief")) });
-    expect((await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE")).visibility).toBe("CLIENT_VISIBLE");
+    const edited = await updateComment(ownerCtx(), note.id, {
+      doc: doc(text("see the brief")),
+      seen: { visibility: "INTERNAL", editedAt: null },
+    });
+    expect((await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", edited)).visibility).toBe("CLIENT_VISIBLE");
   });
 
   it("the panel's read names the people and marks the note", async () => {

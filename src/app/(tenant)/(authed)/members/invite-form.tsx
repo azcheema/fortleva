@@ -2,15 +2,16 @@
 
 import { SendIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useFormAction } from "@/components/use-reach";
 
-import { inviteMemberAction, type InviteFormState } from "./actions";
+import { inviteMemberAction } from "./actions";
 
 /**
  * One composed form: address, then the roles that address will arrive
@@ -20,13 +21,10 @@ import { inviteMemberAction, type InviteFormState } from "./actions";
  */
 export function InviteForm({ roles }: { roles: { id: string; name: string }[] }) {
   const t = useTranslations("members.invite");
-  const [state, action, pending] = useActionState<InviteFormState, FormData>(
-    inviteMemberAction,
-    null,
-  );
+  const [state, action, pending] = useFormAction(inviteMemberAction);
 
   return (
-    <form action={action} className="flex max-w-lg flex-col gap-4">
+    <ActionForm action={action} answer={state} saved="clear" className="flex max-w-lg flex-col gap-4">
       <Field label={t("email")} htmlFor="invite-email" hint={t("emailHint")} required>
         <Input
           id="invite-email"
@@ -35,6 +33,7 @@ export function InviteForm({ roles }: { roles: { id: string; name: string }[] })
           required
           autoComplete="off"
           placeholder={t("emailPlaceholder")}
+          disabled={pending}
         />
       </Field>
       <fieldset className="flex flex-col gap-2" disabled={pending}>
@@ -54,6 +53,6 @@ export function InviteForm({ roles }: { roles: { id: string; name: string }[] })
         {pending ? t("submitting") : t("submit")}
       </Button>
       <FormMessage state={state} />
-    </form>
+    </ActionForm>
   );
 }

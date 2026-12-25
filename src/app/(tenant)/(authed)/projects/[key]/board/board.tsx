@@ -24,6 +24,7 @@ import {
   type SetStateAction,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useOptimistic,
@@ -46,12 +47,15 @@ import {
 import { isGoSequencePending, useScopeKeys } from "@/components/shell/use-hotkeys";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useReach } from "@/components/use-reach";
+import { useTellUpdated } from "@/components/use-tell-updated";
 import { VisibilityBadge, visibilityRowCue } from "@/components/visibility-badge";
 import { CopyTaskDialog, type CopySubject } from "@/components/work-view/copy-task-dialog";
 import { MoveTaskDialog, type MoveSubject } from "@/components/work-view/move-task-dialog";
 import { LabelChips } from "@/components/work-view/label-chips";
 import { onCreateGroupBlur, useRootCreatePick } from "@/components/work-view/use-create-visibility";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { BUILD } from "@/config/build";
+import { fetchVersion } from "@/lib/ask-server";
 import { STATUS_MAP, type Priority, type StatusValue } from "@/lib/enum-map";
 import { formatDuration, type DurationStyle } from "@/lib/format";
 import { focusedKeyApplies, keyEventShape, type KeyBinding } from "@/lib/keymap";
@@ -84,6 +88,7 @@ import type { TimerPillState } from "../../../time/actions";
 import { useTaskTimer } from "../../../time/use-task-timer";
 import { createItemInStateAction, deleteItemAction, moveItemAction, setItemArchivedAction } from "../backlog/actions";
 import { useDeletedToast } from "../backlog/deleted-toast";
+import { usePeekOpen } from "../item-panel/peek-shell";
 import { TimerElapsed } from "../item-panel/timer-control";
 import { useEndRequest } from "../triage/end-request";
 import { MovePicker } from "./move-picker";
@@ -138,7 +143,7 @@ export function Board({
   groupBy,
   version,
   durationStyle,
-  peekOpen,
+  peekOpen: peekDrawn,
   timer,
   spent,
 }: {
@@ -172,8 +177,10 @@ export function Board({
 }) {
   const t = useTranslations("projects.board");
   const router = useRouter();
+  const reach = useReach();
   // The board's own URL — where a copy made here opens, as a peek (slice 129).
   const boardSearch = useSearchParams();
+  const peekOpen = usePeekOpen(peekDrawn);
   const [isPending, startTransition] = useTransition();
   const [items, applyOptimistic] = useOptimistic(
     data.items,
@@ -199,15 +206,12 @@ export function Board({
     (move: Move) => {
       startTransition(async () => {
         applyOptimistic({ type: "move", move });
-        const r = await moveItemAction({ ...move, projectKey }).catch(() => ({
-          ok: false as const,
-          message: t("moveFailed"),
-        }));
+        const r = await reach(() => moveItemAction({ ...move, projectKey }));
         if (!r.ok) toast.error(r.message);
-        router.refresh();
+        if (!("unreached" in r)) router.refresh();
       });
     },
-    [applyOptimistic, projectKey, router, t],
+    [applyOptimistic, projectKey, router, reach],
   );
 
   // ── drag: one monitor for the whole board ─────────────────────────
@@ -279,6 +283,8 @@ export function Board({
   useEffect(() => {
     pendingRef.current = isPending;
   }, [isPending]);
+  const tellUpdated = useTellUpdated();
+  const tellOnce = useEffectEvent(() => tellUpdated());
   useEffect(() => {
     let disposed = false;
     let denials = 0;
@@ -286,16 +292,19 @@ export function Board({
     const check = async () => {
       if (disposed || pendingRef.current || document.visibilityState !== "visible") return;
       try {
-        const res = await fetch(`/api/version?scope=project:${projectId}`, { cache: "no-store" });
+        const res = await fetchVersion(`project:${projectId}`);
+        // Only the route's own answers count. A page from something in
+        // between (an edge blip, a captive portal) is not JSON, so it ends
+        // in the `catch`: a refresh on its word would leave the board.
+        const body = (await res.json()) as { version?: string; build?: string; error?: string };
         // A 404 is the route's ONE denial answer — "you may no longer see
         // this project" (it collapses every AuthzError into it). Refresh
         // once: a real revocation lands on the in-shell 404, which
-        // unmounts this board entirely. A transport-level 404 (an
-        // extension, an edge blip) leaves the board mounted, so polling
-        // continues — and only a THIRD consecutive denial stops the timer,
-        // because a board that has quietly given up on freshness is worse
-        // than one that keeps asking.
-        if (res.status === 404) {
+        // unmounts this board entirely. If the board is still mounted,
+        // polling continues — and only a THIRD consecutive denial stops the
+        // timer, because a board that has quietly given up on freshness is
+        // worse than one that keeps asking.
+        if (res.status === 404 && body.error === "not_found") {
           denials += 1;
           if (denials === 1) router.refresh();
           if (denials >= 3) window.clearInterval(id);
@@ -303,10 +312,12 @@ export function Board({
         }
         if (!res.ok) return;
         denials = 0;
-        const body = (await res.json()) as { version?: string };
         if (!disposed && body.version && body.version !== versionRef.current) {
           versionRef.current = body.version;
-          router.refresh();
+          // After a deploy a refresh is a whole page load, over a comment
+          // half typed in the open task: said instead, once a change.
+          if (body.build === BUILD) router.refresh();
+          else tellOnce();
         }
       } catch {
         // offline / aborted: the next tick tries again
@@ -1110,6 +1121,7 @@ function BoardCard({
   const [edge, setEdge] = useState<Edge | null>(null);
   const key = `${projectKey}-${item.number > 0 ? item.number : "…"}`;
   const router = useRouter();
+  const reach = useReach();
   const searchParams = useSearchParams();
   const done = item.stateCategory === "DONE" || item.stateCategory === "CANCELLED";
 
@@ -1173,26 +1185,19 @@ function BoardCard({
 
   const run = (fn: () => Promise<{ ok: boolean; message: string }>) =>
     startTransition(async () => {
-      const r = await fn().catch(() => ({ ok: false, message: tBacklog("actionFailed") }));
+      const r = await reach(fn);
       if (!r.ok) toast.error(r.message);
       else toast.success(r.message);
-      onMutate();
+      if (!("unreached" in r)) onMutate();
     });
   // The delete's success is its own toast, which carries Undo (slice 126).
   const deletedToast = useDeletedToast(projectKey);
   const runDelete = () =>
     startTransition(async () => {
-      let r: Awaited<ReturnType<typeof deleteItemAction>>;
-      try {
-        r = await deleteItemAction(item.id, projectKey);
-      } catch (err) {
-        // A redirect (a session that ended) navigates on its own.
-        if (isActionRedirect(err)) return;
-        r = { ok: false, message: tBacklog("actionFailed") };
-      }
+      const r = await reach(() => deleteItemAction(item.id, projectKey));
       if (!r.ok) toast.error(r.message);
       else deletedToast(item.id, r.value);
-      onMutate();
+      if (!("unreached" in r)) onMutate();
     });
 
   // The board never lists archived items (listItems hides them), so there
@@ -1225,7 +1230,7 @@ function BoardCard({
     // Slice 129 (C106): copy it, here or into another project.
     ...(onCopy && item.number > 0 ? [{ key: "copy", label: tBacklog("actions.copy"), onSelect: onCopy }] : []),
     // Slice 131 (C108): move it to another project of its client.
-    ...(onMove && item.number > 0 ? [{ key: "move", label: tBacklog("actions.move"), onSelect: onMove }] : []),
+    ...(onMove && item.number > 0 ? [{ key: "move-project", label: tBacklog("actions.move"), onSelect: onMove }] : []),
     { key: "archive", label: tBacklog("actions.archive"), onSelect: () => run(() => setItemArchivedAction(item.id, projectKey, true)) },
     ...(canDelete
       ? [
@@ -1412,8 +1417,7 @@ function BoardCard({
  *
  * `busy` is the action's own flight: Enter waits for it, and so does
  * Escape — a field closed while a create is out has nowhere to keep a
- * title the server then refuses, and the failure toast says the title is
- * still here. */
+ * title the server then refuses, or that nobody answered for. */
 function ColumnCreate({
   state,
   projectId,
@@ -1443,6 +1447,7 @@ function ColumnCreate({
 }) {
   const t = useTranslations("projects.board");
   const tVis = useTranslations("visibility.create");
+  const reach = useReach();
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1476,10 +1481,7 @@ function ColumnCreate({
         type: "create",
         item: pendingCreateItem({ tempId: `temp-${Date.now()}`, state, title: value, visibility: sent }),
       });
-      const r = await createItemInStateAction(projectId, projectKey, state.id, value, sent).catch(() => ({
-        ok: false as const,
-        message: t("create.failed"),
-      }));
+      const r = await reach(() => createItemInStateAction(projectId, projectKey, state.id, value, sent));
       setBusy(false);
       // Back to the field only if focus is nowhere or still in this
       // composer — a member who moved on meanwhile is not pulled back.

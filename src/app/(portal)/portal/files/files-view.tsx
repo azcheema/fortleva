@@ -41,9 +41,9 @@ export const portalFileErrorOf = (raw: string | undefined): PortalFileError | un
  * the agency (`src/portal/render.ts`).
  *
  * THE REFUSAL BANNER IS THE ONE THING THAT MAKES THE TWO ROUTES DIFFER,
- * and only when it is there: `/portal/files?error=…` is where a refused
- * download lands, `/view-as/files` never carries one, and the byte
- * comparison is drawn on the page without it.
+ * and only when it is there: `/portal/files?error=…` is where a download
+ * refused before the page's script ran lands (`noDownload`), `/view-as/files`
+ * never carries one, and the byte comparison is drawn on the page without it.
  */
 export async function PortalFilesView({
   principal,

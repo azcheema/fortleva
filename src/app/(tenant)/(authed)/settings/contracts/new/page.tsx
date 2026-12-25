@@ -43,7 +43,7 @@ export default async function NewContractTemplatePage() {
       </div>
       <PageHeader title={t("newTitle")} />
       <div className="mt-6">
-        <TemplateEditor templateId={null} initialName="" initialBody={null} />
+        <TemplateEditor templateId={null} updatedAt={null} initialName="" initialBody={null} />
       </div>
     </Page>
   );

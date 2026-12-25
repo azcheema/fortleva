@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { field, has, runForm, type FormResult } from "@/lib/server-actions";
+import { field, runForm, tickOf, type FormResult } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
 import { isEmailLevel } from "@/notify/catalog";
 import { isDigestCadence } from "@/notify/digest";
@@ -20,12 +20,9 @@ const numberField = (fd: FormData, name: string): number | null => {
 /**
  * `/settings/notifications` — the member's own notification settings.
  *
- * The form auto-saves per field (`AutoForm`, UI.md §5.10), so each
- * action writes ONLY the fields its FormData carries: `has()` guards
- * every read, because `<AutoForm>` posts the whole form and an absent
- * field must mean "unchanged", never "off". That is the same hazard
- * `InlineEdit` records in UI.md §5.11 — a checkbox is exactly where it
- * bites, since an unchecked box sends nothing at all.
+ * The form auto-saves per field (`AutoForm`, UI.md §5.10): a save carries
+ * the field that changed, so an absent one means "unchanged", never "off" —
+ * and a box says "off" itself (`tickOf`).
  */
 export async function updateNotificationPreferencesAction(
   formData: FormData,
@@ -37,8 +34,12 @@ export async function updateNotificationPreferencesAction(
   const cadence = field(formData, "digestCadence");
   const hour = numberField(formData, "digestHour");
   const weekday = numberField(formData, "digestWeekday");
-  const quietFrom = numberField(formData, "quietHoursFrom");
-  const quietTo = numberField(formData, "quietHoursTo");
+  const weeklyTimeReminder = tickOf(formData, "weeklyTimeReminder");
+  const quietWeekends = tickOf(formData, "quietWeekends");
+  const quiet = tickOf(formData, "quietHours");
+  const from = numberField(formData, "quietHoursFrom");
+  const to = numberField(formData, "quietHoursTo");
+  const hours = { ...(isQuietHour(from) ? { from } : {}), ...(isQuietHour(to) ? { to } : {}) };
   return runForm("/settings/notifications", async () => {
     await updateOwnPreferences(
       { tenantId: membership.tenantId, actor },
@@ -46,35 +47,17 @@ export async function updateNotificationPreferencesAction(
         ...(isEmailLevel(level) ? { emailLevel: level } : {}),
         // The phone's own level (slice 106, C74 (b)): the same four steps.
         ...(isEmailLevel(pushLevel) ? { pushLevel } : {}),
-        // The summary (slice 100). Each only when the form carried it and it
-        // is in range: the weekday select exists only while "every week" is
-        // chosen, and an absent field means "unchanged".
+        // The summary (slice 100), each value only when it is in range.
         ...(isDigestCadence(cadence) ? { digestCadence: cadence } : {}),
         ...(isDigestHour(hour) ? { digestHour: hour } : {}),
         ...(isDigestWeekday(weekday) ? { digestWeekday: weekday } : {}),
-        // The checkbox's presence in the form is what makes its ABSENCE
-        // meaningful: a hidden companion field marks that this form owns
-        // the switch, so an unchecked box reads as false rather than as
-        // "not submitted".
-        ...(has(formData, "weeklyTimeReminderPresent")
-          ? { weeklyTimeReminder: field(formData, "weeklyTimeReminder") === "on" }
-          : {}),
-        // Quiet hours (slice 105, C73 (f)), the same marker pattern. UNTICKED
-        // IS OFF, whatever hours the form also carried: at the change that
-        // switches them off the two selects are still on the page and post
-        // their values, which must not switch them straight back on (the
-        // design review's M1). Ticked with no hours — the change that
-        // switches them on, before the selects exist — keeps the saved hours,
-        // else 19:00–07:00 (the service's rule).
-        ...(has(formData, "quietHoursPresent")
-          ? {
-              quietHours:
-                field(formData, "quietHours") === "on"
-                  ? { ...(isQuietHour(quietFrom) ? { from: quietFrom } : {}), ...(isQuietHour(quietTo) ? { to: quietTo } : {}) }
-                  : null,
-            }
-          : {}),
-        ...(has(formData, "quietWeekendsPresent") ? { quietWeekends: field(formData, "quietWeekends") === "on" } : {}),
+        ...(weeklyTimeReminder === undefined ? {} : { weeklyTimeReminder }),
+        // Quiet hours (slice 105, C73 (f)). Unticked is off. Ticked keeps the
+        // saved hours, else 19:00–07:00 (the service's rule), and so does the
+        // OTHER hour when one is picked: its select is there only while quiet
+        // hours are on.
+        ...(quiet === false ? { quietHours: null } : quiet || Object.keys(hours).length > 0 ? { quietHours: hours } : {}),
+        ...(quietWeekends === undefined ? {} : { quietWeekends }),
       },
     );
     revalidatePath("/settings/notifications");

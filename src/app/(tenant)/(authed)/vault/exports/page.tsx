@@ -6,7 +6,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 
 import { DataTable, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { VaultLockTimer } from "@/components/vault/vault-lock-timer";
+import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import { EXPORT_HISTORY_DAYS, EXPORT_HISTORY_LIMIT, listVaultExports, type VaultExportRecord } from "@/modules/vault";
 
 import { openVaultPage } from "../vault-page";
@@ -47,6 +47,8 @@ export default async function VaultExportsPage() {
   const history = opened.data;
   if (history === null) notFound();
   const format = await getFormatter();
+  const tLock = await getTranslations("vault.lock");
+  const until = { locksAt: opened.open.locksAt.toISOString(), msLeft: opened.msLeft };
   const exports = history.kind === "list" ? history.rows : [];
 
   const what = (e: VaultExportRecord): string =>
@@ -58,47 +60,49 @@ export default async function VaultExportsPage() {
 
   return (
     <Page width="form">
-      {header(<VaultLockTimer locksAt={opened.open.locksAt.toISOString()} msLeft={opened.msLeft} />)}
+      {header(<VaultLockTimer {...until} locked={tLock("locked")} />)}
       <div className="mt-6 flex flex-col gap-4">
-        <SectionCard contentClassName={exports.length === 0 ? undefined : "p-0"}>
-          {history.kind === "scoped" ? (
-            <EmptyState variant="forbidden" icon={DownloadIcon} title={t("scopedTitle")} body={t("scopedDescription")} />
-          ) : exports.length === 0 ? (
-            <EmptyState variant="forbidden" icon={DownloadIcon} title={t("empty")} body={t("emptyDescription")} />
-          ) : (
-            <DataTable flush scrollLabel={t("title")}>
-              <Table data-testid="vault-exports">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("columns.when")}</TableHead>
-                    <TableHead>{t("columns.who")}</TableHead>
-                    <TableHead priority="medium">{t("columns.what")}</TableHead>
-                    <TableHead className="text-right">{t("columns.count")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {exports.map((e) => (
-                    <TableRow key={e.exportId} data-testid="vault-export-row">
-                      <TableCell className="num whitespace-nowrap">
-                        {format.dateTime(e.at, { dateStyle: "medium", timeStyle: "short" })}
-                      </TableCell>
-                      <TableCell className="max-w-48 truncate">{e.by ?? t("someoneGone")}</TableCell>
-                      <TableCell priority="medium" className="max-w-48 truncate text-muted-foreground">
-                        {what(e)}
-                      </TableCell>
-                      <TableCell className="num text-right">{e.count}</TableCell>
+        <WhileVaultOpen {...until}>
+          <SectionCard contentClassName={exports.length === 0 ? undefined : "p-0"}>
+            {history.kind === "scoped" ? (
+              <EmptyState variant="forbidden" icon={DownloadIcon} title={t("scopedTitle")} body={t("scopedDescription")} />
+            ) : exports.length === 0 ? (
+              <EmptyState variant="forbidden" icon={DownloadIcon} title={t("empty")} body={t("emptyDescription")} />
+            ) : (
+              <DataTable flush scrollLabel={t("title")}>
+                <Table data-testid="vault-exports">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("columns.when")}</TableHead>
+                      <TableHead>{t("columns.who")}</TableHead>
+                      <TableHead priority="medium">{t("columns.what")}</TableHead>
+                      <TableHead className="text-right">{t("columns.count")}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </DataTable>
-          )}
-        </SectionCard>
-        {history.kind === "list" && history.more ? (
-          <p className="text-xs text-muted-foreground" data-testid="vault-exports-limited">
-            {t("limited", { limit: EXPORT_HISTORY_LIMIT })}
-          </p>
-        ) : null}
+                  </TableHeader>
+                  <TableBody>
+                    {exports.map((e) => (
+                      <TableRow key={e.exportId} data-testid="vault-export-row">
+                        <TableCell className="num whitespace-nowrap">
+                          {format.dateTime(e.at, { dateStyle: "medium", timeStyle: "short" })}
+                        </TableCell>
+                        <TableCell className="max-w-48 truncate">{e.by ?? t("someoneGone")}</TableCell>
+                        <TableCell priority="medium" className="max-w-48 truncate text-muted-foreground">
+                          {what(e)}
+                        </TableCell>
+                        <TableCell className="num text-right">{e.count}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </DataTable>
+            )}
+          </SectionCard>
+          {history.kind === "list" && history.more ? (
+            <p className="text-xs text-muted-foreground" data-testid="vault-exports-limited">
+              {t("limited", { limit: EXPORT_HISTORY_LIMIT })}
+            </p>
+          ) : null}
+        </WhileVaultOpen>
         <p className="text-sm">
           <Link
             href="/vault"

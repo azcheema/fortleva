@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { DECLINE_REASON_MAX, SIGN_NAME_MAX } from "@/modules/contracts/sign-input";
 
@@ -86,6 +87,7 @@ export function OutcomeFocus({ contractId }: { contractId: string }) {
 export function SignCard({ contractId }: { contractId: string }) {
   const t = useTranslations("portal.contracts.sign");
   const tCommon = useTranslations("common");
+  const failure = useFailureText();
   const formId = useId();
   const nameId = useId();
   const acceptId = useId();
@@ -128,7 +130,9 @@ export function SignCard({ contractId }: { contractId: string }) {
       setDeclining(false);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      fail(t("failed"));
+      // Never "it was not sent": nobody answered, and the signature may stand.
+      // Pressing again is safe — the decision that stands is what comes back.
+      fail(failure(e));
     } finally {
       setBusy(null);
     }

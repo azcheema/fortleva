@@ -28,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * A form is safe there (every portal action takes its principal from
  * `requirePortalContext()`, which finds no contact on a member request),
  * but it would put a submit button in front of a member that can only
- * ever bounce them to the client sign-in page. The LINK is shared,
+ * ever be refused as signed out. The LINK is shared,
  * because a link is genuinely part of what the client sees; the form is
  * one navigation further on, where only a contact can be.
  *

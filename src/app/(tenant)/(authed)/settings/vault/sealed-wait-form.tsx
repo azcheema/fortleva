@@ -1,13 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { Field } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 
 import { setSealedWaitAction } from "./actions";
 
@@ -21,22 +19,13 @@ import { setSealedWaitAction } from "./actions";
  */
 export function SealedWaitForm({ days, canEdit, min, max }: { days: number; canEdit: boolean; min: number; max: number }) {
   const t = useTranslations("settings.vault.sealedWait");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         const value = Number(new FormData(e.currentTarget).get("days"));
-        start(async () => {
-          const r = await setSealedWaitAction(value);
-          if (!r.ok) {
-            toast.error(r.message);
-            return;
-          }
-          toast.success(r.message);
-          router.refresh();
-        });
+        void run(() => setSealedWaitAction(value));
       }}
       className="flex flex-col gap-3"
       data-testid="sealed-wait-form"

@@ -12,6 +12,8 @@ import { Label } from "@/components/ui/label";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useReach } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
 import { hoursLines, LINE_GROUPINGS, type LineGrouping, type LineTexts } from "@/modules/invoicing/hours-lines";
 import { readFixed } from "@/modules/invoicing/money";
 
@@ -100,7 +102,10 @@ export function ReadyHours({
   const tLines = useTranslations("invoices.lines");
   const format = useFormatter();
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const reach = useReach();
+  const { pending: running, run } = useRun();
+  const [creating, start] = useTransition();
+  const pending = running || creating;
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(rows.filter((r) => !r.needsReview).map((r) => r.id)));
   const [grouping, setGrouping] = useState<LineGrouping>("PROJECT");
   const [markedSelected, setMarkedSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -158,26 +163,12 @@ export function ReadyHours({
       return next;
     });
 
-  const go = (fn: () => Promise<{ ok: boolean; message: string; caution?: boolean }>, after?: () => void) =>
-    start(async () => {
-      const r = await fn();
-      if (!r.ok) {
-        toast.error(r.message);
-        router.refresh();
-        return;
-      }
-      if (r.caution) toast.warning(r.message);
-      else toast.success(r.message);
-      after?.();
-      router.refresh();
-    });
-
   const create = () =>
     start(async () => {
-      const r = await createInvoiceFromHoursAction(clientId, chosen, grouping);
+      const r = await reach(() => createInvoiceFromHoursAction(clientId, chosen, grouping));
       if (!r.ok) {
         toast.error(r.message);
-        router.refresh();
+        if (!("unreached" in r)) router.refresh();
         return;
       }
       if (r.value.leftOut > 0) toast.warning(`${t("created")} ${t("leftOut", { count: r.value.leftOut })}`);
@@ -187,7 +178,7 @@ export function ReadyHours({
 
   const add = () => {
     if (!draft) return;
-    go(
+    void run(
       () => addHoursToDraftAction(draft.id, clientId, chosen, grouping),
       () => router.push(`/invoices/${draft.id}`),
     );
@@ -396,7 +387,7 @@ export function ReadyHours({
                     <InlineConfirm
                       label={t("billedElsewhere")}
                       question={t("confirmBilledElsewhere", { count: chosen.length })}
-                      onConfirm={() => go(() => markHoursAction(clientId, chosen, "BILLED_ELSEWHERE"))}
+                      onConfirm={() => void run(() => markHoursAction(clientId, chosen, "BILLED_ELSEWHERE"))}
                       pending={pending}
                       disabled={chosen.length === 0}
                       variant="outline"
@@ -404,7 +395,7 @@ export function ReadyHours({
                     <InlineConfirm
                       label={t("wontInvoice")}
                       question={t("confirmWontInvoice", { count: chosen.length })}
-                      onConfirm={() => go(() => markHoursAction(clientId, chosen, "WONT_INVOICE"))}
+                      onConfirm={() => void run(() => markHoursAction(clientId, chosen, "WONT_INVOICE"))}
                       pending={pending}
                       disabled={chosen.length === 0}
                       variant="outline"
@@ -489,7 +480,7 @@ export function ReadyHours({
                   variant="outline"
                   size="sm"
                   disabled={pending || markedChosen.length === 0}
-                  onClick={() => go(() => clearHourMarksAction(clientId, markedChosen), () => setMarkedSelected(new Set()))}
+                  onClick={() => void run(() => clearHourMarksAction(clientId, markedChosen), () => setMarkedSelected(new Set()))}
                   data-testid="marked-undo"
                 >
                   {t("undo")}

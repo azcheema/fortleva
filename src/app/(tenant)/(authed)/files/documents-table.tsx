@@ -1,6 +1,7 @@
 import { DownloadIcon, FileIcon } from "lucide-react";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 
+import { DownloadForm } from "@/components/download-form";
 import { DataTable, RowActions, StatusBadge, VisibilityBadge, visibilityRowCue, type RowAction } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -303,8 +304,8 @@ export async function DocumentsTable({
                     {format.dateTime(d.updatedAt, { dateStyle: "medium" })}
                   </TableCell>
                   <TableCell pinned>
-                    {/* A real form, so the presigned redirect still happens
-                        on the server. */}
+                    {/* A real form, so a press made before the page's script
+                        ran still works. */}
                     {items.length > 0 ? (
                       <RowActions
                         label={tCommon("actionsFor", { name: d.name })}
@@ -349,7 +350,7 @@ export async function DocumentsTable({
 /** The row's one everyday verb: a 28px ghost icon whose tooltip is its label. */
 function DownloadButton({ id, returnTo, label }: { id: string; returnTo: string; label: string }) {
   return (
-    <form action={downloadAction}>
+    <DownloadForm action={downloadAction} says="toast">
       <input type="hidden" name="documentId" value={id} />
       <input type="hidden" name="returnTo" value={returnTo} />
       <Tooltip>
@@ -360,6 +361,6 @@ function DownloadButton({ id, returnTo, label }: { id: string; returnTo: string;
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>
-    </form>
+    </DownloadForm>
   );
 }

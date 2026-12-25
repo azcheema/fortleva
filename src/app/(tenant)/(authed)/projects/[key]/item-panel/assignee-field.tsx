@@ -166,7 +166,6 @@ export function AssigneeField({
         : v.shared
           ? t("assignee.changedAndShared", { name: v.name ?? "" })
           : t("assignee.changed", { name: v.name ?? "" }),
-    failedMessage: t("assignee.failed"),
   });
 
   // The row's own rule, resolved here rather than in the service's

@@ -85,7 +85,8 @@ export function QuickStart({
         description: description.trim() || null,
         billable: billable === "" ? null : billable === "yes",
       },
-      () => setDescription(""),
+      // What was sent, and not the next one's words typed since.
+      () => setDescription((now) => (now === description ? "" : now)),
     );
 
   const canStart = !pending && (projectId !== "" || description.trim() !== "") && !noticeRequired;

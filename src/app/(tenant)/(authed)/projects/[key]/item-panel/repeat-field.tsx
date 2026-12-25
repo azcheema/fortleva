@@ -106,7 +106,6 @@ export function RepeatField({
       v.rhythm === null
         ? t("repeat.stopped")
         : t("repeat.changed", { rhythm: t(`repeat.inSentence.${v.rhythm}`), date: v.nextLabel ?? "" }),
-    failedMessage: t("repeat.failed"),
   });
 
   // ONE open path per picker, so "today" is taken at the moment it opens.

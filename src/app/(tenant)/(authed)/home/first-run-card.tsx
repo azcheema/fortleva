@@ -2,14 +2,11 @@
 
 import { ArrowRightIcon, CircleCheckIcon, CircleIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-import { toast } from "sonner";
 
 import { SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useRun } from "@/components/use-run";
 import { TONE_LINE } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 import type { FirstRunList } from "@/onboarding/first-run";
@@ -27,33 +24,20 @@ import { hideFirstRunListAction } from "./actions";
  */
 export function FirstRunCard({ list }: { list: FirstRunList }) {
   const t = useTranslations("home.firstRun");
-  const router = useRouter();
-  const [hiding, setHiding] = useState(false);
+  const { pending, run } = useRun();
 
-  const hide = async () => {
-    setHiding(true);
-    try {
+  const hide = () =>
+    run(async () => {
       const r = await hideFirstRunListAction();
-      if (!r.ok) {
-        toast.error(r.message);
-        setHiding(false);
-        return;
-      }
-      toast.success(t("hidden"));
-      router.refresh();
-    } catch (err) {
-      if (isActionRedirect(err)) return;
-      toast.error(t("failed"));
-      setHiding(false);
-    }
-  };
+      return r.ok ? { ok: true, message: t("hidden") } : r;
+    });
 
   return (
     <SectionCard
       title={t("title")}
       description={t("progress", { done: list.done, total: list.steps.length })}
       actions={
-        <Button type="button" variant="ghost" size="sm" onClick={() => void hide()} disabled={hiding} data-testid="first-run-hide">
+        <Button type="button" variant="ghost" size="sm" onClick={() => void hide()} disabled={pending} data-testid="first-run-hide">
           {t("hide")}
         </Button>
       }

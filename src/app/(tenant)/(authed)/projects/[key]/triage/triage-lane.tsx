@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { isGoSequencePending, useScopeKeys } from "@/components/shell/use-hotkeys";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useReach } from "@/components/use-reach";
 import { focusedKeyApplies, focusedKeyGuards, keyEventShape, ownsArrows, rovingStep } from "@/lib/keymap";
 
 import { triageAction, triageDuplicateTargetsAction, type DuplicateTarget, type TriageActionInput } from "./actions";
@@ -92,7 +93,8 @@ export function TriageLane({
   canDecline: boolean;
 }) {
   const t = useTranslations("projects.triage");
-  const tErrors = useTranslations("errors");
+  const reach = useReach();
+  const reachTargets = useReach("loads");
   // next-intl's formatter, not `formatDate`: this is a CLIENT component and
   // `createdAt` is an instant, so in the process's own zone a UTC server and
   // a Stockholm browser name different days for as many hours a night as
@@ -101,7 +103,7 @@ export function TriageLane({
   const router = useRouter();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [answering, setAnswering] = useState<{ row: TriageRow; mode: AnswerMode } | null>(null);
+  const [answering, setAnswering] = useState<{ row: TriageRow; mode: AnswerMode; retry: TriageActionInput | null } | null>(null);
   const [targets, setTargets] = useState<readonly DuplicateTarget[]>([]);
   const [targetsPending, setTargetsPending] = useState(false);
   // The reply lives HERE, not in the dialog: the dialog closes before
@@ -153,7 +155,7 @@ export function TriageLane({
     // lingers invites a second press on a verb already in flight.
     setAnswered((prev) => new Set(prev).add(row.id));
     setAnswering(null);
-    // **CAUGHT, AND THAT IS THE WHOLE POINT.** `runAction` returns a
+    // **CAUGHT (`reach`), AND THAT IS THE WHOLE POINT.** `runAction` returns a
     // typed refusal for an AuthzError or a DomainError and RETHROWS
     // everything else — and a server action also rejects on transport
     // failure (offline, a 500, a throw inside `revalidatePath`). Left
@@ -163,10 +165,9 @@ export function TriageLane({
     // failure rendered as a success and then bricked the surface, which
     // is the strongest form of the standing trap. `backlog-table.tsx`
     // already does exactly this on its own move.
-    const result = await triageAction(row.id, projectKey, input).catch(
-      (): { ok: false; message: string } => ({ ok: false, message: tErrors("generic") }),
-    );
+    const result = await reach(() => triageAction(row.id, projectKey, input)).catch(() => null);
     setBusyId(null);
+    if (!result) return; // Next's redirect: the page is already leaving.
     if (!result.ok) {
       // AN ACTION FAILURE MUST NEVER LOOK LIKE A REVERT (the standing
       // trap): the row comes back AND the member is told why.
@@ -176,6 +177,9 @@ export function TriageLane({
         return next;
       });
       toast.error(result.message);
+      // …and the dialog is back as it was sent, because they are being
+      // asked to try again (`useEndRequest`'s rule).
+      if (input.verb !== "ACCEPT") setAnswering({ row, mode: input.verb, retry: input });
       return;
     }
     // "Your client can read your reply" only when the SERVER saw that they
@@ -226,22 +230,24 @@ export function TriageLane({
       void send(row, { verb: "ACCEPT" });
       return;
     }
-    // A different row, or a different verb, starts from a blank reply —
-    // words written for one client must never be carried to another.
-    if (answering && (answering.row.id !== row.id || answering.mode !== verb)) setReason("");
-    setAnswering({ row, mode: verb });
+    // EVERY opening by the member starts from a blank reply: words written for
+    // one request must never be carried to another, and a dismissed
+    // half-sentence must not wait here to be published. A failed answer opens
+    // the dialog again by itself (`send`), words and all.
+    setReason("");
+    setAnswering({ row, mode: verb, retry: null });
     if (verb !== "DUPLICATE") return;
     setTargets([]);
     setTargetsPending(true);
     // …and the same on the picker's own read: an uncaught rejection left
     // `targetsPending` true for ever, so the dialog showed an empty list
     // with neither rows nor an empty state.
-    void triageDuplicateTargetsAction(projectId, projectKey)
+    void reachTargets(() => triageDuplicateTargetsAction(projectId, projectKey))
       .then((r) => {
         if (r.ok) setTargets(r.value);
         else toast.error(r.message);
       })
-      .catch(() => toast.error(tErrors("generic")))
+      .catch(() => undefined) // Next's redirect: the page is already leaving.
       .finally(() => setTargetsPending(false));
   };
 
@@ -372,12 +378,9 @@ export function TriageLane({
               {row.wasSnoozed ? <Badge variant="outline">{t("wasSnoozed")}</Badge> : null}
             </div>
             {row.body ? (
-              // The client's own words, as TEXT. `createRequest` stores a
-              // portal submission in `descriptionText` and leaves
-              // `description` NULL precisely so nobody has to trust it as
-              // markup; `line-clamp` keeps a long one from pushing the
-              // verbs off the first screen.
-              <p className="line-clamp-3 text-sm whitespace-pre-wrap text-muted-foreground">{row.body}</p>
+              // The client's own words, all of them: this is where the member
+              // decides, and nothing here opens the rest. As TEXT, never markup.
+              <p className="text-sm break-words whitespace-pre-wrap text-muted-foreground">{row.body}</p>
             ) : null}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>{row.reportedBy ? t("reportedBy", { name: row.reportedBy }) : t("reportedByUnknown")}</span>
@@ -431,13 +434,15 @@ export function TriageLane({
       {/* Keyed on the row AND the mode, so every opening starts from an
           empty reason and nothing chosen — a dialog that reopens on last
           week's half-typed reply is a dialog nobody trusts, and on this
-          surface that text goes to a client. */}
+          surface that text goes to a client. The one opening that does not
+          is the retry of an answer that just failed. */}
       {answering ? (
         <TriageAnswer
           key={`${answering.row.id}:${answering.mode}`}
           mode={answering.mode}
           itemKey={answering.row.key}
           itemTitle={answering.row.title}
+          retry={answering.retry}
           reason={reason}
           onReasonChange={setReason}
           targets={targets}

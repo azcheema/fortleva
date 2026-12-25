@@ -922,7 +922,7 @@ describe("the task page (readPortalTask)", () => {
       await createPortalComment(principal(carol), other.id, S.otherTaskOwn);
       // The member corrects their reply after the client read it.
       const corrected = `It is now, footer included ${run}`;
-      await updateComment(ownerCtx(), reply.id, { doc: doc(corrected) });
+      await updateComment(ownerCtx(), reply.id, { doc: doc(corrected), seen: { visibility: "CLIENT_VISIBLE", editedAt: null } });
 
       const page = await readPortalTask(principal(carol), t.id);
       expect(Object.keys(page).sort()).toEqual(["canComment", "comments", "commentsTruncated", "project", "task"]);

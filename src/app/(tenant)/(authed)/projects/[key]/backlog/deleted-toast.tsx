@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useReach } from "@/components/use-reach";
 
 import { restoreDeletedItemAction, type DeletedView } from "./actions";
 
@@ -27,36 +27,39 @@ export const PRIVATE_SENTENCE_MS = 12_000;
  * animation, so a second press would send a restore the server would only
  * answer "already back". AND IT NAMES ITS DELETION: the stamp the delete
  * returned, so an Undo pressed after a colleague brought the task back and
- * deleted it again is told so, and brings back nothing.
+ * deleted it again is told so, and brings back nothing. AND ONE NOBODY
+ * ANSWERED IS OFFERED AGAIN: its button went with the first toast, and a
+ * restore the server did carry out only answers "already back".
  */
 export function useDeletedToast(projectKey: string): (itemId: string, deleted: DeletedView) => void {
   const t = useTranslations("projects.bin");
   const router = useRouter();
+  const reach = useReach();
   return (itemId, deleted) => {
     let undone = false;
-    toast.success(deleted.message, {
-      duration: UNDO_WINDOW_MS,
-      action: {
-        label: t("undo"),
-        onClick: () => {
-          if (undone) return;
-          undone = true;
-          void (async () => {
-            try {
-              const r = await restoreDeletedItemAction(itemId, projectKey, "undo", deleted.deletedAt);
-              if (!r.ok) toast.error(r.message);
-              // Nothing came back: told, never drawn as a success (code review).
-              else if (r.value.superseded) toast.info(r.value.message, { duration: PRIVATE_SENTENCE_MS });
-              else toast.success(r.value.message, r.value.madePrivate ? { duration: PRIVATE_SENTENCE_MS } : undefined);
-            } catch (err) {
-              // A redirect (a session that ended) navigates on its own.
-              if (isActionRedirect(err)) return;
-              toast.error(t("failed"));
+    const undo = {
+      label: t("undo"),
+      onClick: () => {
+        if (undone) return;
+        undone = true;
+        void reach(() => restoreDeletedItemAction(itemId, projectKey, "undo", deleted.deletedAt))
+          // All that `reach` throws is Next's redirect: the page is leaving.
+          .catch(() => null)
+          .then((r) => {
+            if (r === null) return;
+            if ("unreached" in r) {
+              undone = false;
+              toast.error(r.message, { duration: UNDO_WINDOW_MS, action: undo });
+              return;
             }
+            if (!r.ok) toast.error(r.message);
+            // Nothing came back: told, never drawn as a success (code review).
+            else if (r.value.superseded) toast.info(r.value.message, { duration: PRIVATE_SENTENCE_MS });
+            else toast.success(r.value.message, r.value.madePrivate ? { duration: PRIVATE_SENTENCE_MS } : undefined);
             router.refresh();
-          })();
-        },
+          });
       },
-    });
+    };
+    toast.success(deleted.message, { duration: UNDO_WINDOW_MS, action: undo });
   };
 }

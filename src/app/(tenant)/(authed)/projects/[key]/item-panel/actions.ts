@@ -209,10 +209,21 @@ export async function listMentionableAction(
 
 const CommentTarget = z.object({ commentId: z.uuid(), ...CommentAddress });
 
+/** The comment as the page showed it (`CommentSeen`). */
+const SeenComment = z.object({
+  visibility: z.enum(["INTERNAL", "CLIENT_VISIBLE"]),
+  editedAt: z.iso
+    .datetime()
+    .transform((at) => new Date(at))
+    .nullable(),
+});
+
+const CommentEdit = z.object({ seen: SeenComment, ...CommentTarget.shape });
+
 export async function updateCommentAction(
-  input: z.input<typeof CommentTarget> & { doc: unknown },
+  input: z.input<typeof CommentEdit> & { doc: unknown },
 ): Promise<ActionResult<CommentEdited>> {
-  return commentAction(CommentTarget, input, (p, ctx) => updateComment(ctx, p.commentId, { doc: input.doc }));
+  return commentAction(CommentEdit, input, (p, ctx) => updateComment(ctx, p.commentId, { doc: input.doc, seen: p.seen }));
 }
 
 export async function deleteCommentAction(input: z.input<typeof CommentTarget>): Promise<ActionResult<{ id: string }>> {
@@ -222,10 +233,14 @@ export async function deleteCommentAction(input: z.input<typeof CommentTarget>):
   });
 }
 
-const CommentVisibility = z.object({ visibility: z.enum(["INTERNAL", "CLIENT_VISIBLE"]), ...CommentTarget.shape });
+const CommentVisibility = z.object({
+  visibility: z.enum(["INTERNAL", "CLIENT_VISIBLE"]),
+  seen: SeenComment,
+  ...CommentTarget.shape,
+});
 
 export async function setCommentVisibilityAction(
   input: z.input<typeof CommentVisibility>,
 ): Promise<ActionResult<CommentVisibilityCommitted>> {
-  return commentAction(CommentVisibility, input, (p, ctx) => setCommentVisibility(ctx, p.commentId, p.visibility));
+  return commentAction(CommentVisibility, input, (p, ctx) => setCommentVisibility(ctx, p.commentId, p.visibility, p.seen));
 }

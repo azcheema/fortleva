@@ -183,6 +183,8 @@ export type DomainErrorCode =
   // Comments (2W panel slice 10 — the trigger token maps in src/modules/work/db-errors.ts)
   | "COMMENT_EMPTY" // a comment with no text
   | "COMMENT_TOO_LARGE" // the comment's JSON or its extracted text is past its cap
+  | "COMMENT_CHANGED" // an edit typed over an older text, or for other readers than the comment has now
+  | "COMMENT_EDITED_SINCE" // to be shown to the client, in words the member has not read
   | "SUBJECT_NOT_VISIBLE" // a comment cannot be client-visible on a task the client cannot see
   // Mentions (slice 125, founder decision C101 — src/modules/work/mentions.ts)
   | "COMMENT_MENTION_VISIBLE" // a reply the client can see cannot @mention a teammate (also the CHECK `comment_visible_no_mention`, mapped by name)
@@ -295,6 +297,7 @@ export type DomainErrorCode =
   | "TEMPLATE_INVALID" // a stored document that does not parse (or a project whose stages could not seed one)
   | "UPDATE_RETRACT_WINDOW_CLOSED" // more than 15 minutes since publishing
   | "UPDATE_CHANGED" // the draft was saved by somebody else between the two publish transactions
+  | "CHANGED_SINCE_OPENED" // a save typed over an older version than the one now stored: an update's draft, a contract's, a template
   | "UPDATE_SCHEDULED" // a scheduled update is locked (C112 (a)) — edit, discard, publish now; trigger token too
   | "UPDATE_SCHEDULE_TIME" // a schedule's hour is not after now, or more than 90 days ahead
   | "UPDATE_NAMES_PRIVATE" // a post scheduled for the client names private work as a whole line (it would be refused at go-out)

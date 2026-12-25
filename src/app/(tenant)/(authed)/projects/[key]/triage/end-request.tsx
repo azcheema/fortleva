@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { RowAction } from "@/components/semantic";
+import { useReach } from "@/components/use-reach";
 import type { ItemSurface } from "@/lib/work-view";
 
 import { triageAction, type TriageActionInput } from "./actions";
@@ -119,7 +120,7 @@ export function useEndRequest({
   dialog: React.ReactNode;
 } {
   const t = useTranslations("projects.triage");
-  const tErrors = useTranslations("errors");
+  const reach = useReach();
   const [target, setTarget] = useState<EndableRequest | null>(null);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -153,13 +154,13 @@ export function useEndRequest({
 
   const send = async (item: EndableRequest, input: TriageActionInput) => {
     setSending(true);
-    const r = await triageAction(item.id, projectKey, input, {
-      surface: origin,
-      itemNumber: item.number,
-    }).catch((): { ok: false; message: string } => ({ ok: false, message: tErrors("generic") }));
+    const r = await reach(() =>
+      triageAction(item.id, projectKey, input, { surface: origin, itemNumber: item.number }),
+    ).catch(() => null);
     // Cleared BEFORE a reopen, so the dialog mounts ready: the reply field
     // takes focus, holding the words, instead of the ✕.
     setSending(false);
+    if (!r) return; // Next's redirect: the page is already leaving.
     if (!r.ok) {
       // The reply is still held here, so reopening loses nothing.
       toast.error(r.message);
@@ -183,6 +184,8 @@ export function useEndRequest({
         mode={endModeOf(target.stateCategory)}
         itemKey={`${projectKey}-${target.number}`}
         itemTitle={target.title}
+        // Neither mode here has a task or a day to put back; the reply is.
+        retry={null}
         reason={reason}
         onReasonChange={setReason}
         // DUPLICATE's rows only; neither mode here offers them.

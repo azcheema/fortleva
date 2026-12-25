@@ -16,10 +16,9 @@ export type TemplateChoiceView = { id: string; name: string; tasks: number };
  * at today in the workspace's zone (`today`, from the server).
  *
  * The select is UNCONTROLLED — it posts `templateId` like every other field
- * of these forms. React resets the form after each action (and the forms
- * reset it after a success), and a reset changes a select's value without a
- * change event; so the form's own `reset` event is what puts the Start date
- * away again, and the two can never disagree.
+ * of these forms. They reset after a success, and a reset changes a select's
+ * value without a change event; so the form's own `reset` event is what puts
+ * the Start date away again, and the two can never disagree.
  */
 export function TemplatePicker({
   templates,

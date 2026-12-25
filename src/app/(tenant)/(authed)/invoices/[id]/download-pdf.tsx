@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Pending } from "@/components/semantic/field";
 import { Button } from "@/components/ui/button";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { invoicePdfUrlAction } from "../actions";
@@ -22,7 +23,7 @@ import { DOWNLOAD_PDF_ID } from "./issue-dialog";
 export function DownloadPdf({ invoiceId }: { invoiceId: string }) {
   const t = useTranslations("invoices.issued");
   const tCommon = useTranslations("common");
-  const tLines = useTranslations("invoices.lines");
+  const failure = useFailureText();
   const [busy, setBusy] = useState(false);
 
   const download = async () => {
@@ -36,7 +37,7 @@ export function DownloadPdf({ invoiceId }: { invoiceId: string }) {
       window.location.assign(r.value);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

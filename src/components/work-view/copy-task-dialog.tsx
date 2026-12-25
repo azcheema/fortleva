@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { MAX_TITLE_LENGTH, copyLandingHref, type ItemSurface, type PanelSurface } from "@/lib/work-view";
 import type { CopyPart, CopySource } from "@/modules/work";
@@ -104,6 +105,8 @@ function CopyBody({
 }) {
   const t = useTranslations("projects.copy");
   const tCommon = useTranslations("common");
+  const failure = useFailureText();
+  const loadFailure = useFailureText("loads");
   const router = useRouter();
   const focusReturn = useFocusReturn();
   const ids = useId();
@@ -134,11 +137,11 @@ function CopyBody({
 
   // Once per opening (the body is keyed on the task). `alive` guards a close
   // while the reads are out. In sequence: two actions share one request queue.
-  // A server action's redirect (a session that ended, a step-up) REJECTS the
-  // promise and then navigates by itself — never a "couldn't copy" toast.
+  // A server action's redirect (a step-up) REJECTS the promise and then
+  // navigates by itself — never a "couldn't copy" toast.
   useEffect(() => {
     let alive = true;
-    const failed = (err: unknown) => (isActionRedirect(err) ? null : { ok: false as const, message: t("failed") });
+    const failed = (err: unknown) => (isActionRedirect(err) ? null : { ok: false as const, message: loadFailure(err) });
     void (async () => {
       const source = await copySourceAction(target).catch(failed);
       if (!alive || source === null) return;
@@ -220,9 +223,9 @@ function CopyBody({
     try {
       r = await copyItemAction({ ...target, projectId, title: trimmed, bring: PARTS.filter((p) => bring.has(p)) });
     } catch (err) {
-      // A redirect (a session that ended, a step-up) navigates on its own.
+      // A redirect (a step-up) navigates on its own.
       if (isActionRedirect(err)) return;
-      r = { ok: false, message: t("failed") };
+      r = { ok: false, message: failure(err) };
     }
     if (!mounted.current) {
       // Closed while the copy was out: say what happened, and nothing more —

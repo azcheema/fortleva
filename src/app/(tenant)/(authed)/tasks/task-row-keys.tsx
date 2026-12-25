@@ -7,6 +7,7 @@ import { createContext, useContext, useRef } from "react";
 import { isGoSequencePending, useScopeKeys } from "@/components/shell/use-hotkeys";
 import { focusedKeyApplies, focusedKeyGuards, keyEventShape, ownsArrows, rovingStep } from "@/lib/keymap";
 
+import { usePeekOpen } from "../projects/[key]/item-panel/peek-shell";
 import type { TimerPillState } from "../time/actions";
 import { useTaskTimer } from "../time/use-task-timer";
 
@@ -38,7 +39,7 @@ const RunningItem = createContext<string | null>(null);
  */
 export function TaskRowKeys({
   timer,
-  peekOpen,
+  peekOpen: peekDrawn,
   children,
 }: {
   /**
@@ -54,6 +55,7 @@ export function TaskRowKeys({
   const t = useTranslations("tasks");
   const tProjects = useTranslations("projects");
   const listRef = useRef<HTMLDivElement>(null);
+  const peekOpen = usePeekOpen(peekDrawn);
   const taskTimer = useTaskTimer(timer);
 
   const linkIn = (row: Element): HTMLElement | null => row.querySelector<HTMLElement>("[data-task-key]");

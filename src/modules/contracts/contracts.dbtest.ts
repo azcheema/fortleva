@@ -137,6 +137,11 @@ const textOf = (node: unknown): string => {
   return Array.isArray(n.content) ? n.content.map(textOf).join("\n") : "";
 };
 
+/** The version stored now: what a page that is not out of date saves over. */
+const draftNow = async (id: string) => (await f.platform.contract.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } })).updatedAt;
+const templateNow = async (id: string) =>
+  (await f.platform.contractTemplate.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } })).updatedAt;
+
 /** A draft started blank by the manager — the guard tests' subject. */
 const blankDraft = async (clientId = acme) => (await startContract(manager(), { clientId, templateId: null, title: "Blank", signerContactId: null })).id;
 
@@ -193,10 +198,18 @@ describe("templates — kept by owners and admins (C84 (g))", () => {
     if (!hasTemplateCode) skip();
     const made = await createContractTemplate(owner(), { name: "Web build", body: doc("Between {{agency_name}} and {{client_name}}.") });
     expect(made.splitFillIns).toEqual([]);
-    expect((await updateContractTemplate(admin(), made.id, { name: "Web build v2" })).name).toBe("Web build v2");
+    const renamed = await updateContractTemplate(admin(), made.id, { name: "Web build v2" }, made.updatedAt);
+    expect(renamed.name).toBe("Web build v2");
+    // The version a save answers with is the one the next read gives: the
+    // editor compares the two to tell whether kept text is out of date.
+    const versionRead = (await readContractTemplate(owner(), made.id)).updatedAt.toISOString();
+    expect(renamed.updatedAt.toISOString()).toBe(versionRead);
+    // The same again, still over the first version — its answer was lost — is
+    // stored already: a yes, and nothing written.
+    expect((await updateContractTemplate(admin(), made.id, { name: "Web build v2" }, made.updatedAt)).updatedAt.toISOString()).toBe(versionRead);
     expect((await listContractTemplates(manager())).map((r) => r.name)).toContain("Web build v2");
     expect(await outcome(createContractTemplate(manager(), { name: "Mine", body: null }))).toBe("FORBIDDEN");
-    expect(await outcome(updateContractTemplate(manager(), made.id, { name: "Mine" }))).toBe("FORBIDDEN");
+    expect(await outcome(updateContractTemplate(manager(), made.id, { name: "Mine" }, renamed.updatedAt))).toBe("FORBIDDEN");
     expect(await outcome(readContractTemplate(manager(), made.id))).toBe("FORBIDDEN");
     expect(await outcome(listContractTemplates(employee()))).toBe("FORBIDDEN");
     expect((await f.audits("contract_template.created")).some((r) => r.targetId === made.id)).toBe(true);
@@ -211,12 +224,21 @@ describe("templates — kept by owners and admins (C84 (g))", () => {
     expect(await outcome(createContractTemplate(owner(), { name: "retainer", body: null }))).toBe("CONTRACT_TEMPLATE_NAME_TAKEN");
     expect(await outcome(createContractTemplate(owner(), { name: "   ", body: null }))).toBe("INVALID_INPUT");
     const before = (await f.audits("contract_template.updated")).length;
-    await updateContractTemplate(owner(), a.id, { name: "Retainer", body: null });
+    await updateContractTemplate(owner(), a.id, { name: "Retainer", body: null }, a.updatedAt);
     expect((await f.audits("contract_template.updated")).length).toBe(before);
     // The body's change is Postgres's to decide: the same document, re-sent, changes nothing.
-    await updateContractTemplate(owner(), a.id, { body: doc("Same") });
-    await updateContractTemplate(owner(), a.id, { body: doc("Same") });
+    await updateContractTemplate(owner(), a.id, { body: doc("Same") }, a.updatedAt);
+    await updateContractTemplate(owner(), a.id, { body: doc("Same") }, await templateNow(a.id));
     expect((await f.audits("contract_template.updated")).length).toBe(before + 1);
+  });
+
+  it("is saved only over the version it was typed over: a colleague's newer text is refused, not written away", async ({ skip }) => {
+    if (!hasTemplateCode) skip();
+    const made = await createContractTemplate(owner(), { name: "Care plan", body: doc("First") });
+    await updateContractTemplate(admin(), made.id, { name: "Care plan", body: doc("Theirs") }, made.updatedAt);
+    expect(await outcome(updateContractTemplate(owner(), made.id, { name: "Care plan, mine", body: doc("First") }, made.updatedAt))).toBe("CHANGED_SINCE_OPENED");
+    const kept = await readContractTemplate(owner(), made.id);
+    expect([kept.name, textOf(kept.body)]).toEqual(["Care plan", "Theirs"]);
   });
 
   it("names a fill-in split by formatting on save", async ({ skip }) => {
@@ -327,32 +349,57 @@ describe("starting a contract (C84 (a), (e))", () => {
 describe("editing a draft", () => {
   it("writes and audits only what changed", async () => {
     const id = await blankDraft();
-    const r = await updateContractDraft(manager(), id, {
-      title: "Webbutveckling",
-      body: doc("Ett: {{client_org_nr}}"),
-      language: "sv", // acme's drafts start in English (its invoice language)
-      signerContactId: eva,
-      startsOn: "2026-11-01",
-      endsOn: "2027-10-31",
-    });
+    const first = await draftNow(id);
+    const r = await updateContractDraft(
+      manager(),
+      id,
+      {
+        title: "Webbutveckling",
+        body: doc("Ett: {{client_org_nr}}"),
+        language: "sv", // acme's drafts start in English (its invoice language)
+        signerContactId: eva,
+        startsOn: "2026-11-01",
+        endsOn: "2027-10-31",
+      },
+      first,
+    );
     expect(r.remainingFillIns).toEqual(["client_org_nr"]);
+    expect(r.moved).toBe(false);
     const c = await readContract(manager(), id);
     expect([c.title, c.language, c.signerContactId, c.startsOn, c.endsOn]).toEqual(["Webbutveckling", "sv", eva, "2026-11-01", "2027-10-31"]);
     const edited = (await f.audits("contract.draft_edited")).filter((a) => a.targetId === id);
     expect(edited).toHaveLength(1);
     expect((edited[0]!.metadata as { fields: string[] }).fields.sort()).toEqual(["body", "endsOn", "language", "signerContactId", "startsOn", "title"]);
-    // The same again changes nothing and writes no row.
-    await updateContractDraft(manager(), id, { title: "Webbutveckling", body: doc("Ett: {{client_org_nr}}"), endsOn: "2027-10-31" });
+    // The same again changes nothing and writes no row — sent over the first
+    // version too, by a page whose save was never answered; that page is told
+    // the row has moved on, for it may hold more than the page shows.
+    const again = await updateContractDraft(manager(), id, { title: "Webbutveckling", body: doc("Ett: {{client_org_nr}}"), endsOn: "2027-10-31" }, first);
+    expect([again.moved, again.updatedAt.toISOString()]).toEqual([true, r.updatedAt.toISOString()]);
     expect((await f.audits("contract.draft_edited")).filter((a) => a.targetId === id)).toHaveLength(1);
+  });
+
+  it("is saved only over the version it was typed over: what a colleague saved since is refused, not written away", async () => {
+    const id = await blankDraft();
+    const first = await draftNow(id);
+    const theirs = await updateContractDraft(owner(), id, { body: doc("Theirs"), startsOn: "2027-12-01" }, first);
+    // One field, and the text not sent at all: still refused, for the answer
+    // would hand this page the version of a text it has never shown (a send is
+    // bound to that version). And for that, not as a mistake: the end is before
+    // a start this page has not seen.
+    expect(await outcome(updateContractDraft(manager(), id, { endsOn: "2027-10-31" }, first))).toBe("CHANGED_SINCE_OPENED");
+    expect(await outcome(updateContractDraft(manager(), id, { body: doc("Mine") }, first))).toBe("CHANGED_SINCE_OPENED");
+    const c = await readContract(manager(), id);
+    expect([textOf(c.body), c.endsOn, c.updatedAt.toISOString()]).toEqual(["Theirs", null, theirs.updatedAt.toISOString()]);
   });
 
   it("refuses an end before the start, a bad day, a signer who may not sign, and a member without contract:edit", async () => {
     const id = await blankDraft();
-    expect(await outcome(updateContractDraft(manager(), id, { startsOn: "2026-12-01", endsOn: "2026-11-01" }))).toBe("INVALID_INPUT");
-    expect(await outcome(updateContractDraft(manager(), id, { startsOn: "2026-02-30" }))).toBe("INVALID_INPUT");
-    expect(await outcome(updateContractDraft(manager(), id, { signerContactId: carl }))).toBe("CONTRACT_SIGNER_INVALID");
-    expect(await outcome(updateContractDraft(employee(), id, { title: "No" }))).toBe("FORBIDDEN");
-    expect(await outcome(updateContractDraft(manager(), id, { body: { type: "doc", content: [{ type: "codeBlock", content: [{ type: "text", text: "x" }] }] } }))).toBe("INVALID_INPUT");
+    const now = await draftNow(id);
+    expect(await outcome(updateContractDraft(manager(), id, { startsOn: "2026-12-01", endsOn: "2026-11-01" }, now))).toBe("INVALID_INPUT");
+    expect(await outcome(updateContractDraft(manager(), id, { startsOn: "2026-02-30" }, now))).toBe("INVALID_INPUT");
+    expect(await outcome(updateContractDraft(manager(), id, { signerContactId: carl }, now))).toBe("CONTRACT_SIGNER_INVALID");
+    expect(await outcome(updateContractDraft(employee(), id, { title: "No" }, now))).toBe("FORBIDDEN");
+    expect(await outcome(updateContractDraft(manager(), id, { body: { type: "doc", content: [{ type: "codeBlock", content: [{ type: "text", text: "x" }] }] } }, now))).toBe("INVALID_INPUT");
   });
 
   it("is deleted by a holder of contract:delete only", async () => {
@@ -366,7 +413,7 @@ describe("editing a draft", () => {
 
   it("draws a draft's preview PDF for contract:view only", async () => {
     const id = await blankDraft();
-    await updateContractDraft(manager(), id, { body: doc("Första stycket.", "Andra stycket — Åsa Öberg.") });
+    await updateContractDraft(manager(), id, { body: doc("Första stycket.", "Andra stycket — Åsa Öberg.") }, await draftNow(id));
     const pdf = await contractPreviewPdf(manager(), id);
     expect(Buffer.from(pdf.bytes.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
     expect(pdf.fileName).toBe("blank-v1.pdf");
@@ -433,7 +480,7 @@ describe("another workspace sees none of it", () => {
     const stranger = ctxOf(other.seats.owner.memberId, other.tenantId);
     expect((await listContracts(stranger)).rows.map((r) => r.id)).not.toContain(id);
     expect(await outcome(readContract(stranger, id))).toBe("NOT_FOUND");
-    expect(await outcome(updateContractDraft(stranger, id, { title: "Mine" }))).toBe("NOT_FOUND");
+    expect(await outcome(updateContractDraft(stranger, id, { title: "Mine" }, await draftNow(id)))).toBe("NOT_FOUND");
     expect(await outcome(deleteContractDraft(stranger, id))).toBe("NOT_FOUND");
     const raw = await withTenant(other.tenantId, { type: "member", id: other.seats.owner.memberId }, (tx) =>
       tx.$executeRaw`UPDATE contract SET title = 'Mine' WHERE id = ${id}`,

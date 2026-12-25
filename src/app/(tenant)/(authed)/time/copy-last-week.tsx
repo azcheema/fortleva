@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useReach } from "@/components/use-reach";
 
 import { copyLastWeekAction } from "./actions";
 
@@ -23,11 +24,12 @@ import { copyLastWeekAction } from "./actions";
 export function CopyLastWeek({ weekFrom }: { weekFrom: string }) {
   const t = useTranslations("time.week.copy");
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
 
   const run = (withDurations: boolean) =>
     start(async () => {
-      const r = await copyLastWeekAction({ weekFrom, withDurations }).catch(() => ({ ok: false as const, message: t("failed") }));
+      const r = await reach(() => copyLastWeekAction({ weekFrom, withDurations }));
       if (!r.ok) {
         toast.error(r.message);
         return;

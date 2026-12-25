@@ -45,10 +45,8 @@ test("`C` on a project page creates in THAT project, and Enter starts the next",
   page,
 }) => {
   await page.goto(`/projects/${seed.projectKey}/backlog`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-
-  await page.keyboard.press("c");
-  await expect(dialog(page)).toBeVisible();
+  // `pressUntil`: the heading is there before the script that hears the key is.
+  await pressUntil(page, "c", dialog(page));
 
   // The project came from the ROUTE: no picker, and the field is ready.
   await expect(page.getByTestId("quick-create-projects")).toHaveCount(0);
@@ -86,10 +84,7 @@ test("`C` away from a project asks which one, and ⌘Enter opens what it created
   page,
 }) => {
   await page.goto("/home");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-
-  await page.keyboard.press("c");
-  await expect(dialog(page)).toBeVisible();
+  await pressUntil(page, "c", dialog(page));
 
   // No project in the route, so it asks first (UI.md rule 2).
   const picker = page.getByTestId("quick-create-projects");
@@ -112,6 +107,26 @@ test("`C` away from a project asks which one, and ⌘Enter opens what it created
   });
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText(title)).toBeVisible();
+});
+
+test("a click beside the dialog closes it while it is empty, and not once something is typed", async ({ page }) => {
+  await page.goto(`/projects/${seed.projectKey}/backlog`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await pressUntil(page, "c", dialog(page));
+  // Once more where the click came before the dialog listens for one beside it.
+  await expect(async () => {
+    await page.mouse.click(5, 5);
+    await expect(dialog(page)).toHaveCount(0, { timeout: 3_000 });
+  }).toPass({ timeout: 20_000 * SLOW });
+
+  await pressUntil(page, "c", dialog(page));
+  await titleField(page).fill("Half a title");
+  await page.mouse.click(5, 5);
+  await expect(dialog(page)).toBeVisible();
+  await expect(titleField(page)).toHaveValue("Half a title");
+  // Escape is meant: it still closes.
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
 });
 
 test("the board's own `C` still wins, and a modal `C` does not reopen the dialog", async ({

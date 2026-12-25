@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 import { SLOW } from "./fixtures/keys";
 import { ageVaultFactor, flagLogin, requireSeed, type E2ESeed } from "./fixtures/tenant";
@@ -23,8 +23,8 @@ import { signInVaultManager, totpNow } from "./fixtures/vault-session";
  * `clipboard-guard.test.ts`'s. This proves the screen reaches them.
  *
  * SERIAL, one signed-in context for the vault manager: a sign-in per test
- * would run into Better Auth's sign-in limiter, and the last test ages the
- * factor on purpose.
+ * would run into Better Auth's sign-in limiter, and the last three tests age
+ * the factor on purpose.
  */
 
 let seed!: E2ESeed;
@@ -413,6 +413,89 @@ test.describe.serial("the vault — a client's tab, /vault and a project's tab �
     await door.getByRole("button", { name: "Verify" }).click();
     await expect(page.getByTestId("vault-list")).toBeVisible({ timeout: 15_000 });
     await expect(rowOf(seed.vaultLoginName)).toBeVisible();
+  });
+
+  /** The same session in a context of its own, because a clock is a whole context's: the vault open, a password half typed. */
+  const openElsewhere = async (browser: Browser) => {
+    const own = await browser.newContext({
+      baseURL: test.info().project.use.baseURL,
+      storageState: await context.storageState(),
+      serviceWorkers: "block",
+    });
+    const left = await own.newPage();
+    await left.clock.install();
+    await left.goto(vault());
+    const list = left.getByTestId("vault-list");
+    await expect(list).toBeVisible({ timeout: 20_000 * SLOW });
+    await left.getByRole("button", { name: `Actions for ${seed.vaultLoginName}` }).click();
+    await left.getByRole("menuitem", { name: "Change secret…" }).click();
+    const dialog = left.getByTestId("change-secret-dialog");
+    await dialog.getByLabel("Password").fill("half typed");
+    return { own, left, list, dialog };
+  };
+
+  test("a code for a share link moves the hour: this page says so, and another asks before it takes anything away", async ({
+    browser,
+  }) => {
+    // Two minutes of the ten are left (`vault.stepUpMinutes`).
+    expect(await ageVaultFactor(seed.tenantId, seed.vaultEmail, 8)).toBeGreaterThan(0);
+    const hour = Date.now() + 120_000;
+    await page.goto(vault());
+    const lock = page.getByTestId("vault-lock");
+    const soon = await lock.innerText();
+    const { own, left, dialog } = await openElsewhere(browser);
+    try {
+      await expect(left.getByTestId("vault-lock")).toHaveText(soon);
+
+      await rowOf(seed.vaultLoginName).getByRole("button", { name: `Actions for ${seed.vaultLoginName}` }).click();
+      await page.getByRole("menuitem", { name: "Share…" }).click();
+      const share = page.getByTestId("share-dialog");
+      await share.getByLabel("Their email address").fill("e2e-later-hour@test.invalid");
+      await share.getByLabel("Your authenticator code").fill(totpNow(seed.vaultTotpSecret));
+      await share.getByRole("button", { name: "Create link" }).click();
+      // Before the old hour, at which the line would ask by itself.
+      await expect(lock).not.toHaveText(soon, { timeout: Math.max(1, hour - 5_000 - Date.now()) });
+      // The one time the link is shown.
+      await expect(share.getByTestId("share-url")).toBeVisible();
+
+      // The other page passes the old hour, by a few of the ten seconds an answer may take.
+      await left.clock.fastForward(Math.max(0, hour + 3_000 - Date.now()));
+      await expect(left.getByTestId("vault-lock")).toHaveText(await lock.innerText(), { timeout: 20_000 * SLOW });
+      await left.clock.fastForward("00:30");
+      await expect(dialog.getByLabel("Password")).toHaveValue("half typed");
+    } finally {
+      await own.close();
+    }
+  });
+
+  test("an open vault closes at its hour with nobody to ask: the list, the dialog over it and what was typed in it", async ({
+    browser,
+  }) => {
+    const { own, left, list, dialog } = await openElsewhere(browser);
+    try {
+      await own.setOffline(true);
+      // Past the window a fresh code opens (`vault.stepUpMinutes`: 10).
+      await left.clock.fastForward("11:00");
+      await expect(dialog).toHaveCount(0);
+      await expect(list).toHaveCount(0);
+      await expect(left.getByText(seed.vaultLoginName)).toHaveCount(0);
+      await expect(left.getByTestId("vault-lock")).toHaveText("The vault has locked itself.");
+      // The field is gone, and the rest of the password is not the app's to act
+      // on: C is a new task, T the timer's page. `?` is what the count below
+      // stands on — with no connection the new task's dialog closes by itself.
+      await left.keyboard.type("?ct");
+      await expect(left.getByRole("dialog")).toHaveCount(0);
+      // And the page is still this page, not the browser's own error.
+      await expect(left).toHaveURL(new RegExp(`${vault()}$`));
+
+      // There again, the server is asked for the door.
+      expect(await ageVaultFactor(seed.tenantId, seed.vaultEmail)).toBeGreaterThan(0);
+      await own.setOffline(false);
+      await left.clock.fastForward("00:06");
+      await expect(left.getByTestId("vault-door")).toHaveAttribute("data-remedy", "step_up", { timeout: 20_000 * SLOW });
+    } finally {
+      await own.close();
+    }
   });
 });
 

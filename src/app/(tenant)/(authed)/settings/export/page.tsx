@@ -5,6 +5,7 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 
 import { resolvePermissions } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
+import { DownloadForm } from "@/components/download-form";
 import {
   Callout,
   DataTable,
@@ -214,7 +215,7 @@ export default async function ExportPage({
                             primary={
                             // The row's one everyday verb: a quiet 28px ghost
                             // icon, the same shape the documents table uses.
-                            <form action={downloadExportAction} className="flex justify-end">
+                            <DownloadForm action={downloadExportAction} says="toast" className="items-end">
                               <input type="hidden" name="documentId" value={e.documentId} />
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -231,7 +232,7 @@ export default async function ExportPage({
                                   {tCommon("downloadName", { name: e.name })}
                                 </TooltipContent>
                               </Tooltip>
-                            </form>
+                            </DownloadForm>
                             }
                           />
                         </TableCell>

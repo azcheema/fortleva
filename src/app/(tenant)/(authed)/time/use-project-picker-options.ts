@@ -1,8 +1,10 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+
+import { useFailureText } from "@/components/use-reach";
+import { isActionRedirect } from "@/lib/action-redirect";
 
 import { pickerOptionsAction } from "./actions";
 import type { PickerOptions, PickerProject } from "./picker-types";
@@ -21,7 +23,7 @@ export function useProjectPickerOptions(projects: readonly PickerProject[]): {
   options: PickerOptions;
   load: (projectId: string) => void;
 } {
-  const tCommon = useTranslations("common");
+  const failure = useFailureText("loads");
   const [options, setOptions] = useState<PickerOptions>(EMPTY);
   const request = useRef(0);
 
@@ -37,9 +39,10 @@ export function useProjectPickerOptions(projects: readonly PickerProject[]): {
         if (r.ok) setOptions({ items: r.value.items.map((i) => ({ id: i.id, name: i.label })), services: r.value.services });
         else toast.error(r.message);
       })
-      .catch(() => {
+      .catch((e: unknown) => {
+        if (isActionRedirect(e) || request.current !== token) return;
         // A dropped connection mid-deploy: say so, like every other action call here — never an unhandled rejection and two silently empty selects.
-        if (request.current === token) toast.error(tCommon("loadFailed"));
+        toast.error(failure(e));
       });
   };
 

@@ -1,12 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 
 import { DataTable, RowActions, SectionCard, StatusBadge, type RowAction } from "@/components/semantic";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useRun } from "@/components/use-run";
 
 import { restoreImportAction, undoImportAction } from "./actions";
 
@@ -37,29 +35,17 @@ export type ImportHistoryRow = {
 
 export function ImportHistory({ projectKey, rows }: { projectKey: string; rows: readonly ImportHistoryRow[] }) {
   const t = useTranslations("projects.import");
-  const router = useRouter();
-
-  const act = async (fn: () => Promise<{ ok: true; message: string } | { ok: false; message: string }>) => {
-    try {
-      const r = await fn();
-      if (r.ok) toast.success(r.message);
-      else toast.error(r.message);
-      router.refresh();
-    } catch (err) {
-      if (isActionRedirect(err)) return;
-      toast.error(t("result.failed"));
-    }
-  };
+  const { run } = useRun();
 
   const undo = (id: string) =>
-    act(async () => {
+    run(async () => {
       const r = await undoImportAction(projectKey, id);
       if (!r.ok) return r;
       const said = t("history.undone", { removed: r.value.removed });
       return { ok: true, message: r.value.kept > 0 ? `${said} ${t("history.undoneKept", { kept: r.value.kept })}` : said };
     });
   const restore = (id: string) =>
-    act(async () => {
+    run(async () => {
       const r = await restoreImportAction(projectKey, id);
       if (!r.ok) return r;
       const said = t("history.restored", { restored: r.value.restored });

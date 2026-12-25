@@ -574,16 +574,16 @@ describe("the secret's history — replaced, kept as a version under its own AAD
     ).id;
     // Rotate the secret only — the key survives (it was dropped before the review).
     let view = await replaceCredentialSecret(owner(), id, { secret: { apiSecret: "sk_2" } });
-    expect(view.secretFieldKeys).toEqual(["apiKey", "apiSecret"]);
+    expect(view).toMatchObject({ change: "made", secretFieldKeys: ["apiKey", "apiSecret"] });
     expect(await revealCredentialField(owner(), id, "apiKey")).toBe("pk_1");
     expect(await revealCredentialField(owner(), id, "apiSecret")).toBe("sk_2");
     // A form posting its blanks, and an empty seed input, changes nothing and records nothing.
     const updates = (await audits("credential.updated", id)).length;
     view = await replaceCredentialSecret(owner(), id, { secret: { apiKey: "", apiSecret: "" }, totp: "" });
-    expect(view).toMatchObject({ hasTotp: true, secretFieldKeys: ["apiKey", "apiSecret"] });
+    expect(view).toMatchObject({ change: "blank", hasTotp: true, secretFieldKeys: ["apiKey", "apiSecret"] });
     expect((await audits("credential.updated", id)).length).toBe(updates);
     // Writing the same value again is not a rotation either.
-    await replaceCredentialSecret(owner(), id, { secret: { apiSecret: "sk_2" } });
+    expect(await replaceCredentialSecret(owner(), id, { secret: { apiSecret: "sk_2" } })).toMatchObject({ change: "same" });
     expect((await audits("credential.updated", id)).length).toBe(updates);
     // null removes one field; the seed stays — and a removal is not a rotation.
     await f.platform.credentialItem.update({ where: { id }, data: { needsRotation: true } });
@@ -615,7 +615,10 @@ describe("the secret's history — replaced, kept as a version under its own AAD
     const id = (await createCredential(owner(), { clientId: acme, type: "LOGIN", name: "Seed rotated", secret: { password: PASSWORD }, totp: TOTP_SEED })).id;
     await f.platform.credentialItem.update({ where: { id }, data: { needsRotation: true } });
     const before = (await audits("credential.updated", id)).length;
-    expect(await replaceCredentialSecret(owner(), id, { totp: TOTP_SEED.toLowerCase() })).toMatchObject({ needsRotation: true });
+    expect(await replaceCredentialSecret(owner(), id, { totp: TOTP_SEED.toLowerCase() })).toMatchObject({
+      change: "same",
+      needsRotation: true,
+    });
     expect((await audits("credential.updated", id)).length).toBe(before);
     const OTHER_SEED = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
     const stampedBefore = (await getCredential(owner(), id)).lastRotatedAt;
@@ -625,7 +628,7 @@ describe("the secret's history — replaced, kept as a version under its own AAD
     expect(rotatedView).toMatchObject({ hasTotp: true, needsRotation: true });
     expect(rotatedView.lastRotatedAt!.getTime()).toBeGreaterThan(stampedBefore!.getTime());
     // A whitespace-only seed is a blank input: nothing changes.
-    expect((await replaceCredentialSecret(owner(), id, { totp: "   " })).hasTotp).toBe(true);
+    expect(await replaceCredentialSecret(owner(), id, { totp: "   " })).toMatchObject({ change: "blank", hasTotp: true });
     expect((await audits("credential.updated", id)).at(-1)?.metadata).toMatchObject({ totpChanged: true, rotated: true, changedFields: [] });
     const got = await generateCredentialTotp(owner(), id);
     expect(got.code).toBe(totpCode(parseTotpInput(OTHER_SEED), got.validUntil.getTime() - 1).code);

@@ -2,11 +2,10 @@
 
 import { CoinsIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { DataTable, EmptyState, Field, FormMessage, RowActions, type RowAction } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,16 +15,13 @@ import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useFormAction } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
+import { AMOUNT_PATTERN } from "@/lib/amount";
 import { cn } from "@/lib/utils";
 import type { RateKind, RateScope } from "@/modules/time";
 
-import {
-  closeRateCardAction,
-  createRateCardAction,
-  repriceRateCardAction,
-  setCostLayerAction,
-  type RateFormState,
-} from "./actions";
+import { closeRateCardAction, createRateCardAction, repriceRateCardAction, setCostLayerAction } from "./actions";
 
 /**
  * Rate cards as a list (UI.md §10.15.1) — one shape for /settings/rates
@@ -86,8 +82,7 @@ export function RateCardTable({
 }) {
   const t = useTranslations("settings.rates");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   const [form, setForm] = useState<RowFormState>(null);
   const [date, setDate] = useState(today);
   const [mode, setMode] = useState<"FROM_DATE" | "ALL_UNBILLED">("FROM_DATE");
@@ -101,27 +96,16 @@ export function RateCardTable({
 
   const submit = () => {
     if (!form) return;
-    const current = form;
-    start(async () => {
-      if (current.kind === "close") {
-        const r = await closeRateCardAction({ id: current.id, effectiveTo: date, returnTo });
-        if (r.ok) toast.success(r.message);
-        else toast.error(r.message);
-        if (r.ok) setForm(null);
-      } else {
-        const r = await repriceRateCardAction({
-          id: current.id,
-          mode,
-          ...(mode === "FROM_DATE" ? { fromDate: date } : {}),
-          returnTo,
-        });
-        if (r.ok) {
-          toast.success(t("repriceForm.done", { repriced: r.value.repriced, skipped: r.value.skippedLocked }));
-          setForm(null);
-        } else toast.error(r.message);
-      }
-      router.refresh();
-    });
+    const { kind, id } = form;
+    void run(
+      async () => {
+        if (kind === "close") return closeRateCardAction({ id, effectiveTo: date, returnTo });
+        const r = await repriceRateCardAction({ id, mode, ...(mode === "FROM_DATE" ? { fromDate: date } : {}), returnTo });
+        if (!r.ok) return r;
+        return { ok: true, message: t("repriceForm.done", { repriced: r.value.repriced, skipped: r.value.skippedLocked }) };
+      },
+      () => setForm(null),
+    );
   };
 
   const actionsFor = (row: RateCardRow): RowAction[] => [
@@ -321,7 +305,7 @@ export function CreateRateCardForm({
   fixedScope?: RateScope;
 }) {
   const t = useTranslations("settings.rates");
-  const [state, action, pending] = useActionState<RateFormState, FormData>(createRateCardAction, null);
+  const [state, action, pending] = useFormAction(createRateCardAction);
   const scopes = fixedScope ? [fixedScope] : kind === "COST" ? COST_SCOPES : BILL_SCOPES;
   const [scope, setScope] = useState<RateScope>(scopes[0]!);
   const needsMember = scope === "MEMBER" || scope === "PROJECT_MEMBER";
@@ -330,7 +314,14 @@ export function CreateRateCardForm({
   const prefix = `rate-${kind.toLowerCase()}`;
 
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid={`${prefix}-form`}>
+    <ActionForm
+      action={action}
+      answer={state}
+      saved="clear"
+      onReset={() => setScope(scopes[0]!)}
+      className="flex flex-col gap-4"
+      data-testid={`${prefix}-form`}
+    >
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="returnTo" value={returnTo} />
       {/* A disabled control posts nothing: a pinned scope travels as a hidden field. */}
@@ -342,7 +333,7 @@ export function CreateRateCardForm({
             name={scopes.length === 1 ? undefined : "scope"}
             value={scope}
             onChange={(e) => setScope(e.target.value as RateScope)}
-            disabled={scopes.length === 1}
+            disabled={scopes.length === 1 || pending}
           >
             {scopes.map((s) => (
               <option key={s} value={s}>
@@ -353,7 +344,7 @@ export function CreateRateCardForm({
         </Field>
         {needsMember ? (
           <Field htmlFor={`${prefix}-member`} label={t("form.member")} required>
-            <NativeSelect id={`${prefix}-member`} name="memberId" required defaultValue="">
+            <NativeSelect id={`${prefix}-member`} name="memberId" required defaultValue="" disabled={pending}>
               <option value="" disabled>
                 {"—"}
               </option>
@@ -367,7 +358,7 @@ export function CreateRateCardForm({
         ) : null}
         {needsProject ? (
           <Field htmlFor={`${prefix}-project`} label={t("form.project")} required>
-            <NativeSelect id={`${prefix}-project`} name="projectId" required defaultValue="">
+            <NativeSelect id={`${prefix}-project`} name="projectId" required defaultValue="" disabled={pending}>
               <option value="" disabled>
                 {"—"}
               </option>
@@ -386,6 +377,7 @@ export function CreateRateCardForm({
               name="serviceId"
               required
               defaultValue={options.services.length === 1 ? options.services[0]!.id : ""}
+              disabled={pending}
             >
               <option value="" disabled>
                 {"—"}
@@ -406,12 +398,19 @@ export function CreateRateCardForm({
               type="text"
               inputMode="decimal"
               required
-              pattern="^\d{1,10}([.,]\d{1,2})?$"
+              pattern={AMOUNT_PATTERN}
+              disabled={pending}
               className="num"
               data-testid={`${prefix}-amount`}
             />
             {/* Fixed, not auto: as a flex item the select shrank below "SEK". */}
-            <NativeSelect name="currency" defaultValue={defaultCurrency} aria-label={t("form.currency")} className="w-24 shrink-0">
+            <NativeSelect
+              name="currency"
+              defaultValue={defaultCurrency}
+              disabled={pending}
+              aria-label={t("form.currency")}
+              className="w-24 shrink-0"
+            >
               {currencies.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -421,11 +420,11 @@ export function CreateRateCardForm({
           </div>
         </Field>
         <Field htmlFor={`${prefix}-from`} label={t("form.from")} hint={t("form.pinned")} required>
-          <Input id={`${prefix}-from`} name="effectiveFrom" type="date" defaultValue={today} required className="w-auto" />
+          <Input id={`${prefix}-from`} name="effectiveFrom" type="date" defaultValue={today} required disabled={pending} className="w-auto" />
         </Field>
       </div>
       <div className="flex items-start gap-2">
-        <NativeCheckbox id={`${prefix}-replace`} name="closeOpen" defaultChecked className="mt-0.5" />
+        <NativeCheckbox id={`${prefix}-replace`} name="closeOpen" defaultChecked disabled={pending} className="mt-0.5" />
         <Label htmlFor={`${prefix}-replace`} className="font-normal">
           {t("form.replace")}
         </Label>
@@ -437,7 +436,7 @@ export function CreateRateCardForm({
         </Button>
         <FormMessage state={state} className="text-xs" />
       </div>
-    </form>
+    </ActionForm>
   );
 }
 
@@ -449,35 +448,20 @@ export function CreateRateCardForm({
  */
 export function CostLayerSwitch({ enabled, canEdit }: { enabled: boolean; canEdit: boolean }) {
   const t = useTranslations("settings.rates.cost");
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [on, setOn] = useState(enabled);
-  const flip = (next: boolean) => {
-    setOn(next);
-    start(async () => {
-      const r = await setCostLayerAction({ enabled: next });
-      if (!r.ok) {
-        setOn(!next);
-        toast.error(r.message);
-        return;
-      }
-      toast.success(r.message);
-      router.refresh();
-    });
-  };
+  const { pending, run } = useRun();
   return (
     <div className="flex items-center gap-2">
       <Switch
         id="cost-layer"
-        checked={on}
+        checked={enabled}
         disabled={!canEdit || pending}
-        onCheckedChange={flip}
+        onCheckedChange={(next) => void run(() => setCostLayerAction({ enabled: next }))}
         aria-describedby="cost-layer-hint"
         className="data-checked:bg-(--tone-neutral-line)"
         data-testid="cost-layer-switch"
       />
       <Label htmlFor="cost-layer" className="font-normal">
-        {on ? t("layerOn") : t("layerOff")}
+        {enabled ? t("layerOn") : t("layerOff")}
       </Label>
     </div>
   );

@@ -192,7 +192,8 @@ test.describe("the triage lane", () => {
   });
 
   test("a member accepts a request with the `A` key, and the client sees it planned", async ({ page, browser }) => {
-    const title = await submitRequest(browser, "Please add a contact form to the site.");
+    const asked = "Please add a contact form to the site.\n\nIt should mail info@ and say thank you.";
+    const title = await submitRequest(browser, asked);
 
     await page.goto(`/projects/${seed.projectKey}/triage`);
     const row = laneRow(page, title);
@@ -236,6 +237,14 @@ test.describe("the triage lane", () => {
     } finally {
       await portal.close();
     }
+
+    // WHAT THE CLIENT WROTE CAME WITH IT, as the task's description. Its text
+    // used to be stored beside the description and never in it: the accepted
+    // task opened empty, and the first word typed there replaced the client's.
+    await page.goto(`/projects/${seed.projectKey}/backlog?item=${seed.projectKey}-${mine!.number}`);
+    const description = page.getByTestId("item-peek").getByTestId("description-editor");
+    await expect(description).toContainText("Please add a contact form to the site.", { timeout: 30_000 });
+    await expect(description).toContainText("It should mail info@ and say thank you.");
   });
 
   test("the duplicate picker chooses only what the member picks", async ({ page, browser }) => {
@@ -338,6 +347,28 @@ test.describe("the triage lane", () => {
     await row.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${seed.projectKey}/triage$`), { timeout: 30_000 });
     await expect(laneRow(page, title)).toBeVisible({ timeout: 30_000 });
+  });
+});
+
+/** On its own for the client's budget: five requests in fifteen minutes, and the lane's tests spend them. */
+test.describe("two requests, one after the other", () => {
+  test.afterAll(async () => {
+    await clearPortalRequests(seed.tenantId, seed.contactEmail);
+  });
+
+  test("a reply given up on for one request is not waiting in the next one's", async ({ page, browser }) => {
+    const first = await submitRequest(browser, "Could you make the logo bigger?");
+    const second = await submitRequest(browser, "Could you make the logo smaller?");
+    await page.goto(`/projects/${seed.projectKey}/triage`);
+    await expect(laneRow(page, first)).toBeVisible({ timeout: 30_000 });
+    await laneRow(page, first).getByRole("button", { name: "Decline" }).click();
+    const reply = page.getByLabel("Your reply");
+    await reply.fill("We like it the size it is.");
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(reply).toHaveCount(0);
+    // It is published word for word: another client's request must open blank.
+    await laneRow(page, second).getByRole("button", { name: "Decline" }).click();
+    await expect(reply).toHaveValue("");
   });
 });
 
@@ -547,7 +578,7 @@ test.describe("ending a client request from the board, the backlog and the item 
       // server wrote. It is caught and said, never left to the error
       // boundary, which would have taken the reply with it.
       await held.route!.abort("failed");
-      await expect(page.getByText("Something went wrong.")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText(/The connection failed before we heard back/)).toBeVisible({ timeout: 30_000 });
       // …and the reply survives it: the dialog is back holding the words,
       // with focus in the field — not on its ✕, one keypress from
       // throwing them away.

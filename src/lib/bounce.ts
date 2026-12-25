@@ -1,13 +1,13 @@
-import { redirect } from "next/navigation";
 import { getMessages, getTranslations } from "next-intl/server";
 
 import { handleAuthzRedirect } from "@/authz/redirects";
 import { isOwnMessage, parseBounce, withBounce, type BounceCode } from "@/lib/bounce-code";
+import { noDownload, toDownload, type DownloadAnswer } from "@/lib/download";
 import { domainMessageKey } from "@/lib/server-actions";
 
 /**
- * The server half of `bounce-code.ts`: a form-POST action's refusal sent back
- * to its page as a code, and the page's lookup of that code.
+ * The server half of `bounce-code.ts`: a download's refusal sent back to its
+ * page as a code, and the page's lookup of that code.
  */
 
 /** A DomainError's or an AuthzError's `domainErrors.*` key, as a code. */
@@ -17,22 +17,27 @@ export const domainBounceOf = (e: unknown): BounceCode | null => {
 };
 
 /**
- * Run `fn`; on a refusal `codeOf` can name, redirect to `returnTo` with its
- * code. MFA_REQUIRED is step-up navigation first; anything unnamed is thrown.
+ * Run `fn`; a refusal `codeOf` can name is told to the page's script, or sent
+ * back to `returnTo` as its code when the press came before that had run
+ * (`noDownload`). MFA_REQUIRED is step-up navigation first; anything unnamed is
+ * thrown.
  */
-export async function orBounce<T>(
+export async function downloadOrBounce(
   returnTo: string,
-  fn: () => Promise<T>,
+  fn: () => Promise<{ url: string }>,
   codeOf: (e: unknown) => BounceCode | null = domainBounceOf,
-): Promise<T> {
+): Promise<DownloadAnswer> {
+  let url: string;
   try {
-    return await fn();
+    ({ url } = await fn());
   } catch (e) {
-    handleAuthzRedirect(e, returnTo);
+    handleAuthzRedirect(e, returnTo, true);
     const code = codeOf(e);
-    if (code === null) throw e;
-    redirect(withBounce(returnTo, code));
+    const message = code === null ? undefined : await bounceMessage(code);
+    if (code === null || message === undefined) throw e;
+    return noDownload(message, withBounce(returnTo, code));
   }
+  return toDownload(url);
 }
 
 /**

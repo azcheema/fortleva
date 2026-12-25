@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useReach } from "@/components/use-reach";
 
 import { makeReportAction } from "./actions";
 import { MonthPicker } from "./month-picker";
@@ -25,8 +25,8 @@ import { MonthPicker } from "./month-picker";
  * files it as a report, private until published (`src/documents/made-reports.ts`).
  *
  * NOT a `<form action>`: React 19 resets one after every action, a refusal
- * included (AGENTS.md's standing trap). The values stay on a refusal, which
- * is toasted — an action failure never looks like a revert.
+ * included (AGENTS.md's standing trap). The values stay on a refusal, and its
+ * sentence stands in the form — an action failure never looks like a revert.
  */
 
 export const REPORT_TEXT_MAX = 2000;
@@ -67,6 +67,7 @@ export function MakeReport({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const reach = useReach();
 
   if (!hasAudience) {
     return (
@@ -97,32 +98,27 @@ export function MakeReport({
     e.preventDefault();
     setError(null);
     startTransition(async () => {
-      try {
-        const r = await makeReportAction({
+      const r = await reach(() =>
+        makeReportAction({
           clientId,
           month,
           locale,
           projectIds: tickedProjects.map((p) => p.id),
           summary,
           comingNext,
-        });
-        if (!r.ok) {
-          setError(r.message);
-          return;
-        }
-        toast.success(r.value.replaced > 0 ? t("doneReplaced") : t("done"));
-        setSummary("");
-        setComingNext("");
-        setMonth(latestMonth);
-        setLocale(defaultLocale);
-        setUnticked(new Set());
-        router.refresh();
-      } catch (err) {
-        // A redirect (an expired session, a step-up) rejects the action's
-        // promise and then navigates by itself: let it pass silently.
-        if (isActionRedirect(err)) return;
-        setError(t("failed"));
+        }),
+      );
+      if (!r.ok) {
+        setError(r.message);
+        return;
       }
+      toast.success(r.value.replaced > 0 ? t("doneReplaced") : t("done"));
+      setSummary("");
+      setComingNext("");
+      setMonth(latestMonth);
+      setLocale(defaultLocale);
+      setUnticked(new Set());
+      router.refresh();
     });
   };
 

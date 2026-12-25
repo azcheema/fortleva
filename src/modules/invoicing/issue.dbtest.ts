@@ -681,7 +681,7 @@ describe("the client's invoice language (C76 (e))", () => {
   it("a value from before it was a choice does not refuse the card's other edits; a new one must be sv or en", async () => {
     await f.platform.client.update({ where: { id: us }, data: { invoiceLocale: "en-US" } });
     try {
-      // The card posts every field: the old value comes back with the edit.
+      // A caller may still send the old value along with its edit.
       expect(await outcome(updateClient(admin(), us, { city: "Cambridge", invoiceLocale: "en-US" }))).toBe("ok");
       expect(await outcome(updateClient(admin(), us, { invoiceLocale: "de" }))).toBe("INVALID_INPUT");
       expect(await outcome(updateClient(admin(), us, { invoiceLocale: "sv" }))).toBe("ok");

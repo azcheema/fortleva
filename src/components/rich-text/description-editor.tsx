@@ -7,11 +7,15 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import type { KeptText } from "@/components/kept-text";
+import type { Unreached } from "@/components/use-reach";
 import { VisibilityBadge } from "@/components/visibility-badge";
 import { checklistTargetAt, nodePosition } from "@/lib/rich-text/checklist";
 import { descriptionExtensions } from "@/lib/rich-text/extensions";
+import { withLastLine } from "@/lib/rich-text/last-line";
+import { sameContent } from "@/lib/same-content";
 import { cn } from "@/lib/utils";
-import type { ActionResult } from "@/lib/server-actions";
+import type { ActionResult, DomainMessageKey } from "@/lib/server-actions";
 import { MAX_TITLE_LENGTH } from "@/lib/work-view";
 
 import { EditorToolbar, markStates, toolbarMarks, type MarkKey } from "./editor-toolbar";
@@ -105,9 +109,24 @@ export type ChecklistConvert = {
  *  • The whole component is keyed by item id at the call site, so a panel
  *    reused for a DIFFERENT task can never carry the old task's text into
  *    the new one.
+ *
+ * AND THE LAST SAVE HAS NOBODY WATCHING IT: it leaves as the panel closes. If
+ * it does not go through the member is told, wherever they are by then, and
+ * the text waits in this tab's memory (`kept`) for the task's next opening —
+ * where it stands as unsaved, and saves itself like anything typed there. That
+ * is said only to somebody who can still write there when they come back.
  */
 
-type SaveResult = ActionResult<{ checklistTotal: number; checklistDone: number; token: string }>;
+type SaveResult = ActionResult<{ checklistTotal: number; checklistDone: number; token: string }> | Unreached;
+
+/** Refused because the field is not theirs to write in any more — not for what the text is. */
+const NOT_THEIRS: readonly unknown[] = [
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "NOT_ENTITLED",
+  "FEATURE_DISABLED",
+  "DISABLED_BY_TENANT",
+] satisfies DomainMessageKey[];
 
 const EMPTY = { type: "doc", content: [{ type: "paragraph" }] } as const;
 const IDLE_MS = 2000;
@@ -119,6 +138,8 @@ export function DescriptionEditor({
   editable,
   save,
   convert,
+  kept,
+  name,
 }: {
   doc: unknown;
   token: string;
@@ -127,12 +148,19 @@ export function DescriptionEditor({
   save: (doc: unknown, baseToken: string) => Promise<SaveResult>;
   /** REQUIRED — `null` is a real value: `⌘⇧O` is not offered here. */
   convert: ChecklistConvert | null;
+  /** Where the text waits when the closing save does not go through. A new `turn` puts its `words` back in the field. */
+  kept: Pick<KeptText<unknown>, "words" | "turn" | "keep" | "drop">;
+  /** "ACME-12" — what the sentence about that save calls the task. */
+  name: string;
 }) {
   const t = useTranslations("projects.item.description");
   // The toolbar's words are shared with the comment editor (`richText`).
   const tRich = useTranslations("richText");
   const [, startTransition] = useTransition();
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  /** What the last closing save could not deliver — never put in a field that cannot save it. */
+  const [restored] = useState(() => (editable ? kept.words : null));
+  const [content] = useState(() => withLastLine(restored ?? doc) ?? EMPTY);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">(restored === null ? "idle" : "failed");
   /** What `⌘⇧O` last did, for the ear — the eye sees the line go. */
   const [converted, setConverted] = useState("");
   // Refs, not state: the token is what the NEXT save carries, and a
@@ -145,7 +173,7 @@ export function DescriptionEditor({
    * only marks that value saved when the server confirms it. A save that
    * overlaps fresh typing therefore cannot mark the newer text clean.
    */
-  const editSeqRef = useRef(0);
+  const editSeqRef = useRef(restored === null ? 0 : 1);
   const savedSeqRef = useRef(0);
   /**
    * False while the server has not yet echoed this editor's own last
@@ -154,8 +182,17 @@ export function DescriptionEditor({
    * we just made.
    */
   const caughtUpRef = useRef(true);
-  /** One save at a time — see `commit`. */
-  const inFlightRef = useRef(false);
+  /**
+   * What the last save carried, when nobody answered it. It may be stored, and
+   * then the token here is one behind: every later save would be refused as
+   * somebody else's. Sent once more before the next one, it is a yes either way
+   * and brings the right token (`updateItemDescription`).
+   */
+  const unheardRef = useRef<unknown>(null);
+  /** The save on its way, settled once it is answered: one at a time — see `commit`. */
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  /** The panel has closed: what is left to say belongs to the closing save. */
+  const closedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** One conversion in flight at a time — checked before anything else happens. */
   const convertingRef = useRef(false);
@@ -209,7 +246,7 @@ export function DescriptionEditor({
       // eslint-disable-next-line react-hooks/refs
       ConvertChecklistItem.configure({ onConvert: () => convertRef.current() }),
     ],
-    content: (doc as object | null) ?? EMPTY,
+    content,
     editable,
     // SSR: render nothing on the server rather than a mismatched tree.
     immediatelyRender: false,
@@ -241,10 +278,43 @@ export function DescriptionEditor({
    */
   const payload = (): unknown => JSON.parse(JSON.stringify(editor!.getJSON()));
 
+  const sendOne = async (json: unknown): Promise<SaveResult> => {
+    unheardRef.current = json;
+    const result = await save(json, tokenRef.current);
+    if (!("unreached" in result)) unheardRef.current = null;
+    if (result.ok) {
+      tokenRef.current = result.value.token;
+      caughtUpRef.current = false;
+    }
+    return result;
+  };
+
+  /** Send one document, and settle what a yes changes. */
+  const send = async (json: unknown, seq: number): Promise<SaveResult> => {
+    const unheard = unheardRef.current;
+    if (unheard !== null && !sameContent(unheard, json)) {
+      const first = await sendOne(unheard);
+      if (!first.ok) return first;
+    }
+    const result = await sendOne(json);
+    if (result.ok) {
+      // Only the edit this save CARRIED is clean.
+      savedSeqRef.current = seq;
+      kept.drop();
+    }
+    return result;
+  };
+
   /** So a save that completes can start the one the typing behind it needs. */
   const commitRef = useRef<() => void>(() => {});
+  const commitSoon = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    // Through the ref: `commit` is a new function after every refresh of the
+    // page behind the panel, and the timer must outlive that.
+    timerRef.current = setTimeout(() => commitRef.current(), IDLE_MS);
+  }, []);
 
-  const commit = useCallback(() => {
+  const commit = () => {
     if (!editor || editSeqRef.current === savedSeqRef.current) return;
     // ONE save at a time. Two overlapping saves would carry the SAME base
     // token — the field is still dirty until the first lands — so the
@@ -253,13 +323,14 @@ export function DescriptionEditor({
     // A blur two seconds into a save is the ordinary way to hit it.
     if (inFlightRef.current) return;
     const seq = editSeqRef.current;
-    const base = tokenRef.current;
     const json = payload();
-    inFlightRef.current = true;
     setStatus("saving");
-    startTransition(async () => {
+    // Never in a transition: React holds every other one, the panel's closing
+    // among them, until an async one is answered.
+    inFlightRef.current = (async () => {
       try {
-        const result = await save(json, base);
+        const result = await send(json, seq);
+        if (closedRef.current) return;
         if (!result.ok) {
           // The words stay on screen and the field stays DIRTY, so
           // nothing can replace them (standing trap). No retry loop: the
@@ -268,34 +339,26 @@ export function DescriptionEditor({
           toast.error(result.message);
           return;
         }
-        tokenRef.current = result.value.token;
-        caughtUpRef.current = false;
-        // Only the edit this save CARRIED is clean.
-        savedSeqRef.current = seq;
         const stillTyping = editSeqRef.current !== seq;
         setStatus(stillTyping ? "idle" : "saved");
         // Whatever was typed while this was in flight never got a commit
         // of its own (the guard above turned it away), so start its one.
-        if (stillTyping) {
-          if (timerRef.current) clearTimeout(timerRef.current);
-          timerRef.current = setTimeout(() => commitRef.current(), IDLE_MS);
-        }
+        if (stillTyping) commitSoon();
       } catch {
         // A rethrown server error or a dropped connection. Same rule: the
         // text is still the member's, and it is still unsaved.
+        if (closedRef.current) return;
         setStatus("failed");
         toast.error(t("saveFailed"));
       } finally {
-        inFlightRef.current = false;
+        inFlightRef.current = null;
       }
-    });
-    // `payload` closes over `editor`, which is already a dependency.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, save, t]);
+    })();
+  };
 
   useEffect(() => {
     commitRef.current = commit;
-  }, [commit]);
+  });
 
   /**
    * `⌘⇧O`: the focused checklist item becomes a subtask.
@@ -450,21 +513,36 @@ export function DescriptionEditor({
     const onUpdate = () => {
       editSeqRef.current += 1;
       setStatus("idle");
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(commit, IDLE_MS);
+      commitSoon();
     };
     const onBlur = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
-      commit();
+      commitRef.current();
     };
     editor.on("update", onUpdate);
     editor.on("blur", onBlur);
     return () => {
       editor.off("update", onUpdate);
       editor.off("blur", onBlur);
-      if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [editor, commit]);
+  }, [editor, commitSoon]);
+
+  // Text the last closing save could not deliver saves itself like anything
+  // typed here.
+  const saveRestored = restored !== null;
+  useEffect(() => {
+    if (editor && saveRestored) commitSoon();
+  }, [editor, saveRestored, commitSoon]);
+
+  // "Put my text back", over a version saved since: an edit like any other, so
+  // it saves itself too, and undo brings back what was here. Never by starting
+  // the editor again: the new one would not know of a save on its way.
+  const turnRef = useRef(kept.turn);
+  useEffect(() => {
+    if (!editor || turnRef.current === kept.turn) return;
+    turnRef.current = kept.turn;
+    if (kept.words !== null) editor.chain().setContent(kept.words as object, { emitUpdate: true }).focus("end").run();
+  }, [editor, kept.turn, kept.words]);
 
   /**
    * Unmount is a save point, not a discard. Closing the side-peek with
@@ -476,25 +554,54 @@ export function DescriptionEditor({
   const flushRef = useRef<() => void>(() => {});
   useEffect(() => {
     flushRef.current = () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
       if (!editor || editSeqRef.current === savedSeqRef.current) return;
-      // A save already on its way carries this editor's only valid base
-      // token, so a second one here could only be refused. Let it land.
-      if (inFlightRef.current) return;
-      // Deliberately not through the transition: this component is going
-      // away, so there is no state left to settle — only the request.
-      void save(payload(), tokenRef.current).catch(() => {});
+      const json = payload();
+      const seq = editSeqRef.current;
+      const before = inFlightRef.current;
+      // Closed by signing out, or by the next person's page: the request would
+      // leave in their name, so nothing is sent.
+      if (!kept.keep(json, tokenRef.current)) return;
+      // Nor do the words wait while they are on their way: a panel opened again
+      // before the answer would start from them as unsaved.
+      kept.drop();
+      // This component is going away, so there is no state left to settle —
+      // only the request.
+      inFlightRef.current = (async () => {
+        // A save already on its way carries this editor's only valid base
+        // token, so a second one beside it could only be refused. This one
+        // waits, and is not needed if that one carried the last keystroke.
+        await before;
+        const result = savedSeqRef.current === seq ? null : await send(json, seq).catch(() => ({ ok: false as const, message: undefined, code: undefined }));
+        inFlightRef.current = null;
+        if (result === null || result.ok) return;
+        // Signed out meanwhile: nothing is kept, and whoever is next is told nothing.
+        if (!kept.keep(json, tokenRef.current)) return;
+        const { code } = result;
+        if (code === "STALE_DESCRIPTION") toast.error(t("closedStale", { key: name }));
+        else {
+          const said = "unreached" in result ? "closedUnheard" : NOT_THEIRS.includes(code) ? "closedRefused" : "closedUnsaved";
+          toast.error(t(said, { key: name }), { description: result.message });
+        }
+      })();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, save]);
-  useEffect(() => () => flushRef.current(), []);
+  });
+  useEffect(() => {
+    closedRef.current = false;
+    return () => {
+      closedRef.current = true;
+      flushRef.current();
+    };
+  }, []);
 
   /**
    * Permission is a prop, and Tiptap reads `editable` only when it builds
    * the editor — so without this a member who loses `work_item:edit`
-   * mid-session keeps a writable surface under a hidden toolbar.
+   * mid-session keeps a writable surface under a hidden toolbar. No update is
+   * emitted: it would count as typing.
    */
   useEffect(() => {
-    if (editor && editor.isEditable !== editable) editor.setEditable(editable);
+    if (editor && editor.isEditable !== editable) editor.setEditable(editable, false);
   }, [editor, editable]);
 
   // The panel re-renders on every poll tick. Take the server's document

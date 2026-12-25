@@ -1,9 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
 
 import { AutoForm } from "@/components/auto-form";
 import { Field } from "@/components/semantic";
@@ -12,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
+import { useRun } from "@/components/use-run";
 import { LOCALES } from "@/i18n/config";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,9 +29,8 @@ import { setModuleEnabledAction, updatePreferencesAction } from "./actions";
 /**
  * Language, time zone and the week — the settings that change how
  * every date on every page reads. Each field auto-saves on change
- * (UI.md §5.10); the action writes only the fields the form carries,
- * which is what lets the page split into two cards without either half
- * clobbering the other.
+ * (UI.md §5.10) and a save carries that field alone, so neither the two
+ * cards nor two fields of one can clobber each other.
  */
 export function RegionalPreferencesForm({
   prefs,
@@ -88,7 +85,6 @@ export function RegionalPreferencesForm({
           </NativeSelect>
         </Field>
         <div className="flex items-center gap-2">
-          <input type="hidden" name="showIsoWeekMarker" value="1" />
           {/* Native, not Radix: <AutoForm> saves on a real change event. */}
           <NativeCheckbox
             id="p-iso"
@@ -173,23 +169,7 @@ export function ModuleToggles({
   canManage: boolean;
 }) {
   const t = useTranslations("settings.preferences");
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [state, setState] = useState(prefs.modules);
-
-  const flip = (module: ToggleableModule, enabled: boolean) => {
-    setState((s) => ({ ...s, [module]: enabled }));
-    startTransition(async () => {
-      const r = await setModuleEnabledAction({ module, enabled });
-      if (!r.ok) {
-        setState((s) => ({ ...s, [module]: !enabled }));
-        toast.error(r.message);
-        return;
-      }
-      toast.success(r.message);
-      router.refresh();
-    });
-  };
+  const { pending, run } = useRun();
 
   return (
     <ul className="flex flex-col divide-y divide-border">
@@ -214,9 +194,9 @@ export function ModuleToggles({
           <Switch
             id={`mod-${m}`}
             aria-describedby={`mod-${m}-hint`}
-            checked={state[m]}
+            checked={prefs.modules[m]}
             disabled={!canManage || pending}
-            onCheckedChange={(v) => flip(m, v)}
+            onCheckedChange={(enabled) => void run(() => setModuleEnabledAction({ module: m, enabled }))}
             className="mt-1 data-checked:bg-(--tone-neutral-line)"
           />
         </li>
@@ -229,15 +209,13 @@ export function ModuleToggles({
  * 2T — the time module's knobs (PLAN.md Phase 2T "Preferences";
  * DATA_MODEL.md §6.15): shifts on/off, overlap policy (allow + flag by
  * default; blocking is the opt-in), ad-hoc entries, entries without a
- * task, the auto-stop and nudge bounds. Checkboxes carry a hidden marker
- * so "unchecked" posts as a real value.
+ * task, the auto-stop and nudge bounds.
  */
 export function TimePreferencesForm({ prefs, editable }: { prefs: TenantPreferences; editable: boolean }) {
   const t = useTranslations("settings.preferences.time");
   const ro = !editable;
   const toggle = (name: keyof TenantPreferences["time"], checked: boolean, label: string, hint: string) => (
     <div className="flex items-start gap-2">
-      <input type="hidden" name={`time.${name}Marker`} value="1" />
       <NativeCheckbox id={`p-time-${name}`} name={`time.${name}`} defaultChecked={checked} disabled={ro} className="mt-0.5" />
       <div className="flex flex-col">
         <Label htmlFor={`p-time-${name}`}>{label}</Label>
@@ -277,16 +255,14 @@ export function TimePreferencesForm({ prefs, editable }: { prefs: TenantPreferen
 /**
  * Phase 5 slice 101 — mail to the workspace's CLIENTS (founder decision C69
  * (d)): the weekly summary each person with portal access gets on Monday
- * morning, ON by default. One checkbox with the time form's hidden marker, so
- * "unchecked" posts as a real value. Off stops every client's summary; it
- * cannot start one a person stopped themselves (`src/notify/client-summary.ts`).
+ * morning, ON by default. Off stops every client's summary; it cannot start
+ * one a person stopped themselves (`src/notify/client-summary.ts`).
  */
 export function ClientMailPreferencesForm({ prefs, editable }: { prefs: TenantPreferences; editable: boolean }) {
   const t = useTranslations("settings.preferences.clientMail");
   return (
     <AutoForm action={updatePreferencesAction} className="flex flex-col gap-4">
       <div className="flex items-start gap-2">
-        <input type="hidden" name="mail.clientSummaryMarker" value="1" />
         <NativeCheckbox
           id="p-mail-clientSummary"
           name="mail.clientSummary"
@@ -305,15 +281,13 @@ export function ClientMailPreferencesForm({ prefs, editable }: { prefs: TenantPr
 
 /**
  * Phase 7 slice 120 — the monthly reports Fortleva drafts by itself (founder
- * decision C96 (b)): ON by default, one workspace switch. The mail form's
- * hidden-marker convention, so "unchecked" posts as a real value.
+ * decision C96 (b)): ON by default, one workspace switch.
  */
 export function ReportPreferencesForm({ prefs, editable }: { prefs: TenantPreferences; editable: boolean }) {
   const t = useTranslations("settings.preferences.reports");
   return (
     <AutoForm action={updatePreferencesAction} className="flex flex-col gap-4">
       <div className="flex items-start gap-2">
-        <input type="hidden" name="reports.draftMonthlyMarker" value="1" />
         <NativeCheckbox
           id="p-reports-draftMonthly"
           name="reports.draftMonthly"
@@ -334,14 +308,13 @@ export function ReportPreferencesForm({ prefs, editable }: { prefs: TenantPrefer
 /**
  * Phase 6 slice 121 — the getting-started list on Home (founder decision
  * C97 (d)): ON by default; the card's own Hide turns it off, and this is
- * where it comes back. The same hidden-marker convention as the cards above.
+ * where it comes back.
  */
 export function OnboardingPreferencesForm({ prefs, editable }: { prefs: TenantPreferences; editable: boolean }) {
   const t = useTranslations("settings.preferences.onboarding");
   return (
     <AutoForm action={updatePreferencesAction} className="flex flex-col gap-4">
       <div className="flex items-start gap-2">
-        <input type="hidden" name="onboarding.checklistMarker" value="1" />
         <NativeCheckbox
           id="p-onboarding-checklist"
           name="onboarding.checklist"

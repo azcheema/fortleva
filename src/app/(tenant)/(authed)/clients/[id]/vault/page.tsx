@@ -9,7 +9,7 @@ import { clientSurface, clientWhere, projectWhere } from "@/app/(tenant)/(authed
 import { NoRevealLine, openVaultPage, rowAbilitiesOf, VaultList } from "@/app/(tenant)/(authed)/vault/vault-page";
 import { EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { VaultLockTimer } from "@/components/vault/vault-lock-timer";
+import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import { CREDENTIAL_TYPES, listCredentials, listLoginAsks, loginAskTargets, SECRET_FIELDS } from "@/modules/vault";
 
 import { loadClient } from "../data";
@@ -21,7 +21,7 @@ import { loadClient } from "../data";
  * `credential:view` (the client loader's cap); what it shows is the vault
  * module's own answer, through `openVaultPage` — the door until the member
  * has a fresh factor, then the list with its lock time, and at that time
- * the page refreshes into the door again. The list is every login of the
+ * the list goes and the page is read into the door again. The list is every login of the
  * client the member's scope reaches: its client-level ones for a member
  * assigned to it directly, and each reachable project's, badged with the
  * project's key.
@@ -65,56 +65,61 @@ export default async function ClientVaultPage({ params }: { params: Promise<{ id
         ];
   const canAdd = open.can.create && where.length > 0;
   const can = rowAbilitiesOf(open);
+  const until = { locksAt: open.locksAt.toISOString(), msLeft };
 
   return (
     <div className="flex flex-col gap-6">
       <SectionCard
         title={t("list.title")}
         description={t("list.logged")}
-        actions={<VaultLockTimer locksAt={open.locksAt.toISOString()} msLeft={msLeft} />}
+        actions={<VaultLockTimer {...until} locked={t("lock.locked")} />}
         contentClassName="p-0"
       >
-        {credentials.length === 0 ? (
-          <div className="px-4">
-            {canAdd ? (
-              <EmptyState
-                variant="empty"
-                icon={KeyRoundIcon}
-                title={t("client.empty")}
-                body={t("client.emptyDescription")}
-                action={
-                  <Button asChild size="sm">
-                    <Link href="#new-credential">
-                      <PlusIcon />
-                      {t("add.title")}
-                    </Link>
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                variant="forbidden"
-                icon={KeyRoundIcon}
-                title={t("client.emptyReadOnly")}
-                body={t("client.emptyReadOnlyDescription")}
-              />
-            )}
-          </div>
-        ) : (
-          <>
-            <NoRevealLine can={can} />
-            <VaultList surface={surface} items={credentials} can={can} showProject />
-          </>
-        )}
+        <WhileVaultOpen {...until}>
+          {credentials.length === 0 ? (
+            <div className="px-4">
+              {canAdd ? (
+                <EmptyState
+                  variant="empty"
+                  icon={KeyRoundIcon}
+                  title={t("client.empty")}
+                  body={t("client.emptyDescription")}
+                  action={
+                    <Button asChild size="sm">
+                      <Link href="#new-credential">
+                        <PlusIcon />
+                        {t("add.title")}
+                      </Link>
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  variant="forbidden"
+                  icon={KeyRoundIcon}
+                  title={t("client.emptyReadOnly")}
+                  body={t("client.emptyReadOnlyDescription")}
+                />
+              )}
+            </div>
+          ) : (
+            <>
+              <NoRevealLine can={can} />
+              <VaultList surface={surface} items={credentials} can={can} showProject />
+            </>
+          )}
+        </WhileVaultOpen>
       </SectionCard>
 
-      <LoginAsksSection surface={surface} clientId={client.id} clientName={client.name} asks={asks} targets={targets} />
+      <WhileVaultOpen {...until}>
+        <LoginAsksSection surface={surface} clientId={client.id} clientName={client.name} asks={asks} targets={targets} />
 
-      {canAdd ? (
-        <SectionCard id="new-credential" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
-          <AddCredentialForm surface={surface} where={where} types={CREDENTIAL_TYPES} fieldsByType={SECRET_FIELDS} />
-        </SectionCard>
-      ) : null}
+        {canAdd ? (
+          <SectionCard id="new-credential" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
+            <AddCredentialForm surface={surface} where={where} types={CREDENTIAL_TYPES} fieldsByType={SECRET_FIELDS} />
+          </SectionCard>
+        ) : null}
+      </WhileVaultOpen>
     </div>
   );
 }

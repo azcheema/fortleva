@@ -7,6 +7,8 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useReach } from "@/components/use-reach";
+import { isActionRedirect } from "@/lib/action-redirect";
 import { base64UrlToBytes, endpointHashOf, madeWithKey, pushSupport } from "@/push/browser";
 
 import { registerPushDeviceAction, removePushDeviceAction } from "./push-actions";
@@ -41,12 +43,6 @@ export type PushDeviceView = {
 };
 
 type BrowserState = "checking" | "unavailable" | "unsupported" | "ios-install" | "blocked" | "off" | "on";
-
-/** Next's redirect from a server action (a signed-out session) rejects the call — never a failure to report. */
-const isRedirect = (e: unknown): boolean => {
-  const digest = typeof e === "object" && e !== null ? (e as { digest?: unknown }).digest : undefined;
-  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
-};
 
 /**
  * The worker's registration — waiting a moment for one. `PwaRegister` (in the
@@ -92,6 +88,7 @@ export function PushDevices({
 }) {
   const t = useTranslations("settings.notifications.push");
   const router = useRouter();
+  const reach = useReach();
   const [browser, setBrowser] = useState<{ state: BrowserState; hash: string | null }>({ state: "checking", hash: null });
   const [busy, setBusy] = useState(false);
   /**
@@ -148,7 +145,8 @@ export function PushDevices({
         userVisibleOnly: true,
         applicationServerKey: base64UrlToBytes(vapidPublicKey),
       });
-      const r = await registerPushDeviceAction(subscription.toJSON());
+      const sent = subscription.toJSON();
+      const r = await reach(() => registerPushDeviceAction(sent));
       if (!r.ok) {
         toast.error(r.message);
         return;
@@ -159,7 +157,7 @@ export function PushDevices({
       toast.success(t("turnedOn"));
       router.refresh();
     } catch (e) {
-      if (isRedirect(e)) return;
+      if (isActionRedirect(e)) return;
       toast.error(t("failed"));
     } finally {
       setBusy(false);
@@ -169,7 +167,7 @@ export function PushDevices({
   const remove = async (row: PushDeviceView): Promise<void> => {
     setBusy(true);
     try {
-      const r = await removePushDeviceAction(row.id);
+      const r = await reach(() => removePushDeviceAction(row.id));
       if (!r.ok) {
         toast.error(r.message);
         return;
@@ -190,7 +188,7 @@ export function PushDevices({
       }
       router.refresh();
     } catch (e) {
-      if (isRedirect(e)) return;
+      if (isActionRedirect(e)) return;
       toast.error(t("failed"));
     } finally {
       setBusy(false);

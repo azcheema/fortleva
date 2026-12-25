@@ -2,24 +2,19 @@
 
 import { PlusIcon, TagIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useTransition } from "react";
-import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { DataTable, Disclosure, EmptyState, Field, FormMessage, InlineEdit, RowActions, type RowAction } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useFormAction } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
 
-import {
-  createWorkTypeAction,
-  setWorkTypeArchivedAction,
-  updateWorkTypeAction,
-  type TimeSettingsFormState,
-} from "./actions";
+import { createWorkTypeAction, setWorkTypeArchivedAction, updateWorkTypeAction } from "./actions";
 
 /**
  * Work types (DATA_MODEL.md §6.15 D5): a tenant-editable lookup, never
@@ -42,8 +37,7 @@ const choiceOf = (v: boolean | null): BillableChoice => (v === null ? "inherit" 
 export function WorkTypesTable({ rows, canManage }: { rows: WorkTypeRowView[]; canManage: boolean }) {
   const t = useTranslations("settings.time.workTypes");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [, start] = useTransition();
+  const { run } = useRun();
   const live = rows.filter((r) => !r.archived);
   const archived = rows.filter((r) => r.archived);
 
@@ -54,12 +48,7 @@ export function WorkTypesTable({ rows, canManage }: { rows: WorkTypeRowView[]; c
   ];
 
   const setArchived = (row: WorkTypeRowView, value: boolean) =>
-    start(async () => {
-      const r = await setWorkTypeArchivedAction({ id: row.id, archived: value });
-      if (r.ok) toast.success(r.message);
-      else toast.error(r.message);
-      router.refresh();
-    });
+    run(() => setWorkTypeArchivedAction({ id: row.id, archived: value }));
 
   const actionsFor = (row: WorkTypeRowView): RowAction[] =>
     canManage
@@ -174,15 +163,15 @@ export function WorkTypesTable({ rows, canManage }: { rows: WorkTypeRowView[]; c
 
 export function CreateWorkTypeForm() {
   const t = useTranslations("settings.time.workTypes");
-  const [state, action, pending] = useActionState<TimeSettingsFormState, FormData>(createWorkTypeAction, null);
+  const [state, action, pending] = useFormAction(createWorkTypeAction);
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="work-type-form">
+    <ActionForm action={action} answer={state} saved="clear" className="flex flex-col gap-4" data-testid="work-type-form">
       <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
         <Field htmlFor="work-type-name" label={t("add.name")} required>
-          <Input id="work-type-name" name="name" required maxLength={80} data-testid="work-type-name" />
+          <Input id="work-type-name" name="name" required maxLength={80} disabled={pending} data-testid="work-type-name" />
         </Field>
         <Field htmlFor="work-type-billable" label={t("add.defaultBillable")}>
-          <NativeSelect id="work-type-billable" name="defaultBillable" defaultValue="inherit">
+          <NativeSelect id="work-type-billable" name="defaultBillable" defaultValue="inherit" disabled={pending}>
             <option value="inherit">{t("billable.inherit")}</option>
             <option value="yes">{t("billable.yes")}</option>
             <option value="no">{t("billable.no")}</option>
@@ -196,6 +185,6 @@ export function CreateWorkTypeForm() {
         </Button>
         <FormMessage state={state} className="text-xs" />
       </div>
-    </form>
+    </ActionForm>
   );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getLocale } from "next-intl/server";
 
 import { requireMemberSession } from "@/auth/session";
+import { KeptTextOwner } from "@/components/kept-text";
 import { AppShell } from "@/components/shell/app-shell";
 import { PwaRegister } from "@/components/shell/pwa-register";
 import { withTenant } from "@/db";
@@ -138,7 +139,9 @@ export default async function AuthedLayout({ children }: { children: React.React
       savedViews={savedViews}
     >
       <PwaRegister vapidPublicKey={serverVapidPublicKey()} sessionId={session.session.id} onResume={resumePushDevicesAction} />
-      {children}
+      <KeptTextOwner id={membership ? `${membership.tenantId}/${membership.memberId}` : null} person={session.user.id}>
+        {children}
+      </KeptTextOwner>
     </AppShell>
   );
 }

@@ -1,6 +1,7 @@
 import { DownloadIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { DownloadForm } from "@/components/download-form";
 import { Button } from "@/components/ui/button";
 import { PORTAL_DOCUMENT_KINDS, type PortalDocument } from "@/documents/portal";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -48,7 +49,7 @@ export function PortalFileList({
   returnTo,
 }: {
   documents: readonly PortalDocument[];
-  /** Where a refused download lands, with `?error=` — the page this list is on. */
+  /** The page this list is on: where a download refused before the page's script ran lands, with `?error=`. */
   returnTo: string;
 }) {
   const t = useTranslations("portal.files");
@@ -105,14 +106,14 @@ export function PortalFileList({
                     </span>
                   ) : null}
                 </span>
-                <form action={downloadDocumentAction} className="shrink-0">
+                <DownloadForm action={downloadDocumentAction} says="here">
                   <input type="hidden" name="documentId" value={d.id} />
                   <input type="hidden" name="returnTo" value={returnTo} />
                   <Button type="submit" variant="outline" size="sm" aria-label={t("downloadName", { name: d.name })}>
                     <DownloadIcon aria-hidden="true" />
                     {t("download")}
                   </Button>
-                </form>
+                </DownloadForm>
               </li>
             ))}
           </ul>

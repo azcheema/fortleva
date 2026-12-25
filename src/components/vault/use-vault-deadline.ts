@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 /** A second's grace keeps the expiry just past the server's own edge. */
 const GRACE_MS = 1000;
@@ -29,12 +29,16 @@ export function tightestDeadline(existing: number | undefined, now: number, msLe
   return Math.min(existing ?? Number.POSITIVE_INFINITY, now + Math.max(0, msLeft));
 }
 
+/** One window of an open vault: when it ends, and how long that is, on the server's clock. */
+export type VaultWindow = { readonly locksAt: string; readonly msLeft: number };
+
 /**
  * THE ONE RULE FOR "THE OPEN VAULT ENDS NOW" on a surface that shows
- * something only an open vault may (C52 (a)): `VaultLockTimer` on every
- * vault page, the portal's Logins page and `/search` over a login, and
- * ⌘K's login rows (slice 97's reviews — the palette first had a bare
- * timeout, which a sleeping laptop delays by however long it slept).
+ * something only an open vault may (C52 (a)): `VaultLockTimer` and
+ * `WhileVaultOpen` on every vault page, the portal's Logins page and
+ * `/search` over a login, and ⌘K's login rows (slice 97's reviews — the
+ * palette first had a bare timeout, which a sleeping laptop delays by
+ * however long it slept).
  *
  * `span` names one window: `key` identifies it — its LOCK INSTANT, the same
  * key on every surface, so one window has one deadline (the palette first
@@ -47,11 +51,12 @@ export function tightestDeadline(existing: number | undefined, now: number, msLe
  * — focus, a visible tab, a page restored from the back/forward cache —
  * and `onExpire(key)` runs once per ARMING, told which window ended; a
  * surface armed again for a window already past fires at once. `null`
- * arms nothing.
+ * arms nothing. `afterMs` moves the moment, by the same clock.
  */
 export function useVaultDeadline(
   span: { key: string; msLeft: number } | null,
   onExpire: (key: string) => void,
+  afterMs = 0,
 ): void {
   const expire = useEffectEvent(onExpire);
   const key = span?.key ?? null;
@@ -61,7 +66,7 @@ export function useVaultDeadline(
     if (key === null) return;
     const deadline = tightestDeadline(deadlines.get(key), Date.now(), msLeft);
     deadlines.set(key, deadline);
-    const at = deadline + GRACE_MS;
+    const at = deadline + GRACE_MS + afterMs;
     let done = false;
     const check = () => {
       if (done || Date.now() < at) return;
@@ -84,5 +89,12 @@ export function useVaultDeadline(
       window.removeEventListener("pageshow", check);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [key, msLeft]);
+  }, [key, msLeft, afterMs]);
+}
+
+/** Whether that window ended, `afterMs` ago or longer. */
+export function useVaultEnded({ locksAt, msLeft }: VaultWindow, afterMs = 0): boolean {
+  const [ended, setEnded] = useState<string | null>(null);
+  useVaultDeadline({ key: locksAt, msLeft }, setEnded, afterMs);
+  return ended === locksAt;
 }

@@ -269,7 +269,7 @@ async function lockComment(
   tx: TenantDb,
   tenantId: string,
   commentId: string,
-): Promise<LiveComment & { hasMention: boolean }> {
+): Promise<LiveComment & { editedAt: Date | null; hasMention: boolean }> {
   // `has_mention` is the database guard's own test (20261029090000), read
   // off the version this lock holds — so a raise decides on the body it
   // would raise, not on one a moment older.
@@ -280,10 +280,11 @@ async function lockComment(
       author_member_id: string | null;
       author_contact_id: string | null;
       visibility: "INTERNAL" | "CLIENT_VISIBLE";
+      edited_at: Date | null;
       has_mention: boolean;
     }[]
   >`
-    SELECT id, subject_id, author_member_id, author_contact_id, visibility,
+    SELECT id, subject_id, author_member_id, author_contact_id, visibility, edited_at,
            jsonb_path_exists(body, '$.** ? (@.type == "mention")') AS has_mention
       FROM comment
      WHERE tenant_id = ${tenantId} AND id = ${commentId}
@@ -297,6 +298,7 @@ async function lockComment(
     authorMemberId: row!.author_member_id,
     authorContactId: row!.author_contact_id,
     visibility: row!.visibility,
+    editedAt: row!.edited_at,
     hasMention: row!.has_mention,
   };
 }
@@ -352,7 +354,10 @@ export async function createComment(
   );
 }
 
-export type CommentEdited = { id: string; editedAt: Date };
+export type CommentEdited = { id: string; editedAt: Date | null };
+
+/** The comment an edit was typed over: this text (by when it was last edited), for these readers. */
+export type CommentSeen = { visibility: "INTERNAL" | "CLIENT_VISIBLE"; editedAt: Date | null };
 
 /**
  * Replace a comment's body. Own words under `comment:create` (routine:
@@ -362,11 +367,15 @@ export type CommentEdited = { id: string; editedAt: Date };
  * only the people ADDED are checked and told (one mentioned before and
  * gone since stays in the text — an edit must not fail because a
  * colleague left), and the removed people's rows go.
+ *
+ * Over the comment the member had BEFORE them and no other (`seen`): one shown
+ * to the client meanwhile would carry words written for colleagues there, and
+ * one edited by a colleague would lose theirs. Compared under the row's lock.
  */
 export async function updateComment(
   ctx: WorkCtx,
   commentId: string,
-  input: { doc: unknown },
+  input: { doc: unknown; seen: CommentSeen },
 ): Promise<CommentEdited> {
   const body = normalizeComment(input.doc);
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
@@ -384,6 +393,16 @@ export async function updateComment(
       // this writer never harms it and must not wait behind its lever.
       const item = await loadItemInScope(tx, ctx, probe.subjectId, { lock: false });
       const comment = await lockComment(tx, ctx.tenantId, commentId);
+      const { seen } = input;
+      if (comment.visibility !== seen.visibility || comment.editedAt?.getTime() !== seen.editedAt?.getTime()) {
+        // The same words, sent again after an answer that never came, are
+        // already here. Nothing is written, so nobody new reads anything.
+        const [stored] = await tx.$queryRaw<{ same: boolean }[]>`
+          SELECT body = ${JSON.stringify(body.doc)}::jsonb AS same
+            FROM comment WHERE tenant_id = ${ctx.tenantId} AND id = ${comment.id}`;
+        if (!stored?.same) fail("COMMENT_CHANGED");
+        return { id: comment.id, editedAt: comment.editedAt };
+      }
       if (comment.visibility === "CLIENT_VISIBLE" && body.mentions.length > 0) fail("COMMENT_MENTION_VISIBLE");
       const before = await mentionedBy(tx, ctx.tenantId, comment.id);
       const add = body.mentions.filter((id) => !before.has(id));
@@ -405,7 +424,7 @@ export async function updateComment(
           metadata: { workItemId: item.id, projectId: item.projectId, authorMemberId: comment.authorMemberId },
         });
       }
-      return { id: row.id, editedAt: row.editedAt! };
+      return { id: row.id, editedAt: row.editedAt };
     }),
   );
 }
@@ -458,11 +477,16 @@ export type CommentVisibilityCommitted = {
  * first, then the comment (the one order); a flip to INTERNAL locks only
  * the comment and never takes the task's share lock. A contact's own
  * words are never hidden from them here (refused).
+ *
+ * A RAISE IS OF THE TEXT THE MEMBER READ (`seen`): one a colleague has edited
+ * since is refused, or their words for the team would go to the client
+ * unread. To hide a comment is never refused for that.
  */
 export async function setCommentVisibility(
   ctx: WorkCtx,
   commentId: string,
   visibility: "INTERNAL" | "CLIENT_VISIBLE",
+  seen: Pick<CommentSeen, "editedAt">,
 ): Promise<CommentVisibilityCommitted> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
     guarded(async () => {
@@ -488,6 +512,7 @@ export async function setCommentVisibility(
       // A note that names a teammate is never one a client reads (C101 (b));
       // the database's guard refuses it too.
       if (raise && comment.hasMention) fail("COMMENT_HAS_MENTION");
+      if (raise && comment.editedAt?.getTime() !== seen.editedAt?.getTime()) fail("COMMENT_EDITED_SINCE");
       const row = await tx.comment.update({
         where: { id: comment.id },
         data: { visibility },

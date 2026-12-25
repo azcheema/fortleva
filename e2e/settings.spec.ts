@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { isActionPost } from "./fixtures/actions";
 import { readReplyAddressMailLink, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -52,6 +53,11 @@ test.describe("rates (owner)", () => {
     const memberRow = rows.filter({ hasText: "E2E Owner" }).first();
     await expect(memberRow).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(memberRow).toContainText("875");
+    // THE FORM IS READY FOR THE NEXT ONE, AND SAYS WHAT IT WOULD POST. Its
+    // person list used to go back to blank while the form still meant "one
+    // person", and the next rate was saved for nobody — for everybody.
+    await expect(form.locator("#rate-bill-scope")).toHaveValue("TENANT");
+    await expect(form.locator("#rate-bill-member")).toHaveCount(0);
     await expect(memberRow).toHaveAttribute("data-open", "1");
 
     // Close it in place: the row menu → "Close card…" → the date form below the table.
@@ -236,6 +242,45 @@ test.describe("notification settings", () => {
       .toBe(true);
     // Neither form clobbered the other.
     await expect(level(page)).toHaveValue("NONE");
+  });
+
+  test("without a connection a list goes back to what is saved; typed text stays, marked, until it is saved", async ({
+    page,
+    context,
+  }) => {
+    const nobody = page.getByText(/The connection failed before we heard back/).first();
+    await page.goto("/settings/notifications");
+    await expect(level(page)).toHaveValue("PARTICIPATING");
+    await context.setOffline(true);
+    await level(page).selectOption("NONE");
+    await expect(nobody).toBeVisible({ timeout: 20_000 * SLOW });
+    // A list that went on saying "Nothing" would be a setting nobody has.
+    await expect(level(page)).toHaveValue("PARTICIPATING");
+    await context.setOffline(false);
+
+    await page.goto("/settings/preferences");
+    const hours = page.locator("#p-time-autoStopHours");
+    const before = await hours.inputValue();
+    const typed = before === "9" ? "8" : "9";
+    await context.setOffline(true);
+    await hours.fill(typed);
+    await hours.press("Tab");
+    await expect(nobody).toBeVisible({ timeout: 20_000 * SLOW });
+    await expect(hours).toHaveValue(typed);
+    await expect(hours).toHaveAttribute("aria-invalid", "true");
+    await context.setOffline(false);
+    // Enter tries the same words once more.
+    const saved = async (value: string) => {
+      const answered = page.waitForResponse((res) => isActionPost(res.request()));
+      await hours.press("Enter");
+      await answered;
+      await expect(hours).not.toHaveAttribute("aria-invalid", "true");
+      await page.reload();
+      await expect(hours).toHaveValue(value);
+    };
+    await saved(typed);
+    await hours.fill(before);
+    await saved(before);
   });
 });
 

@@ -8,10 +8,12 @@ import { authClient } from "@/auth/client";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useReach } from "@/components/use-reach";
 
 export function ChangePasswordForm() {
   const t = useTranslations("account.password");
   const router = useRouter();
+  const reach = useReach();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; message: string } | null>(null);
@@ -21,14 +23,16 @@ export function ChangePasswordForm() {
     e.preventDefault();
     setBusy(true);
     setMessage(null);
-    const { error } = await authClient.changePassword({
-      currentPassword: current,
-      newPassword: next,
-      revokeOtherSessions: true,
-    });
+    const answer = await reach(() =>
+      authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true }),
+    );
     setBusy(false);
-    if (error) {
-      setMessage({ ok: false, message: error.message ?? t("failed") });
+    if ("unreached" in answer) {
+      setMessage(answer);
+      return;
+    }
+    if (answer.error) {
+      setMessage({ ok: false, message: answer.error.message ?? t("failed") });
       return;
     }
     setCurrent("");

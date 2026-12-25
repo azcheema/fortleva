@@ -14,11 +14,12 @@ import { DomainError, type DomainErrorCode } from "@/lib/domain-error";
 
 export type ActionResult<T = undefined> =
   | { ok: true; value: T }
-  | { ok: false; message: string };
+  /** `code`: which refusal it is, for a surface that has more to do than say so. */
+  | { ok: false; message: string; code?: DomainMessageKey };
 
 /** The {ok, message} shape AutoForm / FormMessage consume. */
 /** `caution`: it worked, but see the message (`caution()` below). */
-export type FormResult = { ok: boolean; message: string; caution?: boolean };
+export type FormResult = { ok: boolean; message: string; caution?: boolean; code?: DomainMessageKey };
 
 type AuthzMessageKey = "FORBIDDEN" | "NOT_FOUND" | "NOT_ENTITLED" | "FEATURE_DISABLED" | "DISABLED_BY_TENANT";
 
@@ -59,9 +60,10 @@ export async function runAction<T>(returnTo: string, fn: () => Promise<T>): Prom
   try {
     return { ok: true, value: await fn() };
   } catch (e) {
-    handleAuthzRedirect(e, returnTo);
+    handleAuthzRedirect(e, returnTo, true);
+    const code = domainMessageKey(e);
     const message = await messageForError(e);
-    if (message) return { ok: false, message };
+    if (code && message) return { ok: false, message, code };
     throw e;
   }
 }
@@ -81,28 +83,31 @@ export async function runForm(returnTo: string, fn: () => Promise<string | Cauti
   return typeof r.value === "string" ? { ok: true, message: r.value } : { ok: true, message: r.value.message, caution: true };
 }
 
-/** FormData helpers: "" ⇒ null; dates from <input type="date"> as UTC midnight. */
+/**
+ * A posted text as it was typed. A browser sends each line break of a form as
+ * two characters (CR LF): a text of exactly the length its field allows was
+ * over the server's limit, and a key pasted into the vault came out changed.
+ */
+export const asTyped = (v: string): string => v.replace(/\r\n?/g, "\n");
+
+/** FormData helpers. */
 export const field = (fd: FormData, name: string): string | null => {
   const v = fd.get(name);
   if (typeof v !== "string") return null;
-  return v;
+  return asTyped(v);
 };
+/** Whether this save is about that field at all: `<AutoForm>` posts the one that changed. */
 export const has = (fd: FormData, name: string): boolean => fd.has(name);
-export const dateField = (fd: FormData, name: string): Date | null => {
-  const v = field(fd, name);
-  if (!v) return null;
-  const d = new Date(`${v}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
-};
+/** A box as `<AutoForm>` posts it, "on" or "off"; undefined when this save is not about it. */
+export const tickOf = (fd: FormData, name: string): boolean | undefined =>
+  has(fd, name) ? field(fd, name) === "on" : undefined;
 export const isoDate = (d: Date | null): string => (d ? d.toISOString().slice(0, 10) : "");
 
 /**
  * A posted `<input type="date">`, STRICTLY: blank is no date; a real
  * `YYYY-MM-DD` is that day at UTC midnight; ANYTHING ELSE is `undefined`,
- * which the caller refuses. `dateField` reads an unparseable value as blank —
- * and a browser's date input takes a five-digit year — so a typo would clear
- * the stored date and say "Saved" (slice 87's code review; the Assets tab's
- * own copy of this rule). The service then holds the year to 2000–2199.
+ * which the caller refuses. A browser's date input takes a five-digit year,
+ * and read as "no date" that typo would clear the stored date and say "Saved".
  */
 export function strictDateField(fd: FormData, name: string): Date | null | undefined {
   const v = field(fd, name);

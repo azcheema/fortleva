@@ -220,11 +220,11 @@ describe("edits — only what changed, by name", () => {
 
 describe("an untouched row's save writes nothing", () => {
   /**
-   * The tab's AutoForm posts EVERY field of the row on every blur, so a
-   * save of one field re-sends all the others exactly as the row shows
-   * them. That shape — built here as `updateAssetAction` builds it — must
-   * be a no-op, with and without a cost (the currency input exists only
-   * beside a cost). Pinned because no other test sends it (the code review).
+   * Every field of a row exactly as the row shows it — a date without its
+   * time, an amount as text, a list as one line — must be a no-op, with and
+   * without a cost: Enter on refused words, or an old value typed back, sends
+   * a field as it stands. Pinned because no other test sends it (the code
+   * review).
    */
   const atRest = (v: Awaited<ReturnType<typeof listAssets>>[number]) => ({
     type: v.type,

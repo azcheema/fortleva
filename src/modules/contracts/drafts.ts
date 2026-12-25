@@ -393,12 +393,18 @@ export type DraftPatch = {
  * — and one clock for `updated_at`). A signer must be a main contact of the client in the portal
  * when picked (the database holds only "of this client"; whether they may sign
  * is re-checked at sending, 112b).
+ *
+ * Only over the version it was typed over (`seen`), or a colleague's newer text
+ * would be written away — and the version handed back, which Send is bound to,
+ * would vouch for changes the sender never saw. One that asks for nothing that
+ * is not here already is a yes; `moved` says that the row was a newer one.
  */
 export async function updateContractDraft(
   ctx: ContractsCtx,
   id: string,
   patch: DraftPatch,
-): Promise<{ id: string; remainingFillIns: FillInKey[]; updatedAt: Date }> {
+  seen: Date,
+): Promise<{ id: string; remainingFillIns: FillInKey[]; updatedAt: Date; moved: boolean }> {
   const data: {
     title?: string;
     language?: ContractLocale;
@@ -432,32 +438,34 @@ export async function updateContractDraft(
           signer_contact_id: string | null;
           starts_on: Date | null;
           ends_on: Date | null;
+          updated_at: Date;
           body_changed: boolean;
         }[]
       >`
-        SELECT title, language, signer_contact_id, starts_on, ends_on,
+        SELECT title, language, signer_contact_id, starts_on, ends_on, updated_at,
                body IS DISTINCT FROM ${stored}::jsonb AS body_changed
           FROM contract WHERE tenant_id = ${ctx.tenantId} AND id = ${id}`;
       const current = read[0]!;
-      const fields: string[] = [];
       const changed: typeof data = {};
       if (data.title !== undefined && data.title !== current.title) changed.title = data.title;
       if (data.language !== undefined && data.language !== current.language) changed.language = data.language;
-      if (data.signerContactId !== undefined && data.signerContactId !== current.signer_contact_id) {
-        if (data.signerContactId !== null) {
-          const signers = await readSigners(tx, ctx.tenantId, locked.client_id);
-          if (!signers.some((s) => s.id === data.signerContactId)) fail("CONTRACT_SIGNER_INVALID");
-        }
-        changed.signerContactId = data.signerContactId;
-      }
+      if (data.signerContactId !== undefined && data.signerContactId !== current.signer_contact_id) changed.signerContactId = data.signerContactId;
       if (data.startsOn !== undefined && isoDay(data.startsOn) !== isoDay(current.starts_on)) changed.startsOn = data.startsOn;
       if (data.endsOn !== undefined && isoDay(data.endsOn) !== isoDay(current.ends_on)) changed.endsOn = data.endsOn;
+      const bodyChanged = body !== undefined && current.body_changed;
+      const fields: string[] = [...Object.keys(changed), ...(bodyChanged ? ["body"] : [])];
+      // First: an end before a start somebody has moved since is no mistake of
+      // this page's, which shows the older start.
+      const moved = current.updated_at.getTime() !== seen.getTime();
+      if (moved && fields.length > 0) fail("CHANGED_SINCE_OPENED");
+
+      if (changed.signerContactId) {
+        const signers = await readSigners(tx, ctx.tenantId, locked.client_id);
+        if (!signers.some((s) => s.id === changed.signerContactId)) fail("CONTRACT_SIGNER_INVALID");
+      }
       const startsOn = changed.startsOn !== undefined ? changed.startsOn : current.starts_on;
       const endsOn = changed.endsOn !== undefined ? changed.endsOn : current.ends_on;
       if (startsOn !== null && endsOn !== null && endsOn < startsOn) fail("INVALID_INPUT", "end before start");
-      fields.push(...Object.keys(changed));
-      const bodyChanged = body !== undefined && current.body_changed;
-      if (bodyChanged) fields.push("body");
 
       // ONE statement, ONE clock: every field as it now stands and the row's
       // `updated_at` from the database (the security review's low — two writes
@@ -493,7 +501,7 @@ export async function updateContractDraft(
       // database, never from what was sent).
       const after = await tx.$queryRaw<{ body: unknown; updated_at: Date }[]>`
         SELECT body, updated_at FROM contract WHERE tenant_id = ${ctx.tenantId} AND id = ${id}`;
-      return { id, remainingFillIns: remainingFillIns(after[0]?.body ?? null), updatedAt: after[0]!.updated_at };
+      return { id, remainingFillIns: remainingFillIns(after[0]?.body ?? null), updatedAt: after[0]!.updated_at, moved };
     }),
   );
 }

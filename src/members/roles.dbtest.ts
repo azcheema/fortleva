@@ -8,6 +8,7 @@ import { AuthzError } from "@/authz/errors";
 import { assignRole } from "./admin";
 import { noMfa, setupTenant } from "./dbtest-fixture";
 import {
+  changeRolePermissions,
   createRole,
   deleteRole,
   grantPermission,
@@ -242,6 +243,30 @@ describe("role editing (role:edit ✦, §7.1 rule 2, §7.2)", () => {
       const held = await effectivePermissions(tx, f.seats.employee.memberId);
       expect(held.has("invoice:create")).toBe(false);
     });
+  });
+
+  it("changeRolePermissions applies what was ticked and unticked, and never what a colleague changed since", async () => {
+    const { roleId } = await createRole({ tenantId: f.tenantId, actor: f.seats.owner.actor, name: "Two at once" });
+    const change = (grant: string[], revoke: string[]) =>
+      changeRolePermissions({ tenantId: f.tenantId, actor: f.seats.owner.actor, roleId, grant, revoke });
+    const held = async () =>
+      (await rowsOf(roleId)).filter((r) => r.source !== "TENANT_REVOKE").map((r) => r.permission.code).sort();
+    await change(["invoice:view", "invoice:create", "client:view"], []);
+
+    // One page is still open on those three while a colleague takes one away…
+    await revokePermission({ tenantId: f.tenantId, actor: f.seats.owner.actor, roleId, code: "invoice:create" });
+    // …and that page saves the one box it changed. The whole set of its ticks
+    // would have given "invoice:create" back.
+    expect(await change(["project:view"], [])).toEqual({ granted: ["project:view"], revoked: [] });
+    expect(await held()).toEqual(["client:view", "invoice:view", "project:view"]);
+
+    // Both ways at once; what is already so is not counted.
+    expect(await change(["client:view"], ["invoice:view", "invoice:create"])).toEqual({
+      granted: [],
+      revoked: ["invoice:view"],
+    });
+    expect(await held()).toEqual(["client:view", "project:view"]);
+    await expectDenied(change(["made:up"], []), "NOT_FOUND");
   });
 
   it("unknown code → NOT_FOUND", async () => {

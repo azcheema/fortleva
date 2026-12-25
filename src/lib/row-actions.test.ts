@@ -86,7 +86,7 @@ describe("rowActionIssues", () => {
           label: "Delete",
           tone: "danger",
           confirm: "Delete report.pdf?",
-          formAction: async () => {},
+          formAction: async () => ({ ok: true }),
           hidden: [{ name: "documentId", value: "doc_1" }],
         },
       ]),

@@ -4,7 +4,7 @@ import { ShieldCheckIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import QRCode from "qrcode";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { authClient } from "@/auth/client";
 import {
@@ -17,6 +17,7 @@ import {
 } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useReach } from "@/components/use-reach";
 
 type Stage =
   | { step: "idle" }
@@ -35,6 +36,8 @@ type Stage =
 export function TotpEnrollment({ enabled }: { enabled: boolean }) {
   const t = useTranslations("account.totp");
   const router = useRouter();
+  const reach = useReach();
+  const codeField = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [stage, setStage] = useState<Stage>({ step: "idle" });
@@ -54,8 +57,13 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error: err } = await authClient.twoFactor.enable({ password });
+    const answer = await reach(() => authClient.twoFactor.enable({ password }));
     setBusy(false);
+    if ("unreached" in answer) {
+      setError(answer.message);
+      return;
+    }
+    const { data, error: err } = answer;
     if (err?.code === "FACTOR_ALREADY_ENROLLED") {
       // The factor guard (by its code, not the bare 403 an origin check
       // also answers): this account was enrolled since the page was drawn
@@ -88,29 +96,43 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
     setPassword("");
   }
 
+  // The refused code keeps its place, selected: typing the next one replaces it.
+  function refuseCode(message: string) {
+    setError(message);
+    codeField.current?.focus();
+    codeField.current?.select();
+  }
+
   async function verify(e: React.FormEvent) {
     e.preventDefault();
     if (stage.step !== "scan") return;
     setBusy(true);
     setError(null);
-    const { error: err } = await authClient.twoFactor.verifyTotp({ code });
+    const answer = await reach(() => authClient.twoFactor.verifyTotp({ code }));
     setBusy(false);
+    if ("unreached" in answer) {
+      refuseCode(answer.message);
+      return;
+    }
+    const { error: err } = answer;
     if (err?.status === 429) {
       // The per-IP limiter, or the factor guard's daily cap on a first
       // enrolment's confirmation (slice 83). Not a wrong code.
-      setError(t("tooManyAttempts"));
+      refuseCode(t("tooManyAttempts"));
       return;
     }
     if (err?.code === "FACTOR_STEP_UP_ONLY") {
-      // Enrolled in another tab between this tab's start and its verify:
-      // the guard now treats the check as a step-up's. Leave the scan
-      // stage — its QR is dead — so the redraw shows the enrolled state.
+      // Enrolled since this tab's start: in another tab, or by an earlier
+      // press of this one that nobody answered. Which of the two is not known,
+      // so nor is whose backup codes the account now has, and the ones on this
+      // screen are not handed out as its own: new ones are a press away.
       setStage({ step: "idle" });
+      setError(t("alreadyEnrolled"));
       router.refresh();
       return;
     }
     if (err) {
-      setError(err.message ?? t("mismatch"));
+      refuseCode(err.message ?? t("mismatch"));
       return;
     }
     setStage({ step: "done", backupCodes: stage.backupCodes });
@@ -152,6 +174,7 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
             <form onSubmit={verify} className="flex flex-wrap items-end gap-3">
               <Field label={t("codePlaceholder")} htmlFor="totp-code">
                 <Input
+                  ref={codeField}
                   id="totp-code"
                   inputMode="numeric"
                   maxLength={6}

@@ -7,6 +7,7 @@ import type { ProjectHealth } from "@/generated/prisma/enums";
 import { fail } from "@/lib/domain-error";
 import { todayIn } from "@/lib/due-date";
 import { dateColumn, isoDateOf, localDateString, localHourInstant } from "@/lib/duration";
+import { sameContent } from "@/lib/same-content";
 import { addDays } from "@/lib/week";
 import { MAX_TITLE_LENGTH } from "@/lib/work-view/model";
 import { revealCostRates } from "@/modules/time/rates";
@@ -729,11 +730,17 @@ export async function createUpdateDraft(
   );
 }
 
-/** project_update:create — edit a draft (any draft of the project). Routine: no audit (see `createUpdateDraft`). */
+/**
+ * project_update:create — edit a draft (any draft of the project). Routine: no
+ * audit (see `createUpdateDraft`). The whole draft is written, so only over the
+ * version it was typed over (`seen`): what a colleague has saved since is
+ * refused, never lost.
+ */
 export async function updateUpdateDraft(
   ctx: WorkCtx,
   id: string,
   input: UpdateDraftInput,
+  seen: Date,
 ): Promise<{ id: string; updatedAt: Date }> {
   const columns = draftColumns(input);
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
@@ -744,11 +751,25 @@ export async function updateUpdateDraft(
       // Locked while scheduled (C112 (a)); the trigger is the belt for an
       // edit that read the draft before it was scheduled.
       if (row.scheduledFor) fail("UPDATE_SCHEDULED");
-      // `updatedAt` from the write itself (RETURNING) — the version token the
-      // composer's Publish and Schedule then bind to (AGENTS.md: a CAS token
-      // comes from RETURNING, never from what was sent).
-      const saved = await tx.projectUpdate.update({ where: { id: row.id }, data: columns, select: { id: true, updatedAt: true } });
-      return { id: saved.id, updatedAt: saved.updatedAt };
+      // The version is part of the write's own WHERE, so one of two saves that
+      // race loses — to the millisecond a Date holds. `updatedAt` from the
+      // write itself (RETURNING): the token the next save, Publish and Schedule
+      // then bind to (AGENTS.md: never from what was sent).
+      const [saved] = await tx.projectUpdate.updateManyAndReturn({
+        where: { tenantId: ctx.tenantId, id: row.id, updatedAt: { gte: seen, lt: new Date(seen.getTime() + 1) } },
+        data: columns,
+        select: { id: true, updatedAt: true },
+      });
+      if (saved) return saved;
+      // Sent again because the answer never came? Then all of it is here.
+      const stored = await tx.projectUpdate.findFirst({
+        where: { tenantId: ctx.tenantId, id: row.id },
+        select: { health: true, title: true, periodStart: true, periodEnd: true, body: true, bodyText: true, updatedAt: true },
+      });
+      if (!stored) deny("NOT_FOUND");
+      const { updatedAt, ...now } = stored!;
+      if (!sameContent(now, columns)) fail("CHANGED_SINCE_OPENED");
+      return { id: row.id, updatedAt };
     }),
   );
 }

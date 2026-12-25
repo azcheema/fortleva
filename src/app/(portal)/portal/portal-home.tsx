@@ -72,8 +72,8 @@ import { AgencyReplyItem, PortalTasksEmpty, ProjectTasks } from "./task-list";
  * THE REQUEST LINK IS HERE AND THE REQUEST FORM IS NOT (slice 6a), and
  * the split is View-as again. Everything in this component is rendered
  * under a MEMBER session by `/view-as` as well, so a form placed here
- * would show a member a submit button that can only bounce them to the
- * client sign-in page — every portal action takes its principal from
+ * would show a member a submit button that can only be refused as
+ * signed out — every portal action takes its principal from
  * `requirePortalContext()`, so a member cannot drive one, but being
  * unable to is not the same as not being invited to try. A LINK is
  * genuinely part of what the client sees, so it stays; the form lives

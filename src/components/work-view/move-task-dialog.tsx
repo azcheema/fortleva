@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { withItemParam, type ItemSurface, type PanelSurface } from "@/lib/work-view";
 import type { MoveFacts } from "@/modules/work";
@@ -85,6 +86,8 @@ function MoveBody({
   const t = useTranslations("projects.move");
   const tCommon = useTranslations("common");
   const format = useFormatter();
+  const failure = useFailureText();
+  const loadFailure = useFailureText("loads");
   const router = useRouter();
   const focusReturn = useFocusReturn();
   const ids = useId();
@@ -108,13 +111,13 @@ function MoveBody({
   const selectRef = useRef<HTMLSelectElement>(null);
 
   // Once per opening (the body is keyed on the task). A server action's
-  // redirect (a session that ended, a step-up) REJECTS the promise and then
-  // navigates by itself — never a "couldn't move" toast.
+  // redirect (a step-up) REJECTS the promise and then navigates by itself —
+  // never a "couldn't move" toast.
   useEffect(() => {
     let alive = true;
     void (async () => {
       const r = await moveFactsAction({ ...target, projectId: null }).catch((err: unknown) =>
-        isActionRedirect(err) ? null : { ok: false as const, message: t("failed") },
+        isActionRedirect(err) ? null : { ok: false as const, message: loadFailure(err) },
       );
       if (!alive || r === null) return;
       if (!r.ok) {
@@ -140,7 +143,7 @@ function MoveBody({
     let alive = true;
     void (async () => {
       const r = await moveFactsAction({ ...target, projectId }).catch((err: unknown) =>
-        isActionRedirect(err) ? null : { ok: false as const, message: t("failed") },
+        isActionRedirect(err) ? null : { ok: false as const, message: loadFailure(err) },
       );
       if (!alive || r === null) return;
       if (!r.ok) {
@@ -188,7 +191,7 @@ function MoveBody({
       r = await moveTaskToProjectAction({ ...target, projectId });
     } catch (err) {
       if (isActionRedirect(err)) return;
-      r = { ok: false, message: t("failed") };
+      r = { ok: false, message: failure(err) };
     }
     const key = r.ok ? `${r.value.projectKey}-${r.value.number}` : "";
     if (!mounted.current) {

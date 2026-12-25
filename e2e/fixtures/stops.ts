@@ -81,9 +81,8 @@ export type Stop = {
    * Drive the page into the state worth photographing.
    *
    * KEEP IT LOCALE-AGNOSTIC — a keystroke, a test id, a role with no
-   * name — or the stop can only ever be walked in English. The Swedish
-   * width walk shares this list, and `error-boundary`'s driver, which
-   * names an English button, is why it has to skip `expectsFailure`.
+   * name — or the stop can only ever be walked in English: the Swedish
+   * width walk shares this list.
    */
   drive?: (page: Page) => Promise<void>;
 };
@@ -541,19 +540,20 @@ export const stops = (seed: E2ESeed): Stop[] => {
     },
     {
       // The error boundary, reached the only way it can be without
-      // touching app code: a Server Action that answers 500.
+      // touching app code: a Server Action that answers 500, from one of the
+      // few plain forms — it holds nothing anybody typed (UI.md §5.10).
       name: "error-boundary",
-      path: "/files",
+      path: "/dashboard",
       expectsFailure: true,
       drive: async (page) => {
-        await page.route("**/files", async (route) => {
+        await page.route("**/dashboard", async (route) => {
           const request = route.request();
           if (isActionPost(request)) {
             return route.fulfill({ status: 500, contentType: "text/plain", body: "" });
           }
           return route.fallback();
         });
-        await page.getByRole("button", { name: "Download" }).first().click();
+        await page.locator("main form button").first().click();
         await expect(page.locator('[data-slot="empty-state"]')).toBeVisible({ timeout: 20_000 });
         await page.unrouteAll({ behavior: "ignoreErrors" });
       },

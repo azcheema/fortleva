@@ -7,11 +7,12 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { Field } from "@/components/semantic";
+import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { useReach } from "@/components/use-reach";
 import type { FormResult } from "@/lib/server-actions";
 
 /** An action's answer; `codeChecked: false` when it refused before checking the code (a typo). */
@@ -33,12 +34,6 @@ export type ProtectedField = {
 
 export type ProtectedValues = Readonly<Record<string, string | boolean | null>>;
 
-/** Next rejects a server action's promise with its redirect, then navigates by itself. */
-const isRedirect = (e: unknown): boolean => {
-  const digest = typeof e === "object" && e !== null ? (e as { digest?: unknown }).digest : undefined;
-  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
-};
-
 /**
  * A CARD WHOSE VALUES EVERY INVOICE PRINTS (Phase 4 slice 107; founder
  * decisions C75 (h), (i), (j)) — the company details and the payment details
@@ -53,9 +48,10 @@ const isRedirect = (e: unknown): boolean => {
  * values that are one decision, guarded by a code, are one act. The fields
  * are controlled and sent from a submit handler, never a `<form action>`
  * (React 19 resets a form around its action, AGENTS.md), so a refusal keeps
- * everything typed — the code too when the refusal came before it was checked
- * (a typo); after a code was checked it is cleared, being spent or wrong. Only
- * the fields changed since the form opened are sent.
+ * everything typed, and the form says why. The code stays too when the refusal
+ * came before it was checked (a typo) or nobody answered; after a code was
+ * checked it is cleared, being spent or wrong. Only the fields changed since
+ * the form opened are sent.
  * Buttons are `aria-disabled`, never `disabled` (a disabled focused button
  * drops focus to the page), and focus goes to the first field on open and
  * back to "Change …" on close.
@@ -89,11 +85,13 @@ export function ProtectedCard({
   const tCommon = useTranslations("common");
   const format = useFormatter();
   const router = useRouter();
+  const reach = useReach();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<string, string | boolean>>(() => draftOf(fields, values));
   /** The values as the form opened on them: only what the member changed since is sent. */
   const [opened, setOpened] = useState<Record<string, string | boolean>>(() => draftOf(fields, values));
   const [code, setCode] = useState("");
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const firstRef = useRef<HTMLElement | null>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
@@ -103,6 +101,7 @@ export function ProtectedCard({
     setDraft(draftOf(fields, values));
     setOpened(draftOf(fields, values));
     setCode("");
+    setRefusal(null);
     setOpen(true);
     // After the form mounts: its first field (never `autoFocus`, AGENTS.md).
     requestAnimationFrame(() => firstRef.current?.focus());
@@ -135,19 +134,15 @@ export function ProtectedCard({
         return [f.name, typeof v === "boolean" ? v : (v ?? "").trim() === "" ? null : (v as string)];
       }),
     );
+    setRefusal(null);
     start(async () => {
-      let r: ProtectedResult;
-      try {
-        r = await action(payload, code);
-      } catch (err) {
-        if (isRedirect(err)) return;
-        toast.error(t("unreachable"));
-        return;
-      }
+      const r = await reach(() => action(payload, code));
       if (!r.ok) {
         // A refusal answered before the code was checked (a typo) leaves the
-        // code where it is; otherwise it is spent or wrong.
-        if (r.codeChecked !== false) setCode("");
+        // code where it is, and so does a call nobody answered; otherwise it
+        // is spent or wrong.
+        if (!("unreached" in r) && r.codeChecked !== false) setCode("");
+        setRefusal(r.message);
         toast.error(r.message);
         return;
       }
@@ -290,6 +285,7 @@ export function ProtectedCard({
               {tCommon("cancel")}
             </Button>
           </div>
+          {refusal !== null ? <FormMessage state={{ ok: false, message: refusal }} /> : null}
         </form>
       )}
     </div>

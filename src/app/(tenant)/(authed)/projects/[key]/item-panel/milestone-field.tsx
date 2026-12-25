@@ -82,7 +82,6 @@ export function MilestoneField({
     }),
     announce: (v) =>
       v.milestoneId === null ? t("milestone.cleared") : t("milestone.changed", { name: v.name ?? "" }),
-    failedMessage: t("milestone.failed"),
   });
 
   // The ROWS follow the SHOWN value, so an optimistic pick is checked in

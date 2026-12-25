@@ -2,12 +2,10 @@
 
 import { UserMinusIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
-import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { EmptyState, MemberAvatar, RowActions } from "@/components/semantic";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useRun } from "@/components/use-run";
 
 export type AssignmentRow = { memberId: string; name: string; email: string };
 export type AssignableMember = { memberId: string; name: string; email: string };
@@ -51,18 +49,9 @@ export function AssignmentsPanel({
 }) {
   const t = useTranslations("assignments");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useRun();
   const assignedIds = new Set(assigned.map((a) => a.memberId));
   const candidates = members.filter((m) => !assignedIds.has(m.memberId));
-
-  const run = (fn: () => Promise<AssignmentActionResult>) =>
-    startTransition(async () => {
-      const r = await fn();
-      if (r.ok) toast.success(r.message);
-      else toast.error(r.message);
-      router.refresh();
-    });
 
   // Committing on change is what lets the disabled submit button go.
   // The value is pinned to "" so the control snaps back to its prompt

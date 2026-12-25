@@ -134,6 +134,120 @@ test.describe("progress updates", () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${seed.projectKey}/updates$`), { timeout: 30_000 });
   });
 
+  test("an update left half-written is put back, and thrown away on request", async ({ page }) => {
+    const words = `Half an update ${Date.now()}`;
+    const composer = page.getByTestId("update-composer");
+    const notice = page.getByTestId("kept-text-notice");
+    const back = page.getByRole("link", { name: "Back to updates" });
+    // By links, never `page.goto`: a page load empties the browser's memory,
+    // which is the one place unsaved words wait (ARC-25).
+    const write = async () => {
+      await page.getByTestId("new-update").click();
+      await expect(composer).toBeVisible({ timeout: 30_000 });
+    };
+    await page.goto(`/projects/${seed.projectKey}/updates`);
+    await write();
+    await expect(notice).toHaveCount(0);
+    await page.getByTestId("update-section-SUMMARY").click();
+    await page.keyboard.type(words);
+    await back.click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${seed.projectKey}/updates$`), { timeout: 30_000 });
+
+    await write();
+    await expect(notice).toHaveAttribute("data-is", "restored");
+    await expect(page.getByTestId("update-section-SUMMARY")).toContainText(words);
+    await notice.getByRole("button", { name: "Throw it away" }).click();
+    // The only copy, so it is asked about.
+    await expect(notice).toContainText("Throw your text away?");
+    await notice.getByRole("button", { name: "Yes" }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByTestId("update-section-SUMMARY")).not.toContainText(words);
+    await back.click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${seed.projectKey}/updates$`), { timeout: 30_000 });
+    await write();
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByTestId("update-section-SUMMARY")).not.toContainText(words);
+  });
+
+  test("a draft somebody else has saved since is never written over: theirs is shown, and the words wait beside it", async ({
+    page,
+    context,
+  }) => {
+    const words = `Written twice ${Date.now()}`;
+    const parts = (p: Page) => ({
+      summary: p.getByTestId("update-section-SUMMARY"),
+      save: p.getByTestId("save-draft"),
+      notice: p.getByTestId("kept-text-notice"),
+    });
+    const type = async (p: Page, text: string) => {
+      await parts(p).summary.click();
+      await p.keyboard.press("ControlOrMeta+End");
+      await p.keyboard.type(text);
+    };
+    const { summary, save, notice } = parts(page);
+    await page.goto(`/projects/${seed.projectKey}/updates/new`);
+    await expect(summary).toBeVisible({ timeout: 30_000 });
+    await type(page, words);
+    await save.click();
+    await expect(page).toHaveURL(/\/updates\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    await expect(summary).toContainText(words, { timeout: 30_000 });
+
+    // Somebody else, or the same person in another tab.
+    const elsewhere = await context.newPage();
+    await elsewhere.goto(page.url());
+    await expect(parts(elsewhere).summary).toContainText(words, { timeout: 30_000 });
+    await type(elsewhere, ", says a colleague");
+    await parts(elsewhere).save.click();
+    await expect(toast(elsewhere, "Draft saved.")).toBeVisible({ timeout: 30_000 });
+    await expect(parts(elsewhere).save).toBeFocused();
+    await elsewhere.close();
+
+    await type(page, ", says the author");
+    // To publish is to save first, and that is refused: nothing goes out.
+    await page.getByTestId("open-publish").click();
+    await page.getByTestId("publish-confirm").click();
+    await expect(toast(page, /A newer version has been saved since you opened this/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(summary).toContainText(`${words}, says a colleague`, { timeout: 30_000 });
+    await expect(notice).toHaveAttribute("data-is", "offered");
+    // Never left on the page itself, where the next letter is a command: here
+    // C, whose dialog would stand over the rest of this test, is not.
+    await expect(notice).toBeFocused();
+    await page.keyboard.press("c");
+    await notice.getByRole("button", { name: "Put my text back" }).click();
+    await expect(notice).toHaveAttribute("data-is", "restored");
+    await expect(notice).toBeFocused();
+    await expect(summary).toContainText(`${words}, says the author`);
+    await expect(summary).not.toContainText("colleague");
+    // Asked for with theirs in view, so now it may be saved.
+    await save.click();
+    await expect(notice).toHaveCount(0, { timeout: 30_000 });
+    await page.reload();
+    await expect(summary).toContainText(`${words}, says the author`, { timeout: 30_000 });
+
+    // Half a date reads as none. Save stops at the box, and what is kept for
+    // the way back is the whole date that stood there before.
+    const to = page.locator("#update-to");
+    await to.fill("2026-03-31");
+    await save.click();
+    await expect(toast(page, "Draft saved.")).toBeVisible({ timeout: 30_000 });
+    await type(page, ", once more");
+    await to.press("Backspace");
+    await save.click();
+    await expect(to).toBeFocused();
+    await page.getByRole("link", { name: "Back to updates" }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${seed.projectKey}/updates$`), { timeout: 30_000 });
+    await page.goBack();
+    await expect(notice).toHaveAttribute("data-is", "restored", { timeout: 30_000 });
+    await expect(summary).toContainText(`${words}, says the author, once more`);
+    await expect(to).toHaveValue("2026-03-31");
+
+    // Discard it, so the list is as the seed left it.
+    await page.getByRole("button", { name: "Discard draft" }).click();
+    await page.getByTestId("update-composer").getByRole("button", { name: "Yes" }).click();
+    await expect(toast(page, "Draft discarded.")).toBeVisible({ timeout: 30_000 });
+  });
+
   /**
    * SCHEDULING (slice 135, founder decision C112): Later, a day and an hour —
    * the post is then LOCKED (its page is the post, a banner and Unschedule,

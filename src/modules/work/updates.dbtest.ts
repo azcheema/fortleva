@@ -286,6 +286,25 @@ describe("draft → publish", () => {
     expect(await auditActions(empty)).toEqual(["project_update.drafted", "project_update.draft_discarded"]);
   });
 
+  it("a draft is saved only over the version it was typed over: what a colleague saved since is refused, not written away", async () => {
+    const draft = await draftOn(pOn, { SUMMARY: `First ${run}` });
+    const first = (await rowOf(draft)).updatedAt;
+    const save = (seat: "owner" | "employee", text: string) =>
+      updateUpdateDraft(
+        ctxOf(seat),
+        draft,
+        { health: "ON_TRACK", title: `Update ${run}`, periodStart: null, periodEnd: null, body: body({ SUMMARY: text }) },
+        first,
+      );
+    const theirs = await save("employee", `Theirs ${run}`);
+    expect(await domainCode(save("owner", `Mine ${run}`))).toBe("CHANGED_SINCE_OPENED");
+    expect((await rowOf(draft)).bodyText).toContain(`Theirs ${run}`);
+    // The same text again over the first version — its answer was lost — is
+    // stored already: a yes, with the version that holds it.
+    expect(await save("employee", `Theirs ${run}`)).toEqual(theirs);
+    await discardUpdateDraft(ctxOf("owner"), draft);
+  });
+
   it("publishing allocates #1, freezes both snapshots, audits, and the portal one carries no internal fact", async () => {
     const published = await publishUpdate(ctxOf("owner"), id, { visibility: "CLIENT_VISIBLE" });
     expect(published).toMatchObject({ id, seq: 1, visibility: "CLIENT_VISIBLE", portalEnabled: true });
@@ -359,15 +378,15 @@ describe("draft → publish", () => {
       f.platform.projectUpdate.update({ where: { id }, data: { health: "OFF_TRACK" } }),
     ).rejects.toThrow(/UPDATE_IMMUTABLE/);
     await expect(f.platform.projectUpdate.delete({ where: { id } })).rejects.toThrow(/UPDATE_IMMUTABLE/);
+    const { updatedAt } = await rowOf(id);
     expect(
       await domainCode(
-        updateUpdateDraft(ctxOf("owner"), id, {
-          health: "OFF_TRACK",
-          title: "x",
-          periodStart: null,
-          periodEnd: null,
-          body: body({ SUMMARY: "y" }),
-        }),
+        updateUpdateDraft(
+          ctxOf("owner"),
+          id,
+          { health: "OFF_TRACK", title: "x", periodStart: null, periodEnd: null, body: body({ SUMMARY: "y" }) },
+          updatedAt,
+        ),
       ),
     ).toBe("UPDATE_NOT_DRAFT");
     expect(await domainCode(discardUpdateDraft(ctxOf("owner"), id))).toBe("UPDATE_NOT_DRAFT");

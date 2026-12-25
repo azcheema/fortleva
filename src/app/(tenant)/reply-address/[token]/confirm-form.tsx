@@ -7,6 +7,7 @@ import { AuthShell } from "@/app/(tenant)/login/auth-shell";
 import { FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { useFocusHeadingOnChange } from "@/components/use-focus-heading";
+import { useReach } from "@/components/use-reach";
 
 import { confirmReplyAddressAction } from "./actions";
 import { ReplyAddressUnavailable } from "./reply-address-unavailable";
@@ -39,6 +40,7 @@ export function ReplyAddressConfirmForm({
   workspaceName: string;
 }) {
   const t = useTranslations("replyAddress");
+  const reach = useReach();
   const [view, setView] = useState<View>("form");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,17 +48,14 @@ export function ReplyAddressConfirmForm({
   async function confirm() {
     setBusy(true);
     setError(null);
-    let result: Awaited<ReturnType<typeof confirmReplyAddressAction>>;
-    try {
-      result = await confirmReplyAddressAction(token);
-    } catch {
-      setBusy(false);
-      setError(t("unreachable"));
-      return;
-    }
+    const result = await reach(() => confirmReplyAddressAction(token));
     setBusy(false);
     if (result.ok) {
       setView("confirmed");
+      return;
+    }
+    if ("unreached" in result) {
+      setError(result.message);
       return;
     }
     if (result.reason === "tooMany") {

@@ -43,6 +43,8 @@ export type ContractTemplateDetail = ContractTemplateRow & {
 export type TemplateSaved = {
   readonly id: string;
   readonly name: string;
+  /** The version this save left — what the editor's later text is typed against. */
+  readonly updatedAt: Date;
   /** Fill-ins split by formatting — they will not be filled (the save warns). */
   readonly splitFillIns: readonly FillInKey[];
 };
@@ -119,7 +121,7 @@ export async function createContractTemplate(ctx: ContractsCtx, input: TemplateI
           createdByMemberId: ctx.actor.memberId,
           updatedByMemberId: ctx.actor.memberId,
         },
-        select: { id: true, name: true },
+        select: { id: true, name: true, updatedAt: true },
       });
       await record(tx, { action: "contract_template.created", targetType: "ContractTemplate", targetId: row.id });
       return { ...row, splitFillIns: splitFillIns(body) };
@@ -134,19 +136,24 @@ export async function createContractTemplate(ctx: ContractsCtx, input: TemplateI
  * order is the database's, not this process's), and the body is written raw:
  * a JSON `null` is SQL NULL that way, with no Prisma null sentinel to import
  * from the generated client.
+ *
+ * Only over the version it was typed over (`seen`): the editor sends its name
+ * and its text whole, so a colleague's newer ones would be written away. One
+ * that asks for what is stored already is a yes.
  */
 export async function updateContractTemplate(
   ctx: ContractsCtx,
   id: string,
   input: Partial<TemplateInput>,
+  seen: Date,
 ): Promise<TemplateSaved> {
   const name = input.name !== undefined ? nameOf(input.name) : undefined;
   const body = input.body !== undefined ? normalizeContractBody(input.body).doc : undefined;
   return withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) =>
     guarded(async () => {
       await requireAccess(tx, ctx.tenantId, ctx.actor, "contract:manage_templates");
-      const locked = await tx.$queryRaw<{ name: string; body: unknown; body_changed: boolean }[]>`
-        SELECT name, body, body IS DISTINCT FROM ${body === undefined || body === null ? null : JSON.stringify(body)}::jsonb AS body_changed
+      const locked = await tx.$queryRaw<{ name: string; body: unknown; updated_at: Date; body_changed: boolean }[]>`
+        SELECT name, body, updated_at, body IS DISTINCT FROM ${body === undefined || body === null ? null : JSON.stringify(body)}::jsonb AS body_changed
           FROM contract_template WHERE tenant_id = ${ctx.tenantId} AND id = ${id} FOR UPDATE`;
       if (locked.length === 0) fail("INVALID_INPUT", "unknown template");
       const existing = locked[0]!;
@@ -154,24 +161,28 @@ export async function updateContractTemplate(
       if (name !== undefined && name !== existing.name) fields.push("name");
       if (body !== undefined && existing.body_changed) fields.push("body");
       const finalBody = body !== undefined ? body : existing.body;
-      if (fields.length === 0) return { id, name: existing.name, splitFillIns: splitFillIns(finalBody) };
+      if (fields.length === 0) {
+        return { id, name: existing.name, updatedAt: existing.updated_at, splitFillIns: splitFillIns(finalBody) };
+      }
+      if (existing.updated_at.getTime() !== seen.getTime()) fail("CHANGED_SINCE_OPENED");
       if (fields.includes("name")) await assertNameFree(tx, ctx.tenantId, name!, id);
       const finalName = fields.includes("name") ? name! : existing.name;
       const stored = finalBody === null || finalBody === undefined ? null : JSON.stringify(finalBody);
-      await tx.$executeRaw`
+      const written = await tx.$queryRaw<{ updated_at: Date }[]>`
         UPDATE contract_template
            SET name = ${finalName},
                body = ${stored}::jsonb,
                updated_by_member_id = ${ctx.actor.memberId},
                updated_at = now()
-         WHERE tenant_id = ${ctx.tenantId} AND id = ${id}`;
+         WHERE tenant_id = ${ctx.tenantId} AND id = ${id}
+        RETURNING updated_at`;
       await record(tx, {
         action: "contract_template.updated",
         targetType: "ContractTemplate",
         targetId: id,
         metadata: { fields },
       });
-      return { id, name: finalName, splitFillIns: splitFillIns(finalBody) };
+      return { id, name: finalName, updatedAt: written[0]!.updated_at, splitFillIns: splitFillIns(finalBody) };
     }),
   );
 }

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { createCreditDraftAction, creditInFullAction } from "../actions";
@@ -57,7 +58,7 @@ export function CreditDialog({
 }) {
   const t = useTranslations("invoices.credit");
   const tCommon = useTranslations("common");
-  const tLines = useTranslations("invoices.lines");
+  const failure = useFailureText();
   const router = useRouter();
   const ids = useId();
   const [open, setOpen] = useState(false);
@@ -95,7 +96,7 @@ export function CreditDialog({
       router.push(`/invoices/${r.value}`);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

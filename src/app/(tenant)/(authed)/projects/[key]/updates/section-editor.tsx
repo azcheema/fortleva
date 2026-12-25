@@ -3,12 +3,13 @@
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EditorToolbar, markStates, toolbarMarks, type MarkKey } from "@/components/rich-text/editor-toolbar";
 import { PasteFormatting } from "@/components/rich-text/paste-formatting";
 import { TableMenu } from "@/components/rich-text/table-menu";
 import { descriptionExtensions } from "@/lib/rich-text/extensions";
+import { withLastLine } from "@/lib/rich-text/last-line";
 import { cn } from "@/lib/utils";
 
 const SECTION_MARKS: readonly MarkKey[] = ["bold", "italic", "strike", "code", "bulletList", "orderedList", "taskList"];
@@ -85,9 +86,10 @@ export function SectionEditor({
     [id, testId, ariaLabel],
   );
 
+  const [content] = useState(() => withLastLine(initialDoc));
   const editor = useEditor({
     extensions,
-    content: (initialDoc as object | null) ?? undefined,
+    content,
     immediatelyRender: false,
     editorProps,
     onUpdate: ({ editor: e }) => {

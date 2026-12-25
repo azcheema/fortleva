@@ -6,7 +6,6 @@ import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { twoFactor } from "better-auth/plugins";
-import { nextCookies } from "better-auth/next-js";
 
 import { absoluteUrl, appUrl, sessionCookieName } from "@/config";
 import { runtimeClient } from "@/db/client";
@@ -21,6 +20,7 @@ import {
   deliverMemberReset,
   refuseResetOfConsolePrincipal,
 } from "./member-recovery";
+import { nextCookiesPlugin } from "./next-cookies";
 import { passwordChangePlugin } from "./password-change";
 import { enforceAuthRateLimit } from "./rate-limit-hook";
 import {
@@ -335,7 +335,7 @@ export const auth = betterAuth({
     auditPlugin(memberAuditSink),
     // passkey: a package of its own; the Passkey table is ready — wire
     // @better-auth/passkey when enabled.
-    nextCookies(), // must be last (Better Auth docs)
+    nextCookiesPlugin(), // must be last (Better Auth docs)
   ],
   onAPIError: {
     onError(error) {

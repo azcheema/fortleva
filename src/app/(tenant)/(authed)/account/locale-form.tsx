@@ -1,9 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 
 import { Field } from "@/components/semantic";
 import {
@@ -13,9 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRun } from "@/components/use-run";
 import { LOCALES } from "@/i18n/config";
 
-import { setLocaleAction, type LocaleFormState } from "./actions";
+import { setLocaleAction } from "./actions";
 
 const WORKSPACE_DEFAULT = "__default";
 
@@ -27,26 +26,23 @@ const WORKSPACE_DEFAULT = "__default";
 export function LocaleForm({ current }: { current: string }) {
   const t = useTranslations("account.language");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [state, action, pending] = useActionState<LocaleFormState, FormData>(setLocaleAction, null);
-  const [, startTransition] = useTransition();
+  const { pending, run } = useRun();
   const [value, setValue] = useState(current || WORKSPACE_DEFAULT);
-
-  useEffect(() => {
-    if (!state) return;
-    if (state.ok) {
-      toast.success(state.message);
-      router.refresh();
-    } else {
-      toast.error(state.message);
-    }
-  }, [state, router]);
+  // The page read again: a change whose answer was lost went through after all.
+  const [seen, setSeen] = useState(current);
+  if (seen !== current) {
+    setSeen(current);
+    setValue(current || WORKSPACE_DEFAULT);
+  }
 
   const onChange = (next: string) => {
     setValue(next);
     const fd = new FormData();
     fd.set("locale", next === WORKSPACE_DEFAULT ? "" : next);
-    startTransition(() => action(fd));
+    void run(() => setLocaleAction(null, fd)).then((saved) => {
+      // Refused or unanswered: back to the last one the server confirmed, beside the reason.
+      if (!saved) setValue(value);
+    });
   };
 
   return (

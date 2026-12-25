@@ -77,12 +77,19 @@ export async function startContractAction(input: unknown): Promise<ActionResult<
   return r;
 }
 
-/** Save a draft's changed fields; the fill-ins still in its text and the row's new `updatedAt` (ISO) come back. */
+/**
+ * Save a draft's changed fields over the version the page holds (`seen`, its
+ * `updatedAt`); the fill-ins still in its text and the row's new `updatedAt`
+ * (ISO) come back.
+ */
 export async function saveContractDraftAction(
   id: unknown,
+  seen: unknown,
   patch: unknown,
-): Promise<ActionResult<{ readonly remaining: FillInKey[]; readonly updatedAt: string }>> {
+): Promise<ActionResult<{ readonly remaining: FillInKey[]; readonly updatedAt: string; readonly moved: boolean }>> {
   if (typeof id !== "string" || !isUuid(id) || typeof patch !== "object" || patch === null) return invalid();
+  const version = new Date(typeof seen === "string" ? seen : Number.NaN);
+  if (Number.isNaN(version.getTime())) return invalid();
   const input = patch as Record<string, unknown>;
   const allowed: (keyof DraftPatch)[] = ["title", "body", "language", "signerContactId", "startsOn", "endsOn"];
   const clean: Record<string, unknown> = {};
@@ -90,8 +97,8 @@ export async function saveContractDraftAction(
   if ("signerContactId" in clean && !optionalUuid(clean["signerContactId"] ?? null)) return invalid();
   const ctx = await ctxOf();
   const r = await runAction(pageOf(id), async () => {
-    const saved = await updateContractDraft(ctx, id, clean as DraftPatch);
-    return { remaining: saved.remainingFillIns, updatedAt: saved.updatedAt.toISOString() };
+    const saved = await updateContractDraft(ctx, id, clean as DraftPatch, version);
+    return { remaining: saved.remainingFillIns, updatedAt: saved.updatedAt.toISOString(), moved: saved.moved };
   });
   if (r.ok) {
     revalidatePath(pageOf(id));

@@ -81,6 +81,21 @@ export async function pressUntil(
   }).toPass({ timeout: 30_000 * SLOW });
 }
 
+/**
+ * A day typed into the open date control, as a person types it. Which part
+ * stands first is the COMPUTER's region, whatever the page's language: the
+ * month on CI, the year on a Swedish machine. So a wrong guess is typed over.
+ */
+export async function typeDay(page: Page, control: Locator, day: string): Promise<void> {
+  const [year, month, date] = day.split("-");
+  await page.keyboard.type(`${month}${date}${year}`);
+  if ((await control.inputValue()) !== day) {
+    for (let part = 0; part < 3; part += 1) await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type(`${year}${month}${date}`);
+  }
+  await expect(control).toHaveValue(day);
+}
+
 /** Open one of the test's own tasks in the backlog peek, through its key link. */
 export async function openOwnTaskPeek(page: Page, seed: E2ESeed, title: string): Promise<void> {
   const row = page.locator('[data-slot="table-row"]', { hasText: title });
@@ -131,6 +146,17 @@ export async function createOwnTask(
   const key = new URL(page.url()).searchParams.get("item") ?? "";
   expect(key).toMatch(/^[A-Za-z][A-Za-z0-9]*-\d+$/);
   return { title, key, number: Number(key.slice(key.lastIndexOf("-") + 1)) };
+}
+
+/** Show the client the task whose peek is open, and wait until the rail says they can see it. */
+export async function shareOpenTask(page: Page): Promise<void> {
+  await rail(page).getByTestId("item-visibility").click();
+  await picker(page).getByTestId("item-visibility-CLIENT_VISIBLE").click();
+  await expect(rail(page).getByTestId("item-visibility").locator('[data-slot="visibility-badge"]')).toHaveAttribute(
+    "data-visibility",
+    "CLIENT_VISIBLE",
+    { timeout: 20_000 * SLOW },
+  );
 }
 
 /**

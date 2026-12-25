@@ -3,8 +3,7 @@
 import { LockIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { Fragment, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { Fragment } from "react";
 
 import { AutoForm } from "@/components/auto-form";
 import { InlineConfirm } from "@/components/inline-confirm";
@@ -72,10 +71,6 @@ function Prop({ label, children }: { label: React.ReactNode; children: React.Rea
  * value renders in the list; everything empty waits behind one
  * disclosure, so the card states what is true instead of advertising
  * ten blanks.
- *
- * The hidden inputs `<InlineEdit>` keeps at rest are still inside the
- * `<details>`, so the posted FormData is identical whether it is open
- * or closed — and `updateProjectAction` is `has()`-guarded either way.
  */
 function BlankFields({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -364,7 +359,6 @@ export function ProjectDetailsForm({
         </Field>
 
         <div className="flex items-center gap-2">
-          <input type="hidden" name="defaultBillableMarker" value="1" />
           {/* Native, not Radix: <AutoForm> saves on a real change event. */}
           <NativeCheckbox
             id="p-billable"
@@ -400,26 +394,13 @@ export function ProjectDetailsForm({
  */
 function ProjectRounding({ project }: { project: ProjectDetail }) {
   const t = useTranslations("projects.overview");
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  // A refused save puts the controls back to what is saved — never a pick left
-  // on screen that the server did not take (AGENTS.md: a failure must never
-  // look like a save; the draft's `resetKey` pattern, `draft-details.tsx`).
-  const [resetKey, setResetKey] = useState(0);
+  const { pending, run } = useRun();
   // Read-only while a save is in flight: each pick composes the whole rule from
   // the saved one, and a second pick before the refresh would send a stale rule.
   const ro = !project.caps.manageRounding || project.status === "ARCHIVED" || pending;
   const current = project.invoiceRounding;
   const commit = (next: RoundingRule | null) =>
-    start(async () => {
-      const r = await setProjectRoundingAction(project.id, project.key, next);
-      if (r.ok) toast.success(r.message);
-      else {
-        toast.error(r.message);
-        setResetKey((k) => k + 1);
-      }
-      router.refresh();
-    });
+    run(() => setProjectRoundingAction(project.id, project.key, next));
   return (
     <dl className="flex flex-col" data-testid="project-rounding">
       <Prop label={t("rounding.label")}>
@@ -434,8 +415,6 @@ function ProjectRounding({ project }: { project: ProjectDetail }) {
             ...ROUNDING_STEPS.map((s) => ({ value: String(s), label: t("rounding.step", { minutes: s }) })),
           ]}
           readOnly={ro}
-          hiddenInput={false}
-          resetKey={resetKey}
           onCommit={(v) =>
             commit(
               v === ""
@@ -457,8 +436,6 @@ function ProjectRounding({ project }: { project: ProjectDetail }) {
               placeholder={t("rounding.modes.UP")}
               options={ROUNDING_MODES.map((m) => ({ value: m, label: t(`rounding.modes.${m}`) }))}
               readOnly={ro}
-              hiddenInput={false}
-              resetKey={resetKey}
               onCommit={(v) => commit({ ...current, mode: v as RoundingMode })}
               className="-ml-2.5"
             />
@@ -479,8 +456,6 @@ function ProjectRounding({ project }: { project: ProjectDetail }) {
                   : []),
               ]}
               readOnly={ro}
-              hiddenInput={false}
-              resetKey={resetKey}
               onCommit={(v) => commit({ ...current, minimumMinutes: v === "" ? null : Number(v) })}
               className="-ml-2.5"
             />
@@ -585,7 +560,6 @@ export function ProjectStatusControls({ project }: { project: ProjectDetail }) {
               ...(archived ? [{ value: "ARCHIVED", label: tStatus("ARCHIVED") }] : []),
             ]}
             readOnly={!project.caps.edit || archived || pending}
-            hiddenInput={false}
             onCommit={(next) => run(() => changeProjectStatusAction(project.id, project.key, next))}
             className="-ml-2.5"
           />

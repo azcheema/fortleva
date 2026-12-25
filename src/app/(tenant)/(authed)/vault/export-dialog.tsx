@@ -4,7 +4,7 @@ import { DownloadIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Field, FormMessage } from "@/components/semantic";
@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useReach } from "@/components/use-reach";
+import { NAMES_A_LOGIN } from "@/components/vault/vault-lock-timer";
 import { saveTextFile } from "@/lib/save-file";
 
 import { exportLoginsAction } from "./export-actions";
@@ -81,8 +83,17 @@ function ExportForm({
   const t = useTranslations("vault.export");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const reach = useReach();
   const [pending, startTransition] = useTransition();
   const [refusal, setRefusal] = useState<string | null>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+
+  // A refused code is selected, so that typing the next one overwrites it.
+  useEffect(() => {
+    if (refusal === null || pending) return;
+    codeRef.current?.focus();
+    codeRef.current?.select();
+  }, [refusal, pending]);
 
   return (
     <form
@@ -93,7 +104,7 @@ function ExportForm({
         const fd = new FormData(e.currentTarget);
         setRefusal(null);
         startTransition(async () => {
-          const r = await exportLoginsAction(fd);
+          const r = await reach(() => exportLoginsAction(fd));
           if (!r.ok) {
             setRefusal(r.message);
             return;
@@ -105,7 +116,7 @@ function ExportForm({
           if (r.value.tooLong.length > 0) {
             // The first five by name; an ellipsis says there were more.
             const names = [...r.value.tooLong.slice(0, 5), ...(r.value.tooLong.length > 5 ? ["…"] : [])].join(", ");
-            toast.warning(t("tooLongWarning", { names }), { duration: 20_000 });
+            toast.warning(t("tooLongWarning", { names }), { id: NAMES_A_LOGIN, duration: 20_000 });
           }
           onDone();
           // The exports page and anything else the server draws from the trail.
@@ -131,6 +142,7 @@ function ExportForm({
       </Field>
       <Field label={t("code")} htmlFor="vault-export-code" hint={t("codeHint")} required>
         <Input
+          ref={codeRef}
           id="vault-export-code"
           name="code"
           required

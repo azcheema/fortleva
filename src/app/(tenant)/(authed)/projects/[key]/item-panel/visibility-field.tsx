@@ -15,6 +15,7 @@ import {
   type VisibilityValue,
 } from "@/components/semantic";
 import { useScopeKeys } from "@/components/shell/use-hotkeys";
+import { useReach } from "@/components/use-reach";
 import { VisibilityQuestion } from "@/components/visibility-question";
 import { afterClosingLayers } from "@/lib/after-closing-layers";
 import { usePrivacyCopy } from "@/components/work-view/use-privacy-copy";
@@ -140,6 +141,7 @@ export function VisibilityField({
   const tVisibility = useTranslations("visibility");
   const tBacklog = useTranslations("projects.backlog");
   const router = useRouter();
+  const reach = useReach();
   const { partsOf: partsOfUnder, detailsOf, hasBelow } = usePrivacyCopy();
   const [open, setOpen] = useState(false);
   const labelOf = (v: VisibilityValue) => tVisibility(visibilityLabelKey(v));
@@ -167,7 +169,6 @@ export function VisibilityField({
         ? `${base}. ${t("visibility.endedAssignment", { name: endedName.current })}`
         : base;
     },
-    failedMessage: t("visibility.failed"),
     optimistic: false,
   });
 
@@ -259,9 +260,11 @@ export function VisibilityField({
   const makePrivateAway = () => {
     // The name, from the render that asked: the refresh clears the prop.
     const name = assigneeContactName;
-    void makeItemPrivateAction(target)
-      .catch(() => ({ ok: false as const, message: t("visibility.failed") }))
+    void reach(() => makeItemPrivateAction(target))
+      // All that `reach` throws is Next's redirect: the page is leaving.
+      .catch(() => null)
       .then((r) => {
+        if (r === null) return;
         if (!r.ok) {
           toast.error(r.message);
         } else if (r.value.changed) {
@@ -274,7 +277,7 @@ export function VisibilityField({
                 : tBacklog("visibilityPrivate", { key: itemKey }),
           );
         }
-        router.refresh();
+        if (!("unreached" in r)) router.refresh();
       });
   };
   // The answer, when the island is GONE: the door when nothing is below,
@@ -323,11 +326,11 @@ export function VisibilityField({
     if (meant === "CLIENT_VISIBLE" && shown.value === "CLIENT_VISIBLE") {
       const token = ++previewToken.current;
       setChecking(true);
-      void previewMakePrivateAction([itemId], projectKey)
-        .catch(() => ({ ok: false as const, message: t("visibility.failed") }))
+      void reach(() => previewMakePrivateAction([itemId], projectKey))
+        .catch(() => null)
         .then((r) => {
           // Superseded by a NEWER pick — that pick is the member's word.
-          if (token !== previewToken.current) return;
+          if (r === null || token !== previewToken.current) return;
           if (!mounted.current) {
             // The member left the task: never drop the pick.
             if (!r.ok) toast.error(r.message);

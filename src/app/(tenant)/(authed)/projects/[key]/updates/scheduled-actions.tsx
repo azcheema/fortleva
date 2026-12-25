@@ -1,12 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
-import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { Pending } from "@/components/semantic/field";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 
 import { unscheduleUpdateAction } from "./actions";
 
@@ -20,8 +18,7 @@ import { unscheduleUpdateAction } from "./actions";
 export function ScheduledActions({ projectKey, id }: { projectKey: string; id: string }) {
   const t = useTranslations("projects.updates.scheduled");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, run } = useRun();
   return (
     <Button
       type="button"
@@ -30,20 +27,12 @@ export function ScheduledActions({ projectKey, id }: { projectKey: string; id: s
       disabled={pending}
       data-testid="update-unschedule"
       onClick={() =>
-        start(async () => {
-          const r = await unscheduleUpdateAction({ projectKey, id }).catch(() => ({
-            ok: false as const,
-            message: t("failed"),
-          }));
-          if (!r.ok) {
-            toast.error(r.message || t("failed"));
-            // It may have gone out a moment ago: show what it is now (the
-            // published post, with Retract while its window is open).
-            router.refresh();
-            return;
-          }
-          toast.success(t("unscheduled"));
-          router.refresh();
+        // Refused, it may have gone out a moment ago: `run` refreshes then too,
+        // so the page shows what it is now (the published post, with Retract
+        // while its window is open).
+        void run(async () => {
+          const r = await unscheduleUpdateAction({ projectKey, id });
+          return r.ok ? { ok: true, message: t("unscheduled") } : { ok: false, message: r.message || t("failed") };
         })
       }
     >

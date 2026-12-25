@@ -11,11 +11,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useReach } from "@/components/use-reach";
 import type { FormResult } from "@/lib/server-actions";
 
 import { createEntryAction } from "./actions";
 import type { PickerOption, PickerProject } from "./picker-types";
 import { useProjectPickerOptions } from "./use-project-picker-options";
+
+/** One choice in three lists: the task and the agreement are the project's. */
+const PLACE = ["projectId", "workItemId", "serviceId"];
+
+/** The fields the browser keeps, not React: each back to its first value if it still holds what was sent. */
+function clearSent(form: HTMLFormElement, sent: FormData): void {
+  for (const el of form.elements) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) continue;
+    if (el.type === "hidden" || PLACE.includes(el.name) || el.value !== sent.get(el.name)) continue;
+    el.value = el instanceof HTMLSelectElement ? "" : el.defaultValue;
+  }
+}
 
 /**
  * "New entry" (`N` on /time; UI.md rule 9): a finished entry typed in —
@@ -25,8 +38,9 @@ import { useProjectPickerOptions } from "./use-project-picker-options";
  * Submitted from onSubmit in a transition, NOT as a `<form action>`:
  * React 19 resets a form action's uncontrolled fields when the action
  * settles — on failure too — which wiped a typo'd duration, the note and
- * every select (the standing trap, PLAN.md §0). Here the form is reset
- * by hand, only after success. Billable is tri-state like the quick
+ * every select (the standing trap, PLAN.md §0). Here what was sent is
+ * cleared by hand, only after success, and what was typed for the next
+ * entry meanwhile stays. Billable is tri-state like the quick
  * start: indeterminate = the work type's / project's default decides.
  */
 export function NewEntryForm({
@@ -40,6 +54,7 @@ export function NewEntryForm({
 }) {
   const t = useTranslations("time.newEntry");
   const router = useRouter();
+  const reach = useReach();
   const [pending, start] = useTransition();
   const [failure, setFailure] = useState<FormResult | null>(null);
   const [projectId, setProjectId] = useState("");
@@ -53,15 +68,18 @@ export function NewEntryForm({
 
   const submit = (form: HTMLFormElement) =>
     start(async () => {
-      const r = await createEntryAction(new FormData(form)).catch(() => ({ ok: false, message: t("failed") }));
+      const sent = new FormData(form);
+      const r = await reach(() => createEntryAction(sent));
       if (!r.ok) {
         setFailure(r);
         return;
       }
       setFailure(null);
-      form.reset();
-      chooseProject("");
-      setBillable("");
+      const now = new FormData(form);
+      const asSent = (name: string) => now.get(name) === sent.get(name);
+      clearSent(form, sent);
+      if (PLACE.every(asSent)) chooseProject("");
+      if (asSent("billable")) setBillable("");
       toast.success(r.message);
       notifyTimerChanged();
       router.refresh();

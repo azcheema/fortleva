@@ -25,8 +25,13 @@ export const ENROL_PATH = "/account";
 export const safeNextPath = (next: string | null | undefined, fallback: `/${string}` = "/dashboard"): string =>
   safeNext(next, fallback);
 
-export const stepUpUrl = (nextPath: string): string =>
-  `${STEP_UP_PATH}?next=${encodeURIComponent(safeNextPath(nextPath))}`;
+/**
+ * `tried`: somebody pressed a button for it, and it was not done. The page that
+ * asks for the code says so — whoever saved a role came back to a card that
+ * looked saved.
+ */
+export const stepUpUrl = (nextPath: string, tried = false): string =>
+  `${STEP_UP_PATH}?next=${encodeURIComponent(safeNextPath(nextPath))}${tried ? "&tried=1" : ""}`;
 
 export const enrolUrl = (nextPath: string): string =>
   `${ENROL_PATH}?notice=mfa_required&next=${encodeURIComponent(safeNextPath(nextPath))}`;
@@ -35,17 +40,18 @@ export const enrolUrl = (nextPath: string): string =>
  * Pure part: the redirect target for an MFA_REQUIRED AuthzError, or
  * null when the error is not one we translate into navigation.
  */
-export function mfaRedirectTarget(e: unknown, nextPath: string): string | null {
+export function mfaRedirectTarget(e: unknown, nextPath: string, tried = false): string | null {
   if (!(e instanceof AuthzError) || e.reason !== "MFA_REQUIRED") return null;
-  return e.mfaRemedy === "enrol" ? enrolUrl(nextPath) : stepUpUrl(nextPath);
+  return e.mfaRemedy === "enrol" ? enrolUrl(nextPath) : stepUpUrl(nextPath, tried);
 }
 
 /**
  * Call from a `catch` in a page or server action. Redirects (throws
  * NEXT_REDIRECT) for MFA_REQUIRED; returns normally for any other
  * error so the caller can render/return its own denial. Never swallows.
+ * An ACTION passes `tried` (`stepUpUrl`); a page has lost nobody's press.
  */
-export function handleAuthzRedirect(e: unknown, nextPath: string): void {
-  const target = mfaRedirectTarget(e, nextPath);
+export function handleAuthzRedirect(e: unknown, nextPath: string, tried = false): void {
+  const target = mfaRedirectTarget(e, nextPath, tried);
   if (target) redirect(target);
 }

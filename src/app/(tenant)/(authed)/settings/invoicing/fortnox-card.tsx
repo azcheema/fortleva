@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Callout, Field } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useFailureText } from "@/components/use-reach";
 import type { ActionResult, FormResult } from "@/lib/server-actions";
 import { TONE_LINE } from "@/lib/tones";
 import { cn } from "@/lib/utils";
@@ -105,6 +106,7 @@ export function FortnoxCard({
   const t = useTranslations("settings.invoicing.fortnox");
   const format = useFormatter();
   const router = useRouter();
+  const failure = useFailureText();
   const [mode, setMode] = useState<"rest" | "connect" | "disconnect">("rest");
   const [code, setCode] = useState("");
   const [pending, start] = useTransition();
@@ -162,7 +164,7 @@ export function FortnoxCard({
       if (r.ok) setResult(r.value);
       else toast.error(r.message);
     } catch (err) {
-      if (!isRedirect(err)) toast.error(t("unreachable"));
+      if (!isRedirect(err)) toast.error(failure(err));
     } finally {
       checkingRef.current = false;
       setChecking(false);
@@ -206,7 +208,7 @@ export function FortnoxCard({
         router.replace("/settings/invoicing#fortnox");
       } catch (err) {
         if (isRedirect(err)) return;
-        toast.error(t("unreachable"));
+        toast.error(failure(err));
       }
     });
   };

@@ -84,9 +84,13 @@ const doc = (...paras: string[]) => ({
 /** A draft ready to send: text, the signer, no fill-in. */
 async function readyDraft(title = "Web build", signer = eva): Promise<string> {
   const { id } = await startContract(manager(), { clientId: acme, templateId: null, title, signerContactId: signer });
-  await updateContractDraft(manager(), id, { body: doc("Scope: a website.", "Price: 10 000 SEK.") });
+  await edit(id, { body: doc("Scope: a website.", "Price: 10 000 SEK.") });
   return id;
 }
+
+/** An edit by somebody who has the stored version on their screen. */
+const edit = async (id: string, patch: Parameters<typeof updateContractDraft>[2]) =>
+  updateContractDraft(manager(), id, patch, (await readContract(manager(), id)).updatedAt);
 
 const seenOf = async (id: string) => (await readContract(manager(), id)).updatedAt.toISOString();
 
@@ -212,11 +216,11 @@ describe("sending (C84 (b)–(d))", () => {
   it("refuses a draft changed since it was read, text left to fill, a signer who cannot sign, and a member without the code", async () => {
     const id = await readyDraft("Refusals");
     const seen = await seenOf(id);
-    await updateContractDraft(manager(), id, { title: "Refusals, edited" });
+    await edit(id, { title: "Refusals, edited" });
     expect(await outcome(sendContract(manager(), id, { seen, typedName: "M" }))).toBe("CONTRACT_CHANGED");
-    await updateContractDraft(manager(), id, { body: doc("Price: {{client_org_nr}}") });
+    await edit(id, { body: doc("Price: {{client_org_nr}}") });
     expect(await outcome(sendContract(manager(), id, { seen: await seenOf(id), typedName: "M" }))).toBe("CONTRACT_FILL_INS_LEFT");
-    await updateContractDraft(manager(), id, { body: doc("Fine.") });
+    await edit(id, { body: doc("Fine.") });
     expect(await outcome(sendContract(employee(), id, { seen: await seenOf(id), typedName: "E" }))).toBe("FORBIDDEN");
     expect(await outcome(sendContract(manager(), id, { seen: await seenOf(id), typedName: "  " }))).toBe("INVALID_INPUT");
     // A signer who stops being a main contact between the draft and the send.

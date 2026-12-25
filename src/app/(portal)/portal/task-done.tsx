@@ -4,6 +4,7 @@ import { CheckIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { useReach } from "@/components/use-reach";
 import { cn } from "@/lib/utils";
 
 import { setTaskDoneAction } from "./actions";
@@ -25,8 +26,7 @@ import { setTaskDoneAction } from "./actions";
  * the row look finished would be the literal reading the decision
  * rejected, drawn instead of written.
  *
- * **NO TOAST, BECAUSE THERE IS NO TOASTER ON THIS PLANE.** Sonner is the
- * member shell's. A refusal is rendered in place, under the control that
+ * **NO TOAST.** A refusal is rendered in place, under the control that
  * produced it, and an unexplained failure is the one thing this plane
  * must never do quietly — `portal.errors.generic` is deliberately the
  * same sentence for every authorization refusal (`src/portal/action.ts`).
@@ -64,6 +64,7 @@ export function PortalTaskDone({
 }) {
   const t = useTranslations("portal.tasks");
   const format = useFormatter();
+  const reach = useReach();
   // The optimistic slice, unwound to `markedDoneAt` on any refusal. Not
   // `useOptimistic`: that hook is tied to a transition, and this control
   // deliberately does not run inside one (see the docblock).
@@ -90,24 +91,16 @@ export function PortalTaskDone({
     const next = !done;
     // Shown before the server answers; the answer replaces it.
     setShown(next ? new Date().toISOString() : null);
-    void setTaskDoneAction(itemId, next)
-      // A REJECTED ACTION IS CAUGHT, and the shape is the one
-      // `backlog-table.tsx` and the triage lane already use: a server
-      // action rejects on transport failure as well as on a thrown
-      // error, and an uncaught rejection here would leave `busy` true
-      // for ever — the control dead, the optimistic tick standing, and
-      // nothing on screen saying why.
-      .catch(() => ({ ok: false as const, message: t("doneFailed") }))
-      .then((r) => {
-        setBusy(false);
-        if (r.ok) {
-          confirmed.current = r.markedDoneAt;
-          setShown(r.markedDoneAt);
-          return;
-        }
-        setShown(confirmed.current);
-        setError(r.message);
-      });
+    void reach(() => setTaskDoneAction(itemId, next)).then((r) => {
+      setBusy(false);
+      if (r.ok) {
+        confirmed.current = r.markedDoneAt;
+        setShown(r.markedDoneAt);
+        return;
+      }
+      setShown(confirmed.current);
+      setError(r.message);
+    });
   };
 
   return (

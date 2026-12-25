@@ -1,6 +1,7 @@
 import { DownloadIcon, FileChartColumnIcon } from "lucide-react";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 
+import { DownloadForm } from "@/components/download-form";
 import { Callout, EmptyState, Page, PageHeader, SectionCard, WebsiteSpeedCharts } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { listPortalReports, type PortalReport } from "@/documents/portal";
@@ -130,14 +131,14 @@ export async function PortalReportsView({
                           <span className="num">{formatBytes(locale, r.version.sizeBytes)}</span>
                         </span>
                       </span>
-                      <form action={downloadDocumentAction} className="shrink-0">
+                      <DownloadForm action={downloadDocumentAction} says="here">
                         <input type="hidden" name="documentId" value={r.id} />
                         <input type="hidden" name="returnTo" value="/portal/reports" />
                         <Button type="submit" variant="outline" size="sm" aria-label={tFiles("downloadName", { name: r.name })}>
                           <DownloadIcon aria-hidden="true" />
                           {tFiles("download")}
                         </Button>
-                      </form>
+                      </DownloadForm>
                     </li>
                   ))}
                 </ul>

@@ -21,3 +21,15 @@ export const LazyCommentEditor = dynamic(
     loading: () => <div className="min-h-16 rounded-md border border-input bg-card" aria-hidden />,
   },
 );
+
+/**
+ * Back to the words after a save that did not go through. The buttons are
+ * disabled while it runs, which drops focus from the pressed one to <body>,
+ * or to the peek's own layer, where every single key acts. A member who has
+ * moved on to something meanwhile is left there.
+ */
+export function refocusCommentText(box: HTMLElement | null): void {
+  const active = document.activeElement;
+  if (!box || (active !== null && !active.contains(box))) return;
+  box.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+}

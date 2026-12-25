@@ -71,7 +71,6 @@ export function EstimateField({
     }),
     announce: (v) =>
       v.minutes === null ? t("estimate.cleared") : t("estimate.changed", { value: v.label ?? "" }),
-    failedMessage: t("estimate.failed"),
   });
 
   useScopeKeys("item", [

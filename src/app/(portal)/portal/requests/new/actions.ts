@@ -22,7 +22,7 @@ import { field, type FormResult } from "@/lib/server-actions";
  * principal from anywhere but the contact cookie, a member inside
  * View-as could write rows attributed to the client they are looking
  * through. It cannot: `requirePortalContext()` finds no contact session
- * on a member request and redirects to /portal/login, so the View-as
+ * on a member request and refuses it as signed out, so the View-as
  * surface is read-only by construction rather than by a check somebody
  * has to remember. `src/portal/brokered-writes.test.ts` pins both halves
  * structurally — the call must be here, and no identity may be read out

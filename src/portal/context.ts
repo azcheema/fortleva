@@ -9,8 +9,8 @@ import { resolvePortalModuleGates } from "./module-gates";
  * The portal's `requireTenantContext()` — identity from the session,
  * module gates from the tenant, resolved once and reused.
  *
- * `requirePortalContact()` establishes WHO (and redirects to
- * /portal/login when the answer is nobody); this adds the gate state
+ * `requirePortalContact()` establishes WHO (and when the answer is nobody
+ * sends a page to /portal/login and refuses an action); this adds the gate state
  * that `authorizePortal()` cannot resolve for itself on this plane
  * (`module-gates.ts`). Call it first in every portal page AND in every
  * portal Server Action — a layout is not a boundary in Next, and a

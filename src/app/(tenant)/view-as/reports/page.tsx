@@ -49,8 +49,7 @@ export default async function ViewAsReportsPage({ searchParams }: { searchParams
     <>
       <ViewAsBanner name={target.name} />
       {/* LOOK, DON'T TOUCH — `inert` OUTSIDE the compared region: every row
-          carries a download form that can only bounce a member to the client
-          sign-in page. */}
+          carries a download form that can only refuse a member as signed out. */}
       <div inert>
         <PortalReportsView principal={principal} name={target.name} device={device === "desktop" ? "DESKTOP" : "PHONE"} />
       </div>

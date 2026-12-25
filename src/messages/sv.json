@@ -42,14 +42,38 @@
     "inlineEdit": {
       "trigger": "Redigera {label}, just nu {value}",
       "triggerEmpty": "Redigera {label}, just nu tomt",
-      "editing": "Redigerar {label}"
+      "editing": "Redigerar {label}",
+      "refused": "Inte sparat",
+      "refusedTitle": "Inte sparat: {value}",
+      "triggerRefused": "Redigera {label}, inte sparat: {value}"
     },
     "file": {
       "clear": "Ta bort {name}",
       "replace": "Byt fil"
     },
     "actionsFor": "Åtgärder för {name}",
+    "halfDate": "Datumet är inte fullständigt, eller finns inte, så det sparades inte.",
     "loadFailed": "Det gick inte att läsa in alternativen — kontrollera uppkopplingen och försök igen.",
+    "failure": {
+      "unreachable": "Anslutningen bröts innan vi fick svar, så det kanske inte gick igenom. Kontrollera anslutningen och försök igen.",
+      "server": "Något gick fel hos oss, så det kanske inte gick igenom. Försök igen.",
+      "signedOut": "Du har loggats ut. Logga in igen i en ny flik, på {address}, kom sedan tillbaka hit och försök igen.",
+      "signedOutApp": "Du har loggats ut. Kopiera det du har skrivit, stäng sedan appen och öppna den igen för att logga in.",
+      "updated": "Sidan har uppdaterats sedan du öppnade den. Kopiera det du har skrivit och ladda sedan om sidan."
+    },
+    "keptText": {
+      "offered": {
+        "title": "Du har text här som aldrig sparades",
+        "body": "Det som står här har ändrats sedan dess. Vill du ha tillbaka din text i stället?"
+      },
+      "restored": {
+        "title": "Det här skrev du förra gången",
+        "body": "Det är inte sparat än."
+      },
+      "use": "Lägg tillbaka min text",
+      "drop": "Släng texten",
+      "dropQuestion": "Slänga din text?"
+    },
     "moreActions": "Fler åtgärder",
     "table": "Tabell",
     "edit": "Redigera",
@@ -154,7 +178,6 @@
       "start": "Starta timer",
       "startLabel": "Starta en timer",
       "stop": "Stoppa timer",
-      "stopFailed": "Timern kunde inte stoppas.",
       "nudge": "Den här timern har gått länge.",
       "keyLabel": "Starta eller stoppa tidtagningen"
     },
@@ -164,7 +187,17 @@
       "referenceHint": "Om felet kvarstår, uppge den här referensen när du rapporterar det.",
       "reference": "Referens: {digest}",
       "retry": "Försök igen",
-      "home": "Gå till Hem"
+      "home": "Gå till Hem",
+      "signedOut": {
+        "title": "Du har loggats ut",
+        "body": "Logga in igen för att fortsätta där du var.",
+        "action": "Logga in"
+      },
+      "updated": {
+        "title": "Sidan har uppdaterats",
+        "body": "Ladda om den för att fortsätta.",
+        "action": "Ladda om"
+      }
     },
     "notFound": {
       "title": "Sidan hittades inte",
@@ -191,7 +224,6 @@
       "enterHint": "skapar den och börjar nästa",
       "openHint": "skapar den och öppnar den",
       "created": "{key} skapad",
-      "failed": "Kunde inte skapa uppgiften.",
       "changeProject": "Byt projekt",
       "createdVisible": "{key} skapad — kunden kan se den",
       "createdVisiblePortalOff": "{key} skapad och markerad för kunden — projektets portal är avstängd, så de ser inget ännu",
@@ -268,7 +300,6 @@
       "progress": "{done, number} av {total, number} klara",
       "hide": "Dölj",
       "hidden": "Kom igång-listan är dold. Under Inställningar → Preferenser kan du visa den igen.",
-      "failed": "Det gick inte. Försök igen om en liten stund.",
       "doneSr": "Klar",
       "todoSr": "Inte klar än",
       "steps": {
@@ -305,7 +336,6 @@
     "description": "Vad som hänt i ditt arbete – tilldelningar, omnämnanden och budgetvarningar.",
     "markAllRead": "Markera allt som läst",
     "nextPage": "Nästa sida",
-    "failed": "Det gick inte – försök igen.",
     "unreadLabel": "oläst",
     "subjectUnavailable": "Inte längre tillgängligt för dig",
     "snoozedUntil": "Snoozad till {date}",
@@ -563,7 +593,6 @@
       "unavailable": "En bekräftelselänk fungerar i {minutes} minuter. Logga in med ditt lösenord, så mejlar vi dig en ny.",
       "tooMany": "För många förfrågningar från det här nätverket. Vänta några minuter och försök igen.",
       "failed": "Adressen kunde inte bekräftas. Försök igen.",
-      "unreachable": "Anslutningen bröts innan vi fick svar. Kontrollera anslutningen och försök igen.",
       "wrongPassword": "Det är inte kontots lösenord. Om du inte skapade kontot själv, eller har glömt lösenordet, välj ett nytt – då bekräftas adressen också.",
       "chooseNew": "Välj ett nytt lösenord"
     },
@@ -656,6 +685,7 @@
       "submitting": "Sparar ditt lösenord…",
       "mismatch": "De två lösenorden är inte lika.",
       "refused": "Den här inbjudan går inte att använda just nu. Försök igen senare, eller be din byrå skicka en ny länk.",
+      "unreachable": "Anslutningen bröts innan ditt lösenord hann bekräftas, så det kan redan vara sparat. Försök logga in med det – om det inte fungerar, skicka det igen härifrån.",
       "unavailableTitle": "Inbjudan är inte tillgänglig",
       "unavailable": "Den här inbjudan går inte att använda. Försök igen senare, eller be din byrå skicka en ny länk — och logga in i stället om du redan har valt ett lösenord.",
       "signIn": "Logga in"
@@ -757,6 +787,7 @@
     "stepUp": {
       "title": "Bekräfta att det är du",
       "description": "Den här åtgärden är känslig. Ange en ny kod från din autentiseringsapp för att fortsätta.",
+      "tried": "Det du nyss försökte göra är inte gjort än. Ange koden och gör sedan om det.",
       "label": "Kod från autentiseringsappen (eller en reservkod)",
       "verify": "Verifiera",
       "verifying": "Verifierar…",
@@ -825,6 +856,7 @@
       "mismatch": "Koden stämde inte. Om det var en reservkod, kontrollera att du inte redan har använt den.",
       "tooManyAttempts": "För många försök. Vänta några minuter och försök igen.",
       "failed": "Autentiseringsappen kunde inte bytas. Om du angav en reservkod har den förbrukats — försök igen med en annan.",
+      "unanswered": "Vi fick inget svar, så autentiseringsappen kan redan vara bytt. Om ett mejl säger att den är bytt fungerar varken din gamla app eller dina gamla koder längre, och de nya har gått förlorade: stanna inloggad här och be en ägare av arbetsytan att återställa din tvåfaktorsautentisering. Försök annars igen.",
       "factorLost": "Något gick fel halvvägs och autentiseringsappen kunde inte ställas in. Be en ägare av arbetsytan att återställa din tvåfaktorsautentisering — per telefon eller personligen.",
       "replaced": "Autentiseringsappen är bytt och alla andra enheter har loggats ut. Gör klart den nya nedan.",
       "scan": "Skanna med din nya autentiseringsapp",
@@ -854,8 +886,7 @@
       "signOutOthers": "Logga ut alla andra enheter",
       "signOutOthersQuestion": "Logga ut alla andra enheter?",
       "signedOutOthers": "{count, plural, one {# enhet utloggad.} other {# enheter utloggade.}}",
-      "gone": "Den enheten är redan utloggad.",
-      "failed": "Det gick inte att logga ut. Försök igen."
+      "gone": "Den enheten är redan utloggad."
     }
   },
   "members": {
@@ -964,6 +995,11 @@
     },
     "save": "Spara behörigheter",
     "saving": "Sparar…",
+    "unsaved": {
+      "title": "Det här ändrade du förra gången",
+      "body": "Det är inte sparat än.",
+      "drop": "Släng ändringarna"
+    },
     "noChanges": "Inga ändringar",
     "updated": "Behörigheter uppdaterade ({granted} tilldelade, {revoked} återkallade)",
     "delete": "Ta bort \"{name}\"",
@@ -1084,8 +1120,7 @@
         "removeSubmit": "Sluta använda den",
         "sent": "Vi har mejlat en bekräftelselänk till {email}.",
         "cancelled": "Begäran avbruten. Länken vi skickade fungerar inte längre.",
-        "removed": "Svar går nu till ägarens adress.",
-        "unreachable": "Det gick inte igenom – kontrollera anslutningen och försök igen."
+        "removed": "Svar går nu till ägarens adress."
       },
       "clientMail": {
         "title": "E-post till era kunder",
@@ -1194,7 +1229,7 @@
         "pinned": "Gäller från detta datum; tidigare poster påverkas inte — använd Omprissätt för att rätta historiken.",
         "submit": "Lägg till priskort",
         "submitting": "Lägger till…",
-        "created": "Priskort tillagt — gäller från {date}; tidigare poster oförändrade; använd Omprissätt för att rätta historiken."
+        "created": "{appliesTo}: priskort tillagt — gäller från {date}; tidigare poster oförändrade; använd Omprissätt för att rätta historiken."
       },
       "actions": {
         "close": "Stäng kort…",
@@ -1438,7 +1473,6 @@
       "created": "Mallen skapades.",
       "deleted": "Mallen togs bort.",
       "defaultChanged": "Standardmallen ändrades.",
-      "failed": "Det sparades inte. Försök igen.",
       "default": {
         "title": "Standardmall",
         "label": "Nya uppdateringar börjar från",
@@ -1615,7 +1649,6 @@
         "protectedNote": "För att ändra dessa anger du koden från din autentiseringsapp, och alla ägare får ett mejl.",
         "needsFactor": "För att ändra dessa behöver du först ställa in en autentiseringsapp på ditt konto.",
         "setUpFactor": "Ställ in en autentiseringsapp",
-        "unreachable": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen.",
         "nothingChanged": "Inget att spara – inget fält ändrades."
       },
       "fortnox": {
@@ -1687,7 +1720,6 @@
         "checkAgain": "Kontrollera igen",
         "checking": "Frågar Fortnox…",
         "removeInFortnox": "För att ta bort Fortleva helt från Fortnox tar en systemadministratör bort det i Fortnox under Hantera integrationer.",
-        "unreachable": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen.",
         "outcome": {
           "CONNECTED": {
             "title": "Kopplat till Fortnox",
@@ -1932,11 +1964,6 @@
     "signoffBy": "{name}, {date}",
     "clientNote": "Kunden skrev:"
   },
-  "errors": {
-    "generic": "Något gick fel.",
-    "invalidInput": "Ogiltig inmatning.",
-    "forbidden": "Du har inte behörighet att göra det."
-  },
   "visibility": {
     "label": "Synlighet",
     "internal": "Privat för teamet",
@@ -1977,7 +2004,7 @@
     "CANNOT_NEST": "En deluppgift kan inte ha egna deluppgifter.",
     "HAS_CHILDREN": "Uppgiften har deluppgifter. Ta bort dem först.",
     "DESCRIPTION_TOO_LARGE": "Beskrivningen är för lång för att sparas. Korta ner den, eller bifoga detaljerna som en fil.",
-    "STALE_DESCRIPTION": "Någon annan sparade beskrivningen medan du redigerade. Kopiera din text, ladda om sidan och klistra in den igen.",
+    "STALE_DESCRIPTION": "Någon annan sparade beskrivningen medan du redigerade, så din är inte sparad. Kopiera din text och öppna sedan uppgiften igen för att se deras.",
     "NOT_FOUND": "Hittades inte.",
     "FORBIDDEN": "Du har inte behörighet att göra det.",
     "NOT_ENTITLED": "Ingår inte i din plan.",
@@ -2012,6 +2039,8 @@
     "COMMENT_EMPTY": "En kommentar behöver text.",
     "COMMENT_TOO_LARGE": "Kommentaren är för lång för att publiceras. Korta ner den, eller bifoga detaljerna som en fil.",
     "SUBJECT_NOT_VISIBLE": "Uppgiften är privat för teamet, så ett svar kan inte visas för kunden. Dela uppgiften först.",
+    "COMMENT_CHANGED": "Kommentaren har ändrats sedan du började redigera den: texten, eller vem som kan läsa den. Din ändring sparades inte.",
+    "COMMENT_EDITED_SINCE": "Kommentaren har redigerats sedan du öppnade den, så den visades inte för kunden. Läs den nya texten innan du visar den.",
     "COMMENT_MENTION_VISIBLE": "Ett svar till kunden kan inte @nämna en kollega. Ta bort omnämnandet, eller publicera det som en intern anteckning.",
     "COMMENT_HAS_MENTION": "Anteckningen @nämner en kollega, så den kan inte visas för kunden. Ta bort omnämnandet först.",
     "MENTION_NOT_ALLOWED": "Någon du nämnde kan inte öppna uppgiften. Ta bort hen och publicera igen.",
@@ -2033,6 +2062,7 @@
     "UPDATE_RETRACT_WINDOW_CLOSED": "Det har gått mer än 15 minuter sedan publiceringen, så uppdateringen kan inte längre dras tillbaka. Lägg till en anteckning eller arkivera den.",
     "UPDATE_EMPTY": "Skriv något i minst ett avsnitt innan du publicerar.",
     "UPDATE_CHANGED": "Uppdateringen ändrades alldeles nyss. Kontrollera den och försök igen.",
+    "CHANGED_SINCE_OPENED": "En nyare version har sparats sedan du öppnade den här. Den visas nu, och din sparades inte över den.",
     "UPDATE_SCHEDULED": "Den här uppdateringen är schemalagd. Ta bort schemaläggningen för att ändra den.",
     "UPDATE_SCHEDULE_TIME": "Välj en tid senare än nu, högst 90 dagar framåt.",
     "UPDATE_NAMES_PRIVATE": "Uppdateringen nämner arbete som bara ditt team kan se. Ta bort de raderna, eller schemalägg den bara för teamet.",
@@ -2417,8 +2447,7 @@
         "done": "Rapporten är skapad. Bara ert team kan se den tills ni publicerar den.",
         "doneReplaced": "Rapporten är skapad – den ersatte utkastet Fortleva gjorde. Bara ert team kan se den tills ni publicerar den.",
         "replaces": "Fortleva gjorde ett utkast till den här månadens rapport den 1:a. Skapar du en här ersätter den utkastet – kunden har inte sett det.",
-        "emptyMonth": "Inget blev klart och inget publicerades för den här kunden den månaden, så Fortleva gjorde inget utkast. Du kan ändå skapa en rapport.",
-        "failed": "Rapporten kunde inte skapas. Försök igen."
+        "emptyMonth": "Inget blev klart och inget publicerades för den här kunden den månaden, så Fortleva gjorde inget utkast. Du kan ändå skapa en rapport."
       },
       "add": {
         "title": "Lägg till en rapport",
@@ -2515,7 +2544,6 @@
         "off": "Av: inget fakturautkast görs för avtalets förnyelser.",
         "noPrice": "På, men avtalet saknar pris: ange ett för att få fakturautkast.",
         "noCurrency": "På, men avtalet saknar egen valuta: ange en för att få fakturautkast.",
-        "unreachable": "Anslutningen bröts innan vi fick svar. Ladda om sidan för att se om det ändrades.",
         "turnedOn": "Avtalets förnyelser faktureras",
         "turnedOff": "Avtalets förnyelser faktureras inte"
       }
@@ -2979,8 +3007,7 @@
       "create": {
         "button": "Ny uppgift",
         "placeholder": "Uppgiftens titel — Enter skapar",
-        "label": "Titel för ny uppgift i {state}",
-        "failed": "Uppgiften skapades inte. Din titel finns kvar — försök igen."
+        "label": "Titel för ny uppgift i {state}"
       },
       "empty": {
         "title": "Inga uppgifter ännu",
@@ -3311,8 +3338,7 @@
         "saved": "Budgeten sparad.",
         "archive": "Arkivera budget",
         "archiveQuestion": "Arkivera budgeten? Larmen upphör; historiken finns kvar.",
-        "archived": "Budgeten arkiverad.",
-        "failed": "Det gick inte."
+        "archived": "Budgeten arkiverad."
       },
       "reports": {
         "noPermission": "Du har inte behörighet att hantera projektets tidrapporter.",
@@ -3366,7 +3392,6 @@
         "unpublished": "Rapporten dold från portalen.",
         "archived": "Rapporten arkiverad.",
         "deleted": "Utkastet borttaget.",
-        "failed": "Det gick inte.",
         "preview": {
           "title": "Förhandsvisning — {title}",
           "description": "{from} – {to}"
@@ -3434,6 +3459,10 @@
         "saved": "Sparat",
         "notSaved": "Inte sparat",
         "saveFailed": "Beskrivningen kunde inte sparas. Texten finns kvar — försök igen.",
+        "closedUnsaved": "Beskrivningen av {key} kunde inte sparas. Din text finns kvar: öppna uppgiften igen så ser du den.",
+        "closedUnheard": "Beskrivningen av {key} kanske inte sparades. Din text finns kvar: öppna uppgiften igen och kontrollera.",
+        "closedStale": "Någon annan har sparat en nyare beskrivning av {key}. Din är inte sparad men finns kvar: öppna uppgiften igen och välj.",
+        "closedRefused": "Beskrivningen av {key} kunde inte sparas.",
         "checkboxLabel": "Checklistpunkt: {text}",
         "checkboxEmpty": "tom",
         "convert": {
@@ -3516,10 +3545,6 @@
           "SUBTASK": "Uppgiften {key} är synlig för kunden, så den nya deluppgiften blir det också — välj ”Privat för teamet” för att hålla den inom teamet."
         },
         "invalidTitle": "En titel är 1 till {max} tecken.",
-        "failed": {
-          "TASK": "Uppgiften skapades inte. Din titel finns kvar — försök igen.",
-          "SUBTASK": "Deluppgiften skapades inte. Din titel finns kvar — försök igen."
-        },
         "visibleHintPortalOff": {
           "TASK": "Epicet {key} är markerat för kunden, så den nya uppgiften blir det också — de ser inget så länge projektets portal är avstängd.",
           "SUBTASK": "Uppgiften {key} är markerad för kunden, så den nya deluppgiften blir det också — de ser inget så länge projektets portal är avstängd."
@@ -3574,12 +3599,6 @@
           "deleted": "Kommentaren togs bort",
           "madeVisible": "Kommentaren är nu synlig för kunden",
           "madePrivate": "Kommentaren är nu privat för teamet"
-        },
-        "failed": {
-          "post": "Kommentaren publicerades inte. Texten finns kvar — försök igen.",
-          "edit": "Kommentaren sparades inte. Texten finns kvar — försök igen.",
-          "delete": "Kommentaren togs inte bort.",
-          "visibility": "Synligheten ändrades inte. Panelen visar den aktuella synligheten."
         }
       },
       "state": {
@@ -3793,8 +3812,7 @@
         "start": "Starta timer",
         "stop": "Stoppa timer",
         "acknowledgeAndStart": "Jag har läst detta — starta timern",
-        "noticeFor": "Timern startar på {task}.",
-        "noticeFailed": "Informationen om tidsregistrering kunde inte hämtas."
+        "noticeFor": "Timern startar på {task}."
       },
       "requestBandTitle": "Det här började som en kundförfrågan",
       "requestBandBody": "Om arbetet inte blir av, berätta varför — kunden har följt det sedan de frågade."
@@ -4117,8 +4135,7 @@
         "summary": "Nya: {created, number} · Uppdaterade: {updated, number} · Lämnade: {kept, number} · Oförändrade: {unchanged, number}",
         "stopped": "Importen avbröts halvvägs. Uppgifterna som hann importeras finns kvar — importera filen igen för att slutföra.",
         "openBacklog": "Öppna backloggen",
-        "another": "Importera en fil till",
-        "failed": "Importen kunde inte slutföras. Försök igen om en liten stund."
+        "another": "Importera en fil till"
       },
       "history": {
         "title": "Tidigare importer",
@@ -4182,7 +4199,6 @@
       "tooLarge": "Projektet har fler än 1 000 uppgifter eller 100 milstolpar – för många för en mall.",
       "saved": "Mallen ”{name}” har sparats.",
       "replaced": "Mallen ”{name}” har ersatts.",
-      "failed": "Något gick fel och inget sparades. Försök igen.",
       "readFailed": "Det gick inte att räkna vad som följer med. Stäng och försök igen."
     }
   },
@@ -4200,7 +4216,6 @@
       "reply": "Svar från din byrå: {reason}",
       "markDone": "Jag har gjort min del",
       "markedDoneOn": "Du markerade detta som klart {date}",
-      "doneFailed": "Det sparades inte. Försök igen.",
       "truncated": "Visar de första {count} uppgifterna. Hör av dig till din byrå om något saknas."
     },
     "empty": {
@@ -4274,8 +4289,7 @@
       "approved": "Godkänt",
       "changes": "Ändringar begärda",
       "approvedOn": "Godkänt {date}",
-      "changesOn": "Ändringar begärda {date}",
-      "failed": "Det sparades inte. Försök igen."
+      "changesOn": "Ändringar begärda {date}"
     },
     "timeline": {
       "title": "Tidslinje",
@@ -4404,14 +4418,14 @@
       "placeholder": "Ställ en fråga eller lämna en anteckning till din byrå.",
       "send": "Skicka",
       "sending": "Skickar…",
-      "sent": "Kommentaren har skickats.",
-      "failed": "Det skickades inte. Försök igen."
+      "sent": "Kommentaren har skickats."
     },
     "logins": {
       "title": "Inloggningar",
       "description": "Inloggningar som er byrå sparar åt er. För att öppna dem bekräftar du att det är du med ditt lösenord och en kod som vi mejlar dig — varje gång.",
       "logged": "Håll ned ögat för att visa ett lösenord, eller tryck för att visa det i 10 sekunder. Varje visning och kopiering loggas med ditt namn, och er byrå kan se det.",
       "unavailable": "Det finns inget att öppna här just nu.",
+      "locked": "Dina inloggningar har låst sig.",
       "door": {
         "title": "Bekräfta att det är du",
         "passwordIntro": "Ange ditt lösenord till kundportalen. Sedan mejlar vi dig en sexsiffrig kod.",
@@ -4453,7 +4467,6 @@
         "VAULT_BUSY": "Det gick inte igenom. Försök igen om en stund.",
         "INVALID_INPUT": "Det gick inte att visa.",
         "CROSS_SITE": "Begäran kom inte från den här sidan.",
-        "SIGNED_OUT": "Du har loggats ut. Logga in igen för att fortsätta.",
         "SERVER": "Något gick fel. Försök igen.",
         "NETWORK": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen."
       },
@@ -4664,8 +4677,7 @@
         "declineBody": "Din byrå får veta det. Du kan skriva varför — de läser det, och det gör även dina kollegor som ser kontraktet.",
         "reason": "Varför? (frivilligt)",
         "reasonHint": "Högst 1 000 tecken.",
-        "declineConfirm": "Tacka nej",
-        "failed": "Ditt svar kunde inte skickas. Kontrollera anslutningen och försök igen."
+        "declineConfirm": "Tacka nej"
       },
       "errors": {
         "download": "Pdf:en kunde inte laddas ner just nu. Försök igen eller kontakta din byrå."
@@ -4976,7 +4988,6 @@
       "billable": "Fakturerbar",
       "billableDefault": "Fakturerbar (projektets standard)",
       "adhocNonBillable": "Snabbuppgifter är inte fakturerbara",
-      "failed": "Kunde inte lägga till posten.",
       "add": "Lägg till",
       "durationPlaceholder": "1h 30m"
     },
@@ -4997,7 +5008,6 @@
       "description": "Version {version}. Läs den innan du startar en timer eller stämplar in.",
       "acknowledge": "Jag har läst detta",
       "acknowledged": "Tack — nu kan du börja registrera tid.",
-      "failed": "Din bekräftelse kunde inte sparas.",
       "footnote": "Det här är information om hur din arbetstid registreras; det är inte en begäran om samtycke. Din arbetsgivare kan uppdatera den, och du blir då ombedd att läsa den nya versionen."
     },
     "shift": {
@@ -5010,7 +5020,6 @@
       "breakStarted": "Rasten har börjat.",
       "breakStartedTimerStopped": "Rasten har börjat — den pågående timern stoppades.",
       "clockedOut": "Utstämplad — {worked} arbetad tid.",
-      "failed": "Det gick inte.",
       "provisional": "Stängt automatiskt — bekräfta",
       "confirm": "Bekräfta",
       "metrics": {
@@ -5052,8 +5061,7 @@
     "timer": {
       "started": "Timern startad.",
       "startedStopped": "Timern startad — \"{label}\" stoppades.",
-      "undo": "Ångra",
-      "failed": "Timern kunde inte ändras."
+      "undo": "Ångra"
     },
     "stopConfirm": {
       "title": "Timern stoppad",
@@ -5065,8 +5073,7 @@
       "durationHint": "1h 30m · 90m · 1,5",
       "billable": "Fakturerbar",
       "adhocNonBillable": "Snabbuppgifter är inte fakturerbara",
-      "done": "Klar",
-      "failed": "Posten kunde inte uppdateras."
+      "done": "Klar"
     },
     "week": {
       "title": "Den här veckan",
@@ -5106,7 +5113,6 @@
         "continued": "Timer startad från den här posten.",
         "split": "Dela…"
       },
-      "failed": "Det gick inte.",
       "empty": {
         "title": "Ingen tid den här veckan",
         "body": "Starta en timer ovan eller lägg till en post nedan.",
@@ -5120,8 +5126,7 @@
         "withDurations": "Kopiera med timmar",
         "done": "{count, plural, =1 {1 rad kopierad} other {# rader kopierade}} från förra veckan{present, plural, =0 {} other {; # finns redan}}{unusable, plural, =0 {} other {; # går inte längre att använda}}.",
         "nothingNew": "Inget att kopiera{present, plural, =0 {} other { — # finns redan}}{unusable, plural, =0 {} other {; # går inte längre att använda}}.",
-        "nothing": "Förra veckan har inga poster att kopiera.",
-        "failed": "Det gick inte att kopiera förra veckan."
+        "nothing": "Förra veckan har inga poster att kopiera."
       },
       "split": {
         "first": "Dela {name} — första delen",
@@ -5388,6 +5393,7 @@
       "set": "Finns. För att visa den behöver du behörighet att visa hemligheter."
     },
     "lock": {
+      "locked": "Valvet har låst sig.",
       "openUntil": "Öppet. Låser sig självt kl. {time}"
     },
     "errors": {
@@ -5398,7 +5404,6 @@
       "VAULT_BUSY": "Valvet är upptaget just nu. Försök igen om en stund.",
       "INVALID_INPUT": "Det gick inte att visa.",
       "CROSS_SITE": "Begäran kom inte från den här sidan.",
-      "SIGNED_OUT": "Du har loggats ut. Logga in igen för att fortsätta.",
       "SERVER": "Något gick fel. Försök igen.",
       "NETWORK": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen."
     },
@@ -5453,7 +5458,9 @@
       "removeTotp": "Ta bort autentiseringsnyckeln",
       "submit": "Byt",
       "changing": "Byter…",
-      "changed": "Bytt. Det gamla värdet sparas i historiken."
+      "changed": "Bytt. Det gamla värdet sparas i historiken.",
+      "unchanged": "Inget ändrades. Skriv det nya värdet först.",
+      "same": "Det är redan det här värdet som är sparat, så inget ändrades."
     },
     "client": {
       "empty": "Lägg till den första inloggningen",
@@ -5847,8 +5854,7 @@
     "unavailableTitle": "Länken kan inte användas",
     "unavailable": "Den kan ha gått ut, ersatts av en nyare begäran eller redan ha använts. Be den som ordnade det i Fortleva att skicka en ny.",
     "tooManyTitle": "För många försök",
-    "tooMany": "För många försök från ditt nätverk. Vänta några minuter och försök igen.",
-    "unreachable": "Anslutningen bröts innan vi fick svar. Kontrollera anslutningen och försök igen."
+    "tooMany": "För många försök från ditt nätverk. Vänta några minuter och försök igen."
   },
   "clientSummary": {
     "metaTitle": "Veckosammanfattning via e-post",
@@ -5864,7 +5870,6 @@
     "unavailable": "Den kan komma från ett gammalt mejl. Får du fortfarande veckosammanfattningen, använd länken i det senaste.",
     "tooManyTitle": "För många försök",
     "tooMany": "Vänta några minuter och försök igen.",
-    "unreachable": "Vi kunde inte nå Fortleva. Kontrollera anslutningen och försök igen.",
     "signInToStart": "Bara du kan börja få dem igen: logga in i kundportalen, så kommer du tillbaka hit.",
     "signIn": "Logga in"
   },
@@ -6115,7 +6120,6 @@
       "added": "Raden har lagts till.",
       "removed": "Raden har tagits bort.",
       "moved": "Raden har flyttats.",
-      "unreachable": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen.",
       "fromHours": "Från {count, plural, one {# tidspost} other {# tidsposter}}",
       "hoursReturned": "{count, plural, one {# tidspost är} other {# tidsposter är}} tillbaka i listan Redo att fakturera."
     },
@@ -6177,6 +6181,7 @@
       "notRecorded": "Mejlad till {list}, men utskicket kunde inte registreras. Skicka den inte igen – ladda om sidan.",
       "blocked": "Inget skickades: e-post till {list} kommer inte fram.",
       "failed": "Mejlet kunde inte skickas just nu. Försök igen om en liten stund.",
+      "unanswered": "Vi fick inget svar, så mejlet kan redan ha skickats. Ladda om sidan och titta under Utskick innan du skickar igen.",
       "marked": "Markerad som skickad.",
       "creditUnsent": "Kunden har fakturan som den här kreditfakturan rättar, men inte kreditfakturan. Skicka den till dem.",
       "historyTitle": "Utskick",
@@ -6689,8 +6694,7 @@
       "typedNameHint": "Det är din underskrift, så som den visas på det undertecknade kontraktet.",
       "confirm": "Skriv under och skicka",
       "sent": "Undertecknat och skickat.",
-      "sentNoPdf": "Undertecknat och skickat. Pdf:en kunde inte skapas än — den kommer inom kort.",
-      "unreachable": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen."
+      "sentNoPdf": "Undertecknat och skickat. Pdf:en kunde inte skapas än — den kommer inom kort."
     },
     "sent": {
       "signatures": "Underskrifter",
@@ -6718,8 +6722,7 @@
       "withdrawnBody": "Kontraktet togs tillbaka innan det undertecknades.",
       "declinedTitle": "Avböjt",
       "declinedReason": "Deras skäl: ”{reason}”",
-      "declinedNoReason": "De angav inget skäl.",
-      "unreachable": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen."
+      "declinedNoReason": "De angav inget skäl."
     },
     "uploaded": {
       "badge": "Externt undertecknat",
@@ -6744,8 +6747,7 @@
       "endsOn": "Upphör",
       "save": "Spara",
       "saved": "Sparat.",
-      "noEdit": "Du kan inte ändra uppgifterna.",
-      "unreachable": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen."
+      "noEdit": "Du kan inte ändra uppgifterna."
     },
     "upload": {
       "button": "Lägg in ett undertecknat kontrakt…",
@@ -6781,7 +6783,6 @@
       "on": "De som är tilldelade kunden och kan se kontrakt, och ägarna, får en påminnelse 60, 30, 14, 7 och 1 dag innan det löper ut, och det visas under Förnyelser när slutet närmar sig.",
       "off": "Inga påminnelser, och det visas inte under Förnyelser – för ett kontrakt som har förnyats eller inte ska förnyas. Påminnelserna stängdes av den {date}.",
       "noPermission": "Bara de som kan redigera kontrakt kan stänga av eller slå på påminnelserna.",
-      "unreachable": "Anslutningen bröts innan vi fick svar. Ladda om sidan för att se om det ändrades.",
       "onNow": "Påminnelserna är påslagna igen.",
       "offNow": "Påminnelserna är avstängda. Det visas inte under Förnyelser."
     }
@@ -7047,7 +7048,6 @@
     "update": "Uppdatera vyn",
     "updated": "”{name}” har nu de här filtren.",
     "saved": "Vyn ”{name}” har sparats.",
-    "failed": "Det gick inte att nå Fortleva. Inget ändrades – försök igen.",
     "dialogTitle": "Spara vy",
     "dialogDescriptionTasks": "Sparar filtren och grupperingen du har på sidan Uppgifter under ett namn.",
     "dialogDescriptionBacklog": "Sparar filtren och grupperingen du har i projektets backlogg under ett namn.",

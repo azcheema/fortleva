@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
@@ -16,8 +18,13 @@ const experimental: NextConfig["experimental"] = {
   ...(Number.isInteger(buildCpus) && buildCpus > 0 ? { cpus: buildCpus } : {}),
 };
 
+// One id a build, for `src/config/build.ts`. It goes by `process.env` because
+// Next reads this file in several processes, and the others inherit this one's.
+const build = (process.env["FORTLEVA_BUILD"] ??= randomUUID());
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  env: { FORTLEVA_BUILD: build },
   experimental,
   // `next dev` prints every server action's ARGUMENTS by default — a device's
   // push endpoint and keys (Phase 5 slice 106), and before them a vault

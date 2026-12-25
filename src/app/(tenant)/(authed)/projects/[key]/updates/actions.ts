@@ -48,6 +48,8 @@ const draftInput = z.object({
   projectId: uuid,
   projectKey: keyShape,
   id: uuid.nullable(),
+  /** The version the page holds — null only for a draft that is not there yet. */
+  seen: z.iso.datetime().nullable(),
   health,
   title: z.string().max(UPDATE_TITLE_MAX).nullable(),
   periodStart: isoDate,
@@ -78,6 +80,7 @@ export async function saveUpdateDraftAction(
   const parsed = draftInput.safeParse(raw);
   if (!parsed.success) return invalid();
   const input = parsed.data;
+  if (input.id !== null && input.seen === null) return invalid();
   const ctx = await ctxOf();
   const r = await runAction(updatesPath(input.projectKey), async () => {
     const fields = {
@@ -88,7 +91,9 @@ export async function saveUpdateDraftAction(
       body: input.body,
     };
     const saved =
-      input.id === null ? await createUpdateDraft(ctx, input.projectId, fields) : await updateUpdateDraft(ctx, input.id, fields);
+      input.id === null
+        ? await createUpdateDraft(ctx, input.projectId, fields)
+        : await updateUpdateDraft(ctx, input.id, fields, new Date(input.seen!));
     // The version the WRITE returned — what Publish and Schedule bind to.
     return { id: saved.id, updatedAt: saved.updatedAt.toISOString() };
   });

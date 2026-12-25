@@ -138,7 +138,8 @@ test.describe.serial("the vault's owner-only verbs, as an owner with an authenti
     await dialog.getByLabel("What to export").selectOption(seed.clientId);
     // No wrong-code round here: the show test above proves the same step-up
     // door refuses one, and this owner's codes share one budget (six in ten
-    // minutes) with that test and `portal-logins.spec.ts`'s approval.
+    // minutes) with that test, `portal-logins.spec.ts`'s approval and
+    // `roles.spec.ts`'s step-up.
     await dialog.getByLabel("Your authenticator code").fill(totpNow(seed.vaultOwnerTotpSecret));
     const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined);
     const saved = page.waitForEvent("download");

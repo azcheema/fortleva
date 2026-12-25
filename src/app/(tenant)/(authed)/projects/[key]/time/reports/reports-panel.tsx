@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { DataTable, EmptyState, Field, FormMessage, RowActions, SectionCard, VisibilityBadge, type RowAction } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,8 @@ import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ReportSnapshotTable } from "@/components/time/report-snapshot";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useFormAction } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
 import { formatDurationSeconds, type DurationStyle } from "@/lib/format";
 import type { FormResult } from "@/lib/server-actions";
 import type { ReportSnapshot, ReportView } from "@/modules/time";
@@ -46,8 +49,8 @@ export function ReportsPanel({
   const t = useTranslations("projects.time.reports");
   const tCommon = useTranslations("common");
   const router = useRouter();
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(async (_p, fd) => generateReportAction(fd), null);
-  const [, start] = useTransition();
+  const [state, action, pending] = useFormAction((_previous: FormResult, fd: FormData) => generateReportAction(fd));
+  const { run } = useRun();
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,34 +60,33 @@ export function ReportsPanel({
     }
   }, [state, router]);
 
-  const run = (fn: () => Promise<FormResult>) =>
-    start(async () => {
-      const r = await fn().catch(() => ({ ok: false as const, message: t("failed") }));
-      if (!r.ok) toast.error(r.message);
-      else toast.success(r.message);
-      router.refresh();
-    });
-
   const fmt = (seconds: number) => formatDurationSeconds(locale, seconds, durationStyle);
   const open = reports.find((r) => r.id === openId) ?? null;
 
   return (
     <div className="flex flex-col gap-4">
       <SectionCard title={t("generateTitle")} description={t("generateDescription")} size="sm">
-        <form action={action} className="grid grid-cols-2 items-end gap-3 md:grid-cols-6">
+        <ActionForm action={action} answer={state} saved="clear" className="grid grid-cols-2 items-end gap-3 md:grid-cols-6">
           <input type="hidden" name="projectId" value={projectId} />
           <input type="hidden" name="projectKey" value={projectKey} />
           <Field htmlFor="r-title" label={t("fields.title")} className="col-span-2">
-            <Input id="r-title" name="title" required maxLength={200} placeholder={t("fields.titlePlaceholder")} />
+            <Input
+              id="r-title"
+              name="title"
+              required
+              maxLength={200}
+              placeholder={t("fields.titlePlaceholder")}
+              disabled={pending}
+            />
           </Field>
           <Field htmlFor="r-from" label={t("fields.from")}>
-            <Input id="r-from" name="periodStart" type="date" defaultValue={defaultPeriod.from} required />
+            <Input id="r-from" name="periodStart" type="date" defaultValue={defaultPeriod.from} required disabled={pending} />
           </Field>
           <Field htmlFor="r-to" label={t("fields.to")}>
-            <Input id="r-to" name="periodEnd" type="date" defaultValue={defaultPeriod.to} required />
+            <Input id="r-to" name="periodEnd" type="date" defaultValue={defaultPeriod.to} required disabled={pending} />
           </Field>
           <Field htmlFor="r-group" label={t("fields.groupBy")}>
-            <NativeSelect id="r-group" name="groupBy" defaultValue="DAY">
+            <NativeSelect id="r-group" name="groupBy" defaultValue="DAY" disabled={pending}>
               {(["DAY", "WORK_ITEM", "EPIC", "SERVICE"] as const).map((g) => (
                 <option key={g} value={g}>
                   {t(`groupBy.${g}`)}
@@ -94,11 +96,11 @@ export function ReportsPanel({
           </Field>
           <div className="flex flex-col gap-1 text-sm">
             <label className="flex items-center gap-2">
-              <NativeCheckbox name="includeAmounts" />
+              <NativeCheckbox name="includeAmounts" disabled={pending} />
               {t("fields.includeAmounts")}
             </label>
             <label className="flex items-center gap-2">
-              <NativeCheckbox name="includeNonBillable" />
+              <NativeCheckbox name="includeNonBillable" disabled={pending} />
               {t("fields.includeNonBillable")}
             </label>
           </div>
@@ -108,7 +110,7 @@ export function ReportsPanel({
               {t("generate")}
             </Button>
           </div>
-        </form>
+        </ActionForm>
       </SectionCard>
 
       <SectionCard title={t("listTitle")} contentClassName="p-0">
@@ -136,7 +138,7 @@ export function ReportsPanel({
                   const items: RowAction[] = [
                     { key: "preview", label: t("actions.preview"), onSelect: () => setOpenId(r.id === openId ? null : r.id) },
                     ...(canPublish && r.status === "DRAFT"
-                      ? [{ key: "publish", label: t("actions.publish"), confirm: t("actions.publishQuestion"), onSelect: () => run(() => publishReportAction(r.id, projectKey)) }]
+                      ? [{ key: "publish", label: t("actions.publish"), tone: "danger" as const, confirm: t("actions.publishQuestion"), onSelect: () => run(() => publishReportAction(r.id, projectKey)) }]
                       : []),
                     ...(canPublish && r.status === "PUBLISHED" && r.visibility === "CLIENT_VISIBLE"
                       ? [{ key: "unpublish", label: t("actions.unpublish"), onSelect: () => run(() => unpublishReportAction(r.id, projectKey)) }]

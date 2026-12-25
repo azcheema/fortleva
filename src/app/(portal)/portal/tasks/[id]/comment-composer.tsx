@@ -1,11 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { useKeepUnsaved, useKeptText } from "@/components/kept-text";
 import { Field } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useReach } from "@/components/use-reach";
 import { PORTAL_COMMENT_MAX } from "@/modules/work/portal-comment-input";
 
 import { postCommentAction } from "../../actions";
@@ -27,12 +29,18 @@ import { postCommentAction } from "../../actions";
  * revalidates the page, and the window is seconds); a rejected action is
  * caught, or `busy` would stay true for ever.
  *
- * NOT a `<form action>`: React 19 resets such a form at the start of
- * every action, which would empty the box before the server had said
- * whether the words were saved. `onSubmit` calls the action itself, and
+ * NOT a `<form action>`: React 19 resets such a form after every action,
+ * which would empty the box on a refusal as on a yes. `onSubmit` calls
+ * the action itself, and
  * the box empties only on the server's yes — when the revalidated page
  * already draws the comment above it. A result line in an sr-only
  * `status` region says so, because the new row appears silently.
+ *
+ * WORDS NOT SENT ARE STILL IN THE BOX when the client comes back to the
+ * task (`useKeptText`), until they send them or empty it. Words on their
+ * way are not — sent from there too they would be posted twice — but
+ * what was written after them is. When the answer is no, they are back in
+ * front of it; if the box holds other words by then, they are offered.
  *
  * `⌘Enter` / `Ctrl+Enter` sends from inside the box, as the member's
  * composer does (UI.md §5.6). A handler on the textarea, not a key
@@ -46,29 +54,47 @@ import { postCommentAction } from "../../actions";
  */
 export function PortalCommentComposer({ itemId }: { itemId: string }) {
   const t = useTranslations("portal.comments");
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const reach = useReach();
+  const kept = useKeptText<string>(`comment/${itemId}`);
+  const [text, setText] = useState(() => kept.words ?? "");
+  const [answered, setAnswered] = useState(kept.turn);
+  if (answered !== kept.turn) {
+    setAnswered(kept.turn);
+    setText(kept.words ?? "");
+  }
+  /** The words on their way, or null. */
+  const [sending, setSending] = useState<string | null>(null);
+  const busy = sending !== null;
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const fieldId = `portal-comment-${itemId}`;
   const empty = text.trim().length === 0;
+  const unsent = sending !== null && text.startsWith(sending) ? text.slice(sending.length) : text;
+  useKeepUnsaved(kept, unsent.trim() === "" ? null : unsent, null);
+  // The box as it stands, or stood when the client left the page.
+  const box = useRef(text);
+  useEffect(() => {
+    box.current = text;
+  });
 
   const submit = () => {
     if (busy || empty) return;
-    setBusy(true);
+    setSending(text);
     setError(null);
     setSent(false);
-    void postCommentAction(itemId, text)
-      .catch(() => ({ ok: false as const, message: t("failed") }))
-      .then((r) => {
-        setBusy(false);
-        if (r.ok) {
-          setText("");
-          setSent(true);
-          return;
-        }
-        setError(r.message);
-      });
+    void reach(() => postCommentAction(itemId, text)).then((r) => {
+      setSending(null);
+      if (r.ok) {
+        // Only what was sent goes: words typed while it was on its way stay.
+        setText((now) => (now.startsWith(text) ? now.slice(text.length) : now));
+        setSent(true);
+        return;
+      }
+      // Said here, not left to the box: the client can have left the page.
+      if (box.current.startsWith(text)) kept.keep(box.current, null);
+      else kept.aside(text);
+      setError(r.message);
+    });
   };
 
   return (
@@ -80,6 +106,7 @@ export function PortalCommentComposer({ itemId }: { itemId: string }) {
         submit();
       }}
     >
+      {kept.offer}
       <Field label={t("label")} htmlFor={fieldId} hint={t("hint")}>
         <Textarea
           id={fieldId}

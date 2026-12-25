@@ -17,6 +17,9 @@ export type RowActionTone = "default" | "danger";
 
 export type RowActionHidden = { name: string; value: string };
 
+/** A refusal is toasted by the menu; a yes shows on the page. */
+export type RowActionAnswer = { ok: true } | { ok: false; message: string };
+
 type RowActionBase = {
   key: string;
   /** From t(). Also the confirm's subject, so it names the row. */
@@ -26,7 +29,7 @@ type RowActionBase = {
   disabledReason?: string;
   onSelect?: () => void;
   /** A server action, called in a transition with `hidden` as its FormData. */
-  formAction?: (formData: FormData) => void | Promise<void>;
+  formAction?: (formData: FormData) => Promise<RowActionAnswer>;
   hidden?: readonly RowActionHidden[];
 };
 

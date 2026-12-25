@@ -4,8 +4,10 @@ import { CheckIcon, Undo2Icon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { useKeepUnsaved, useKeptText } from "@/components/kept-text";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useReach } from "@/components/use-reach";
 import { SIGNOFF_NOTE_MAX, type SignoffDecision } from "@/portal/signoff-vocabulary";
 
 import { decideDeliverableAction, decideVersionAction } from "./actions";
@@ -41,6 +43,9 @@ import { decideDeliverableAction, decideVersionAction } from "./actions";
  * A decision is final on this plane (only the agency can ask again), so
  * unlike the tick there is no optimistic flip to unwind: the buttons
  * stay until the server answers.
+ *
+ * A NOTE NOT SENT IS STILL THERE, and open, when the reader comes back to
+ * the page (`useKeptText`) — until they send it, empty it or cancel.
  *
  * IT RENDERS UNDER A MEMBER SESSION TOO — `/view-as` and the Portal
  * tab draw it inside `inert` — so it reaches for no contact context:
@@ -87,14 +92,17 @@ export function PortalSignOff({
 }) {
   const t = useTranslations("portal.signoff");
   const format = useFormatter();
+  const reach = useReach();
   const noteId = useId();
   const [shown, setShown] = useState<{ status: typeof status; decidedAt: string | null; note: string | null }>({
     status,
     decidedAt,
     note,
   });
-  const [asking, setAsking] = useState(false);
-  const [draft, setDraft] = useState("");
+  // Stored already, when only the answer was lost: not to be sent again with the next ask.
+  const kept = useKeptText<string>(`signoff/${id}`, null, (words) => words.trim() === note);
+  const [asking, setAsking] = useState(kept.words !== null);
+  const [draft, setDraft] = useState(kept.words ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -110,6 +118,7 @@ export function PortalSignOff({
   // subject is on `DECIDED_HERE` and focus is nowhere in particular.
   const [decidedHere, setDecidedHere] = useState(false);
   const decided = shown.status === "APPROVED" || shown.status === "CHANGES_REQUESTED";
+  useKeepUnsaved(kept, asking && !decided && draft.trim() !== "" ? draft : null, null);
   useEffect(() => {
     if (decidedHere) {
       decidedRef.current?.focus();
@@ -128,23 +137,21 @@ export function PortalSignOff({
     if (busy) return;
     setBusy(true);
     setError(null);
-    const action = subject === "version" ? decideVersionAction : decideDeliverableAction;
-    void action(id, decision, text)
-      // A rejected action is caught, the shape every island on this plane
-      // uses: a transport failure would otherwise leave `busy` true for
-      // ever with nothing on screen saying why.
-      .catch(() => ({ ok: false as const, message: t("failed") }))
-      .then((r) => {
-        setBusy(false);
-        if (r.ok) {
-          DECIDED_HERE.add(id);
-          setShown({ status: r.status, decidedAt: r.decidedAt, note: r.note });
-          setAsking(false);
-          setDecidedHere(true);
-          return;
-        }
-        setError(r.message);
-      });
+    void reach(() =>
+      subject === "version" ? decideVersionAction(id, decision, text) : decideDeliverableAction(id, decision, text),
+    ).then((r) => {
+      setBusy(false);
+      if (r.ok) {
+        // Said here too, for a reader who has left the page meanwhile.
+        kept.drop();
+        DECIDED_HERE.add(id);
+        setShown({ status: r.status, decidedAt: r.decidedAt, note: r.note });
+        setAsking(false);
+        setDecidedHere(true);
+        return;
+      }
+      setError(r.message);
+    });
   };
 
   const day = (iso: string) =>

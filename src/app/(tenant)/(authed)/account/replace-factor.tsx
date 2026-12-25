@@ -4,18 +4,16 @@ import { SmartphoneIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import QRCode from "qrcode";
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { Callout, Disclosure, Field, FormMessage, Timeline, TimelineItem } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useFormAction } from "@/components/use-reach";
+import { useRefusedCode } from "@/components/use-refused-code";
 
-import {
-  confirmNewFactorAction,
-  replaceFactorAction,
-  type ConfirmState,
-  type ReplaceState,
-} from "./replace-factor-actions";
+import { confirmNewFactorAction, replaceFactorAction } from "./replace-factor-actions";
 
 /**
  * "LOST YOUR PHONE, OR MOVING TO A NEW ONE?" (slice 84, founder decision
@@ -58,8 +56,15 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
   const tTotp = useTranslations("account.totp");
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState<ReplaceState, FormData>(replaceFactorAction, null);
-  const [confirm, confirmAction, confirming] = useActionState<ConfirmState, FormData>(confirmNewFactorAction, null);
+  const [state, formAction, pending] = useFormAction(replaceFactorAction);
+  const [confirm, confirmAction, confirming] = useFormAction(confirmNewFactorAction);
+  // The old app stops working before the new codes are on their way, so "try
+  // again" alone would send somebody who has lost both round in a circle.
+  const unsure =
+    state !== null && "unreached" in state && (state.unreached === "unreachable" || state.unreached === "server");
+  const password = useRef<HTMLInputElement>(null);
+  const code = useRefusedCode(state, password);
+  const newCode = useRefusedCode(confirm);
   const [qr, setQr] = useState<{ uri: string; dataUrl: string } | null>(null);
   const [qrFailed, setQrFailed] = useState(false);
   const [held, setHeld] = useState<Held | null>(() => carriedFor(accountId));
@@ -164,10 +169,11 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
             {confirm?.ok ? (
               <FormMessage state={confirm} />
             ) : (
-              <form action={confirmAction} className="flex flex-col gap-3">
+              <ActionForm action={confirmAction} answer={confirm} saved="keep" className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-end gap-3">
                   <Field label={t("newCodeLabel")} htmlFor="replace-new-code">
                     <Input
+                      ref={newCode}
                       id="replace-new-code"
                       name="code"
                       inputMode="numeric"
@@ -183,7 +189,7 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
                   </Button>
                 </div>
                 {confirm && !confirm.ok ? <FormMessage state={confirm} /> : null}
-              </form>
+              </ActionForm>
             )}
           </TimelineItem>
         </Timeline>
@@ -204,12 +210,19 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" data-testid="replace-factor-form">
+    <ActionForm
+      action={formAction}
+      answer={state}
+      saved="keep"
+      className="flex flex-col gap-4"
+      data-testid="replace-factor-form"
+    >
       <Callout tone="caution" title={t("warnTitle")}>
         {t("warnHint")}
       </Callout>
       <Field label={t("codeLabel")} htmlFor="replace-code" hint={t("codeHint")}>
         <Input
+          ref={code}
           id="replace-code"
           name="code"
           required
@@ -220,7 +233,14 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
         />
       </Field>
       <Field label={t("passwordLabel")} htmlFor="replace-password">
-        <Input id="replace-password" name="password" type="password" required autoComplete="current-password" />
+        <Input
+          ref={password}
+          id="replace-password"
+          name="password"
+          type="password"
+          required
+          autoComplete="current-password"
+        />
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
@@ -230,7 +250,7 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
           {t("cancel")}
         </Button>
       </div>
-      {state && !state.ok ? <FormMessage state={state} /> : null}
-    </form>
+      {state && !state.ok ? <FormMessage state={unsure ? { ok: false, message: t("unanswered") } : state} /> : null}
+    </ActionForm>
   );
 }

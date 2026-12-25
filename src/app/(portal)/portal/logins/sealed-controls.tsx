@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { Field, FormMessage, InlineConfirm } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useReach } from "@/components/use-reach";
 
 import {
   askToOpenSealedAction,
@@ -25,8 +26,12 @@ import {
  * The ask's form submits through `onSubmit` + a transition, never
  * `<form action>`: React 19 resets a form after EVERY action, a refusal
  * included, and a wrong password would empty the reason the client just
- * wrote (AGENTS.md's standing trap). The password is read once from the
- * form and never kept in state; on success the form is reset.
+ * wrote (AGENTS.md's standing trap). The password is read once from its
+ * field and never kept in state. Neither field has a `name`: pressed before the
+ * page's script has run, the browser itself sends the form, as a GET, and a
+ * named field would stand in the address. On success the form is reset. A
+ * refusal empties the password and leaves the reason: the client may walk away
+ * from this screen, and it is their password that the ask is proved with.
  */
 
 const REASON_MAX = 1000;
@@ -35,26 +40,23 @@ const REASON_MAX = 1000;
 export function SealedAskForm() {
   const t = useTranslations("portal.logins.sealed");
   const router = useRouter();
+  const reach = useReach();
   const [message, setMessage] = useState<SealedActionResult | null>(null);
   const [pending, start] = useTransition();
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const submit = (form: HTMLFormElement) => {
-    const data = new FormData(form);
-    const reason = data.get("reason");
-    const password = data.get("password");
+    const reason = reasonRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
     start(async () => {
-      const r = await askToOpenSealedAction(
-        typeof password === "string" ? password : "",
-        typeof reason === "string" ? reason : "",
-      );
+      const r = await reach(() => askToOpenSealedAction(password, reason));
       setMessage(r);
       if (r.ok) {
         form.reset();
         router.refresh();
-      } else {
-        // Never keep a password that was refused in the field.
-        const field = form.elements.namedItem("password");
-        if (field instanceof HTMLInputElement) field.value = "";
+      } else if (!("unreached" in r) && passwordRef.current) {
+        passwordRef.current.value = "";
       }
     });
   };
@@ -69,12 +71,12 @@ export function SealedAskForm() {
       data-testid="sealed-ask-form"
     >
       <Field label={t("reason")} htmlFor="sealed-reason" hint={t("reasonHint")} required>
-        <Textarea id="sealed-reason" name="reason" required maxLength={REASON_MAX} rows={3} disabled={pending} />
+        <Textarea ref={reasonRef} id="sealed-reason" required maxLength={REASON_MAX} rows={3} disabled={pending} />
       </Field>
       <Field label={t("password")} htmlFor="sealed-password" required>
         <Input
+          ref={passwordRef}
           id="sealed-password"
-          name="password"
           type="password"
           required
           maxLength={1024}
@@ -94,6 +96,7 @@ export function SealedAskForm() {
 export function SealedWithdraw({ requestId }: { requestId: string }) {
   const t = useTranslations("portal.logins.sealed");
   const router = useRouter();
+  const reach = useReach();
   const [message, setMessage] = useState<SealedActionResult | null>(null);
   const [pending, start] = useTransition();
   return (
@@ -105,7 +108,7 @@ export function SealedWithdraw({ requestId }: { requestId: string }) {
           pending={pending}
           onConfirm={() =>
             start(async () => {
-              const r = await withdrawSealedAskAction(requestId);
+              const r = await reach(() => withdrawSealedAskAction(requestId));
               setMessage(r.ok ? null : r);
               if (r.ok) router.refresh();
             })
@@ -124,6 +127,7 @@ export function SealedWithdraw({ requestId }: { requestId: string }) {
 export function SealedConfirm({ requestId }: { requestId: string }) {
   const t = useTranslations("portal.logins.sealed");
   const router = useRouter();
+  const reach = useReach();
   const [message, setMessage] = useState<SealedActionResult | null>(null);
   const [pending, start] = useTransition();
   return (
@@ -134,7 +138,7 @@ export function SealedConfirm({ requestId }: { requestId: string }) {
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await confirmSealedAskAction(requestId);
+              const r = await reach(() => confirmSealedAskAction(requestId));
               setMessage(r.ok ? null : r);
               if (r.ok) router.refresh();
             })

@@ -1,13 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useState } from "react";
 
 import { AUTH_CONTROL } from "@/app/(tenant)/login/auth-shell";
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
 
 import { acceptPortalInviteAction } from "./actions";
 
@@ -20,20 +20,17 @@ import { acceptPortalInviteAction } from "./actions";
  * them, and are shown above this form precisely so the reader can see
  * whose invitation they are holding.
  *
- * BOTH FIELDS ARE CONTROLLED, for AGENTS.md's standing React 19 trap: a
- * `<form action>` is reset at the start of every action, so uncontrolled
- * password inputs empty themselves the moment the submit begins. On a
- * form whose failures are a mistyped confirmation and a password one
- * character short, that means the visitor watches their typing vanish
- * under a message telling them to fix it.
+ * A REFUSAL KEEPS BOTH FIELDS (`<ActionForm>`). This form's failures are a
+ * mistyped confirmation and a password one character short, and nobody
+ * can fix typing that has vanished under the message about it. A press
+ * nobody answered may have set the password, and the invitation works
+ * once: the sentence sends the reader to sign in, which is right below.
  *
  * NO TOAST, AND THE REASON IS NOT THE ONE THIS COMMENT FIRST GAVE. It
  * said Sonner is mounted on the member app's shell and not the portal's,
  * which is simply false — `<Toaster>` is in the ROOT layout
  * (`src/app/layout.tsx`), above all three route groups — and a fresh
- * review caught it. (`request-form.tsx` carries the same wrong claim; it
- * is another feature's file and is recorded in PLAN §0 rather than edited
- * silently here.)
+ * review caught it.
  *
  * The real reason is that a refusal on this form belongs BESIDE the
  * fields it is about: "the two passwords are not the same" is a note on
@@ -55,15 +52,11 @@ export function AcceptInviteForm({
   maxLength: number;
 }) {
   const t = useTranslations("auth.portalInvite");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(
-    acceptPortalInviteAction,
-    null,
-  );
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const [state, action, pending] = useFormAction(acceptPortalInviteAction);
+  const unsure = state !== null && "unreached" in state && state.unreached !== "updated";
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <ActionForm action={action} answer={state} saved="keep" className="flex flex-col gap-4">
       <input type="hidden" name="token" value={token} />
       <Field label={t("password")} htmlFor="invite-password" hint={t("passwordHint", { min: minLength })}>
         <Input
@@ -75,8 +68,6 @@ export function AcceptInviteForm({
           maxLength={maxLength}
           autoComplete="new-password"
           className={AUTH_CONTROL}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
           disabled={pending}
         />
       </Field>
@@ -90,15 +81,13 @@ export function AcceptInviteForm({
           maxLength={maxLength}
           autoComplete="new-password"
           className={AUTH_CONTROL}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
           disabled={pending}
         />
       </Field>
       <Button type="submit" size="lg" className="mt-2 w-full" disabled={pending}>
         {pending ? t("submitting") : t("submit")}
       </Button>
-      <FormMessage state={state} />
-    </form>
+      <FormMessage state={unsure ? { ok: false, message: t("unreachable") } : state} />
+    </ActionForm>
   );
 }

@@ -21,8 +21,8 @@ import { signInVaultManager, totpNow } from "./fixtures/vault-session";
  * SERIAL, one signed-in context for the vault manager (a sign-in per test
  * would meet the sign-in limiter), and a fresh, cookieless context for
  * every visit to a link. Two links in all — two step-ups, with
- * `vault.spec.ts`'s one — so even a retried run stays inside the member's
- * step-up budget (six in ten minutes).
+ * `vault.spec.ts`'s two — so a run with one of the two files retried stays
+ * inside the member's step-up budget (six in ten minutes).
  */
 
 let seed!: E2ESeed;

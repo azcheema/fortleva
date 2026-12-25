@@ -1,9 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useCallback, useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +17,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
+import { useRefusedCode } from "@/components/use-refused-code";
 
 import { showLoginToClientAction } from "./actions";
 import type { VaultSurface } from "./surface";
@@ -65,7 +67,8 @@ export function ShowToClientDialog({
 function ShowForm({ surface, item, onDone }: { surface: VaultSurface; item: VaultItem; onDone: () => void }) {
   const t = useTranslations("vault.clientView");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(showLoginToClientAction, null);
+  const [state, action, pending] = useFormAction(showLoginToClientAction);
+  const code = useRefusedCode(state);
 
   useEffect(() => {
     if (state?.ok) {
@@ -75,14 +78,10 @@ function ShowForm({ surface, item, onDone }: { surface: VaultSurface; item: Vaul
   }, [state, onDone]);
 
   return (
-    <form
-      onSubmit={(e) => {
-        // NOT a `<form action>`: React 19 resets one after EVERY action, a
-        // refusal included (AGENTS.md's standing trap) — the share form's way.
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        startTransition(() => action(fd));
-      }}
+    <ActionForm
+      action={action}
+      answer={state}
+      saved="keep"
       className="flex flex-col gap-3"
       data-testid="show-to-client-form"
     >
@@ -95,6 +94,7 @@ function ShowForm({ surface, item, onDone }: { surface: VaultSurface; item: Vaul
       </ul>
       <Field label={t("code")} htmlFor={`sc-${item.id}-code`} hint={t("codeHint")} required>
         <Input
+          ref={code}
           id={`sc-${item.id}-code`}
           name="code"
           required
@@ -114,6 +114,6 @@ function ShowForm({ surface, item, onDone }: { surface: VaultSurface; item: Vaul
           {pending ? t("submitting") : t("submit")}
         </Button>
       </DialogFooter>
-    </form>
+    </ActionForm>
   );
 }

@@ -1,14 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { TemplatePicker, type TemplateChoiceView } from "@/app/(tenant)/(authed)/projects/template-picker";
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
 
 import { createClientProjectAction } from "../actions";
 
@@ -23,21 +24,16 @@ export function CreateClientProjectForm({
   today: string;
 }) {
   const t = useTranslations("projects.create");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(
-    createClientProjectAction,
-    null,
-  );
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(createClientProjectAction);
   const keyRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (state?.ok) {
       toast.success(state.message);
-      formRef.current?.reset();
       keyRef.current?.focus();
     }
   }, [state]);
   return (
-    <form ref={formRef} action={action} className="flex flex-wrap items-end gap-3">
+    <ActionForm action={action} answer={state} saved="clear" className="flex flex-wrap items-end gap-3">
       <input type="hidden" name="clientId" value={clientId} />
       <Field label={t("key")} htmlFor="cp-key" className="w-36">
         <Input
@@ -74,6 +70,6 @@ export function CreateClientProjectForm({
       </Button>
       <p className="basis-full text-xs text-muted-foreground">{t("keyHint")}</p>
       {state && !state.ok ? <FormMessage state={state} className="basis-full" /> : null}
-    </form>
+    </ActionForm>
   );
 }

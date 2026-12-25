@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useReach } from "@/components/use-reach";
 
 import {
   contractPdfUrlAction,
@@ -56,21 +56,21 @@ export function UploadedContract({
   const t = useTranslations("contracts.uploaded");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const reach = useReach();
   const ids = { title: useId(), signedOn: useId(), startsOn: useId(), endsOn: useId(), shown: useId() };
   const [details, setDetails] = useState<Details>(stored);
   const [baseline, setBaseline] = useState<Details>(stored);
   const [busy, setBusy] = useState<"save" | "show" | "download" | "delete" | null>(null);
   const dirty = (Object.keys(details) as (keyof Details)[]).some((k) => details[k] !== baseline[k]);
 
-  /** One action at a time; a refusal a toast; a thrown transport error a toast too. */
+  /** One action at a time; a refusal is a toast, and so is a call nobody answered (`reach`). */
   const act = async (which: NonNullable<typeof busy>, fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(which);
     try {
       await fn();
-    } catch (e) {
-      if (isActionRedirect(e)) return;
-      toast.error(t("unreachable"));
+    } catch {
+      // Next's redirect: the page is already leaving.
     } finally {
       setBusy(null);
     }
@@ -78,7 +78,7 @@ export function UploadedContract({
 
   const save = () =>
     act("save", async () => {
-      const r = await saveUploadedContractAction(contractId, details);
+      const r = await reach(() => saveUploadedContractAction(contractId, details));
       if (!r.ok) {
         toast.error(r.message);
         return;
@@ -89,7 +89,7 @@ export function UploadedContract({
 
   const setShown = (next: boolean) =>
     act("show", async () => {
-      const r = await setContractShownAction(contractId, next);
+      const r = await reach(() => setContractShownAction(contractId, next));
       if (!r.ok) {
         toast.error(r.message);
         return;
@@ -99,7 +99,7 @@ export function UploadedContract({
 
   const download = () =>
     act("download", async () => {
-      const r = await contractPdfUrlAction(contractId, "signed");
+      const r = await reach(() => contractPdfUrlAction(contractId, "signed"));
       if (!r.ok) {
         toast.error(r.message);
         return;
@@ -109,7 +109,7 @@ export function UploadedContract({
 
   const remove = () =>
     act("delete", async () => {
-      const r = await deleteUploadedContractAction(contractId);
+      const r = await reach(() => deleteUploadedContractAction(contractId));
       if (!r.ok) {
         toast.error(r.message);
         return;

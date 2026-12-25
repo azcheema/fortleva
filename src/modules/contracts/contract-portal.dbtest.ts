@@ -70,8 +70,9 @@ const doc = (...paras: string[]) => ({
 
 async function sent(title: string, signer = eva): Promise<string> {
   const { id } = await startContract(manager(), { clientId: acme, templateId: null, title, signerContactId: signer });
-  await updateContractDraft(manager(), id, { body: doc("Scope: a website.", "Price: 10 000 SEK.") });
-  await sendContract(manager(), id, { seen: (await readContract(manager(), id)).updatedAt.toISOString(), typedName: "Maja Manager" });
+  const started = await readContract(manager(), id);
+  const written = await updateContractDraft(manager(), id, { body: doc("Scope: a website.", "Price: 10 000 SEK.") }, started.updatedAt);
+  await sendContract(manager(), id, { seen: written.updatedAt.toISOString(), typedName: "Maja Manager" });
   return id;
 }
 

@@ -10,7 +10,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Command, CommandDialog, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useReach } from "@/components/use-reach";
 import { cutForCell } from "@/lib/calendar-plan";
 import { parseDueQuery } from "@/lib/due-date";
 import { dateColumn } from "@/lib/duration";
@@ -34,8 +34,9 @@ import { moveCalendarTaskAction } from "./actions";
  * MOVING (C105 (d)): on a FINE pointer a task drags onto another day
  * (ARC-17: no touch drag); everywhere, its "Move…" button opens a day list.
  * Either moves the entry AT ONCE (`useOptimistic`, in a transition), asks the
- * server, toasts a refusal (the entry goes back) and refreshes. A projected
- * repeat copy does not exist yet: it never drags and has no button.
+ * server, toasts a refusal (the entry goes back) and refreshes — not after a
+ * move nobody answered (`use-reach.ts`). A projected repeat copy does not
+ * exist yet: it never drags and has no button.
  */
 
 export type CalendarDay = {
@@ -104,6 +105,7 @@ export function CalendarBoard({
 }) {
   const t = useTranslations("calendar");
   const router = useRouter();
+  const reach = useReach();
   const [, startTransition] = useTransition();
   const [announced, setAnnounced] = useState("");
   const [moving, setMoving] = useState<CalendarTask | null>(null);
@@ -146,19 +148,13 @@ export function CalendarBoard({
     const fromDialog = refocus.current === task.id;
     startTransition(async () => {
       applyMove({ id: task.id, dueOn: iso });
-      const r = await moveCalendarTaskAction({ itemId: task.id, projectKey: task.projectKey, targetDate: iso }).catch((e: unknown) =>
-        // A redirect (an expired session, a step-up) REJECTS the promise and
-        // navigates by itself: pass it silently, never toast it as a failure
-        // over a page that is already leaving (`src/lib/action-redirect.ts`).
-        isActionRedirect(e) ? null : { ok: false as const, message: t("moveFailed") },
-      );
-      if (r === null) return;
+      const r = await reach(() => moveCalendarTaskAction({ itemId: task.id, projectKey: task.projectKey, targetDate: iso }));
       if (!r.ok) {
         toast.error(r.message);
         // The chip goes back to its old cell as a new node: focus follows it.
         if (fromDialog) refocus.current = task.id;
       } else setAnnounced(t("moved", { key: task.key, date: label ?? labels.get(iso) ?? iso }));
-      router.refresh();
+      if (!("unreached" in r)) router.refresh();
     });
   };
 

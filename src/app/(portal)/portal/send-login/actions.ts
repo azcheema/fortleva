@@ -3,7 +3,7 @@
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 
-import { field, type FormResult } from "@/lib/server-actions";
+import { asTyped, field, type FormResult } from "@/lib/server-actions";
 import { declinePortalLoginAsk, submitPortalCredential } from "@/modules/vault";
 import { runPortalAction } from "@/portal/action";
 import { requirePortalContext } from "@/portal/context";
@@ -15,8 +15,8 @@ import { requirePortalContext } from "@/portal/context";
  * THE PRINCIPAL COMES FROM `requirePortalContext()` AND FROM NOWHERE ELSE,
  * the portal's standing rule (`requests/new/actions.ts` has the long form):
  * nothing that names a tenant, a client or a contact is read out of the
- * form, and a member inside View-as — who has no contact session — is sent
- * to the client sign-in page. The client the login lands on is the
+ * form, and a member inside View-as — who has no contact session — is
+ * refused as signed out. The client the login lands on is the
  * principal's; the form may carry two ids — the PROJECT, which the broker
  * proves is this contact's to name (`authorizePortal` on the project) and
  * re-reads as this client's, or, in answer to an ask (slice 98), the ASK,
@@ -43,7 +43,7 @@ export async function sendLoginAction(_prev: FormResult | null, formData: FormDa
   // like any other (the broker refuses it), never the object's prototype.
   const secret = Object.create(null) as Record<string, string>;
   for (const [key, value] of formData.entries()) {
-    if (key.startsWith("secret.") && typeof value === "string") secret[key.slice("secret.".length)] = value;
+    if (key.startsWith("secret.") && typeof value === "string") secret[key.slice("secret.".length)] = asTyped(value);
   }
   const name = field(formData, "name") ?? "";
   if (name.trim() === "") return { ok: false, message: t("name") };

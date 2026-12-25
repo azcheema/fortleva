@@ -11,6 +11,7 @@ import { Pending } from "@/components/semantic/field";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useFailureText } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { withCurrentOption } from "@/lib/inline-edit";
@@ -39,10 +40,8 @@ export type AgreementRowAbilities = { readonly edit: boolean; readonly delete: b
  * editable here, and a one-time agreement shows neither an interval nor a
  * renewal date (the service clears them when the billing changes).
  *
- * A REFUSED SAVE PUTS THE ROW BACK (the Assets tab's rule): the row posts all
- * of its fields on every save, so a refused value left in its hidden input
- * would fail every later save of the row too; a refusal is toasted
- * (AutoForm) and every value at rest is reseeded to the server's (`resetKey`).
+ * A REFUSED EDIT KEEPS ITS WORDS, marked "Not saved", and the row goes on
+ * saving: `<AutoForm>` and `<InlineEdit>` see to both.
  *
  * Pausing is reversible, so it acts on one click; ENDING is not (there is no
  * way back in the product) and DELETING is not, so both are danger items that
@@ -67,9 +66,6 @@ export function AgreementRow({
   const { run } = useRun();
   const readOnly = !can.edit;
   const recurring = item.kind === "RECURRING";
-
-  const [resetKey, setResetKey] = useState(0);
-  const track = () => ({ resetKey });
 
   const items: RowAction[] = [];
   if (can.edit && item.status === "ACTIVE") {
@@ -135,7 +131,6 @@ export function AgreementRow({
             inputProps={{ required: true, maxLength: 200 }}
             controlClassName="font-medium"
             display={<span className="font-medium">{item.name}</span>}
-            {...track()}
           />
           {item.project ? <Badge variant="outline">{item.project.key}</Badge> : null}
           {item.status !== "ACTIVE" ? <StatusBadge domain="serviceStatus" value={item.status} /> : null}
@@ -164,7 +159,6 @@ export function AgreementRow({
                 ]}
                 readOnly={readOnly}
                 density="table"
-                {...track()}
               />,
             )
           : null}
@@ -189,7 +183,6 @@ export function AgreementRow({
               density="table"
               fit
               inputProps={{ maxLength: 16, inputMode: "decimal", autoComplete: "off" }}
-              {...track()}
             />
             {!readOnly && item.price !== null ? (
               <InlineEdit
@@ -199,7 +192,7 @@ export function AgreementRow({
                 label={t("row.currency")}
                 placeholder={tCommon("notSet")}
                 // A stored currency outside the offered list stays a choice, or
-                // the select would open on another and every save rewrite it.
+                // the select would open on another.
                 // No currency of its own is its own choice, "Not set" (slice
                 // 113b's re-check): picking the workspace's currency must be a
                 // change — renewal invoices are drafted only with one set.
@@ -213,7 +206,6 @@ export function AgreementRow({
                 ]}
                 density="table"
                 fit
-                {...track()}
               />
             ) : null}
           </>,
@@ -231,7 +223,6 @@ export function AgreementRow({
                 readOnly={readOnly}
                 density="table"
                 inputProps={{ min: DAY_MIN, max: DAY_MAX }}
-                {...track()}
               />,
             )
           : null}
@@ -249,7 +240,6 @@ export function AgreementRow({
             readOnly={readOnly || item.status === "ENDED"}
             density="table"
             inputProps={{ min: DAY_MIN, max: DAY_MAX }}
-            {...track()}
           />,
         )}
         {item.rate !== undefined
@@ -271,7 +261,7 @@ export function AgreementRow({
   );
 
   // "Invoice each renewal" sits OUTSIDE the row's AutoForm: a switch inside a
-  // form renders a checkbox the form would save the whole row on.
+  // form renders a checkbox the form would save.
   // Never on an ended agreement: nothing renews (the code review of 113b).
   const invoicing =
     recurring && item.status !== "ENDED" ? (
@@ -290,18 +280,9 @@ export function AgreementRow({
       {readOnly ? (
         <div className="flex flex-col gap-2">{body}</div>
       ) : (
-        <AutoForm action={updateAgreementAction} className="flex flex-col gap-2" onError={() => setResetKey((k) => k + 1)}>
+        <AutoForm action={updateAgreementAction} className="flex flex-col gap-2">
           <input type="hidden" name="clientId" value={clientId} />
           <input type="hidden" name="serviceId" value={item.id} />
-          {/* The date this row was drawn with: the job may move it on while the
-              page is open, and a save of another field must not put it back. */}
-          {recurring ? <input type="hidden" name="renewsAtWas" value={item.renewsOn ?? ""} /> : null}
-          {/* …and the end date: ending writes it from the row menu, so a page
-              loaded before an End must not post the old one back. */}
-          <input type="hidden" name="endsAtWas" value={item.endsOn ?? ""} />
-          {/* …and the currency its select was drawn with (the default when the
-              agreement has none): only a currency the member picks is saved. */}
-          {item.price !== null ? <input type="hidden" name="currencyWas" value={item.currency ?? ""} /> : null}
           {body}
         </AutoForm>
       )}
@@ -339,6 +320,7 @@ function AgreementInvoicing({
 }) {
   const t = useTranslations("clients.services.invoicing");
   const tCommon = useTranslations("common");
+  const failure = useFailureText();
   const id = useId();
   const [busy, setBusy] = useState(false);
 
@@ -354,7 +336,7 @@ function AgreementInvoicing({
       toast.success(r.message);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(t("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

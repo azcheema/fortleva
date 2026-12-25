@@ -57,6 +57,7 @@ export default async function NewUpdatePage({ params }: { params: Promise<{ key:
         projectKey={project.key}
         draft={{
           id: null,
+          updatedAt: null,
           health: context.previousHealth ?? "ON_TRACK",
           title: null,
           periodStart: null,

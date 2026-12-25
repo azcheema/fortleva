@@ -81,7 +81,6 @@ export function DueDateField({
     adopt: (c) => ({ iso: c.targetDate, label: c.dueLabel }),
     announce: (v) =>
       v.iso === null ? t("dueDate.cleared") : t("dueDate.changed", { date: v.label ?? "" }),
-    failedMessage: t("dueDate.failed"),
   });
 
   // ONE open path for the click (Radix calls it) and the key, so "today"

@@ -3,10 +3,9 @@
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useTransition } from "react";
-import { toast } from "sonner";
 
 import { RowActions } from "@/components/semantic";
+import { useRun } from "@/components/use-run";
 
 import { deleteContractTemplateAction } from "./actions";
 
@@ -14,7 +13,7 @@ import { deleteContractTemplateAction } from "./actions";
 export function TemplateMenu({ templateId, name }: { templateId: string; name: string }) {
   const t = useTranslations("contracts.templates");
   const router = useRouter();
-  const [, start] = useTransition();
+  const { run } = useRun();
   return (
     <RowActions
       label={t("menu", { name })}
@@ -31,16 +30,7 @@ export function TemplateMenu({ templateId, name }: { templateId: string; name: s
           icon: Trash2Icon,
           tone: "danger",
           confirm: t("deleteConfirm"),
-          onSelect: () =>
-            start(async () => {
-              const r = await deleteContractTemplateAction(templateId);
-              if (!r.ok) {
-                toast.error(r.message);
-                return;
-              }
-              toast.success(r.message);
-              router.refresh();
-            }),
+          onSelect: () => void run(() => deleteContractTemplateAction(templateId)),
         },
       ]}
     />

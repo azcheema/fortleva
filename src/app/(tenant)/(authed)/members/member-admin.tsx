@@ -8,11 +8,10 @@ import {
   UserRoundCheckIcon,
   UserRoundXIcon,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { Callout, FormMessage, RowActions, type RowAction } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,34 +33,20 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFormAction } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
+import { useTicks } from "@/components/use-ticks";
 import { afterClosingLayers } from "@/lib/after-closing-layers";
 
 import {
+  changeMemberRolesAction,
   resetMemberTwoFactorAction,
   revokeInviteAction,
-  setMemberRolesAction,
   setMemberStatusAction,
   signOutMemberEverywhereAction,
-  type AdminFormState,
 } from "./actions";
 
 type RoleOption = { id: string; name: string };
-
-/** Toast the result of an admin mutation, then refresh the route. */
-const useAdmin = () => {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const run = (fn: () => Promise<AdminFormState>) =>
-    start(async () => {
-      const r = await fn();
-      if (r) {
-        if (r.ok) toast.success(r.message);
-        else toast.error(r.message);
-      }
-      router.refresh();
-    });
-  return { pending, run };
-};
 
 /**
  * Roles, as a cluster of outline badges rather than a grid of
@@ -89,11 +74,9 @@ export function MemberRolesForm({
   canManage: boolean;
 }) {
   const t = useTranslations("members.roles");
-  const [state, action, pending] = useActionState<AdminFormState, FormData>(
-    setMemberRolesAction,
-    null,
-  );
+  const [state, action, pending] = useFormAction(changeMemberRolesAction);
   const held = new Set(heldRoleIds);
+  const ticks = useTicks(held, state);
   const heldRoles = roles.filter((r) => held.has(r.id));
 
   const badges =
@@ -112,7 +95,7 @@ export function MemberRolesForm({
   if (!canManage) return badges;
 
   return (
-    <Popover>
+    <Popover onOpenChange={ticks.forget}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -133,15 +116,17 @@ export function MemberRolesForm({
         <PopoverHeader>
           <PopoverTitle>{t("title")}</PopoverTitle>
         </PopoverHeader>
-        <form action={action} className="flex flex-col gap-3">
+        <ActionForm action={action} answer={state} saved="keep" className="flex flex-col gap-3">
           <input type="hidden" name="memberId" value={memberId} />
+          {[...ticks.mine].map(([id, on]) => (
+            <input key={id} type="hidden" name={on ? "add" : "remove"} value={id} />
+          ))}
           <fieldset disabled={pending} className="flex flex-col gap-2">
             {roles.map((r) => (
               <Label key={r.id} className="flex items-center gap-2 font-normal">
                 <Checkbox
-                  name="roleIds"
-                  value={r.id}
-                  defaultChecked={held.has(r.id)}
+                  checked={ticks.isOn(r.id)}
+                  onCheckedChange={(on) => ticks.set(r.id, on === true)}
                   disabled={pending}
                 />
                 {r.name}
@@ -154,7 +139,7 @@ export function MemberRolesForm({
             </Button>
             <FormMessage state={state} className="text-xs" />
           </div>
-        </form>
+        </ActionForm>
       </PopoverContent>
     </Popover>
   );
@@ -209,7 +194,7 @@ export function MemberRowActions({
   const t = useTranslations("members.status");
   const tSecurity = useTranslations("members.security");
   const tCommon = useTranslations("common");
-  const { pending, run } = useAdmin();
+  const { pending, run } = useRun();
   const [resetOpen, setResetOpen] = useState(false);
   const focusReturn = useFocusReturn();
 
@@ -295,10 +280,7 @@ export function MemberRowActions({
               type="button"
               variant="destructive"
               disabled={pending}
-              onClick={() => {
-                setResetOpen(false);
-                run(() => resetMemberTwoFactorAction(memberId));
-              }}
+              onClick={() => void run(() => resetMemberTwoFactorAction(memberId), () => setResetOpen(false))}
             >
               {tSecurity("resetConfirm")}
             </Button>
@@ -313,7 +295,7 @@ export function MemberRowActions({
 export function RevokeInviteForm({ inviteId, email }: { inviteId: string; email: string }) {
   const t = useTranslations("members.pending");
   const tCommon = useTranslations("common");
-  const { run } = useAdmin();
+  const { run } = useRun();
   return (
     <RowActions
       label={tCommon("actionsFor", { name: email })}

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Callout, Field, FileDropField, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useReach } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { chosenFileFrom, type ChosenFile } from "@/lib/file-field";
 
@@ -56,6 +57,7 @@ export function AddReport({
   const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const reach = useReach();
   const returnTo = `/clients/${clientId}/reports`;
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -63,11 +65,11 @@ export function AddReport({
     try {
       await upload();
     } catch (err) {
-      // A redirect (an expired session, a step-up) rejects the action's
-      // promise and then navigates by itself: let it pass silently.
+      // A redirect (a step-up) rejects the action's promise and then
+      // navigates by itself: let it pass silently.
       if (isActionRedirect(err)) return;
-      // Never stuck at "Finishing…": any rejection the hops did not turn into
-      // a message of their own is said here (the code review's L1).
+      // Never stuck at "Preparing…": what the hops did not turn into a message
+      // of their own — a file that cannot be read — is said here.
       setPhase({ kind: "error", message: t("failed") });
     }
   };
@@ -78,9 +80,11 @@ export function AddReport({
 
     setPhase({ kind: "busy", step: "preparing" });
     const sha256 = await sha256Hex(file);
-    const presign = await presignUploadAction(
-      { name: file.name, contentType: file.type, sizeBytes: file.size, sha256 },
-      { clientId, visibility: "INTERNAL", returnTo },
+    const presign = await reach(() =>
+      presignUploadAction(
+        { name: file.name, contentType: file.type, sizeBytes: file.size, sha256 },
+        { clientId, visibility: "INTERNAL", returnTo },
+      ),
     );
     if (!presign.ok) return setPhase({ kind: "error", message: presign.message });
 
@@ -95,12 +99,14 @@ export function AddReport({
     }
 
     setPhase({ kind: "busy", step: "finishing" });
-    const commit = await commitReportUploadAction({
-      fileObjectId: presign.value.fileObjectId,
-      clientId,
-      month,
-      ...(name.trim() ? { name: name.trim() } : {}),
-    });
+    const commit = await reach(() =>
+      commitReportUploadAction({
+        fileObjectId: presign.value.fileObjectId,
+        clientId,
+        month,
+        ...(name.trim() ? { name: name.trim() } : {}),
+      }),
+    );
     if (!commit.ok) return setPhase({ kind: "error", message: commit.message });
 
     setPhase({ kind: "idle" });

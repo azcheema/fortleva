@@ -107,7 +107,7 @@ describe("per-type fields (zod per type)", () => {
   it("only CHANGED facts are measured, so an oversized stored row can still be edited from the tab", () => {
     const big = { nameservers: Array.from({ length: 20 }, (_, i) => `${i}`.padEnd(200, "€")) };
     expect(code(() => applyAssetFieldsPatch("DOMAIN", big, {}))).toBe("ok");
-    // The tab re-posts the facts as they are on every save: not a change, not measured.
+    // The same facts sent again are not a change, and not measured.
     expect(code(() => applyAssetFieldsPatch("DOMAIN", big, { nameservers: big.nameservers }))).toBe("ok");
     expect(code(() => applyAssetFieldsPatch("DOMAIN", big, { nameservers: [...big.nameservers.slice(1), "x"] }))).toBe("INVALID_INPUT");
   });

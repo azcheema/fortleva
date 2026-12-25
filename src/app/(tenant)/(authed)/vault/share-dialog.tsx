@@ -1,10 +1,12 @@
 "use client";
 
 import { CopyIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,9 +22,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFormAction, useReach } from "@/components/use-reach";
+import { useRefusedCode } from "@/components/use-refused-code";
+import { whenServerAnswers } from "@/lib/ask-server";
 import type { ShareLinkView } from "@/modules/vault";
 
-import { createShareLinkAction, listShareLinksAction, revokeShareLinkAction, type ShareCreateState } from "./actions";
+import { createShareLinkAction, listShareLinksAction, revokeShareLinkAction } from "./actions";
 import type { VaultSurface } from "./surface";
 import { fieldLabelKey, type VaultItem } from "./vault-shape";
 
@@ -92,7 +97,10 @@ function ShareBody({
   const tVault = useTranslations("vault");
   const tCommon = useTranslations("common");
   const format = useFormatter();
-  const [state, action, pending] = useActionState<ShareCreateState | null, FormData>(createShareLinkAction, null);
+  const router = useRouter();
+  const reach = useReach();
+  const [state, action, pending] = useFormAction(createShareLinkAction);
+  const [revoking, startRevoke] = useTransition();
   const [links, setLinks] = useState<readonly ShareLinkView[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -100,28 +108,47 @@ function ShareBody({
   // through `created` below.
   const [listVersion, setListVersion] = useState(0);
   const created = state?.ok ? state : null;
+  const code = useRefusedCode(state);
 
+  // An Effect Event, because `reach` may be a new function on any render, and
+  // a list read again for that would read itself for ever.
+  const readLinks = useEffectEvent(() => reach(() => listShareLinksAction(surface, item.id)));
   useEffect(() => {
     let live = true;
-    listShareLinksAction(surface, item.id).then(
+    readLinks().then(
       (r) => {
         if (!live) return;
         if (r.ok) {
           setLinks(r.value);
           setListError(null);
-        } else setListError(r.message);
+          return;
+        }
+        // Nobody answered: never "Loading…" for ever (the code review), and in
+        // the vault's own words, because the shared ones speak of saving.
+        setListError("unreached" in r ? tVault("errors.SERVER") : r.message);
       },
-      // A thrown action — the network, a 500, or the vault's window lapsing
-      // (`runAction` redirects to the door, which reaches here as a
-      // rejection) — must not leave "Loading…" forever (the code review).
-      () => {
-        if (live) setListError(tVault("errors.SERVER"));
-      },
+      // All that `reach` throws is Next's redirect: the vault's window has
+      // lapsed, and the page is leaving for the door.
+      () => undefined,
     );
     return () => {
       live = false;
     };
   }, [surface, item.id, listVersion, created, tVault]);
+
+  // The code has moved the hour the page behind this shows, and at the old one,
+  // with nobody to answer, it would take the dialog, and the link, away. Asked
+  // first: a page from before a deploy would be loaded again whole, and the
+  // link is shown once.
+  useEffect(
+    () =>
+      created === null
+        ? undefined
+        : whenServerAnswers((answer) => {
+            if (answer === "yes") router.refresh();
+          }),
+    [created, router],
+  );
 
   const lifetimes = LIFETIMES.filter((h) => h <= maxHours);
   const fields = item.secretFieldKeys;
@@ -137,17 +164,19 @@ function ShareBody({
     }
   };
 
-  const revoke = async (linkId: string) => {
-    try {
-      const r = await revokeShareLinkAction(surface, linkId);
+  // A second press is ignored, but the button is not disabled: that would drop
+  // focus to <body>, behind the dialog.
+  const revoke = (linkId: string) => {
+    if (revoking) return;
+    startRevoke(async () => {
+      const r = await reach(() => revokeShareLinkAction(surface, linkId));
       if (r.ok) toast.success(r.message);
       else toast.error(r.message);
-    } catch {
-      toast.error(tVault("errors.SERVER"));
-    } finally {
-      // Whatever happened, the list says what is true now.
-      setListVersion((v) => v + 1);
-    }
+      // Refused or not, the list is read again and says what is true now. Not
+      // when nobody answered: that read would fail too, and its message would
+      // take the place of the button to press again.
+      if (!("unreached" in r)) setListVersion((v) => v + 1);
+    });
   };
 
   return (
@@ -180,15 +209,10 @@ function ShareBody({
           </DialogFooter>
         </div>
       ) : (
-        <form
-          onSubmit={(e) => {
-            // NOT a `<form action>`: React 19 resets one after EVERY action,
-            // a refusal included, and a mistyped code would empty the
-            // address under the member (AGENTS.md's standing trap).
-            e.preventDefault();
-            const fd = new FormData(e.currentTarget);
-            startTransition(() => action(fd));
-          }}
+        <ActionForm
+          action={action}
+          answer={state}
+          saved="keep"
           className="flex flex-col gap-3"
           data-testid="share-form"
         >
@@ -243,6 +267,7 @@ function ShareBody({
           ) : null}
           <Field label={t("code")} htmlFor={`sh-${item.id}-code`} hint={t("codeHint")} required>
             <Input
+              ref={code}
               id={`sh-${item.id}-code`}
               name="code"
               required
@@ -262,7 +287,7 @@ function ShareBody({
               {pending ? t("submitting") : t("submit")}
             </Button>
           </DialogFooter>
-        </form>
+        </ActionForm>
       )}
 
       <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-3" data-testid="share-links">
@@ -295,7 +320,7 @@ function ShareBody({
                   </span>
                 </div>
                 {link.status === "waiting" ? (
-                  <Button type="button" variant="outline" size="sm" onClick={() => void revoke(link.id)}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => revoke(link.id)}>
                     {t("revoke")}
                   </Button>
                 ) : null}

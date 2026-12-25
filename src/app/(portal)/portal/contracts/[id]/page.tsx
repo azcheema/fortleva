@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 
+import { DownloadForm } from "@/components/download-form";
 import { RichText } from "@/components/rich-text/render";
 import { Callout, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
@@ -193,14 +194,14 @@ function Download({
   variant?: "default" | "outline";
 }) {
   return (
-    <form action={downloadContractAction}>
+    <DownloadForm action={downloadContractAction} says="here">
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="kind" value={kind} />
       <Button type="submit" variant={variant} size="sm" data-testid={kind === "signed" ? "portal-contract-download-signed" : "portal-contract-download"}>
         <DownloadIcon aria-hidden="true" />
         {label}
       </Button>
-    </form>
+    </DownloadForm>
   );
 }
 

@@ -11,7 +11,7 @@ import { Callout, DataTable, Field, FileDropField, FormMessage, ProgressMeter, S
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { isActionRedirect } from "@/lib/action-redirect";
+import { useReach } from "@/components/use-reach";
 import { chosenFileFrom, type ChosenFile } from "@/lib/file-field";
 import { decodeCsv, parseCsv, type ParsedCsv } from "@/modules/work/import/csv-parse";
 import {
@@ -83,6 +83,7 @@ const PREVIEW_ROWS = 10;
 export function ImportFlow({ projectId, projectKey, states, members, labels, caps, timezone }: ImportFlowProps) {
   const t = useTranslations("projects.import");
   const router = useRouter();
+  const reach = useReach();
   const inputRef = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -251,12 +252,14 @@ export function ImportFlow({ projectId, projectKey, states, members, labels, cap
     const totals: Totals = { created: 0, updated: 0, kept: 0, unchanged: 0 };
     setRun({ phase: "running", done: 0, total });
     try {
-      const start = await startImportAction(projectKey, {
-        projectId,
-        source: loaded.kind,
-        fileName: loaded.fileName.slice(0, 200).trim() || "import",
-        rowCount: total,
-      });
+      const start = await reach(() =>
+        startImportAction(projectKey, {
+          projectId,
+          source: loaded.kind,
+          fileName: loaded.fileName.slice(0, 200).trim() || "import",
+          rowCount: total,
+        }),
+      );
       if (!start.ok) {
         toast.error(start.message);
         setRun({ phase: "idle" });
@@ -265,7 +268,7 @@ export function ImportFlow({ projectId, projectKey, states, members, labels, cap
       let done = 0;
       let failure: string | null = null;
       for (const batch of batchRows(rows)) {
-        const r = await importBatchAction(projectKey, start.value.jobId, batch);
+        const r = await reach(() => importBatchAction(projectKey, start.value.jobId, batch));
         if (!r.ok) {
           failure = r.message;
           break;
@@ -277,16 +280,18 @@ export function ImportFlow({ projectId, projectKey, states, members, labels, cap
         done += batch.length;
         setRun({ phase: "running", done, total });
       }
-      const finish = await finishImportAction(projectKey, start.value.jobId);
-      if (!finish.ok && failure === null) failure = finish.message;
+      // Sent even after a batch nobody answered: the job's row lock makes it
+      // wait for one still being written, so the import closes on true counts.
+      const finish = await reach(() => finishImportAction(projectKey, start.value.jobId));
+      const unanswered = "unreached" in finish;
+      // With every batch answered, all rows are in: a finish nobody answered is
+      // no reason to tell the member to import the file again.
+      if (!finish.ok && !unanswered && failure === null) failure = finish.message;
       setRun({ phase: "done", totals, failure });
       if (failure) toast.error(failure);
-      router.refresh();
-    } catch (err) {
-      // A redirect (an expired session) rejects the action's promise and then navigates by itself.
-      if (isActionRedirect(err)) return;
-      setRun({ phase: "done", totals, failure: t("result.failed") });
-      router.refresh();
+      if (!unanswered) router.refresh();
+    } catch {
+      // Next's redirect: the page is already leaving.
     }
   };
 

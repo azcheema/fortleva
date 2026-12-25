@@ -85,11 +85,28 @@ function OpsLoginInner() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  /**
+   * What the auth client answers, or null once the page has said that nobody
+   * did: a network failure THROWS out of it (no `catchAllError`), and uncaught
+   * it left the button on "Signing in…" for good.
+   */
+  async function answered<T>(call: Promise<T>): Promise<T | null> {
+    try {
+      return await call;
+    } catch {
+      setBusy(false);
+      setError(t("login.unreachable"));
+      return null;
+    }
+  }
+
   async function submitCredentials(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error: err } = await platformAuthClient.signIn.email({ email, password });
+    const answer = await answered(platformAuthClient.signIn.email({ email, password }));
+    if (answer === null) return;
+    const { data, error: err } = answer;
     setBusy(false);
     if (err) {
       setError(err.message ?? t("login.failed"));
@@ -119,7 +136,9 @@ function OpsLoginInner() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error: err } = await platformAuthClient.twoFactor.verifyTotp({ code: totp });
+    const answer = await answered(platformAuthClient.twoFactor.verifyTotp({ code: totp }));
+    if (answer === null) return;
+    const { error: err } = answer;
     setBusy(false);
     if (err) {
       setError(err.message ?? t("login.invalidCode"));
@@ -135,7 +154,9 @@ function OpsLoginInner() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error: err } = await platformAuthClient.twoFactor.enable({ password });
+    const answer = await answered(platformAuthClient.twoFactor.enable({ password }));
+    if (answer === null) return;
+    const { data, error: err } = answer;
     if (err || data?.method !== "totp") {
       setBusy(false);
       setError(err?.message ?? t("ops.enrolFailed"));
@@ -165,7 +186,9 @@ function OpsLoginInner() {
     if (stage.step !== "enrolScan") return;
     setBusy(true);
     setError(null);
-    const { error: err } = await platformAuthClient.twoFactor.verifyTotp({ code });
+    const answer = await answered(platformAuthClient.twoFactor.verifyTotp({ code }));
+    if (answer === null) return;
+    const { error: err } = answer;
     if (err) {
       setBusy(false);
       setError(err.message ?? t("ops.mismatch"));
@@ -207,6 +230,7 @@ function OpsLoginInner() {
       setError(null);
       setPassword("");
       setTotp("");
+      setCode("");
       setStage({ step: "credentials" });
     }
   }
@@ -384,6 +408,18 @@ function OpsLoginInner() {
             </Field>
             <Button type="submit" size="lg" className="w-full" disabled={busy}>
               {busy ? t("login.verifying") : t("ops.activate")}
+            </Button>
+            {/* The way out here too: when only the ANSWER was lost, the factor is
+                on and this session is gone, so no second press can succeed. */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              className="w-full"
+              onClick={startOver}
+              disabled={busy}
+            >
+              {t("ops.signInAgain")}
             </Button>
           </form>
         </div>

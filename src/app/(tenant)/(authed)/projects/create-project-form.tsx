@@ -2,14 +2,15 @@
 
 import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage, KeyboardHint } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
 
 import { createProjectAction } from "./actions";
 import { TemplatePicker, type TemplateChoiceView } from "./template-picker";
@@ -39,31 +40,33 @@ export function CreateProjectForm({
   autoFocus?: boolean;
 }) {
   const t = useTranslations("projects.create");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(
-    createProjectAction,
-    null,
-  );
-  const formRef = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useFormAction(createProjectAction);
+  const clientRef = useRef<HTMLSelectElement>(null);
   const keyRef = useRef<HTMLInputElement>(null);
+  // Read at the press: by the time the answer is here the form has cleared
+  // itself, the select has fallen back to the first client, and the next
+  // project of the batch would have been created for THEM.
+  const forClient = useRef("");
   useEffect(() => {
-    if (state?.ok) {
-      toast.success(state.message);
-      const client = formRef.current?.elements.namedItem("clientId") as HTMLSelectElement | null;
-      const keep = client?.value;
-      formRef.current?.reset();
-      if (client && keep) client.value = keep;
-      keyRef.current?.focus();
-    }
+    if (!state?.ok) return;
+    toast.success(state.message);
+    if (clientRef.current && forClient.current) clientRef.current.value = forClient.current;
+    keyRef.current?.focus();
   }, [state]);
 
   return (
-    <form
-      ref={formRef}
+    <ActionForm
       action={action}
+      answer={state}
+      saved="clear"
+      onSubmit={() => {
+        forClient.current = clientRef.current?.value ?? "";
+      }}
       className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[14rem_8rem_1fr_auto]"
     >
       <Field label={t("client")} htmlFor="p-client">
         <NativeSelect
+          ref={clientRef}
           id="p-client"
           name="clientId"
           required
@@ -118,6 +121,6 @@ export function CreateProjectForm({
         </span>
       </div>
       {state && !state.ok ? <FormMessage state={state} className="sm:col-span-4" /> : null}
-    </form>
+    </ActionForm>
   );
 }

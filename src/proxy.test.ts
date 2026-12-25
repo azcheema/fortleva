@@ -454,3 +454,41 @@ describe("proxy: the scheduler's two paths are not behind the member cookie", ()
     expect(dest(proxy(req(APP, "/api/jobs/outbox")))).toBe("next");
   });
 });
+
+describe("proxy: a server action with no session is answered, not redirected", () => {
+  const post = (path: string, init: { action?: boolean; cookie?: string } = {}) =>
+    new NextRequest(`https://${APP}${path}`, {
+      method: "POST",
+      headers: new Headers({
+        host: APP,
+        ...(init.action === false ? {} : { "next-action": "0123abcd" }),
+        ...(init.cookie ? { cookie: init.cookie } : {}),
+      }),
+    });
+
+  it("says so in the exact shape Next's client reads, on each plane of the app host", async () => {
+    const proxy = await proxyWith({ APP_URL: `https://${APP}`, OPS_URL: `https://${OPS}` });
+    // The status and the content type ARE the contract: below 400, or with a
+    // charset added, Next's client never hands the body to the caller, and the
+    // page somebody was typing on is replaced by the error screen.
+    for (const path of ["/projects/WEB/backlog", "/portal/requests/new"]) {
+      const res = proxy(post(path));
+      expect(res.status, path).toBe(401);
+      expect(res.headers.get("content-type"), path).toBe("text/plain");
+      expect(await res.text(), path).toBe("FORTLEVA_SIGNED_OUT");
+      expect(dest(res), path).toBe("next");
+    }
+  });
+
+  it("opens nothing: a page is still sent to the sign-in form, and the other gates stand", async () => {
+    const proxy = await proxyWith({ APP_URL: `https://${APP}`, OPS_URL: `https://${OPS}` });
+    expect(dest(proxy(post("/projects/WEB/backlog", { action: false })))).toBe("redirect:/login");
+    expect(dest(proxy(post("/portal/requests/new", { action: false })))).toBe("redirect:/portal/login");
+    // The console is not on this host, whatever the header says.
+    expect(dest(proxy(post("/ops")))).toBe(dest(proxy(req(APP, "/ops"))));
+    expect(await proxy(post("/ops")).text()).toBe("");
+    // A page that needs no session keeps its action.
+    expect(dest(proxy(post("/portal/share/abc")))).toBe("next");
+    expect(proxy(post("/portal/share/abc")).status).toBe(200);
+  });
+});

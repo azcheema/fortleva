@@ -26,20 +26,30 @@ const ctxOf = async () => {
   return { tenantId: membership.tenantId, actor };
 };
 
+/** A row and the version the page holds of it; undefined for anything else. */
+const versioned = (row: unknown): { id: string; seen: Date } | undefined => {
+  const { id, updatedAt } = (row ?? {}) as Record<string, unknown>;
+  if (typeof id !== "string" || !isUuid(id) || typeof updatedAt !== "string") return undefined;
+  const seen = new Date(updatedAt);
+  return Number.isNaN(seen.getTime()) ? undefined : { id, seen };
+};
+
 const invalid = async (): Promise<{ ok: false; message: string }> => {
   const tCommon = await getTranslations("common");
   return { ok: false, message: tCommon("invalidInput") };
 };
 
-/** Create (no id) or save (an id) — the editor's one button. */
-export async function saveContractTemplateAction(id: unknown, input: unknown): Promise<ActionResult<TemplateSaved>> {
-  if (id !== null && (typeof id !== "string" || !isUuid(id))) return invalid();
-  if (typeof input !== "object" || input === null) return invalid();
+/** Create (no template) or save (its id, and the version the editor holds) — the editor's one button. */
+export async function saveContractTemplateAction(template: unknown, input: unknown): Promise<ActionResult<TemplateSaved>> {
+  const at = template === null ? null : versioned(template);
+  if (at === undefined || typeof input !== "object" || input === null) return invalid();
   const { name, body } = input as Record<string, unknown>;
   if (typeof name !== "string") return invalid();
   const ctx = await ctxOf();
   const r = await runAction(PATH, () =>
-    id === null ? createContractTemplate(ctx, { name, body: body ?? null }) : updateContractTemplate(ctx, id as string, { name, body: body ?? null }),
+    at === null
+      ? createContractTemplate(ctx, { name, body: body ?? null })
+      : updateContractTemplate(ctx, at.id, { name, body: body ?? null }, at.seen),
   );
   if (r.ok) {
     revalidatePath(PATH, "layout");

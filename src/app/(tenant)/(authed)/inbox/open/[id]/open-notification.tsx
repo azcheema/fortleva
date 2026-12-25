@@ -1,47 +1,74 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+
+import { Button } from "@/components/ui/button";
+import { useReach } from "@/components/use-reach";
 
 import { openNotificationAction } from "./actions";
-
-/** Next's redirect from a server action rejects the call, then navigates — never a failure to handle. */
-const isRedirect = (e: unknown): boolean => {
-  const digest = typeof e === "object" && e !== null ? (e as { digest?: unknown }).digest : undefined;
-  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
-};
 
 /**
  * Opens the tapped notification (slice 106): once per mount — a re-render must
  * not open it twice — then goes where its inbox row would. After a workspace
  * switch it is a FULL navigation, as the picker's switch is: every segment the
- * router holds belongs to the other workspace. A failed open lands on the
- * inbox, never on a page stuck at "Opening…" — except Next's own redirect (a
- * sign-in that ended meanwhile), which rejects the call and then navigates by
- * itself: that is passed through, never raced (AGENTS.md's trap).
+ * router holds belongs to the other workspace.
+ *
+ * AN OPEN NOBODY ANSWERED SAYS SO HERE, never on a page stuck at "Opening…",
+ * and offers the two ways on: again, or the inbox. It does not go to the inbox
+ * by itself: a phone is where the connection drops, and Next answers a
+ * navigation it cannot fetch with the browser's own error page
+ * (`use-reach.ts`).
  */
 export function OpenNotification({ id }: { id: string }) {
   const t = useTranslations("inbox.open");
+  const tNav = useTranslations("nav");
+  const tCommon = useTranslations("common");
   const router = useRouter();
+  const reach = useReach();
   const started = useRef(false);
+  const [opening, startOpening] = useTransition();
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const open = useCallback(
+    () =>
+      startOpening(async () => {
+        const r = await reach(() => openNotificationAction(id));
+        if ("unreached" in r) setFailed(r.message);
+        else if (r.switched) window.location.assign(r.href);
+        else router.replace(r.href);
+      }),
+    [id, reach, router],
+  );
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    openNotificationAction(id)
-      .then(
-        ({ href, switched }) => {
-          if (switched) window.location.assign(href);
-          else router.replace(href);
-        },
-        (e: unknown) => {
-          if (!isRedirect(e)) router.replace("/inbox");
-        },
-      );
-  }, [id, router]);
+    open();
+  }, [open]);
+
   return (
-    <p className="p-6 text-sm text-muted-foreground" role="status">
-      {t("opening")}
-    </p>
+    <div className="flex flex-col items-start gap-3 p-6">
+      <p className="text-sm text-muted-foreground" role="status">
+        {failed !== null && !opening ? failed : t("opening")}
+      </p>
+      {failed !== null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              if (!opening) open();
+            }}
+          >
+            {tCommon("retry")}
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/inbox">{tNav("inbox")}</Link>
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }

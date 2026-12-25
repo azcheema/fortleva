@@ -1,14 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useState } from "react";
+import { useRef, useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
+import { useKeptText, type KeptText } from "@/components/kept-text";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import type { FormResult } from "@/lib/server-actions";
+import { useFormAction } from "@/components/use-reach";
 // THE LEAF, NEVER THE BARREL. `@/modules/work` re-exports the brokered
 // writer, whose graph reaches `withTenant` → the Prisma client → `pg`
 // → Node's `util/types`, and this is a browser module: the build fails
@@ -19,40 +21,23 @@ import type { PortalProjectOption } from "@/projects/portal";
 
 import { submitRequestAction } from "./actions";
 
+type RequestWords = { projectId: string; title: string; body: string };
+
 /**
- * THE REQUEST FORM — three fields, and every one of them is CONTROLLED.
+ * THE REQUEST FORM — three fields, and a refusal (a rate limit, a title
+ * that is too long, anything the plane collapses into one message) leaves
+ * all three as the client left them (`<ActionForm>`). The project picker is
+ * the one that matters most: fallen back to its first project, it would
+ * file the next press against the wrong one. The send-login form's spec
+ * proves that in a browser; the fixture's client has one portal project, so
+ * the request spec cannot see this picker move.
  *
- * That is not a preference, it is AGENTS.md's standing React 19 trap:
- * **a `<form action>` is reset at the start of every action**, so an
- * uncontrolled `<select>` snaps back to its first option the moment the
- * submit begins, and an uncontrolled `<input>` empties. On a form that
- * can FAIL — this one fails on a rate limit, on a title that is too
- * long, and on any refusal the plane collapses into one message — that
- * would mean the client watches everything they typed disappear and
- * reads "something went wrong" over an empty form. Controlled state
- * survived that reset for the INPUT and the TEXTAREA (when the form still
- * went through its action path), so a refusal left the words in place and
- * the client could fix one and send again.
+ * A REQUEST LEFT HALF-WRITTEN IS THERE WHEN THE CLIENT COMES BACK
+ * (`useKeptText`), with a line that says so and a way to throw it away — kept
+ * until the redirect says it went through, so a refusal that arrives after
+ * they have left the page loses nothing either.
  *
- * …BUT NOT FOR THE SELECT, which this comment used to claim too (slice
- * 96's code review found it): React keeps a controlled option's
- * `selected`, never its `defaultSelected`, so the reset puts the picker
- * back on its FIRST project while state keeps the client's pick — and a
- * resend after a refusal posts what the picker shows, filing the request
- * against the wrong project. So the form DISPATCHES FROM `onSubmit` in a
- * transition (`send-login-form.tsx`'s shape), which queues no reset: when
- * a submit's default is prevented and its handler started a transition,
- * React runs the form's own action path as a no-op — no second call. The
- * form KEEPS `action={action}`, which is its path before hydration (a
- * POST to the server action; without it the browser would GET this page
- * with the fields in the query string). Proven in a browser on the
- * send-login form, whose spec picks two selects, is refused, and asserts
- * both held; here the fixture's client has one portal project, so the
- * request spec cannot see the picker move.
- *
- * NO TOAST, AND NO SUCCESS BRANCH AT ALL. Sonner is mounted on the
- * member app's shell, not on the portal's, and the portal's chrome is
- * deliberately the short list UI.md §11 gives it. The confirmation is
+ * NO TOAST, AND NO SUCCESS BRANCH AT ALL. The confirmation is
  * the thing itself: the action REDIRECTS to `/portal` on success (see
  * `actions.ts` for why that is a server redirect and not a
  * `router.push` after a `refresh`), where the new request is the top row
@@ -68,34 +53,54 @@ import { submitRequestAction } from "./actions";
  * project they are filing it against.
  */
 export function RequestForm({ projects }: { projects: readonly PortalProjectOption[] }) {
-  const t = useTranslations("portal.requests");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(
-    submitRequestAction,
-    null,
+  const kept = useKeptText<RequestWords>("request/new");
+  return (
+    <div className="flex flex-col gap-4">
+      {kept.notice}
+      <RequestFields key={kept.turn} projects={projects} kept={kept} />
+    </div>
   );
-  const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+}
+
+function RequestFields({
+  projects,
+  kept,
+}: {
+  projects: readonly PortalProjectOption[];
+  kept: Pick<KeptText<RequestWords>, "words" | "keep" | "drop">;
+}) {
+  const t = useTranslations("portal.requests");
+  const [state, action, pending] = useFormAction(submitRequestAction, kept.drop);
+  const [start] = useState(() => kept.words);
+  // The project they had picked may no longer be shared with them. The list
+  // would open on another one and the request go there: they choose again.
+  const gone = start !== null && !projects.some((project) => project.id === start.projectId);
+  const form = useRef<HTMLFormElement>(null);
+
+  const keep = () => {
+    if (!form.current) return;
+    const typed = new FormData(form.current);
+    const said = (name: string) => String(typed.get(name) ?? "");
+    const words = { projectId: said("projectId"), title: said("title"), body: said("body") };
+    if (`${words.title}${words.body}`.trim() === "") kept.drop();
+    else kept.keep(words);
+  };
 
   return (
-    <form
-      action={action}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        startTransition(() => action(fd));
-      }}
-      className="flex flex-col gap-4"
-    >
+    <ActionForm ref={form} action={action} answer={state} saved="keep" className="flex flex-col gap-4" onChange={keep}>
       <Field label={t("project")} htmlFor="request-project">
         <NativeSelect
           id="request-project"
           name="projectId"
           required
-          value={projectId}
-          onChange={(e) => setProjectId(e.target.value)}
+          defaultValue={gone ? "" : start?.projectId}
           disabled={pending}
         >
+          {gone ? (
+            <option value="" disabled>
+              {"—"}
+            </option>
+          ) : null}
           {projects.map((project) => (
             <option key={project.id} value={project.id}>
               {project.name}
@@ -109,8 +114,7 @@ export function RequestForm({ projects }: { projects: readonly PortalProjectOpti
           name="title"
           required
           maxLength={REQUEST_TITLE_MAX}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          defaultValue={start?.title}
           placeholder={t("titlePlaceholder")}
           disabled={pending}
         />
@@ -121,8 +125,7 @@ export function RequestForm({ projects }: { projects: readonly PortalProjectOpti
           name="body"
           rows={5}
           maxLength={REQUEST_BODY_MAX}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
+          defaultValue={start?.body}
           placeholder={t("bodyPlaceholder")}
           disabled={pending}
         />
@@ -133,6 +136,6 @@ export function RequestForm({ projects }: { projects: readonly PortalProjectOpti
         </Button>
       </div>
       {state && !state.ok ? <FormMessage state={state} /> : null}
-    </form>
+    </ActionForm>
   );
 }

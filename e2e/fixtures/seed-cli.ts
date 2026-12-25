@@ -3858,10 +3858,9 @@ async function contactComment(projectId: string, number: string, value: string):
 /**
  * The three columns an inline edit of a milestone must NOT disturb.
  *
- * Hazard H1: `AutoForm` posts the whole FormData, and `updateMilestone`
- * used to read an absent field as an erase — so editing the name alone
- * could blank the due date and reset the visibility to INTERNAL. This
- * is the read side of that regression test.
+ * Hazard H1: editing the name alone once blanked the due date and reset the
+ * visibility (an absent field read as an erase), and later wrote both back as
+ * the page had drawn them. This is the read side of that regression test.
  */
 async function milestone(milestoneId: string): Promise<void> {
   const { getPlatformClient } = await import("../../src/db/client");
@@ -4202,19 +4201,20 @@ async function removeContact(tenantId: string, email: string): Promise<void> {
  * Age the vault member's second factor past the vault window, so the
  * spec can drive THE DOOR (C52 (a)) — the step-up form inside the Vault
  * tab — without waiting ten minutes. Every session of that member in the
- * fixture tenant gets a factor stamped twenty minutes ago; nothing else
- * is touched. Guarded to a fixture tenant like every command here.
+ * fixture tenant gets a factor stamped `minutes` ago (twenty, unless said);
+ * nothing else is touched. Guarded to a fixture tenant like every command here.
  */
-async function ageVaultFactor(tenantId: string, email: string): Promise<void> {
+async function ageVaultFactor(tenantId: string, email: string, minutes: number): Promise<void> {
   const { getPlatformClient } = await import("../../src/db/client");
   const db = getPlatformClient();
   await assertE2ETenant(db, tenantId);
   if (!email.endsWith(EMAIL_DOMAIN)) throw new Error("age-vault-factor: not a fixture address");
+  if (!(minutes > 0)) throw new Error("age-vault-factor: only older, never fresh");
   const member = await db.member.findFirst({ where: { tenantId, user: { email } }, select: { userId: true } });
   if (!member) throw new Error("age-vault-factor: no such member in the fixture tenant");
   const { count } = await db.session.updateMany({
     where: { userId: member.userId },
-    data: { mfaVerifiedAt: new Date(Date.now() - 20 * 60_000) },
+    data: { mfaVerifiedAt: new Date(Date.now() - minutes * 60_000) },
   });
   await db.$disconnect();
   process.stdout.write(`${MARKER}${JSON.stringify({ aged: count })}\n`);
@@ -4649,7 +4649,7 @@ const main = async (): Promise<void> => {
   if (command === "plant-hours") return plantHours(argument!, process.argv[4]!, process.argv[5]!, Number(process.argv[6]));
   if (command === "forget-notice") return forgetNotice(argument!, process.argv[4]!);
   if (command === "remove-contact") return removeContact(argument!, process.argv[4]!);
-  if (command === "age-vault-factor") return ageVaultFactor(argument!, process.argv[4]!);
+  if (command === "age-vault-factor") return ageVaultFactor(argument!, process.argv[4]!, Number(process.argv[5] ?? 20));
   if (command === "flag-login") return flagLogin(argument!, process.argv[4]!);
   if (command === "portal-submissions") return portalSubmissions(argument!, process.argv[4]!);
   if (command === "clear-portal-submissions") return clearPortalSubmissions(argument!, process.argv[4]!);

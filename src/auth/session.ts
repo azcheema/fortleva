@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
+import { SERVER_ACTION_HEADER, SIGNED_OUT } from "@/lib/action-failure";
+
 import { auth } from "./index";
 import { platformGateDecision, type PlatformGate } from "./platform-gate";
 import { platformAuth } from "./platform";
@@ -13,6 +15,21 @@ import { portalAuth } from "./portal";
  * thin cookie gate in proxy.ts. Each plane accepts only its own
  * cookie AND its own Session.plane value (SECURITY.md §3.3).
  */
+
+/**
+ * NOBODY IS SIGNED IN HERE. A page goes to its plane's sign-in form; a server
+ * action ANSWERS it, as the proxy does for a request with no cookie at all —
+ * a redirect would carry the member off the page they are typing on, words and
+ * all. The mark travels as the error's `digest`, which Next sends to the
+ * browser as it is, and `actionFailure` reads it there. Refused either way:
+ * nothing after this line runs.
+ */
+async function signedOut(login: string): Promise<never> {
+  if ((await headers()).has(SERVER_ACTION_HEADER)) {
+    throw Object.assign(new Error("A server action was called by nobody signed in."), { digest: SIGNED_OUT });
+  }
+  redirect(login);
+}
 
 export const getMemberSession = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -26,7 +43,7 @@ export const getMemberSession = cache(async () => {
 
 export async function requireMemberSession() {
   const session = await getMemberSession();
-  if (!session) redirect("/login");
+  if (!session) return signedOut("/login");
   return session;
 }
 
@@ -83,7 +100,7 @@ export async function requirePlatformAdmin() {
   if (gate === "ok" && session) return session;
   if (gate === "not_enrolled") redirect("/ops/login?reason=enrol");
   if (gate === "unverified") redirect("/ops/login?reason=verify");
-  redirect("/ops/login");
+  return signedOut("/ops/login");
 }
 
 /** The portal gate's verdict for the current request, session included. */
@@ -136,7 +153,7 @@ export const getPortalSession = cache(async () => {
 export async function requirePortalContact() {
   const { gate, session } = await getPortalGate();
   if (gate === "ok" && session) return session;
-  redirect("/portal/login");
+  return signedOut("/portal/login");
 }
 
 export type { PlatformGate, PortalGate };

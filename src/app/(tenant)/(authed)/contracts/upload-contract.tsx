@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useReach } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { commitContractUploadAction, presignContractUploadAction } from "./actions";
@@ -71,6 +72,7 @@ export function UploadContract({
   const t = useTranslations("contracts.upload");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const reach = useReach();
   const ids = { client: useId(), title: useId(), signedOn: useId(), startsOn: useId(), endsOn: useId(), file: useId() };
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -117,13 +119,15 @@ export function UploadContract({
       const reused = fileObjectId !== null;
       if (!fileObjectId) {
         const sha256 = await sha256Hex(file);
-        const ticket = await presignContractUploadAction({
-          clientId,
-          fileName: file.name,
-          contentType: file.type || "application/pdf",
-          sizeBytes: file.size,
-          sha256,
-        });
+        const ticket = await reach(() =>
+          presignContractUploadAction({
+            clientId,
+            fileName: file.name,
+            contentType: file.type || "application/pdf",
+            sizeBytes: file.size,
+            sha256,
+          }),
+        );
         if (!ticket.ok) return setError(ticket.message);
         setStep("uploading");
         const put = await fetch(ticket.value.uploadUrl, { method: "PUT", headers: ticket.value.headers, body: file });
@@ -132,11 +136,13 @@ export function UploadContract({
         setUploaded({ file, fileObjectId, clientId });
       }
       setStep("finishing");
-      const made = await commitContractUploadAction({ fileObjectId, clientId, title, signedOn, startsOn, endsOn });
+      const made = await reach(() => commitContractUploadAction({ fileObjectId, clientId, title, signedOn, startsOn, endsOn }));
       if (!made.ok) {
         // A second refusal of a re-used upload: the next try uploads afresh
-        // (its placeholder may be gone — the file was not a PDF, say).
-        if (reused || made.uploadGone) setUploaded(null);
+        // (its placeholder may be gone — the file was not a PDF, say). A commit
+        // nobody answered may have gone through, so the next try asks about the
+        // same upload: a fresh one would put the contract in twice.
+        if (!("unreached" in made) && (reused || made.uploadGone)) setUploaded(null);
         return setError(made.message);
       }
       setUploaded(null);

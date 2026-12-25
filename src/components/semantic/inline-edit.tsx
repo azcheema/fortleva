@@ -1,9 +1,11 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useReducer, useRef, useState } from "react";
+import { toast } from "sonner";
 
+import { useRefusals } from "@/components/refused-saves";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,13 +16,18 @@ import {
   type VisibilityValue,
 } from "@/components/visibility-badge";
 import { restBoxClass } from "@/lib/control-classes";
+import { isHalfDate } from "@/lib/half-date";
 import {
   inlineEditInitial,
   inlineEditReducer,
   isActivationKey,
+  isUnsaved,
+  keepsWords,
   optionLabel,
   returnsFocus,
+  sameText,
   selectsOnFocus,
+  shownValue,
   type InlineEditKind,
   type InlineEditOption,
 } from "@/lib/inline-edit";
@@ -39,19 +46,18 @@ import { cn } from "@/lib/utils";
  *
  * It adds NO save path. `<AutoForm>` already posts on exactly those two
  * events, and this component mounts the same `<Input>` / `<Textarea>` /
- * `<NativeSelect>` those handlers already see. What it must therefore
- * guarantee is that the FormData is unchanged when nothing is being
- * edited — several server actions read an absent field as an erase
- * (WORKLIST hazard H1) — so at rest it renders
- * `<input type="hidden" name value>` carrying the same value the real
- * control would have carried. The hidden input and the real control are
- * NEVER mounted together: `FormData.get()` returns the first entry, and
- * a stale hidden value would win.
+ * `<NativeSelect>` those handlers already see. At rest there is nothing here
+ * to post: a save carries the field that was changed and no other. The field's
+ * name, what the server last drew in it and whether that is an amount stand in
+ * `data-name`, `data-saved` and `data-amount`, for the form to compare with.
  *
- * Failure is not silent and not lossy: `invalid` keeps the control open
- * with `aria-invalid` and the user's text intact. Reverting to the
- * server value while the edit is still on screen is the exact bug this
- * product shipped once already.
+ * FAILURE IS NOT SILENT AND NOT LOSSY. A refused edit goes back to rest
+ * showing the member's own words, marked "Not saved", and opens again on
+ * them: Enter tries the same words once more, Escape gives them up. It is
+ * never held OPEN — an open control in a row of many fields fights the member
+ * for focus. A refused CHOICE goes back to what is saved. Inside an
+ * `<AutoForm>` the refusal arrives by itself; a standalone caller answers
+ * `onCommit` with a promise.
  */
 
 export type InlineEditProps = {
@@ -67,7 +73,7 @@ export type InlineEditProps = {
   /** Rest-mode node when the value is empty, e.g. t("addDate"). */
   placeholder: string;
   options?: readonly InlineEditOption[];
-  /** Renders `display` only: no affordance, no hidden input, no tab stop. */
+  /** Renders `display` only: no affordance, no tab stop. */
   readOnly?: boolean;
   /** "table" = 28px control inside a 36px row; "default" = 32px. */
   density?: "default" | "table";
@@ -79,12 +85,12 @@ export type InlineEditProps = {
    */
   fit?: boolean;
   align?: "start" | "end";
-  /** The last save failed: stay open, mark the control invalid. */
-  invalid?: boolean;
-  /** False outside an `<AutoForm>` — there is no FormData to preserve. */
-  hiddenInput?: boolean;
-  /** Extra hook after a commit that changed the value (standalone use). */
-  onCommit?: (next: string) => void;
+  /**
+   * After a commit that changed the value (standalone use). Answer with the
+   * save's promise — `useRun`'s `run` returns it — and a `false` marks the
+   * words "Not saved", or puts a choice back.
+   */
+  onCommit?: (next: string) => void | Promise<boolean>;
   /** required / maxLength / pattern / inputMode. Applied to `kind` text and date. */
   inputProps?: Omit<React.ComponentProps<"input">, "name" | "defaultValue" | "type" | "ref">;
   /** Classes for the mounted control only (e.g. the warm visibility fill). */
@@ -92,24 +98,19 @@ export type InlineEditProps = {
   /** data-* the mounted control must emit (e.g. data-visibility). */
   controlData?: Record<`data-${string}`, string>;
   /**
-   * Bump to put the control back on `value` WITHOUT a remount — for a
-   * commit the caller did not carry out (slice 72: the backlog's visibility
-   * cell ASKS before a make-private, and a question the member declines
-   * writes nothing, so the server value never changes and the key-by-value
-   * reseed never runs; the control's own state kept saying "Private to
-   * team" over a shared task). A remount would drop focus to `<body>`.
+   * Bump to put the control back on `value` — for a commit the caller did not
+   * carry out (slice 72: the backlog's visibility cell ASKS before a
+   * make-private, and a question the member declines writes nothing, so the
+   * server value never changes and nothing else would tell the control). A
+   * REFUSED save needs no bump: see `onCommit`.
    */
   resetKey?: number;
   className?: string;
 };
 
-/**
- * A server re-render is authoritative, so the local machine is keyed on
- * the value it was seeded from. This is the `reseed` event, expressed
- * as a remount — which also re-seeds the uncontrolled control for free.
- */
+/** Two different fields drawn in one place (a type's own facts) never share an edit. */
 export function InlineEdit(props: InlineEditProps) {
-  return <InlineEditControl key={props.value} {...props} />;
+  return <InlineEditControl key={props.name} {...props} />;
 }
 
 function InlineEditControl({
@@ -124,8 +125,6 @@ function InlineEditControl({
   density = "default",
   fit = false,
   align = "start",
-  invalid = false,
-  hiddenInput = true,
   onCommit,
   inputProps,
   controlClassName,
@@ -134,42 +133,63 @@ function InlineEditControl({
   className,
 }: InlineEditProps) {
   const t = useTranslations("common.inlineEdit");
-  const [state, dispatch] = useReducer(inlineEditReducer, value, inlineEditInitial);
-  // `resetKey`: back to the server value, during render (React's
-  // "adjusting state when a prop changes"), never in an effect — and NOT
-  // while the member has the control open: a reseed returns to rest,
-  // which would unmount the control under them and drop focus to <body>.
-  // It lands when they leave it (the next render at rest).
-  const [seenReset, setSeenReset] = useState(resetKey);
-  if (seenReset !== resetKey && state.mode !== "editing") {
-    setSeenReset(resetKey);
-    dispatch({ type: "reseed", value });
+  const tCommon = useTranslations("common");
+  const [state, dispatch] = useReducer(inlineEditReducer, {
+    ...inlineEditInitial,
+    amount: inputProps?.inputMode === "decimal",
+  });
+
+  // What reaches the machine from outside, during render (React's "adjusting
+  // state when a prop changes"), never in an effect: the form's refusal of
+  // this field, a caller's reset, a fresh server value — in that order, since
+  // the words of a refused edit outlive a fresh value and those of a plain
+  // one do not. None of them closes a control the member has open, and none
+  // remounts it — a remount drops focus to <body> and takes what is being
+  // typed with it.
+  const refusals = useRefusals(name);
+  const [seen, setSeen] = useState({ value, resetKey, refusals });
+  if (seen.value !== value || seen.resetKey !== resetKey || seen.refusals !== refusals) {
+    setSeen({ value, resetKey, refusals });
+    if (seen.refusals !== refusals) dispatch({ type: "refuse", keep: keepsWords(kind) });
+    if (seen.resetKey !== resetKey) dispatch({ type: "reset" });
+    if (seen.value !== value) dispatch({ type: "server", value });
   }
 
-  // Refs, not state: none of these three change what is rendered.
+  // Refs, not state: none of these change what is rendered.
   const returnFocus = useRef(false);
   const cancelling = useRef(false);
   const focused = useRef(false);
+  const entered = useRef(false);
+  const openedOn = useRef("");
+  const commits = useRef(0);
 
-  const editing = invalid || state.mode === "editing";
-  const text = kind === "select" ? optionLabel(options, state.value) : state.value;
-  const filled = state.value !== "";
+  const editing = state.mode === "editing";
+  const shown = shownValue(state, value);
+  const refused = isUnsaved(state, value);
+  const text = kind === "select" ? optionLabel(options, shown) : shown;
+  const filled = shown !== "";
+  // Nothing chosen yet, and no choice that says so: a browser would open the
+  // list on its first one, and picking that is then no change and saves nothing.
+  const unlisted = kind === "select" && !(options ?? []).some((o) => o.value === shown);
 
   /**
    * The trigger focuses itself when it comes back after a commit or a
    * cancel — a callback ref rather than an effect, because the node is
-   * exactly what we are waiting for.
+   * exactly what we are waiting for. ONLY WHEN FOCUS IS NOWHERE — on the page,
+   * or the panel around it, which takes it when a control in it goes: a caller
+   * that is read-only while it saves draws the trigger a second or two later,
+   * and by then the member may be typing in the next field.
    */
   const setTrigger = (el: HTMLButtonElement | null) => {
-    if (el && returnFocus.current) {
-      returnFocus.current = false;
-      el.focus();
-    }
+    if (!el || !returnFocus.current) return;
+    returnFocus.current = false;
+    if (document.activeElement?.contains(el) ?? true) el.focus();
   };
 
   const setControl = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null) => {
     if (!el || focused.current) return;
     focused.current = true;
+    openedOn.current = el.value;
     el.focus();
     if (selectsOnFocus(kind) && "select" in el) el.select();
   };
@@ -180,12 +200,24 @@ function InlineEditControl({
 
   const commit = (next: string) => {
     leave();
-    // A NEW PICK supersedes a reset still waiting for the member to leave
-    // the control (below): it lands on this render otherwise, and would
-    // put back the older server value over the pick just made.
-    setSeenReset(resetKey);
-    dispatch({ type: "commit", value: next });
-    if (next !== state.value) onCommit?.(next);
+    // Left as it was opened — also when a refresh has brought another value
+    // since, which must not be written over with the one that was there.
+    const same = sameText(next, openedOn.current) || sameText(next, shown);
+    if (same && !(state.refused && entered.current)) {
+      dispatch({ type: "leave" });
+      return;
+    }
+    // Also when the words of a refused edit were typed back to what is saved: a
+    // save nobody answered may have been stored.
+    dispatch({ type: "commit", value: next, saved: value });
+    const turn = ++commits.current;
+    const answer = onCommit?.(next);
+    // Only the LAST commit's refusal counts: an earlier one was corrected.
+    if (answer) {
+      void answer.then((ok) => {
+        if (!ok && turn === commits.current) dispatch({ type: "refuse", keep: keepsWords(kind) });
+      });
+    }
   };
 
   const onControlKeyDown = (
@@ -197,24 +229,25 @@ function InlineEditControl({
     // and "Enter or blur commits" is the contract this pattern documents
     // and that AGENTS.md repeats. Blurring reuses the one commit path
     // rather than adding a second. `multiline` is excluded: there Enter
-    // is a newline, and blur still commits.
-    if (e.key === "Enter" && kind !== "multiline" && kind !== "select") {
+    // is a newline, ⌘/Ctrl+Enter commits, and blur still does too.
+    // `entered` tells that blur it was asked for: a refused edit is tried
+    // again as it stands on Enter, never on merely being left.
+    if (e.key === "Enter" && kind !== "select" && (kind !== "multiline" || e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       returnFocus.current = true;
+      entered.current = true;
       e.currentTarget.blur();
+      entered.current = false;
       return;
     }
     if (e.key !== "Escape") return;
     e.preventDefault();
     // Do not also close a dialog, a menu or the command palette.
     e.stopPropagation();
-    const el = e.currentTarget;
     cancelling.current = true;
     returnFocus.current = true;
-    // Restore BEFORE blurring: AutoForm compares the value it snapshotted
-    // on focus with the value on blur, so an identical value posts nothing.
-    el.value = state.value;
-    el.blur();
+    // `<AutoForm>` has seen the key too, and saves nothing on this blur.
+    e.currentTarget.blur();
   };
 
   const onControlBlur = (
@@ -230,16 +263,29 @@ function InlineEditControl({
     // A select has already saved on `change`; its blur is not a commit.
     if (kind === "select") {
       leave();
-      dispatch({ type: "cancel" });
+      dispatch({ type: "leave" });
+      return;
+    }
+    // There are no words to keep: the browser hands over none. The field goes
+    // back to what it showed, and says so (`<AutoForm>` sends nothing either).
+    if (isHalfDate(e.currentTarget)) {
+      leave();
+      dispatch({ type: "leave" });
+      toast.error(tCommon("halfDate"));
       return;
     }
     commit(e.currentTarget.value);
   };
 
+  // Read-only is THE RECORD: never words it refused. A draft invoice issued with
+  // a reference still marked "Not saved" goes out without it. A value that has
+  // been taken and only waits to be drawn is the record already.
   if (readOnly) {
+    const record = refused ? value : shown;
+    const words = kind === "select" ? optionLabel(options, record) : record;
     return (
       <span data-slot="inline-edit-readonly" className={cn("flex min-w-0 items-center", className)}>
-        {filled ? (display ?? text) : <span className="text-muted-foreground">{placeholder}</span>}
+        {record !== "" ? (display ?? words) : <span className="text-muted-foreground">{placeholder}</span>}
       </span>
     );
   }
@@ -252,9 +298,9 @@ function InlineEditControl({
     kind === "multiline" ? (
       <Textarea
         name={name}
-        defaultValue={state.value}
+        defaultValue={shown}
         aria-label={label}
-        aria-invalid={invalid || undefined}
+        aria-invalid={refused || undefined}
         ref={setControl}
         onKeyDown={onControlKeyDown}
         onBlur={onControlBlur}
@@ -264,9 +310,9 @@ function InlineEditControl({
     ) : kind === "select" ? (
       <NativeSelect
         name={name}
-        defaultValue={state.value}
+        defaultValue={shown}
         aria-label={label}
-        aria-invalid={invalid || undefined}
+        aria-invalid={refused || undefined}
         ref={setControl}
         onKeyDown={onControlKeyDown}
         onBlur={onControlBlur}
@@ -278,6 +324,11 @@ function InlineEditControl({
         className={cn(density === "table" ? "h-7 w-auto text-xs" : "h-8", controlClassName)}
         {...controlData}
       >
+        {unlisted ? (
+          <option value={shown} disabled hidden>
+            {filled ? text : placeholder}
+          </option>
+        ) : null}
         {(options ?? []).map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -289,9 +340,9 @@ function InlineEditControl({
         {...inputProps}
         type={kind === "date" ? "date" : "text"}
         name={name}
-        defaultValue={state.value}
+        defaultValue={shown}
         aria-label={label}
-        aria-invalid={invalid || undefined}
+        aria-invalid={refused || undefined}
         ref={setControl}
         onKeyDown={onControlKeyDown}
         onBlur={onControlBlur}
@@ -309,6 +360,9 @@ function InlineEditControl({
   return (
     <span
       data-slot="inline-edit-field"
+      data-name={name}
+      data-saved={value}
+      data-amount={state.amount || undefined}
       data-editing={editing || undefined}
       className={cn(
         "flex min-w-0 items-center",
@@ -325,38 +379,51 @@ function InlineEditControl({
       {editing ? (
         control
       ) : (
-        <>
-          <button
-            type="button"
-            ref={setTrigger}
-            data-slot="inline-edit"
-            data-kind={kind}
-            data-empty={filled ? undefined : "true"}
-            aria-label={filled ? t("trigger", { label, value: text }) : t("triggerEmpty", { label })}
-            title={filled ? text : placeholder}
-            onClick={() => dispatch({ type: "activate" })}
-            onKeyDown={(e) => {
-              if (!isActivationKey(e.key)) return;
-              e.preventDefault();
-              dispatch({ type: "activate" });
-            }}
-            className={cn(
-              "group/inline-edit border-transparent bg-transparent text-left text-foreground transition-[background-color,border-color] duration-(--dur-instant) ease-out hover:border-input hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-              box,
-            )}
-          >
-            <span className={cn("min-w-0 truncate", !filled && "text-muted-foreground")}>
-              {filled ? (display ?? text) : placeholder}
+        <button
+          type="button"
+          ref={setTrigger}
+          data-slot="inline-edit"
+          data-kind={kind}
+          data-empty={filled ? undefined : "true"}
+          data-refused={refused || undefined}
+          aria-label={
+            refused
+              ? t("triggerRefused", { label, value: text })
+              : filled
+                ? t("trigger", { label, value: text })
+                : t("triggerEmpty", { label })
+          }
+          title={refused ? t("refusedTitle", { value: text }) : filled ? text : placeholder}
+          onClick={() => dispatch({ type: "activate" })}
+          onKeyDown={(e) => {
+            if (!isActivationKey(e.key)) return;
+            e.preventDefault();
+            dispatch({ type: "activate" });
+          }}
+          className={cn(
+            "group/inline-edit border-transparent bg-transparent text-left text-foreground transition-[background-color,border-color] duration-(--dur-instant) ease-out hover:border-input hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            refused && "border-destructive hover:border-destructive",
+            box,
+          )}
+        >
+          <span className={cn("min-w-0 truncate", !filled && "text-muted-foreground")}>
+            {/* `display` is drawn from what is SAVED; refused words are not. */}
+            {refused ? text : filled ? (display ?? text) : placeholder}
+          </span>
+          {refused ? (
+            <span className="flex shrink-0 items-center gap-1 text-xs text-(--tone-danger-fg)">
+              <CircleAlertIcon aria-hidden="true" className="size-3" />
+              {/* A table cell has no room for the words; its title and name say them. */}
+              {density === "table" ? null : t("refused")}
             </span>
-            {kind === "select" ? (
-              <ChevronDownIcon
-                aria-hidden="true"
-                className="invisible ml-auto size-3 shrink-0 text-muted-foreground group-hover/inline-edit:visible group-focus-visible/inline-edit:visible"
-              />
-            ) : null}
-          </button>
-          {hiddenInput ? <input type="hidden" name={name} value={state.value} readOnly /> : null}
-        </>
+          ) : null}
+          {kind === "select" ? (
+            <ChevronDownIcon
+              aria-hidden="true"
+              className="invisible ml-auto size-3 shrink-0 text-muted-foreground group-hover/inline-edit:visible group-focus-visible/inline-edit:visible"
+            />
+          ) : null}
+        </button>
       )}
     </span>
   );
@@ -380,8 +447,6 @@ export function VisibilityInlineEdit({
   density = "table",
   fit,
   readOnly,
-  hiddenInput,
-  invalid,
   onCommit,
   resetKey,
   className,
@@ -391,9 +456,8 @@ export function VisibilityInlineEdit({
   density?: "default" | "table";
   fit?: boolean;
   readOnly?: boolean;
-  hiddenInput?: boolean;
-  invalid?: boolean;
-  onCommit?: (next: VisibilityValue) => void;
+  /** See `InlineEditProps.onCommit`: a refused one goes back to what is saved. */
+  onCommit?: (next: VisibilityValue) => void | Promise<boolean>;
   /** See `InlineEditProps.resetKey`. */
   resetKey?: number;
   className?: string;
@@ -418,8 +482,6 @@ export function VisibilityInlineEdit({
       readOnly={readOnly}
       density={density}
       fit={fit}
-      hiddenInput={hiddenInput}
-      invalid={invalid}
       onCommit={(next) => onCommit?.(next === "CLIENT_VISIBLE" ? "CLIENT_VISIBLE" : "INTERNAL")}
       controlClassName={value === "CLIENT_VISIBLE" ? VISIBILITY_WARM : undefined}
       controlData={{ "data-visibility": value }}

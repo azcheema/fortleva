@@ -213,6 +213,14 @@ const eslintConfig = defineConfig([
             "JSXElement > JSXExpressionContainer > :matches(ConditionalExpression, LogicalExpression) > TemplateLiteral > TemplateElement[value.raw=/[A-Za-z\u00C0-\u024F]{2,}/]",
           message: "Template strings in JSX must come from next-intl (t('…')).",
         },
+        {
+          // Here and not in a block of its own: the last block that sets a
+          // rule wins it outright (the note at the top of this file).
+          selector:
+            'Program:has(ExpressionStatement[directive="use client"]) JSXOpeningElement[name.name="form"] > JSXAttribute[name.name="action"]',
+          message:
+            "React empties a <form action> after every action, a refused one included. Use <ActionForm> (or <AutoForm>), which keeps what was typed. A form with nothing to fill in may disable this rule and say so.",
+        },
       ],
     },
   },

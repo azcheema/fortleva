@@ -298,18 +298,23 @@ describe("rates — tiers, SERVICE, snapshot stability, EXCLUDE, immutability, C
   let projectCard: string;
 
   it("resolves SERVICE > PROJECT > TENANT at write and snapshots the amount on the entry", async () => {
-    await createRateCard(ownerCtx(), { kind: "BILL", scope: "TENANT", amount: "800", currency: "SEK", effectiveFrom: "2026-01-01" });
-    projectCard = (
-      await createRateCard(ownerCtx(), {
-        kind: "BILL",
-        scope: "PROJECT",
-        projectId: acmeProject,
-        amount: "1200",
-        currency: "SEK",
-        effectiveFrom: "2026-01-01",
-      })
-    ).id;
-    await createRateCard(ownerCtx(), {
+    const everywhere = await createRateCard(ownerCtx(), {
+      kind: "BILL",
+      scope: "TENANT",
+      amount: "800",
+      currency: "SEK",
+      effectiveFrom: "2026-01-01",
+    });
+    const onAcme = await createRateCard(ownerCtx(), {
+      kind: "BILL",
+      scope: "PROJECT",
+      projectId: acmeProject,
+      amount: "1200",
+      currency: "SEK",
+      effectiveFrom: "2026-01-01",
+    });
+    projectCard = onAcme.id;
+    const onMaintenance = await createRateCard(ownerCtx(), {
       kind: "BILL",
       scope: "SERVICE",
       serviceId: maintenance,
@@ -317,6 +322,13 @@ describe("rates — tiers, SERVICE, snapshot stability, EXCLUDE, immutability, C
       currency: "SEK",
       effectiveFrom: "2026-01-01",
     });
+    // What each applies to, for the sentence that says so: a form that had
+    // fallen back to "everyone" is then seen at once.
+    const { key, name } = await f.platform.project.findUniqueOrThrow({
+      where: { id: acmeProject },
+      select: { key: true, name: true },
+    });
+    expect([everywhere.appliesTo, onAcme.appliesTo, onMaintenance.appliesTo]).toEqual([null, `${key} · ${name}`, "Maintenance"]);
 
     const onProject = await createEntry(ownerCtx(), {
       projectId: acmeProject,
@@ -443,6 +455,11 @@ describe("rates — tiers, SERVICE, snapshot stability, EXCLUDE, immutability, C
       currency: "SEK",
       effectiveFrom: "2026-01-01",
     });
+    const owner = await f.platform.member.findUniqueOrThrow({
+      where: { id: f.seats.owner.memberId },
+      select: { user: { select: { name: true } } },
+    });
+    expect(card.appliesTo).toBe(owner.user.name);
     expect(card.amount).toBeNull();
     const raw = await f.platform.rateCard.findFirst({
       where: { id: card.id },

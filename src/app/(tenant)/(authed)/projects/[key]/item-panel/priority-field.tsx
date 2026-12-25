@@ -54,7 +54,6 @@ export function PriorityField({
     same: (a, b) => a === b,
     adopt: (c) => c.priority,
     announce: (v) => t("priority.changed", { priority: tPriority(v) }),
-    failedMessage: t("priority.failed"),
   });
 
   // Above the early return: a hook may not sit under a conditional. A

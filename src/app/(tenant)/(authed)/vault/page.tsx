@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 
 import { Callout, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { VaultLockTimer } from "@/components/vault/vault-lock-timer";
+import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import {
   CREDENTIAL_TYPES,
   listAllCredentials,
@@ -108,6 +108,7 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
   }
 
   const { open, msLeft } = opened;
+  const until = { locksAt: open.locksAt.toISOString(), msLeft };
   const { index, pick, items, cut } = opened.data;
   const truncated = cut !== null;
   /** Whether the cap's cut went through this card: its anchor is the first row left out. */
@@ -162,117 +163,121 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
           {open.can.export && total > 0 ? (
             // The exports page is for a tenant-wide scope only (`listVaultExports`),
             // which is exactly when the index reaches our own logins.
-            <ExportDialog options={exportOptions} historyHref={index.agency === null ? null : "/vault/exports"} />
+            <WhileVaultOpen {...until}>
+              <ExportDialog options={exportOptions} historyHref={index.agency === null ? null : "/vault/exports"} />
+            </WhileVaultOpen>
           ) : null}
-          <VaultLockTimer locksAt={open.locksAt.toISOString()} msLeft={msLeft} />
+          <VaultLockTimer {...until} locked={t("lock.locked")} />
         </div>,
       )}
 
       <div className="mt-6 flex flex-col gap-6">
         <SealedAsksBanner />
-        <div className="flex flex-col gap-2">
-          <VaultFilter value={pick ?? ""} options={options} />
-          <p className="text-xs text-muted-foreground">{t("list.logged")}</p>
-          {/* Once for the page, not once per card — and only over a list. */}
-          {can.reveal || items.length === 0 ? null : <p className="text-xs text-muted-foreground">{t("list.noReveal")}</p>}
-        </div>
-
-        {index.changeSoon > 0 && !changeSoonView ? (
-          <div data-testid="vault-change-soon">
-            <Callout tone="caution">
-              <span>{t("tenant.changeSoonLine", { count: index.changeSoon })} </span>
-              <Link
-                href={`/vault?client=${CHANGE_SOON}`}
-                className="rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {t("tenant.changeSoonShow")}
-              </Link>
-            </Callout>
+        <WhileVaultOpen {...until}>
+          <div className="flex flex-col gap-2">
+            <VaultFilter value={pick ?? ""} options={options} />
+            <p className="text-xs text-muted-foreground">{t("list.logged")}</p>
+            {/* Once for the page, not once per card — and only over a list. */}
+            {can.reveal || items.length === 0 ? null : <p className="text-xs text-muted-foreground">{t("list.noReveal")}</p>}
           </div>
-        ) : null}
 
-        {truncated ? (
-          <Callout tone="caution" role="status">
-            {/* The total is the index's, read a moment apart from the list:
-                never let it claim fewer rows than the list just proved. */}
-            {/* On the "Change soon" list a client's view would mix in logins
-                that need nothing, and a card cut part way says nothing: the
-                rest come into this list as these are changed. */}
-            {changeSoonView
-              ? t("tenant.changeSoonTruncated", {
-                  limit: VAULT_LIST_LIMIT,
-                  total: Math.max(index.changeSoon, VAULT_LIST_LIMIT + 1),
-                })
-              : t("tenant.truncated", { limit: VAULT_LIST_LIMIT, total: Math.max(total, VAULT_LIST_LIMIT + 1) })}
-          </Callout>
-        ) : null}
-
-        {showOwn && (own.length > 0 || canAddOwn) ? (
-          <div data-testid="vault-group" data-group="agency">
-            <SectionCard title={t("tenant.agencyTitle")} description={t("tenant.agencyDescription")} contentClassName="p-0">
-              {own.length === 0 ? (
-                <div className="px-4">
-                  <EmptyState
-                    variant="empty"
-                    icon={KeyRoundIcon}
-                    title={t("tenant.emptyAgency")}
-                    body={t("tenant.emptyAgencyDescription")}
-                    action={addOwnLink}
-                  />
-                </div>
-              ) : (
-                <>
-                  <VaultList surface={TENANT_SURFACE} items={own} can={can} showProject />
-                  {cutThrough(null) && !changeSoonView ? (
-                    <PartialLine shown={own.length} count={index.agency ?? 0} href={`/vault?client=${AGENCY_WHERE}`} />
-                  ) : null}
-                </>
-              )}
-            </SectionCard>
-          </div>
-        ) : null}
-
-        {[...byClient].map(([clientId, group]) => (
-          <div key={clientId} data-testid="vault-group" data-group={clientId}>
-            <SectionCard
-              title={
+          {index.changeSoon > 0 && !changeSoonView ? (
+            <div data-testid="vault-change-soon">
+              <Callout tone="caution">
+                <span>{t("tenant.changeSoonLine", { count: index.changeSoon })} </span>
                 <Link
-                  href={`/clients/${clientId}/vault`}
-                  className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  href={`/vault?client=${CHANGE_SOON}`}
+                  className="rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
-                  {group.name}
+                  {t("tenant.changeSoonShow")}
                 </Link>
-              }
-              contentClassName="p-0"
-            >
-              <VaultList surface={TENANT_SURFACE} items={group.rows} can={can} showProject />
-              {cutThrough(clientId) && !changeSoonView ? (
-                <PartialLine shown={group.rows.length} count={countOf.get(clientId) ?? 0} href={`/vault?client=${clientId}`} />
-              ) : null}
-            </SectionCard>
-          </div>
-        ))}
+              </Callout>
+            </div>
+          ) : null}
 
-        {items.length === 0 && !canAddOwn ? (
-          <SectionCard>
-            {/* Nothing to add HERE (a client's logins are added on its tab), so
-                not the `empty` variant, whose contract is a verb on this page. */}
-            <EmptyState variant="forbidden" icon={KeyRoundIcon} title={t("tenant.empty")} body={t("tenant.emptyDescription")} />
-          </SectionCard>
-        ) : null}
+          {truncated ? (
+            <Callout tone="caution" role="status">
+              {/* The total is the index's, read a moment apart from the list:
+                  never let it claim fewer rows than the list just proved. */}
+              {/* On the "Change soon" list a client's view would mix in logins
+                  that need nothing, and a card cut part way says nothing: the
+                  rest come into this list as these are changed. */}
+              {changeSoonView
+                ? t("tenant.changeSoonTruncated", {
+                    limit: VAULT_LIST_LIMIT,
+                    total: Math.max(index.changeSoon, VAULT_LIST_LIMIT + 1),
+                  })
+                : t("tenant.truncated", { limit: VAULT_LIST_LIMIT, total: Math.max(total, VAULT_LIST_LIMIT + 1) })}
+            </Callout>
+          ) : null}
 
-        {canAddOwn ? (
-          <div className="max-w-(--content-form)">
-            <SectionCard id="new-credential" className="scroll-mt-16" title={t("tenant.addAgency")} description={t("add.description")}>
-              <AddCredentialForm
-                surface={TENANT_SURFACE}
-                where={[{ value: AGENCY_WHERE, label: t("tenant.agencyPlace") }]}
-                types={CREDENTIAL_TYPES}
-                fieldsByType={SECRET_FIELDS}
-              />
+          {showOwn && (own.length > 0 || canAddOwn) ? (
+            <div data-testid="vault-group" data-group="agency">
+              <SectionCard title={t("tenant.agencyTitle")} description={t("tenant.agencyDescription")} contentClassName="p-0">
+                {own.length === 0 ? (
+                  <div className="px-4">
+                    <EmptyState
+                      variant="empty"
+                      icon={KeyRoundIcon}
+                      title={t("tenant.emptyAgency")}
+                      body={t("tenant.emptyAgencyDescription")}
+                      action={addOwnLink}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <VaultList surface={TENANT_SURFACE} items={own} can={can} showProject />
+                    {cutThrough(null) && !changeSoonView ? (
+                      <PartialLine shown={own.length} count={index.agency ?? 0} href={`/vault?client=${AGENCY_WHERE}`} />
+                    ) : null}
+                  </>
+                )}
+              </SectionCard>
+            </div>
+          ) : null}
+
+          {[...byClient].map(([clientId, group]) => (
+            <div key={clientId} data-testid="vault-group" data-group={clientId}>
+              <SectionCard
+                title={
+                  <Link
+                    href={`/clients/${clientId}/vault`}
+                    className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    {group.name}
+                  </Link>
+                }
+                contentClassName="p-0"
+              >
+                <VaultList surface={TENANT_SURFACE} items={group.rows} can={can} showProject />
+                {cutThrough(clientId) && !changeSoonView ? (
+                  <PartialLine shown={group.rows.length} count={countOf.get(clientId) ?? 0} href={`/vault?client=${clientId}`} />
+                ) : null}
+              </SectionCard>
+            </div>
+          ))}
+
+          {items.length === 0 && !canAddOwn ? (
+            <SectionCard>
+              {/* Nothing to add HERE (a client's logins are added on its tab), so
+                  not the `empty` variant, whose contract is a verb on this page. */}
+              <EmptyState variant="forbidden" icon={KeyRoundIcon} title={t("tenant.empty")} body={t("tenant.emptyDescription")} />
             </SectionCard>
-          </div>
-        ) : null}
+          ) : null}
+
+          {canAddOwn ? (
+            <div className="max-w-(--content-form)">
+              <SectionCard id="new-credential" className="scroll-mt-16" title={t("tenant.addAgency")} description={t("add.description")}>
+                <AddCredentialForm
+                  surface={TENANT_SURFACE}
+                  where={[{ value: AGENCY_WHERE, label: t("tenant.agencyPlace") }]}
+                  types={CREDENTIAL_TYPES}
+                  fieldsByType={SECRET_FIELDS}
+                />
+              </SectionCard>
+            </div>
+          ) : null}
+        </WhileVaultOpen>
       </div>
     </Page>
   );

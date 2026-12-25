@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useReach } from "@/components/use-reach";
 import type { SignerOption } from "@/modules/contracts";
 
 import { contractSignersAction, startContractAction } from "./actions";
@@ -32,6 +33,8 @@ export function NewContract({
 }) {
   const t = useTranslations("contracts.new");
   const router = useRouter();
+  const reach = useReach();
+  const reachSigners = useReach("loads");
   const [clientId, setClientId] = useState("");
   const [templateId, setTemplateId] = useState(templates[0]?.id ?? "");
   const [signers, setSigners] = useState<readonly SignerOption[] | null>(null);
@@ -49,14 +52,17 @@ export function NewContract({
     setSigners(null);
     askedFor.current = id;
     if (!id) return;
-    void contractSignersAction(id).then((r) => {
-      if (askedFor.current !== id) return;
-      if (!r.ok) {
-        toast.error(r.message);
-        return;
-      }
-      setSigners(r.value);
-    });
+    void reachSigners(() => contractSignersAction(id)).then(
+      (r) => {
+        if (askedFor.current !== id) return;
+        if (!r.ok) {
+          toast.error(r.message);
+          return;
+        }
+        setSigners(r.value);
+      },
+      () => undefined, // Next's redirect: the page is already leaving.
+    );
   };
 
   const create = () => {
@@ -70,12 +76,14 @@ export function NewContract({
       return;
     }
     start(async () => {
-      const r = await startContractAction({
-        clientId,
-        templateId: templateId || null,
-        signerContactId: signerId || null,
-        title: title.trim(),
-      });
+      const r = await reach(() =>
+        startContractAction({
+          clientId,
+          templateId: templateId || null,
+          signerContactId: signerId || null,
+          title: title.trim(),
+        }),
+      );
       if (!r.ok) {
         toast.error(r.message);
         return;

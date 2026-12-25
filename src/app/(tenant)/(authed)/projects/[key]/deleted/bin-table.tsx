@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { DataTable, RowActions, SectionCard } from "@/components/semantic";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import type { BinBlock } from "@/modules/work";
 
@@ -49,6 +50,7 @@ export function BinTable({
 }) {
   const t = useTranslations("projects.bin");
   const router = useRouter();
+  const failure = useFailureText();
 
   const bringBack = async (id: string) => {
     try {
@@ -65,7 +67,7 @@ export function BinTable({
       router.refresh();
     } catch (err) {
       if (isActionRedirect(err)) return;
-      toast.error(t("failed"));
+      toast.error(failure(err));
     }
   };
 

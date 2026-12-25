@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useReach } from "@/components/use-reach";
 
 import { createDraftAction } from "./actions";
 
@@ -29,6 +30,7 @@ export type InvoiceableClient = {
 export function NewInvoice({ clients, initialClientId }: { clients: readonly InvoiceableClient[]; initialClientId: string }) {
   const t = useTranslations("invoices.new");
   const router = useRouter();
+  const reach = useReach();
   const [clientId, setClientId] = useState(clients.some((c) => c.id === initialClientId) ? initialClientId : "");
   const [projectId, setProjectId] = useState("");
   const [pending, start] = useTransition();
@@ -41,7 +43,7 @@ export function NewInvoice({ clients, initialClientId }: { clients: readonly Inv
       return;
     }
     start(async () => {
-      const r = await createDraftAction(clientId, projectId || null);
+      const r = await reach(() => createDraftAction(clientId, projectId || null));
       if (!r.ok) {
         toast.error(r.message);
         return;

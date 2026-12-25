@@ -16,6 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { handOverUnsentAction } from "./actions";
@@ -46,7 +47,7 @@ function download(href: string): void {
 export function HandOverUnsent({ exportId, number, count }: { exportId: string; number: number; count: number }) {
   const t = useTranslations("invoices.bookkeeping.needs.unsent");
   const tCommon = useTranslations("common");
-  const tLines = useTranslations("invoices.lines");
+  const failure = useFailureText();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -67,7 +68,7 @@ export function HandOverUnsent({ exportId, number, count }: { exportId: string; 
       download(`/invoices/bookkeeping/${exportId}/unsent`);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(tLines("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

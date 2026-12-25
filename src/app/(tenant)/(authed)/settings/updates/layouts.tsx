@@ -18,6 +18,8 @@ import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useReach } from "@/components/use-reach";
+import { useRun } from "@/components/use-run";
 import {
   UPDATE_CUSTOM_TITLE_MAX,
   UPDATE_METRIC_GROUPS,
@@ -50,12 +52,6 @@ import {
  * the moved row's button, an added heading takes it into its name, a removed
  * one hands it to "Add" (a layout effect, after React has moved the rows).
  */
-
-/** Next's redirect from a server action (a signed-out session) rejects the call — never a failure to report. */
-const isRedirect = (e: unknown): boolean => {
-  const digest = typeof e === "object" && e !== null ? (e as { digest?: unknown }).digest : undefined;
-  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
-};
 
 export type LayoutRowView = {
   readonly id: string;
@@ -93,14 +89,16 @@ export function DefaultLayoutForm({ rows, canEdit }: { rows: readonly LayoutRowV
     );
   }
   return (
-    // A refused save puts the select back on the saved default, beside the
-    // toast — never a page claiming a default the workspace does not have.
-    <AutoForm action={setDefaultUpdateLayoutAction} onError={() => setValue(currentId)}>
+    // A refused save puts the select back on the saved default (`AutoForm`),
+    // beside the toast — never a page claiming a default the workspace does
+    // not have.
+    <AutoForm action={setDefaultUpdateLayoutAction}>
       <Field htmlFor="u-default-layout" label={t("label")} hint={t("hint")}>
         <NativeSelect
           id="u-default-layout"
           name="defaultLayoutId"
           value={value}
+          data-saved={currentId}
           onChange={(e) => setValue(e.currentTarget.value)}
           data-testid="default-layout"
         >
@@ -121,8 +119,7 @@ export function LayoutsSection({ rows, canEdit }: { rows: readonly LayoutRowView
   const tSections = useTranslations("updates.sections");
   const tInclude = useTranslations("projects.updates.composer.include");
   const tCommon = useTranslations("common");
-  const router = useRouter();
-  const [, start] = useTransition();
+  const { run } = useRun();
   // null = closed; "new" = a new layout; otherwise the layout being edited.
   const [editing, setEditing] = useState<LayoutRowView | "new" | null>(null);
 
@@ -132,29 +129,11 @@ export function LayoutsSection({ rows, canEdit }: { rows: readonly LayoutRowView
     return on.length === 0 ? t("noNumbers") : on.map((g) => tInclude(g)).join(", ");
   };
 
-  const tPage = useTranslations("settings.updates");
   // ONE "New layout" button, outside the empty-or-table switch (the code
   // review's L3): the dialog hands focus back to it, and it never unmounts
   // when the first layout appears or the last one goes. A deleted row's menu
   // does unmount, so a delete moves focus here first.
   const newRef = useRef<HTMLButtonElement>(null);
-  const act = (fn: () => Promise<{ ok: boolean; message: string }>, onDone?: () => void) =>
-    start(async () => {
-      let r: { ok: boolean; message: string };
-      try {
-        r = await fn();
-      } catch (e) {
-        // A signed-out session's redirect REJECTS the call and then navigates
-        // by itself — said nothing about (`reply-address-card.tsx`'s rule).
-        if (isRedirect(e)) return;
-        r = { ok: false, message: tPage("failed") };
-      }
-      if (r.ok) {
-        toast.success(r.message);
-        onDone?.();
-      } else toast.error(r.message);
-      router.refresh();
-    });
 
   const actionsFor = (row: LayoutRowView): RowAction[] =>
     canEdit
@@ -162,7 +141,7 @@ export function LayoutsSection({ rows, canEdit }: { rows: readonly LayoutRowView
           { key: "edit", label: t("actions.edit"), onSelect: () => setEditing(row) },
           ...(row.isDefault
             ? []
-            : [{ key: "default", label: t("actions.makeDefault"), onSelect: () => act(() => makeDefaultUpdateLayoutAction({ id: row.id })) }]),
+            : [{ key: "default", label: t("actions.makeDefault"), onSelect: () => run(() => makeDefaultUpdateLayoutAction({ id: row.id })) }]),
           {
             key: "delete",
             label: t("actions.delete"),
@@ -173,7 +152,7 @@ export function LayoutsSection({ rows, canEdit }: { rows: readonly LayoutRowView
               row.projectCount === 0
                 ? t("deleteQuestion", { name: row.name })
                 : t("deleteQuestionUsed", { name: row.name, count: row.projectCount }),
-            onSelect: () => act(() => deleteUpdateLayoutAction({ id: row.id }), () => newRef.current?.focus()),
+            onSelect: () => run(() => deleteUpdateLayoutAction({ id: row.id }), () => newRef.current?.focus()),
           },
         ]
       : [];
@@ -290,6 +269,7 @@ function LayoutDialog({ initial, onClose }: { initial: LayoutRowView | null; onC
   const tInclude = useTranslations("projects.updates.composer.include");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const reach = useReach();
   const focusReturn = useFocusReturn();
   const [pending, start] = useTransition();
   const [name, setName] = useState(initial?.name ?? "");
@@ -349,13 +329,7 @@ function LayoutDialog({ initial, onClose }: { initial: LayoutRowView | null; onC
       .filter((e) => e.included)
       .map((e) => (e.key === "CUSTOM" ? { key: "CUSTOM", title: e.title.trim() } : { key: e.key }));
     start(async () => {
-      let r: Awaited<ReturnType<typeof saveUpdateLayoutAction>>;
-      try {
-        r = await saveUpdateLayoutAction({ id: initial?.id ?? null, name: trimmed, sections, metrics });
-      } catch (e) {
-        if (isRedirect(e)) return; // signed out: the app navigates by itself
-        r = { ok: false, message: tPage("failed") };
-      }
+      const r = await reach(() => saveUpdateLayoutAction({ id: initial?.id ?? null, name: trimmed, sections, metrics }));
       if (!r.ok) {
         // A refusal keeps the dialog and every field as typed (AGENTS.md: a
         // failure must never look like a revert).

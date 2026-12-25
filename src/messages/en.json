@@ -42,14 +42,38 @@
     "inlineEdit": {
       "trigger": "Edit {label}, currently {value}",
       "triggerEmpty": "Edit {label}, currently empty",
-      "editing": "Editing {label}"
+      "editing": "Editing {label}",
+      "refused": "Not saved",
+      "refusedTitle": "Not saved: {value}",
+      "triggerRefused": "Edit {label}, not saved: {value}"
     },
     "file": {
       "clear": "Remove {name}",
       "replace": "Replace file"
     },
     "actionsFor": "Actions for {name}",
+    "halfDate": "That date is not complete, or does not exist, so it was not saved.",
     "loadFailed": "Could not load the options — check your connection and try again.",
+    "failure": {
+      "unreachable": "The connection failed before we heard back, so this may not have gone through. Check your connection and try again.",
+      "server": "Something went wrong on our side, so this may not have gone through. Try again.",
+      "signedOut": "You have been signed out. Sign in again in a new tab, at {address}, then come back here and try again.",
+      "signedOutApp": "You have been signed out. Copy anything you have typed, then close the app and open it again to sign in.",
+      "updated": "This page has been updated since you opened it. Copy anything you have typed, then reload the page."
+    },
+    "keptText": {
+      "offered": {
+        "title": "You have text here that was never saved",
+        "body": "What is here now has changed since then. Do you want your text back in its place?"
+      },
+      "restored": {
+        "title": "This is what you typed last time",
+        "body": "It is not saved yet."
+      },
+      "use": "Put my text back",
+      "drop": "Throw it away",
+      "dropQuestion": "Throw your text away?"
+    },
     "moreActions": "More actions",
     "table": "Table",
     "edit": "Edit",
@@ -154,7 +178,6 @@
       "start": "Start timer",
       "startLabel": "Start a timer",
       "stop": "Stop timer",
-      "stopFailed": "Could not stop the timer.",
       "nudge": "This timer has been running for a long time.",
       "keyLabel": "Start or stop the timer"
     },
@@ -164,7 +187,17 @@
       "referenceHint": "If it keeps failing, quote this reference when you report it.",
       "reference": "Reference: {digest}",
       "retry": "Try again",
-      "home": "Go to Home"
+      "home": "Go to Home",
+      "signedOut": {
+        "title": "You have been signed out",
+        "body": "Sign in again to carry on where you were.",
+        "action": "Sign in"
+      },
+      "updated": {
+        "title": "This page has been updated",
+        "body": "Reload it to carry on.",
+        "action": "Reload"
+      }
     },
     "notFound": {
       "title": "Page not found",
@@ -191,7 +224,6 @@
       "enterHint": "creates it and starts the next",
       "openHint": "creates it and opens it",
       "created": "{key} created",
-      "failed": "Could not create the task.",
       "changeProject": "Change project",
       "createdVisible": "{key} created — the client can see it",
       "createdVisiblePortalOff": "{key} created and marked for the client — this project's portal is off, so they see nothing yet",
@@ -268,7 +300,6 @@
       "progress": "{done, number} of {total, number} done",
       "hide": "Hide",
       "hidden": "The getting-started list is hidden. Settings → Preferences brings it back.",
-      "failed": "That didn't work. Try again in a moment.",
       "doneSr": "Done",
       "todoSr": "Not done yet",
       "steps": {
@@ -305,7 +336,6 @@
     "description": "What happened to your work — assignments, mentions and budget alerts.",
     "markAllRead": "Mark all as read",
     "nextPage": "Next page",
-    "failed": "That did not go through — try again.",
     "unreadLabel": "unread",
     "subjectUnavailable": "No longer available to you",
     "snoozedUntil": "Snoozed until {date}",
@@ -563,7 +593,6 @@
       "unavailable": "A confirmation link works for {minutes} minutes. Sign in with your password and we will email you a new one.",
       "tooMany": "Too many requests from this network. Wait a few minutes and try again.",
       "failed": "Your address could not be confirmed. Try again.",
-      "unreachable": "The connection failed before we heard back. Check your connection and try again.",
       "wrongPassword": "That is not this account's password. If you did not create the account yourself, or you have forgotten its password, choose a new one — that confirms the address too.",
       "chooseNew": "Choose a new password"
     },
@@ -656,6 +685,7 @@
       "submitting": "Setting your password…",
       "mismatch": "The two passwords are not the same.",
       "refused": "This invitation cannot be used right now. Try again later, or ask your agency to send you a new link.",
+      "unreachable": "The connection failed before your password was confirmed, so it may already be saved. Try signing in with it; if that does not work, send it again from here.",
       "unavailableTitle": "Invitation not available",
       "unavailable": "This invitation cannot be used. Try again later, or ask your agency to send you a new link — and sign in instead if you have set your password already.",
       "signIn": "Sign in"
@@ -757,6 +787,7 @@
     "stepUp": {
       "title": "Confirm it's you",
       "description": "This action is sensitive. Enter a fresh code from your authenticator app to continue.",
+      "tried": "What you just tried has not been done yet. Enter the code, then do it again.",
       "label": "Authenticator code (or a backup code)",
       "verify": "Verify",
       "verifying": "Verifying…",
@@ -825,6 +856,7 @@
       "mismatch": "That code didn't match. If it was a backup code, check that you have not used it before.",
       "tooManyAttempts": "Too many attempts. Wait a few minutes and try again.",
       "failed": "Your authenticator could not be replaced. If you entered a backup code, it has been used — try again with another one.",
+      "unanswered": "We did not hear back, so your authenticator may already have been replaced. If an email says it was, your old app and codes no longer work and the new ones were lost: stay signed in here and ask an owner of your workspace to reset your two-factor authentication. Otherwise try again.",
       "factorLost": "Something went wrong part-way and your authenticator could not be set up. Ask an owner of your workspace to reset your two-factor authentication — by phone or in person.",
       "replaced": "Your authenticator was replaced and every other device was signed out. Finish setting up the new one below.",
       "scan": "Scan with your new authenticator app",
@@ -854,8 +886,7 @@
       "signOutOthers": "Sign out everywhere else",
       "signOutOthersQuestion": "Sign out every other device?",
       "signedOutOthers": "{count, plural, one {# device signed out.} other {# devices signed out.}}",
-      "gone": "That device is already signed out.",
-      "failed": "Could not sign out. Try again."
+      "gone": "That device is already signed out."
     }
   },
   "members": {
@@ -964,6 +995,11 @@
     },
     "save": "Save permissions",
     "saving": "Saving…",
+    "unsaved": {
+      "title": "These are your changes from last time",
+      "body": "They are not saved yet.",
+      "drop": "Throw them away"
+    },
     "noChanges": "No changes",
     "updated": "Permissions updated ({granted} granted, {revoked} revoked)",
     "delete": "Delete \"{name}\"",
@@ -1084,8 +1120,7 @@
         "removeSubmit": "Stop using it",
         "sent": "We emailed a confirmation link to {email}.",
         "cancelled": "Request cancelled. The link we sent no longer works.",
-        "removed": "Replies now go to the owner's address.",
-        "unreachable": "That didn't go through — check your connection and try again."
+        "removed": "Replies now go to the owner's address."
       },
       "clientMail": {
         "title": "Emails to your clients",
@@ -1194,7 +1229,7 @@
         "pinned": "Applies from this date; past entries are unchanged — use Reprice to correct history.",
         "submit": "Add rate card",
         "submitting": "Adding…",
-        "created": "Rate card added — applies from {date}; past entries unchanged; use Reprice to correct history."
+        "created": "{appliesTo}: rate card added — applies from {date}; past entries unchanged; use Reprice to correct history."
       },
       "actions": {
         "close": "Close card…",
@@ -1438,7 +1473,6 @@
       "created": "Layout created.",
       "deleted": "Layout deleted.",
       "defaultChanged": "Default layout changed.",
-      "failed": "That didn't save. Try again.",
       "default": {
         "title": "Default layout",
         "label": "New updates start from",
@@ -1615,7 +1649,6 @@
         "protectedNote": "Changing these asks for your authenticator code, and every owner gets an email.",
         "needsFactor": "To change these, first set up an authenticator app on your account.",
         "setUpFactor": "Set up an authenticator",
-        "unreachable": "Couldn't reach Fortleva. Check your connection and try again.",
         "nothingChanged": "Nothing to save — no field was changed."
       },
       "fortnox": {
@@ -1687,7 +1720,6 @@
         "checkAgain": "Check again",
         "checking": "Asking Fortnox…",
         "removeInFortnox": "To remove Fortleva from Fortnox completely, a system administrator removes it in Fortnox under Manage integrations.",
-        "unreachable": "Fortleva couldn't be reached. Check your connection and try again.",
         "outcome": {
           "CONNECTED": {
             "title": "Connected to Fortnox",
@@ -1932,11 +1964,6 @@
     "signoffBy": "{name}, {date}",
     "clientNote": "The client wrote:"
   },
-  "errors": {
-    "generic": "Something went wrong.",
-    "invalidInput": "Invalid input.",
-    "forbidden": "You do not have permission to do that."
-  },
   "visibility": {
     "label": "Visibility",
     "internal": "Private to team",
@@ -1977,7 +2004,7 @@
     "CANNOT_NEST": "A subtask can’t have subtasks of its own.",
     "HAS_CHILDREN": "This task has subtasks. Delete them first.",
     "DESCRIPTION_TOO_LARGE": "This description is too long to save. Shorten it, or attach the detail as a file.",
-    "STALE_DESCRIPTION": "Someone else saved this description while you were editing. Copy your text, reload the page, and paste it back.",
+    "STALE_DESCRIPTION": "Someone else saved this description while you were editing, so yours is not saved. Copy your text, then open the task again to see theirs.",
     "NOT_FOUND": "Not found.",
     "FORBIDDEN": "You do not have permission to do that.",
     "NOT_ENTITLED": "Not included in your plan.",
@@ -2012,6 +2039,8 @@
     "COMMENT_EMPTY": "A comment needs some text.",
     "COMMENT_TOO_LARGE": "This comment is too long to post. Shorten it, or attach the detail as a file.",
     "SUBJECT_NOT_VISIBLE": "This task is private to your team, so a reply can’t be shown to the client. Share the task first.",
+    "COMMENT_CHANGED": "This comment has changed since you began to edit it: its text, or who can read it. Your edit was not saved.",
+    "COMMENT_EDITED_SINCE": "This comment has been edited since you opened it, so it was not shown to the client. Read the new text before you show it.",
     "COMMENT_MENTION_VISIBLE": "A reply to the client can’t @mention a teammate. Remove the mention, or post it as an internal note.",
     "COMMENT_HAS_MENTION": "This note @mentions a teammate, so it can’t be shown to the client. Remove the mention first.",
     "MENTION_NOT_ALLOWED": "Someone you mentioned can’t open this task. Remove them and post again.",
@@ -2033,6 +2062,7 @@
     "UPDATE_RETRACT_WINDOW_CLOSED": "More than 15 minutes have passed since publishing, so this update can no longer be retracted. Add a note, or archive it.",
     "UPDATE_EMPTY": "Write something in at least one section before publishing.",
     "UPDATE_CHANGED": "This update was changed a moment ago. Check it and try again.",
+    "CHANGED_SINCE_OPENED": "A newer version has been saved since you opened this. It is shown now, and yours was not saved over it.",
     "UPDATE_SCHEDULED": "This update is scheduled. Unschedule it to change it.",
     "UPDATE_SCHEDULE_TIME": "Pick a time later than now, at most 90 days ahead.",
     "UPDATE_NAMES_PRIVATE": "This update names work only your team can see. Take those lines out, or schedule it for the team only.",
@@ -2417,8 +2447,7 @@
         "done": "Report made. Only your team can see it until you publish it.",
         "doneReplaced": "Report made — it replaced the draft Fortleva made. Only your team can see it until you publish it.",
         "replaces": "Fortleva drafted this month's report on the 1st. Making one here replaces that draft — the client has not seen it.",
-        "emptyMonth": "Nothing was finished or published for this client that month, so Fortleva drafted no report. You can still make one.",
-        "failed": "The report could not be made. Try again."
+        "emptyMonth": "Nothing was finished or published for this client that month, so Fortleva drafted no report. You can still make one."
       },
       "add": {
         "title": "Add a report",
@@ -2515,7 +2544,6 @@
         "off": "Off: no invoice is drafted for its renewals.",
         "noPrice": "On, but it has no price: set one to have its invoices drafted.",
         "noCurrency": "On, but it has no currency of its own: set one to have its invoices drafted.",
-        "unreachable": "The connection failed before we heard back. Reload the page to see whether it changed.",
         "turnedOn": "Its renewals will be invoiced",
         "turnedOff": "Its renewals won't be invoiced"
       }
@@ -2979,8 +3007,7 @@
       "create": {
         "button": "New task",
         "placeholder": "Task title — Enter creates",
-        "label": "New task title in {state}",
-        "failed": "The task was not created. Your title is still here — try again."
+        "label": "New task title in {state}"
       },
       "empty": {
         "title": "No tasks yet",
@@ -3311,8 +3338,7 @@
         "saved": "Budget saved.",
         "archive": "Archive budget",
         "archiveQuestion": "Archive this budget? Alerts stop; history stays.",
-        "archived": "Budget archived.",
-        "failed": "That did not work."
+        "archived": "Budget archived."
       },
       "reports": {
         "noPermission": "You do not have permission to manage this project's time reports.",
@@ -3366,7 +3392,6 @@
         "unpublished": "Report hidden from the portal.",
         "archived": "Report archived.",
         "deleted": "Draft deleted.",
-        "failed": "That did not work.",
         "preview": {
           "title": "Preview — {title}",
           "description": "{from} – {to}"
@@ -3434,6 +3459,10 @@
         "saved": "Saved",
         "notSaved": "Not saved",
         "saveFailed": "Couldn’t save your description. Your text is still here — try again.",
+        "closedUnsaved": "Couldn’t save the description of {key}. Your text is kept: open the task again to find it.",
+        "closedUnheard": "The description of {key} may not have been saved. Your text is kept: open the task again to check.",
+        "closedStale": "Someone else has saved a newer description of {key}. Yours is not saved, but it is kept: open the task again to choose.",
+        "closedRefused": "Couldn’t save the description of {key}.",
         "checkboxLabel": "Checklist item: {text}",
         "checkboxEmpty": "empty",
         "convert": {
@@ -3516,10 +3545,6 @@
           "SUBTASK": "Task {key} is visible to the client, so the new subtask will be too — choose “Private to team” to keep it to your team."
         },
         "invalidTitle": "A title is 1 to {max} characters.",
-        "failed": {
-          "TASK": "The task was not created. Your title is still here — try again.",
-          "SUBTASK": "The subtask was not created. Your title is still here — try again."
-        },
         "visibleHintPortalOff": {
           "TASK": "Epic {key} is marked for the client, so the new task will be too — they see nothing while this project's portal is off.",
           "SUBTASK": "Task {key} is marked for the client, so the new subtask will be too — they see nothing while this project's portal is off."
@@ -3574,12 +3599,6 @@
           "deleted": "Comment deleted",
           "madeVisible": "Comment is now visible to the client",
           "madePrivate": "Comment is now private to your team"
-        },
-        "failed": {
-          "post": "The comment was not posted. Your text is still here — try again.",
-          "edit": "The comment was not saved. Your text is still here — try again.",
-          "delete": "The comment was not deleted.",
-          "visibility": "The visibility did not change. The panel shows the current visibility."
         }
       },
       "state": {
@@ -3793,8 +3812,7 @@
         "start": "Start timer",
         "stop": "Stop timer",
         "acknowledgeAndStart": "I have read this — start the timer",
-        "noticeFor": "The timer starts on {task}.",
-        "noticeFailed": "Could not load the time-tracking notice."
+        "noticeFor": "The timer starts on {task}."
       },
       "requestBandTitle": "This started as a client request",
       "requestBandBody": "If the work is not going ahead, tell them why — they have been watching it since they asked."
@@ -4117,8 +4135,7 @@
         "summary": "New: {created, number} · Updated: {updated, number} · Kept: {kept, number} · Unchanged: {unchanged, number}",
         "stopped": "The import stopped part-way. The tasks imported so far stay — import the file again to finish.",
         "openBacklog": "Open the backlog",
-        "another": "Import another file",
-        "failed": "The import couldn't be finished. Try again in a moment."
+        "another": "Import another file"
       },
       "history": {
         "title": "Earlier imports",
@@ -4182,7 +4199,6 @@
       "tooLarge": "This project has more than 1,000 tasks or 100 milestones — too many for a template.",
       "saved": "Template “{name}” saved.",
       "replaced": "Template “{name}” replaced.",
-      "failed": "Something went wrong and nothing was saved. Try again.",
       "readFailed": "Could not count what comes along. Close this and try again."
     }
   },
@@ -4200,7 +4216,6 @@
       "reply": "Your agency's reply: {reason}",
       "markDone": "I've done my part",
       "markedDoneOn": "You marked this done on {date}",
-      "doneFailed": "That did not save. Please try again.",
       "truncated": "Showing the first {count} tasks. Ask your agency if something is missing."
     },
     "empty": {
@@ -4274,8 +4289,7 @@
       "approved": "Approved",
       "changes": "Changes requested",
       "approvedOn": "Approved {date}",
-      "changesOn": "Changes requested {date}",
-      "failed": "That did not save. Please try again."
+      "changesOn": "Changes requested {date}"
     },
     "timeline": {
       "title": "Timeline",
@@ -4404,14 +4418,14 @@
       "placeholder": "Ask a question or leave a note for your agency.",
       "send": "Send",
       "sending": "Sending…",
-      "sent": "Comment sent.",
-      "failed": "That did not send. Please try again."
+      "sent": "Comment sent."
     },
     "logins": {
       "title": "Logins",
       "description": "Logins your agency keeps for you. To open them, confirm it is you with your password and a code we email you — each time.",
       "logged": "Hold the eye to show a password, or tap it to show it for 10 seconds. Every look and copy is logged with your name, and your agency can see it.",
       "unavailable": "There is nothing to open here right now.",
+      "locked": "Your logins have locked themselves.",
       "door": {
         "title": "Confirm it is you",
         "passwordIntro": "Enter your portal password. We then email you a six-digit code.",
@@ -4453,7 +4467,6 @@
         "VAULT_BUSY": "That did not go through. Try again in a moment.",
         "INVALID_INPUT": "That could not be shown.",
         "CROSS_SITE": "That request did not come from this page.",
-        "SIGNED_OUT": "You have been signed out. Sign in again to continue.",
         "SERVER": "Something went wrong. Try again.",
         "NETWORK": "Could not reach Fortleva. Check your connection and try again."
       },
@@ -4664,8 +4677,7 @@
         "declineBody": "Your agency will be told. You can say why — they will read it, and so will your colleagues who see this contract.",
         "reason": "Why? (optional)",
         "reasonHint": "At most 1,000 characters.",
-        "declineConfirm": "Decline contract",
-        "failed": "Your answer couldn't be sent. Check your connection and try again."
+        "declineConfirm": "Decline contract"
       },
       "errors": {
         "download": "The PDF couldn't be downloaded just now. Try again, or contact your agency."
@@ -4976,7 +4988,6 @@
       "billable": "Billable",
       "billableDefault": "Billable (project default)",
       "adhocNonBillable": "Instant tasks are not billable",
-      "failed": "Could not add the entry.",
       "add": "Add entry",
       "durationPlaceholder": "1h 30m"
     },
@@ -4997,7 +5008,6 @@
       "description": "Version {version}. Please read it before you start a timer or clock in.",
       "acknowledge": "I have read this",
       "acknowledged": "Thank you — you can start tracking time.",
-      "failed": "Could not record your acknowledgment.",
       "footnote": "This is information about how your working time is recorded; it is not a request for consent. Your employer can update it, and you will be asked to read the new version."
     },
     "shift": {
@@ -5010,7 +5020,6 @@
       "breakStarted": "Break started.",
       "breakStartedTimerStopped": "Break started — the running timer was stopped.",
       "clockedOut": "Clocked out — {worked} worked.",
-      "failed": "That did not work.",
       "provisional": "Auto-closed — please confirm",
       "confirm": "Confirm",
       "metrics": {
@@ -5052,8 +5061,7 @@
     "timer": {
       "started": "Timer started.",
       "startedStopped": "Timer started — \"{label}\" was stopped.",
-      "undo": "Undo",
-      "failed": "Could not change the timer."
+      "undo": "Undo"
     },
     "stopConfirm": {
       "title": "Timer stopped",
@@ -5065,8 +5073,7 @@
       "durationHint": "1h 30m · 90m · 1,5",
       "billable": "Billable",
       "adhocNonBillable": "Instant tasks are not billable",
-      "done": "Done",
-      "failed": "Could not update the entry."
+      "done": "Done"
     },
     "week": {
       "title": "This week",
@@ -5106,7 +5113,6 @@
         "continued": "Timer started from this entry.",
         "split": "Split…"
       },
-      "failed": "That did not work.",
       "empty": {
         "title": "No time this week",
         "body": "Start a timer above or add an entry below.",
@@ -5120,8 +5126,7 @@
         "withDurations": "Copy with durations",
         "done": "{count, plural, =1 {1 row} other {# rows}} copied from last week{present, plural, =0 {} other {; # already here}}{unusable, plural, =0 {} other {; # no longer available}}.",
         "nothingNew": "Nothing to copy{present, plural, =0 {} other { — # already here}}{unusable, plural, =0 {} other {; # no longer available}}.",
-        "nothing": "Last week has no entries to copy.",
-        "failed": "Could not copy last week."
+        "nothing": "Last week has no entries to copy."
       },
       "split": {
         "first": "Split {name} — first part",
@@ -5388,6 +5393,7 @@
       "set": "Set. Showing it needs the permission to reveal secrets."
     },
     "lock": {
+      "locked": "The vault has locked itself.",
       "openUntil": "Open. Locks itself at {time}"
     },
     "errors": {
@@ -5398,7 +5404,6 @@
       "VAULT_BUSY": "The vault is busy right now. Try again in a moment.",
       "INVALID_INPUT": "That could not be shown.",
       "CROSS_SITE": "That request did not come from this page.",
-      "SIGNED_OUT": "You have been signed out. Sign in again to continue.",
       "SERVER": "Something went wrong. Try again.",
       "NETWORK": "Could not reach Fortleva. Check your connection and try again."
     },
@@ -5453,7 +5458,9 @@
       "removeTotp": "Remove the authenticator key",
       "submit": "Change",
       "changing": "Changing…",
-      "changed": "Changed. The old value is kept in the history."
+      "changed": "Changed. The old value is kept in the history.",
+      "unchanged": "Nothing was changed. Type the new value first.",
+      "same": "This is already the value stored here, so nothing was changed."
     },
     "client": {
       "empty": "Add the first login",
@@ -5847,8 +5854,7 @@
     "unavailableTitle": "This link can't be used",
     "unavailable": "It may have expired, been replaced by a newer request, or already been used. Ask whoever set it up in Fortleva to send a new one.",
     "tooManyTitle": "Too many tries",
-    "tooMany": "Too many attempts from your network. Wait a few minutes and try again.",
-    "unreachable": "The connection failed before we heard back. Check your connection and try again."
+    "tooMany": "Too many attempts from your network. Wait a few minutes and try again."
   },
   "clientSummary": {
     "metaTitle": "Weekly summary emails",
@@ -5864,7 +5870,6 @@
     "unavailable": "It may come from an old email. If you still get the weekly summary, use the link in the newest one.",
     "tooManyTitle": "Too many tries",
     "tooMany": "Wait a few minutes and try again.",
-    "unreachable": "We couldn't reach Fortleva. Check your connection and try again.",
     "signInToStart": "Only you can start them again: sign in to your client portal, and you'll come back here.",
     "signIn": "Sign in"
   },
@@ -6115,7 +6120,6 @@
       "added": "Line added.",
       "removed": "Line removed.",
       "moved": "Line moved.",
-      "unreachable": "Couldn't reach Fortleva. Check your connection and try again.",
       "fromHours": "From {count, plural, one {# time entry} other {# time entries}}",
       "hoursReturned": "{count, plural, one {# time entry is} other {# time entries are}} back on the ready-to-invoice list."
     },
@@ -6177,6 +6181,7 @@
       "notRecorded": "Emailed to {list}, but the send couldn't be recorded. Don't send it again — reload the page.",
       "blocked": "Nothing was sent: emails to {list} aren't being delivered.",
       "failed": "The email couldn't be sent just now. Try again in a moment.",
+      "unanswered": "We did not hear back, so the email may already have gone out. Reload the page and look under Sending before you send it again.",
       "marked": "Marked as sent.",
       "creditUnsent": "The client has the invoice this credit note corrects, but not this credit note. Send it to them.",
       "historyTitle": "Sending",
@@ -6689,8 +6694,7 @@
       "typedNameHint": "This is your signature, as it will appear on the signed copy.",
       "confirm": "Sign and send",
       "sent": "Signed and sent.",
-      "sentNoPdf": "Signed and sent. Its PDF couldn't be made yet — it will be shortly.",
-      "unreachable": "Fortleva couldn't be reached. Check your connection and try again."
+      "sentNoPdf": "Signed and sent. Its PDF couldn't be made yet — it will be shortly."
     },
     "sent": {
       "signatures": "Signatures",
@@ -6718,8 +6722,7 @@
       "withdrawnBody": "This contract was taken back before it was signed.",
       "declinedTitle": "Declined",
       "declinedReason": "Their reason: “{reason}”",
-      "declinedNoReason": "They gave no reason.",
-      "unreachable": "Fortleva couldn't be reached. Check your connection and try again."
+      "declinedNoReason": "They gave no reason."
     },
     "uploaded": {
       "badge": "Signed elsewhere",
@@ -6744,8 +6747,7 @@
       "endsOn": "Ends",
       "save": "Save",
       "saved": "Saved.",
-      "noEdit": "You can't change these details.",
-      "unreachable": "Fortleva couldn't be reached. Check your connection and try again."
+      "noEdit": "You can't change these details."
     },
     "upload": {
       "button": "Put in a signed contract…",
@@ -6781,7 +6783,6 @@
       "on": "The people assigned to this client who can see contracts, and the owners, are reminded 60, 30, 14, 7 and 1 days before it ends, and it shows on Renewals as its end nears.",
       "off": "No reminders, and it won't show on Renewals — for a contract that has been renewed, or won't be. Turned off on {date}.",
       "noPermission": "Only people who can edit contracts can turn the reminders off or on.",
-      "unreachable": "The connection failed before we heard back. Reload the page to see whether it changed.",
       "onNow": "Reminders are on again.",
       "offNow": "Reminders are off. It won't show on Renewals."
     }
@@ -7047,7 +7048,6 @@
     "update": "Update view",
     "updated": "“{name}” now keeps these filters.",
     "saved": "View “{name}” saved.",
-    "failed": "Couldn't reach Fortleva. Nothing was changed — try again.",
     "dialogTitle": "Save view",
     "dialogDescriptionTasks": "Keeps the filters and grouping you have on the Tasks page under a name.",
     "dialogDescriptionBacklog": "Keeps the filters and grouping you have on this project's backlog under a name.",

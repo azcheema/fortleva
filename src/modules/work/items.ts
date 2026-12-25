@@ -15,6 +15,7 @@ import { descriptionToken } from "./description-token";
 import { guarded } from "./db-errors";
 import { raiseClientCommentsWithTask } from "./follow-task";
 import { notifyItemMembers } from "./notify";
+import { portalCommentDoc } from "./portal-comment-input";
 import { bottomRank, lockItemRow, lockProjectRanks } from "./rank-lock";
 import { readItemRepeat, type ItemRepeat } from "./repeat";
 import { loadItemInScope, type ItemRow } from "./rows";
@@ -775,6 +776,8 @@ export async function getItemDetail(
         // The panel is the only surface that loads the document; the list
         // reads must never select it (a board is 200 descriptions).
         description: true,
+        descriptionText: true,
+        source: true,
         state: { select: { name: true, seedKey: true } },
         assigneeMember: { select: { user: { select: { name: true } } } },
         assigneeContact: { select: { name: true } },
@@ -984,7 +987,11 @@ export async function getItemDetail(
             ? { id: item.parent.id, number: item.parent.number, title: item.parent.title, visibility: item.parent.visibility }
             : null,
         milestone: item.milestone,
-        description: item.description ?? null,
+        // A client's request sent before slice 139 was stored as text alone.
+        // The token stays the stored null's: the first save writes the document.
+        description:
+          item.description ??
+          (item.source === "PORTAL" && item.descriptionText ? portalCommentDoc(item.descriptionText) : null),
         descriptionToken: descriptionToken(item.description ?? null),
       },
       states,

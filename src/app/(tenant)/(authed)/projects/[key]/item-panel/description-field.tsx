@@ -5,9 +5,12 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
+import { useKeptText } from "@/components/kept-text";
 import type { ChecklistConvert } from "@/components/rich-text/description-editor";
 import { useScopeKeys } from "@/components/shell/use-hotkeys";
+import { useReach } from "@/components/use-reach";
 import type { KeyBinding } from "@/lib/keymap";
+import { isStoredText } from "@/lib/rich-text/stored";
 import type { ItemSurface } from "@/lib/work-view";
 
 import { createSubtaskAction, saveDescriptionAction } from "./actions";
@@ -18,7 +21,12 @@ import { useShownVisibility } from "./shown-visibility";
  * action. It exists so the editor stays a plain component (no route
  * knowledge, testable on its own) and the PANEL stays a server component
  * — a server component cannot hand a client one a closure, only a server
- * action, and this is where the two identifiers are bound to it.
+ * action, and this is where the two identifiers are bound to it. Both
+ * calls go through `useReach`, so the editor gets a refusal in words for
+ * one nobody answered, and keeps the text it holds. Words the panel was
+ * closed over before they were saved wait here too (`useKeptText`), and are
+ * put back when the task is opened again — after asking, when somebody else
+ * has saved a newer description since.
  *
  * The editor is loaded on DEMAND, and that is not a micro-optimisation:
  * the panel is reachable from the board and the backlog, so a static
@@ -88,6 +96,8 @@ export function DescriptionField({
 }) {
   const t = useTranslations("projects.item.keys");
   const router = useRouter();
+  const reach = useReach();
+  const kept = useKeptText<unknown>(`description/${itemId}`, token, (words) => isStoredText(words, doc));
   // What the rail SHOWS for this task, not the prop that lags a share by
   // the whole refresh (shown-visibility.ts): ⌘⇧O's child is born with
   // THIS, never above what the database then holds (`createItem`).
@@ -110,15 +120,17 @@ export function DescriptionField({
     return {
       level: childLevel,
       run: async (title) => {
-        const r = await createSubtaskAction({
-          parentId: itemId,
-          parentNumber: itemNumber,
-          projectId,
-          projectKey,
-          surface,
-          title,
-          visibility: shownVisibility,
-        });
+        const r = await reach(() =>
+          createSubtaskAction({
+            parentId: itemId,
+            parentNumber: itemNumber,
+            projectId,
+            projectKey,
+            surface,
+            title,
+            visibility: shownVisibility,
+          }),
+        );
         if (!r.ok) return r;
         router.refresh();
         return {
@@ -131,7 +143,7 @@ export function DescriptionField({
         };
       },
     };
-  }, [editable, canCreate, childLevel, itemId, itemNumber, projectId, projectKey, surface, router, shownVisibility]);
+  }, [editable, canCreate, childLevel, itemId, itemNumber, projectId, projectKey, surface, router, reach, shownVisibility]);
 
   /**
    * The `?` overlay's row and nothing more — `run: null`, because the
@@ -163,13 +175,18 @@ export function DescriptionField({
   useScopeKeys("item", keys);
 
   return (
-    <DescriptionEditor
-      doc={doc}
-      token={token}
-      visibility={shownVisibility}
-      editable={editable}
-      save={(next, baseToken) => saveDescriptionAction({ itemId, projectKey, doc: next, baseToken })}
-      convert={convert}
-    />
+    <div className="flex flex-col gap-3">
+      {editable ? kept.offer : null}
+      <DescriptionEditor
+        doc={doc}
+        token={token}
+        visibility={shownVisibility}
+        editable={editable}
+        save={(next, baseToken) => reach(() => saveDescriptionAction({ itemId, projectKey, doc: next, baseToken }))}
+        convert={convert}
+        kept={kept}
+        name={`${projectKey}-${itemNumber}`}
+      />
+    </div>
   );
 }

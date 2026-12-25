@@ -541,10 +541,9 @@ export async function updateClient(
       } else if (f === "billingEmail") {
         next = clean(patch.billingEmail)?.toLowerCase() ?? null;
       } else if (f === "invoiceLocale") {
-        // The card posts every field: a value from before slice 108, when this
-        // was free text ("sv-SE", "Svenska"), comes back unchanged with any
-        // other edit and must not refuse it (the code review's medium). It is
-        // checked only when it CHANGES.
+        // A value from before slice 108, when this was free text ("sv-SE",
+        // "Svenska"), may come back unchanged and must not be refused (the code
+        // review's medium). It is checked only when it CHANGES.
         next = clean(patch.invoiceLocale) === current!.invoiceLocale ? current!.invoiceLocale : cleanInvoiceLocale(patch.invoiceLocale);
       } else {
         next = clean(patch[f]);

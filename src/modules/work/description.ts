@@ -31,7 +31,7 @@ export type DescriptionSaved = {
   readonly token: string;
 };
 
-/** `work_item:edit` + scope; a stale base token is refused, never overwritten. */
+/** `work_item:edit` + scope; a stale base token is refused, never overwritten — unless it asks for what is already stored. */
 export async function updateItemDescription(
   ctx: WorkCtx,
   itemId: string,
@@ -55,15 +55,24 @@ export async function updateItemDescription(
       });
       if (!item) deny("NOT_FOUND");
       await assertInScope(tx, ctx.actor, { projectId: item!.projectId });
-      if (descriptionToken(item!.description) !== input.baseToken) fail("STALE_DESCRIPTION");
+      const stored = next.doc === null ? null : JSON.stringify(next.doc);
+      const expected = item!.description === null ? null : JSON.stringify(item!.description);
+      const held = descriptionToken(item!.description);
+      if (held !== input.baseToken) {
+        // A save nobody answered, sent again: what it asked for is what is
+        // here, so it is a yes, with the token the editor missed. In SQL for
+        // the reason below: only Postgres knows its own key order.
+        const [same] = await tx.$queryRaw<{ same: boolean }[]>`
+          SELECT ${stored}::jsonb IS NOT DISTINCT FROM ${expected}::jsonb AS same`;
+        if (!same?.same) fail("STALE_DESCRIPTION");
+        return { checklistTotal: next.checklistTotal, checklistDone: next.checklistDone, token: held };
+      }
 
       // The read above is its own statement, so two autosaves landing
       // together would both pass it. The write therefore carries the
       // document it expects to replace: `IS NOT DISTINCT FROM` is jsonb
       // equality (key order is Postgres's, not the client's) and handles
       // the NULL case, so exactly one of two racing saves updates a row.
-      const stored = next.doc === null ? null : JSON.stringify(next.doc);
-      const expected = item!.description === null ? null : JSON.stringify(item!.description);
       // RETURNING, not a row count: the token this hands back is what the
       // editor carries into its NEXT save, so it must be hashed from the
       // document POSTGRES holds, never from the one this process sent

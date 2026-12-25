@@ -1,9 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +18,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFormAction } from "@/components/use-reach";
+import { useRefusedCode } from "@/components/use-refused-code";
 import type { FormResult } from "@/lib/server-actions";
 
 import { approveSealedAskAction, denySealedAskAction } from "./actions";
@@ -29,11 +32,8 @@ import { approveSealedAskAction, denySealedAskAction } from "./actions";
  * may carry a reason the client is shown.
  *
  * Each dialog's form lives INSIDE the content, which Radix unmounts on
- * close, so every opening starts blank. Forms submit through `onSubmit` + a
- * transition, never `<form action>` (React 19 resets a form after every
- * action, a refusal included — AGENTS.md's standing trap). Each dialog has
- * its button as a trigger-less origin, so focus comes back through
- * `useFocusReturn`.
+ * close, so every opening starts blank. Each dialog has its button as a
+ * trigger-less origin, so focus comes back through `useFocusReturn`.
  *
  * MOUNTED ACROSS THE REVALIDATION (slice 93b — the browser test caught it):
  * an answer re-renders the page, and the ask is then no longer answerable,
@@ -122,7 +122,8 @@ function AnswerForm({
 }) {
   const t = useTranslations("vault.requests");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState<FormResult | null, FormData>(run, null);
+  const [state, action, pending] = useFormAction(run);
+  const code = useRefusedCode(state);
 
   useEffect(() => {
     if (state?.ok) {
@@ -132,12 +133,10 @@ function AnswerForm({
   }, [state, onDone]);
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        startTransition(() => action(fd));
-      }}
+    <ActionForm
+      action={action}
+      answer={state}
+      saved="keep"
       className="flex flex-col gap-3"
       data-testid={`sealed-${kind}-form`}
     >
@@ -145,6 +144,7 @@ function AnswerForm({
       {kind === "approve" ? (
         <Field label={t("code")} htmlFor="sealed-approve-code" hint={t("codeHint")} required>
           <Input
+            ref={code}
             id="sealed-approve-code"
             name="code"
             required
@@ -169,6 +169,6 @@ function AnswerForm({
           {pending ? t("answering") : kind === "approve" ? t("approveSubmit") : t("denySubmit")}
         </Button>
       </DialogFooter>
-    </form>
+    </ActionForm>
   );
 }

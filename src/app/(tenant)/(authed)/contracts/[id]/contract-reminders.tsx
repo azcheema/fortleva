@@ -8,6 +8,7 @@ import { SectionCard } from "@/components/semantic";
 import { Pending } from "@/components/semantic/field";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 
 import { setContractRemindersAction } from "../actions";
@@ -34,6 +35,7 @@ export function ContractReminders({
 }) {
   const t = useTranslations("contracts.reminders");
   const tCommon = useTranslations("common");
+  const failure = useFailureText();
   const format = useFormatter();
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -51,7 +53,7 @@ export function ContractReminders({
       toast.success(r.message);
     } catch (e) {
       if (isActionRedirect(e)) return;
-      toast.error(t("unreachable"));
+      toast.error(failure(e));
     } finally {
       setBusy(false);
     }

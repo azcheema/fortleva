@@ -8,7 +8,7 @@ import {
   reactivateMember,
   removeRole,
   revokeInvite,
-  setMemberRoles,
+  changeMemberRoles,
   suspendMember,
 } from "./admin";
 import { noMfa, setupTenant } from "./dbtest-fixture";
@@ -162,26 +162,29 @@ describe("role assignment (member:manage_roles ✦, AUTHZ.md §7.1)", () => {
     expect(await f.audits("member.role_removed")).toHaveLength(1);
   });
 
-  it("setMemberRoles applies the diff in one transaction (adds then removes)", async () => {
-    const r = await setMemberRoles({
-      tenantId: f.tenantId,
-      actor: f.seats.owner.actor,
-      memberId: f.seats.employee.memberId,
-      roleIds: [f.roleId("manager")], // swap employee → manager
-    });
-    expect(r.added).toEqual([f.roleId("manager")]);
-    expect(r.removed).toEqual([f.roleId("employee")]);
-    const held = await f.platform.memberRole.findMany({
-      where: { tenantId: f.tenantId, memberId: f.seats.employee.memberId },
-    });
-    expect(held.map((h) => h.roleId)).toEqual([f.roleId("manager")]);
+  it("changeMemberRoles applies the changes in one transaction, and touches no other role", async () => {
+    const memberId = f.seats.employee.memberId;
+    const change = (add: string[], remove: string[]) =>
+      changeMemberRoles({ tenantId: f.tenantId, actor: f.seats.owner.actor, memberId, add, remove });
+    const held = async () =>
+      (await f.platform.memberRole.findMany({ where: { tenantId: f.tenantId, memberId } })).map((h) => h.roleId).sort();
+    const [employee, manager, admin] = [f.roleId("employee"), f.roleId("manager"), f.roleId("admin")];
+
+    const r = await change([manager], [employee]); // swap employee → manager
+    expect(r).toEqual({ added: [manager], removed: [employee] });
+    expect(await held()).toEqual([manager]);
+
+    // A page still open on "employee" changes one box: what a colleague has
+    // given or taken since is not on it, and stays.
+    expect(await change([admin], [])).toEqual({ added: [admin], removed: [] });
+    expect(await held()).toEqual([manager, admin].sort());
+    // What is already so is not counted, nor recorded again.
+    const before = (await f.audits("member.role_assigned")).length;
+    expect(await change([admin], [employee])).toEqual({ added: [], removed: [] });
+    expect(await f.audits("member.role_assigned")).toHaveLength(before);
+
     // Restore for later tests.
-    await setMemberRoles({
-      tenantId: f.tenantId,
-      actor: f.seats.owner.actor,
-      memberId: f.seats.employee.memberId,
-      roleIds: [f.roleId("employee")],
-    });
+    await change([employee], [manager, admin]);
   });
 
   it("unknown member / role → NOT_FOUND", async () => {

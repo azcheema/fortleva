@@ -59,7 +59,7 @@ export type ProjectLineup = {
   readonly truncated: boolean;
 };
 
-/** The day of a date written as UTC midnight (the Overview's `dateField`, a milestone's due date). */
+/** The day of a date written as UTC midnight (the Overview's dates, a milestone's due date). */
 const dayOf = (d: Date | null): string | null => (d ? isoDateOf(d) : null);
 
 export async function readProjectLineup(

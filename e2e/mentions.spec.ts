@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { SLOW, createOwnTask, deleteOwnTasks, picker, rail } from "./fixtures/keys";
+import { SLOW, createOwnTask, deleteOwnTasks, shareOpenTask } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -88,13 +88,7 @@ test("mention a teammate in an internal note: the list, its keys, the chip and t
 test("in Reply to client mode, @ opens nothing — a client never reads a teammate's name", async ({ page }) => {
   await createOwnTask(page, seed, "Mention shared task", created);
   // Share the task, so the composer offers its two modes.
-  await rail(page).getByTestId("item-visibility").click();
-  await picker(page).getByTestId("item-visibility-CLIENT_VISIBLE").click();
-  await expect(rail(page).getByTestId("item-visibility").locator('[data-slot="visibility-badge"]')).toHaveAttribute(
-    "data-visibility",
-    "CLIENT_VISIBLE",
-    { timeout: 20_000 * SLOW },
-  );
+  await shareOpenTask(page);
 
   const composer = page.getByTestId("item-peek").getByTestId("comment-composer");
   const editor = composer.getByTestId("comment-editor");

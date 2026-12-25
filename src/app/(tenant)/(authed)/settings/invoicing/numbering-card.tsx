@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
 import { AutoForm } from "@/components/auto-form";
 import { InlineEdit } from "@/components/semantic";
@@ -13,7 +12,7 @@ import { setFirstNumberAction } from "./actions";
  * (a)–(c)). Before the first invoice: the FIRST number, one value saved on
  * blur by an owner (`invoice:manage_series` ✦ — the step-up page when the
  * second factor is stale). After it: the next number, read-only — fixed for
- * good. A refusal puts the value back (`resetKey`) and the toast says why.
+ * good.
  */
 export function NumberingCard({
   firstNumber,
@@ -27,7 +26,6 @@ export function NumberingCard({
   editable: boolean;
 }) {
   const t = useTranslations("settings.invoicing.numbering");
-  const [resetKey, setResetKey] = useState(0);
 
   if (used && nextNumber !== null) {
     return (
@@ -44,7 +42,7 @@ export function NumberingCard({
   }
 
   return (
-    <AutoForm action={setFirstNumberAction} className="flex flex-col gap-1" onError={() => setResetKey((k) => k + 1)}>
+    <AutoForm action={setFirstNumberAction} className="flex flex-col gap-1">
       <dl className="flex min-w-0 flex-col gap-0.5" data-testid="invoice-numbering">
         <dt className="px-2.5 text-xs text-muted-foreground">{t("firstLabel")}</dt>
         <dd className="min-w-0">
@@ -60,7 +58,6 @@ export function NumberingCard({
             inputProps={{ inputMode: "numeric", maxLength: 11, pattern: "[0-9 ]*" }}
             controlClassName="num-id font-mono"
             className={editable ? undefined : "px-2.5"}
-            resetKey={resetKey}
           />
         </dd>
       </dl>

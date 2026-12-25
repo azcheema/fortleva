@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { VIEW_AS_HEADER, VIEW_AS_PREFIX, planeForHost, sessionCookieName } from "@/config";
+import { SERVER_ACTION_HEADER, SIGNED_OUT } from "@/lib/action-failure";
 
 /**
  * Plane separation at the door (SECURITY.md §3.3, ARC-12). This layer
@@ -331,6 +332,18 @@ export function proxy(request: NextRequest): NextResponse {
         : sessionCookieName("member");
 
   if (!request.cookies.has(cookieFor)) {
+    // A SERVER ACTION'S POST IS ANSWERED, NOT REDIRECTED. Its caller is a
+    // script holding a page somebody is typing on: it would follow the
+    // redirect, read the sign-in form's HTML as garbage, and the page would be
+    // replaced by the error screen with the words still on it. The status and
+    // the EXACT content type are what make Next's client hand the body to the
+    // caller as the error's message (`server-action-reducer`: 400 or above and
+    // `text/plain` to the letter, so no charset); `actionFailure` reads it.
+    // Nothing is decided here that was not decided before — the request is
+    // refused either way.
+    if (request.headers.has(SERVER_ACTION_HEADER)) {
+      return new NextResponse(SIGNED_OUT, { status: 401, headers: { "content-type": "text/plain" } });
+    }
     const url = request.nextUrl.clone();
     // Each plane bounces to ITS OWN login. Before the portal arm
     // existed, a contact opening a bookmarked /portal/... URL with an

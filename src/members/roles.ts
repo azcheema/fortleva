@@ -226,7 +226,30 @@ async function applyRoleChanges(
   }
 }
 
-/** role:edit ✦ — set a custom role's effective codes to exactly `codes`. */
+/**
+ * role:edit ✦ — the CHANGES somebody made to a custom role, and nothing else
+ * (`useTicks` says why the screen never sends the whole set). What is already
+ * so is left alone, and not counted.
+ */
+export async function changeRolePermissions(input: {
+  tenantId: string;
+  actor: MemberActor;
+  roleId: string;
+  grant: readonly string[];
+  revoke: readonly string[];
+}): Promise<{ granted: string[]; revoked: string[] }> {
+  return runGuarded(input.tenantId, input.actor, async (tx) => {
+    await requireAccess(tx, input.tenantId, input.actor, "role:edit");
+    await bumpPermissionsVersion(tx, input.tenantId);
+    const current = await roleEffectiveCodes(tx, input.roleId);
+    const granted = [...new Set(input.grant)].filter((c) => !current.has(c));
+    const revoked = [...new Set(input.revoke)].filter((c) => current.has(c));
+    await applyRoleChanges(tx, input.actor, input.roleId, granted, revoked);
+    return { granted, revoked };
+  });
+}
+
+/** role:edit ✦ — set a custom role's effective codes to exactly `codes`: for the test suites. A screen sends its changes. */
 export async function setRolePermissions(input: {
   tenantId: string;
   actor: MemberActor;

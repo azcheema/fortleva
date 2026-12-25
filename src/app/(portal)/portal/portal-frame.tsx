@@ -2,6 +2,7 @@ import { GlobeIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
+import { KeptTextOwner } from "@/components/kept-text";
 import { cn } from "@/lib/utils";
 import type { PortalPrincipal } from "@/portal";
 
@@ -173,7 +174,11 @@ export async function PortalFrame({
           </nav>
         </div>
       </header>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <KeptTextOwner id={principal.contactId} person={null}>
+          {children}
+        </KeptTextOwner>
+      </main>
     </div>
   );
 }

@@ -157,8 +157,9 @@ const doc = (text: string) => ({ type: "doc", content: [{ type: "paragraph", con
 /** A written contract for Acme, ending on `endsOn`: a draft, sent if `send`. */
 async function written(title: string, endsOn: string, send: boolean): Promise<string> {
   const { id } = await startContract(manager(), { clientId: acme, templateId: null, title, signerContactId: eva });
-  await updateContractDraft(manager(), id, { body: doc("Scope: a website."), endsOn });
-  if (send) await sendContract(manager(), id, { seen: (await readContract(manager(), id)).updatedAt.toISOString(), typedName: "Maja Manager" });
+  const started = await readContract(manager(), id);
+  const saved = await updateContractDraft(manager(), id, { body: doc("Scope: a website."), endsOn }, started.updatedAt);
+  if (send) await sendContract(manager(), id, { seen: saved.updatedAt.toISOString(), typedName: "Maja Manager" });
   return id;
 }
 

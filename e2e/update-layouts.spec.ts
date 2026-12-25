@@ -14,8 +14,7 @@ import { STORAGE_STATE, requireSeed, resetUpdateLayouts } from "./fixtures/tenan
  * can measure: a moved heading keeps focus on its own button.
  *
  * Quiet hours: switching them on opens on 19:00–07:00, a changed hour and the
- * weekend tick survive a reload, and switching them OFF stays off — the form
- * posts the hour selects on that change too (the design review's M1).
+ * weekend tick survive a reload, and switching them OFF stays off.
  *
  * Both leave the workspace as they found it, pass or fail: the layouts reset
  * through the fixture CLI before and after (`updates.spec.ts` and the visual
@@ -97,18 +96,32 @@ test.describe("update layouts", () => {
       )
       .toBe(1);
 
+    // Only passed through, the list goes on saying which layout it is — it fell
+    // back to its first choice, a default the workspace does not have.
+    const chosen = page.getByTestId("default-layout");
+    await chosen.focus();
+    await chosen.press("Tab");
+    await expect(chosen).not.toBeFocused();
+    await expect(chosen.locator("option:checked")).toHaveText(name);
+
     await page.goto(`/projects/${seed.projectKey}/updates/new`);
     await expect(page.getByTestId("update-composer")).toBeVisible({ timeout: 30_000 });
-    const order = await page
-      .locator('[data-testid^="update-section-"]')
-      .evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
-    expect(order).toEqual([
-      "update-section-SUMMARY",
-      "update-section-DONE",
-      "update-section-custom-0",
-      "update-section-NEXT",
-      "update-section-DECISIONS_NEEDED",
-    ]);
+    // Polled: the editors are built a moment after the composer around them.
+    await expect
+      .poll(
+        () =>
+          page
+            .locator('[data-testid^="update-section-"]')
+            .evaluateAll((els) => els.map((e) => e.getAttribute("data-testid"))),
+        { timeout: 20_000 * SLOW },
+      )
+      .toEqual([
+        "update-section-SUMMARY",
+        "update-section-DONE",
+        "update-section-custom-0",
+        "update-section-NEXT",
+        "update-section-DECISIONS_NEEDED",
+      ]);
     await expect(page.getByText("SEO this month", { exact: true })).toBeVisible();
     await expect(page.getByTestId("include-hours")).not.toBeChecked();
     await expect(page.getByTestId("include-tasks")).toBeChecked();
@@ -165,9 +178,28 @@ test.describe("quiet hours", () => {
     await saved(page, PAGE, () => weekends(page).check());
     await settles(page, () => weekends(page).isChecked(), true);
 
-    // OFF while both hour lists are on the page — and they post with it.
+    // OFF while both hour lists are on the page.
     await saved(page, PAGE, () => box(page).uncheck());
     await settles(page, () => box(page).isChecked(), false);
     await expect(page.getByTestId("quiet-from")).toHaveCount(0);
+  });
+
+  test("switched on again on the same page, the lists open on the hours that are saved then", async ({ page }) => {
+    await page.goto(PAGE);
+    await saved(page, PAGE, () => box(page).check());
+    await saved(page, PAGE, async () => {
+      await page.getByTestId("quiet-from").selectOption("20");
+    });
+    await saved(page, PAGE, () => box(page).uncheck());
+    await expect(page.getByTestId("quiet-from")).toHaveCount(0);
+    // Off keeps no hours, so on is 19:00–07:00 — never the 20 of a moment ago.
+    await saved(page, PAGE, () => box(page).check());
+    const from = page.getByTestId("quiet-from");
+    await expect(from).toHaveValue("19");
+    // Nor once it has been stood in and left again, which is also a save's cue.
+    await from.focus();
+    await from.press("Tab");
+    await expect(from).toHaveValue("19");
+    await settles(page, () => from.inputValue(), "19");
   });
 });

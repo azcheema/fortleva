@@ -3,8 +3,9 @@
 import { CombineIcon, PlusIcon, TagIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { DataTable, EmptyState, Field, FormMessage, InlineEdit, RowActions, type RowAction } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
@@ -20,13 +21,14 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
+import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 import { LabelDot } from "@/components/work-view/label-dot";
 import { afterClosingLayers } from "@/lib/after-closing-layers";
 import { LABEL_COLORS } from "@/lib/label-colors";
 import { MAX_LABEL_NAME_LENGTH } from "@/lib/work-view";
 
-import { createLabelAction, deleteLabelAction, mergeLabelAction, updateLabelAction, type LabelFormState } from "./actions";
+import { createLabelAction, deleteLabelAction, mergeLabelAction, updateLabelAction } from "./actions";
 
 /**
  * The workspace's labels (slice 123, C99 (b)): the name and the colour are
@@ -211,15 +213,15 @@ function MergeDialog({ from, others, onClose }: { from: LabelRowView; others: La
 export function CreateLabelForm() {
   const t = useTranslations("settings.labels.add");
   const tColor = useTranslations("labelColors");
-  const [state, action, pending] = useActionState<LabelFormState, FormData>(createLabelAction, null);
+  const [state, action, pending] = useFormAction(createLabelAction);
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="label-form">
+    <ActionForm action={action} answer={state} saved="clear" className="flex flex-col gap-4" data-testid="label-form">
       <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
         <Field htmlFor="label-name" label={t("name")} required>
-          <Input id="label-name" name="name" required maxLength={MAX_LABEL_NAME_LENGTH} data-testid="label-name" />
+          <Input id="label-name" name="name" required maxLength={MAX_LABEL_NAME_LENGTH} disabled={pending} data-testid="label-name" />
         </Field>
         <Field htmlFor="label-color" label={t("color")}>
-          <NativeSelect id="label-color" name="color" defaultValue="" data-testid="label-color">
+          <NativeSelect id="label-color" name="color" defaultValue="" disabled={pending} data-testid="label-color">
             <option value="">{tColor("none")}</option>
             {LABEL_COLORS.map((c) => (
               <option key={c} value={c}>
@@ -236,6 +238,6 @@ export function CreateLabelForm() {
         </Button>
         <FormMessage state={state} className="text-xs" />
       </div>
-    </form>
+    </ActionForm>
   );
 }

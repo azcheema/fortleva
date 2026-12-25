@@ -70,7 +70,6 @@ export function StateField({
     same: (a, b) => a.stateId === b.stateId,
     adopt: (c) => ({ stateId: c.stateId, stateName: c.stateName, stateCategory: c.stateCategory }),
     announce: (s) => t("state.changed", { state: s.stateName }),
-    failedMessage: t("state.failed"),
   });
 
   // ONE rule for every surface — the board's drops, the backlog's select

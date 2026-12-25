@@ -58,9 +58,12 @@ test.describe("search (owner)", () => {
     // same mechanism the palette and the ? overlay derive their rows
     // from.
     await page.goto("/home");
-    await page.keyboard.press("g");
-    await page.keyboard.press("s");
-    await expect(page).toHaveURL(/\/search$/, { timeout: 20_000 * SLOW });
+    // Until the page's script is there to hear it.
+    await expect(async () => {
+      await page.keyboard.press("g");
+      await page.keyboard.press("s");
+      await expect(page).toHaveURL(/\/search$/, { timeout: 5_000 });
+    }).toPass({ timeout: 20_000 * SLOW });
   });
 });
 

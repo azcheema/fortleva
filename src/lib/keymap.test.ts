@@ -416,10 +416,12 @@ describe("the suppression selector", () => {
   const uiDir = join(process.cwd(), "src/components/ui");
   const uiSource = readdirSync(uiDir)
     .filter((f) => f.endsWith(".tsx"))
-    .map((f) => readFileSync(join(uiDir, f), "utf8"))
+    .map((f) => join(uiDir, f))
+    .concat(join(process.cwd(), "src/components/kept-text.tsx"))
+    .map((f) => readFileSync(f, "utf8"))
     .join("\n");
 
-  it("every data-slot it names is one the ui components actually emit", () => {
+  it("every data-slot it names is one a component actually emits", () => {
     const slots = [...SUPPRESS_SELECTOR.matchAll(/\[data-slot="([^"]+)"\]/g)].map((m) => m[1]!);
     expect(slots.length).toBeGreaterThan(0);
     for (const slot of slots) {

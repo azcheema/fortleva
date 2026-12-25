@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 import { LOCALES } from "@/i18n/config";
-import { field, has, runForm, type FormResult } from "@/lib/server-actions";
+import { field, has, runForm, tickOf, type FormResult } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
 import { cancelReplyAddressRequest, removeReplyAddress, requestReplyAddressAndMail } from "@/notify/reply-address";
 import {
@@ -24,7 +24,7 @@ import {
  * Server actions for /settings/preferences. Tenant + actor come from
  * the session; the service authorizes (settings:edit /
  * settings:manage_modules ✦) and audits in one transaction. The
- * AutoForm posts the whole general form; only fields present are
+ * AutoForm posts the field that changed; only fields present are
  * written, and the service skips unchanged values.
  */
 
@@ -50,28 +50,31 @@ export async function updatePreferencesAction(formData: FormData): Promise<FormR
     weekStart: pick(formData, "weekStart", WEEK_STARTS),
     durationStyle: pick(formData, "durationStyle", DURATION_STYLES),
     currencyDefault: pick(formData, "currencyDefault", CURRENCIES),
+    showIsoWeek: tickOf(formData, "showIsoWeek"),
   };
-  // Checkbox: the form carries a hidden marker so "unchecked" is a real value.
-  if (has(formData, "showIsoWeekMarker")) patch.showIsoWeek = has(formData, "showIsoWeek");
-  // 2T time knobs (same marker convention; numbers are whole hours).
+  // 2T time knobs; the numbers are whole hours.
   const time: NonNullable<PreferencePatch["time"]> = {};
   for (const k of ["shiftsEnabled", "allowOverlap", "allowAdhocEntries", "allowEntriesWithoutItem"] as const) {
-    if (has(formData, `time.${k}Marker`)) time[k] = has(formData, `time.${k}`);
+    const on = tickOf(formData, `time.${k}`);
+    if (on !== undefined) time[k] = on;
   }
   for (const k of ["autoStopHours", "nudgeHours", "shiftAutoStopHours"] as const) {
-    const raw = field(formData, `time.${k}`);
-    if (raw !== null && raw.trim() !== "") {
-      const n = Number(raw);
-      if (Number.isInteger(n)) time[k] = n;
-    }
+    if (!has(formData, `time.${k}`)) continue;
+    // An emptied field is refused: skipped, it read "Saved" over the old hours.
+    const raw = (field(formData, `time.${k}`) ?? "").trim();
+    if (!/^\d+$/.test(raw)) return { ok: false, message: tCommon("invalidInput") };
+    time[k] = Number(raw);
   }
   if (Object.keys(time).length > 0) patch.time = time;
-  // Phase 5 slice 101: the clients' weekly summary (same marker convention).
-  if (has(formData, "mail.clientSummaryMarker")) patch.mail = { clientSummary: has(formData, "mail.clientSummary") };
-  // Phase 7 slice 120: the monthly reports drafted by themselves (same marker convention).
-  if (has(formData, "reports.draftMonthlyMarker")) patch.reports = { draftMonthly: has(formData, "reports.draftMonthly") };
-  // Phase 6 slice 121: the getting-started list on Home (same marker convention).
-  if (has(formData, "onboarding.checklistMarker")) patch.onboarding = { checklist: has(formData, "onboarding.checklist") };
+  // Phase 5 slice 101: the clients' weekly summary.
+  const clientSummary = tickOf(formData, "mail.clientSummary");
+  if (clientSummary !== undefined) patch.mail = { clientSummary };
+  // Phase 7 slice 120: the monthly reports drafted by themselves.
+  const draftMonthly = tickOf(formData, "reports.draftMonthly");
+  if (draftMonthly !== undefined) patch.reports = { draftMonthly };
+  // Phase 6 slice 121: the getting-started list on Home.
+  const checklist = tickOf(formData, "onboarding.checklist");
+  if (checklist !== undefined) patch.onboarding = { checklist };
   const r = await runForm(PATH, async () => {
     await updatePreferences(ctx, patch);
     return tCommon("saved");

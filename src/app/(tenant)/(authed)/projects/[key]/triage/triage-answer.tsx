@@ -132,15 +132,19 @@ function dayToInstant(day: string): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
-/** `YYYY-MM-DD`, N days from today, in the member's own timezone — what
- *  an `<input type="date">` takes for `min`/`max`. */
-const dayString = (days: number): string => {
-  const at = new Date();
-  at.setDate(at.getDate() + days);
+/** `YYYY-MM-DD` in the member's own timezone — what an `<input type="date">` takes. */
+const dayOf = (at: Date): string => {
   // Local parts, never `toISOString()`: that converts to UTC and would
   // shift the bound by a day for anyone east or west of it.
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+};
+
+/** N days from today, for the field's `min`/`max`. */
+const dayString = (days: number): string => {
+  const at = new Date();
+  at.setDate(at.getDate() + days);
+  return dayOf(at);
 };
 
 const inDays = (days: number): string => {
@@ -154,6 +158,7 @@ export function TriageAnswer({
   mode,
   itemKey,
   itemTitle,
+  retry,
   reason,
   onReasonChange,
   targets,
@@ -166,6 +171,8 @@ export function TriageAnswer({
   mode: AnswerMode | null;
   itemKey: string;
   itemTitle: string;
+  /** The answer that just failed, when this opening is its retry: the task or the day it named is still picked. Null on any other. */
+  retry: TriageActionInput | null;
   /**
    * THE REPLY, OWNED BY THE CALLER — which is not tidiness. The dialog
    * closes before the server is asked, and a refusal reopens it; held
@@ -184,11 +191,11 @@ export function TriageAnswer({
   const t = useTranslations("projects.triage");
   const tCommon = useTranslations("common");
   const focusReturn = useFocusReturn();
-  const [duplicateOfId, setDuplicateOfId] = useState<string | null>(null);
+  const [duplicateOfId, setDuplicateOfId] = useState<string | null>(retry?.verb === "DUPLICATE" ? retry.duplicateOfId : null);
   // cmdk's own cursor. SEPARATE from the choice above — see the header.
   const [highlight, setHighlight] = useState("");
   const [query, setQuery] = useState("");
-  const [day, setDay] = useState("");
+  const [day, setDay] = useState(retry?.verb === "SNOOZE" ? dayOf(new Date(retry.until)) : "");
 
   // OWN FILTERING (`shouldFilter={false}`), so the member's typing is
   // matched against the key and the title rather than against a UUID.
@@ -230,7 +237,7 @@ export function TriageAnswer({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent {...focusReturn}>
+      <DialogContent {...focusReturn} filled={retry !== null || reason.trim() !== ""}>
         <DialogHeader>
           <DialogTitle>{t(`answer.${mode}.title`)}</DialogTitle>
           <DialogDescription>

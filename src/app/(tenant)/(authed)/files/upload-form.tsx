@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useReach } from "@/components/use-reach";
+import { isActionRedirect } from "@/lib/action-redirect";
 import { chosenFileFrom, type ChosenFile } from "@/lib/file-field";
 import { cn } from "@/lib/utils";
 
@@ -84,9 +86,23 @@ export function UploadForm({
   const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const reach = useReach();
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    try {
+      await upload();
+    } catch (err) {
+      // A redirect (a step-up) rejects the action's promise and then
+      // navigates by itself: let it pass silently.
+      if (isActionRedirect(err)) return;
+      // The file could not be read (moved or deleted since it was chosen):
+      // said, so the form is never stuck at "Preparing…".
+      setPhase({ kind: "error", message: t("errors.uploadIncomplete") });
+    }
+  };
+
+  const upload = async () => {
     const file = inputRef.current?.files?.[0];
     if (!file) return;
     const fullTarget: UploadTarget = {
@@ -97,9 +113,8 @@ export function UploadForm({
 
     setPhase({ kind: "busy", step: "preparing" });
     const sha256 = await sha256Hex(file);
-    const presign = await presignUploadAction(
-      { name: file.name, contentType: file.type, sizeBytes: file.size, sha256 },
-      fullTarget,
+    const presign = await reach(() =>
+      presignUploadAction({ name: file.name, contentType: file.type, sizeBytes: file.size, sha256 }, fullTarget),
     );
     if (!presign.ok) return setPhase({ kind: "error", message: presign.message });
 
@@ -119,7 +134,7 @@ export function UploadForm({
     }
 
     setPhase({ kind: "busy", step: "finishing" });
-    const commit = await commitUploadAction(presign.value.fileObjectId, fullTarget);
+    const commit = await reach(() => commitUploadAction(presign.value.fileObjectId, fullTarget));
     if (!commit.ok) return setPhase({ kind: "error", message: commit.message });
 
     setPhase({ kind: "idle" });

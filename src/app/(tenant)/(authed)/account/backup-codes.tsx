@@ -2,13 +2,16 @@
 
 import { KeyRoundIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useActionState, useState } from "react";
+import { useRef, useState } from "react";
 
+import { ActionForm } from "@/components/action-form";
 import { Callout, Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useFormAction } from "@/components/use-reach";
+import { useRefusedCode } from "@/components/use-refused-code";
 
-import { reissueBackupCodesAction, type ReissueState } from "./backup-codes-actions";
+import { reissueBackupCodesAction } from "./backup-codes-actions";
 
 /**
  * Reissue backup codes.
@@ -25,10 +28,9 @@ import { reissueBackupCodesAction, type ReissueState } from "./backup-codes-acti
 export function BackupCodes({ enabled }: { enabled: boolean }) {
   const t = useTranslations("account.backupCodes");
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState<ReissueState, FormData>(
-    reissueBackupCodesAction,
-    null,
-  );
+  const [state, formAction, pending] = useFormAction(reissueBackupCodesAction);
+  const password = useRef<HTMLInputElement>(null);
+  const code = useRefusedCode(state, password);
 
   // Nothing to reissue without a factor, and offering it would only
   // confuse the not-yet-enrolled case that sits directly above.
@@ -60,12 +62,13 @@ export function BackupCodes({ enabled }: { enabled: boolean }) {
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <ActionForm action={formAction} answer={state} saved="keep" className="flex flex-col gap-4">
       <Callout tone="caution" title={t("replaceTitle")}>
         {t("replaceHint")}
       </Callout>
       <Field label={t("codeLabel")} htmlFor="reissue-code" hint={t("codeHint")}>
         <Input
+          ref={code}
           id="reissue-code"
           name="code"
           inputMode="numeric"
@@ -78,6 +81,7 @@ export function BackupCodes({ enabled }: { enabled: boolean }) {
       </Field>
       <Field label={t("passwordLabel")} htmlFor="reissue-password">
         <Input
+          ref={password}
           id="reissue-password"
           name="password"
           type="password"
@@ -94,6 +98,6 @@ export function BackupCodes({ enabled }: { enabled: boolean }) {
         </Button>
       </div>
       {state && !state.ok ? <FormMessage state={state} /> : null}
-    </form>
+    </ActionForm>
   );
 }

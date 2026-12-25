@@ -1,10 +1,10 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 
 import { VisibilityInlineEdit } from "@/components/semantic";
+import { useReach } from "@/components/use-reach";
 import type { Visibility } from "@/documents/service";
 
 import { changeVisibilityAction } from "./actions";
@@ -37,25 +37,17 @@ export function VisibilitySelect({
   value: Visibility;
   returnTo: string;
 }) {
-  const tErrors = useTranslations("files.errors");
+  const reach = useReach();
   const [, startTransition] = useTransition();
   const [current, setCurrent] = useOptimistic(value);
 
   return (
     <VisibilityInlineEdit
       value={current}
-      // There is no <AutoForm> here and no FormData to preserve, so the
-      // resting hidden input would only add a stray field to any form
-      // this table ever lands inside.
-      hiddenInput={false}
       onCommit={(next) => {
         startTransition(async () => {
           setCurrent(next);
-          const result = await changeVisibilityAction({
-            documentId,
-            visibility: next,
-            returnTo,
-          }).catch(() => ({ ok: false as const, message: tErrors("visibilityFailed") }));
+          const result = await reach(() => changeVisibilityAction({ documentId, visibility: next, returnTo }));
           if (!result.ok) toast.error(result.message);
         });
       }}
