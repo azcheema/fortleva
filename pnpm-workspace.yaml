@@ -7,8 +7,12 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
 
-# Prisma pins both exactly, to versions with known holes. Take a line out when
-# Prisma itself asks for a fixed one (`pnpm why effect`, `pnpm why mysql2`).
 overrides:
+  # Prisma pins both exactly, to versions with known holes. Take a line out when
+  # Prisma itself asks for a fixed one (`pnpm why effect`, `pnpm why mysql2`).
   '@prisma/config>effect': '^3.22.6'
   'prisma>mysql2': '^3.26.7'
+  # The editor's mouse handling was rewritten in 1.43, and up to 1.44.4 a click in
+  # a read-only text drops the focus onto the page, where every single key acts.
+  # Tiptap tests against 1.42; take this out once it moves past 1.45 itself.
+  prosemirror-view: 1.42.9

@@ -37,15 +37,14 @@ import { cn } from "@/lib/utils";
  * hazard that would otherwise be rediscovered at four call sites when
  * `P E D V M L` land:
  *
- * · `<Popover modal>` — the item peek's overlay mounts `RemoveScroll`
- *   with `shards: [contentRef]`, which preventDefaults every wheel
- *   event outside the lock. A NON-modal popover inside the peek would
- *   have a list a mouse could not scroll. `modal` gives the popover its
- *   own RemoveScroll, and puts it above the sheet in the single shared
+ * · `<Popover modal>` — puts it above the sheet in the single shared
  *   dismissable-layer Set (there is exactly one
  *   `@radix-ui/react-dismissable-layer` in `.pnpm`; popover and dialog
  *   both symlink to it — which is what makes the Escape order below a
- *   fact rather than a hope).
+ *   fact rather than a hope; `pnpm dedupe` if an update brings a second),
+ *   and gives it a `RemoveScroll` of its own inside the peek's, which
+ *   preventDefaults every wheel event outside its lock. (Since Radix 1.7
+ *   a non-modal popover in there could be scrolled too.)
  * · `p-0 gap-0` on the content plus `rounded-none bg-transparent` on the
  *   Command root — `PopoverContent` already paints `rounded-card` +
  *   `p-3` + `gap-2.5` + `bg-popover` and cmdk's root paints `rounded-xl`
