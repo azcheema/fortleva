@@ -2042,7 +2042,7 @@
     "NOT_ENTITLED": "Ingår inte i din plan.",
     "FEATURE_DISABLED": "Det här är tillfälligt otillgängligt. Försök igen senare.",
     "DISABLED_BY_TENANT": "Det här är avstängt för den här arbetsytan. Den som får slå på och av moduler kan slå på det under Inställningar → Preferenser.",
-    "NOTICE_UNACKNOWLEDGED": "Läs och bekräfta informationen om tidsregistrering innan du startar en timer eller stämplar in.",
+    "NOTICE_UNACKNOWLEDGED": "Läs och bekräfta informationen om tidsregistrering innan du registrerar tid eller stämplar in.",
     "TIMER_ALREADY_RUNNING": "En timer är redan igång — stoppa den först.",
     "TIMER_NOT_RUNNING": "Ingen timer är igång.",
     "SHIFT_ALREADY_OPEN": "Du är redan instämplad.",
@@ -2262,7 +2262,13 @@
     "INVITE_ROLE_BEYOND_YOURS": "En roll du valde får göra något som din inte får, så du kan inte bjuda in till den. Fråga en ägare.",
     "MEMBER_ALREADY_HERE": "Personen är redan medlem.",
     "MEMBER_SUSPENDED_HERE": "Personen är en avstängd medlem. Återaktivera i listan i stället.",
-    "EXPORT_LIMITED": "Hela arbetsytan kan exporteras två gånger per dygn. Försök igen senare."
+    "EXPORT_LIMITED": "Hela arbetsytan kan exporteras två gånger per dygn. Försök igen senare.",
+    "SHIFT_SPAN_INVALID": "Ett arbetspass måste sluta efter att det har börjat.",
+    "SHIFT_TOO_LONG": "Ett arbetspass kan vara högst 24 timmar långt.",
+    "SHIFT_IN_FUTURE": "Varken ett arbetspass eller en rast kan börja eller sluta senare än nu.",
+    "SHIFT_OVERLAP": "Det finns redan ett arbetspass vid den tiden.",
+    "SHIFT_CHANGED": "Passet har ändrats eller tagits bort under tiden. Titta i listan och försök igen.",
+    "BREAK_INVALID": "En rast måste sluta efter att den har börjat, och två raster kan inte täcka samma tid."
   },
   "assignments": {
     "title": "Team",
@@ -5081,13 +5087,17 @@
       "saved": "Sparat.",
       "entryDeleted": "Posten borttagen.",
       "shiftConfirmed": "Passet bekräftat.",
-      "split": "Posten delad i två."
+      "split": "Posten delad i två.",
+      "shiftSaved": "Passet är sparat.",
+      "shiftAdded": "Passet är tillagt.",
+      "shiftDeleted": "Passet är borttaget."
     },
     "errors": {
       "invalidTime": "Ange start och slut som HH:MM."
     },
     "notice": {
-      "description": "Version {version}. Läs den innan du startar en timer eller stämplar in.",
+      "description": "Version {version}. Läs den innan du registrerar tid eller stämplar in.",
+      "read": "Läs informationen",
       "acknowledge": "Jag har läst detta",
       "acknowledged": "Tack — nu kan du börja registrera tid.",
       "footnote": "Det här är information om hur din arbetstid registreras; det är inte en begäran om samtycke. Din arbetsgivare kan uppdatera den, och du blir då ombedd att läsa den nya versionen."
@@ -5102,8 +5112,6 @@
       "breakStarted": "Rasten har börjat.",
       "breakStartedTimerStopped": "Rasten har börjat — den pågående timern stoppades.",
       "clockedOut": "Utstämplad — {worked} arbetad tid.",
-      "provisional": "Stängt automatiskt — bekräfta",
-      "confirm": "Bekräfta",
       "metrics": {
         "shift": "Pass",
         "breaks": "Raster",
@@ -5115,6 +5123,62 @@
         "clockedIn": "Instämplad",
         "onBreak": "På rast",
         "clockedOut": "Utstämplad"
+      },
+      "clockedOutTimerStopped": "Utstämplad — {worked} arbetad tid. Den pågående timern stoppades.",
+      "changeLink": "Ändra eller lägg till ett pass"
+    },
+    "shifts": {
+      "title": "Arbetspass",
+      "description": "När du arbetade, dag för dag. Tryck på en tid för att ändra den. Varje ändring loggas.",
+      "add": "Lägg till pass",
+      "empty": "Inga pass den här veckan",
+      "emptyBody": "Pass visas här när du stämplar in. Glömde du det? Lägg till passet själv.",
+      "emptyBodyNotice": "Pass visas här när du stämplar in. Läs och bekräfta informationen ovan först.",
+      "scrollLabel": "Veckans pass",
+      "columns": {
+        "day": "Dag",
+        "time": "Tid",
+        "breaks": "Raster",
+        "worked": "Arbetad",
+        "actions": "Åtgärder"
+      },
+      "open": "Pågår",
+      "unconfirmed": "Inte bekräftat",
+      "unconfirmedTitle": "Stängdes automatiskt, eftersom ingen stämplade ut.",
+      "noBreak": "Ingen rast",
+      "noBreakTitle": "Över fem timmar utan registrerad rast.",
+      "change": "Ändra passet {day}, {time}",
+      "delete": "Ta bort",
+      "confirmDelete": "Ta bort passet? Tiden försvinner ur din arbetstidsrapport.",
+      "forgotten": {
+        "title": "När slutade du arbeta?",
+        "body": "Ingen stämplade ut, så passet stängdes automatiskt. Fyll i när du slutade, eller säg att tiden stämmer.",
+        "putIn": "Fyll i sluttiden…",
+        "right": "Tiden stämmer",
+        "putInFor": "Fyll i sluttiden för passet {day}",
+        "rightFor": "Tiden stämmer för passet {day}",
+        "more": "{count, plural, =1 {1 äldre pass väntar också.} other {# äldre pass väntar också.}}"
+      },
+      "dialog": {
+        "addTitle": "Lägg till pass",
+        "addDescription": "För en dag då du arbetade utan att stämpla in.",
+        "changeTitle": "Passet {day}",
+        "changeDescription": "Det som står här står i din arbetstidsrapport.",
+        "day": "Dag",
+        "start": "Start",
+        "end": "Slut",
+        "closedAt": "Stängdes automatiskt {time}. Fyll i när du slutade.",
+        "stillOpen": "Du är fortfarande instämplad. Stämpla ut för att avsluta passet.",
+        "breaks": "Raster",
+        "breakStart": "Rast {number}, start",
+        "breakEnd": "Rast {number}, slut",
+        "onBreak": "På rast sedan {time}.",
+        "addBreak": "Lägg till rast",
+        "removeBreak": "Ta bort rast {number}",
+        "worked": "Arbetad tid: {time}.",
+        "workedNextDay": "Arbetad tid: {time}. Slutar nästa dag.",
+        "save": "Spara",
+        "saving": "Sparar…"
       }
     },
     "quickStart": {
@@ -5198,6 +5262,7 @@
       "empty": {
         "title": "Ingen tid den här veckan",
         "body": "Starta en timer ovan eller lägg till en post nedan.",
+        "bodyNotice": "Läs och bekräfta informationen ovan, sedan kan du starta en timer eller lägga till en post.",
         "action": "Starta en timer"
       },
       "durationPlaceholder": "0m",
@@ -5259,7 +5324,8 @@
           "member": "Medlem",
           "total": "Vecka",
           "statement": "Rapport"
-        }
+        },
+        "unconfirmed": "Pass som stängdes automatiskt och ännu inte har bekräftats: {names}."
       },
       "goToMyTime": "Gå till min tid",
       "export": "Exportera veckan (CSV)",

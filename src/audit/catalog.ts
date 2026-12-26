@@ -702,6 +702,7 @@ export const AUDIT_EVENTS = {
   // D1 shifts
   "shift.started": TENANT,
   "shift.stopped": TENANT,
+  "shift.created": TENANT, // typed in by the member themselves, clocked by nobody (slice 145)
   "shift.auto_stopped": TENANT,
   "shift.updated": TENANT, // own correction (e.g. confirming a provisional auto-stop)
   "shift.edited_by_other": TENANT,

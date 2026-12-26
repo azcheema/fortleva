@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { AuthzError } from "@/authz/errors";
+import { JumpLink, Place } from "@/components/jump-link";
 import { EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { resolveLocale } from "@/i18n/resolve";
@@ -18,18 +19,23 @@ import {
   hasFinishedEntries,
   listMyEntries,
   listMyShifts,
+  listUnconfirmedShifts,
   listWorkTypes,
   type EntryListRow,
 } from "@/modules/time";
 import { listProjects } from "@/projects/service";
 
 import { CopyLastWeek } from "./copy-last-week";
+import { ForgottenShifts } from "./forgotten-shifts";
 import { labelOf } from "./label";
 import { NewEntryForm } from "./new-entry-form";
 import { NoticeGate } from "./notice-gate";
+import { NOTICE_ID } from "./notice-id";
 import type { PickerProject } from "./picker-types";
 import { QuickStart } from "./quick-start";
 import { ShiftStrip, type ShiftStripShift } from "./shift-strip";
+import { shiftView, withOpenShift } from "./shift-view";
+import { ShiftsCard } from "./shifts-card";
 import { TimeWeek, type WeekEntryRow } from "./time-week";
 import { resolveWeekContext } from "./week-context";
 
@@ -40,10 +46,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * /time — My Time (UI.md §3.1, rule 9; PLAN.md 2T screens, D1/D2/D6):
- * today's shift strip (clock in/out, breaks, reconciliation), the quick
- * start, the week grid (continue on every row, inline duration, overlap
- * and review badges) and the New-entry form. Own rows only — the team
- * view is /time/team. The staff notice gates the first timer.
+ * the shifts nobody clocked out of, today's shift strip (clock in/out,
+ * breaks, reconciliation), the quick start, the week grid (continue on
+ * every row, inline duration, overlap and review badges), the New-entry
+ * form and the week's shifts. Own rows only — the team
+ * view is /time/team. Until the staff notice has been read nobody tracks time
+ * or clocks in here: what waits for it leads up to it, or is not offered.
  */
 export default async function TimePage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
   const { membership, actor } = await requireTenantContext();
@@ -75,9 +83,11 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     projects: PickerProject[];
     /** Last week (the seven days before the viewed week) has finished rows — copy-last-week has something to copy. */
     lastWeekHasRows: boolean;
+    /** The member's own shifts nobody clocked out of, whatever their day. */
+    forgotten: Awaited<ReturnType<typeof listUnconfirmedShifts>> | null;
   } | null = null;
   try {
-    const [entries, shifts, timer, shift, notice, workTypes, groups, todayEntries, todayShifts, lastWeek] = await Promise.all([
+    const [entries, shifts, timer, shift, notice, workTypes, groups, todayEntries, todayShifts, lastWeek, forgotten] = await Promise.all([
       listMyEntries(ctx, { from: week.from, to: week.to }),
       listMyShifts(ctx, { from: week.from, to: week.to }),
       getCurrentTimer(ctx),
@@ -89,6 +99,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
       todayInWeek ? null : listMyShifts(ctx, { from: today, to: today }),
       // One existence probe, not a listing: "is there anything to copy" (the service decides the rest on click).
       hasFinishedEntries(ctx, { from: addDays(week.from, -7), to: addDays(week.from, -1) }),
+      prefs.time.shiftsEnabled ? listUnconfirmedShifts(ctx) : null,
     ]);
     data = {
       entries,
@@ -100,6 +111,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
       notice,
       workTypes,
       lastWeekHasRows: lastWeek,
+      forgotten,
       projects: groups.flatMap((g) =>
         g.projects
           .filter((p) => p.status !== "ARCHIVED")
@@ -123,7 +135,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     );
   }
 
-  const { entries, timer, shift, notice, workTypes, projects, todayEntries, todayShifts, lastWeekHasRows } = data;
+  const { entries, shifts, timer, shift, notice, workTypes, projects, todayEntries, todayShifts, lastWeekHasRows, forgotten } = data;
   const serverNow = timer.serverNow.toISOString();
   const noticeRequired = notice.required && !notice.acknowledged;
 
@@ -155,7 +167,6 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     startedAt: s.startedAt.toISOString(),
     stoppedAt: s.stoppedAt?.toISOString() ?? null,
     workedSeconds: s.workedSeconds,
-    needsReview: s.needsReview,
     breaks: s.breaks.map((b) => ({ id: b.id, startedAt: b.startedAt.toISOString(), stoppedAt: b.stoppedAt?.toISOString() ?? null })),
   });
   const shiftsToday = todayShifts
@@ -164,6 +175,10 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const trackedToday = todayEntries
     .filter((e) => e.localDate.toISOString().slice(0, 10) === today && e.stoppedAt !== null)
     .reduce((s, e) => s + (e.durationSeconds ?? 0), 0);
+
+  const ofShift = { locale, today, now: timer.serverNow };
+  const shiftDialog = { timeZone: timezone, serverNow, durationStyle: prefs.durationStyle };
+  const ownShifts = withOpenShift(shifts, todayInWeek ? shift.shift : null);
 
   const prev = `/time?w=${addDays(week.from, -7)}`;
   const next = `/time?w=${addDays(week.from, 7)}`;
@@ -195,16 +210,20 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
               </a>
             </Button>
             <Button asChild size="sm">
-              <Link href="#new-entry">
+              {/* There is no form for one before the notice has been read. */}
+              <JumpLink to={noticeRequired ? NOTICE_ID : "new-entry"}>
                 <PlusIcon aria-hidden="true" />
                 {t("newEntryButton")}
-              </Link>
+              </JumpLink>
             </Button>
           </div>
         }
       />
       <div className="mt-6 flex flex-col gap-4">
         {noticeRequired && notice.notice ? <NoticeGate notice={notice.notice} /> : null}
+        {forgotten ? (
+          <ForgottenShifts {...shiftDialog} shifts={forgotten.shifts.map((s) => shiftView(s, ofShift))} total={forgotten.total} />
+        ) : null}
         {prefs.time.shiftsEnabled ? (
           <ShiftStrip
             shiftsToday={shiftsToday}
@@ -213,36 +232,50 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
             runningStartedAt={timer.running?.startedAt.toISOString() ?? null}
             serverNow={serverNow}
             durationStyle={prefs.durationStyle}
+            noticeRequired={noticeRequired}
           />
         ) : null}
-        <QuickStart
-          running={
-            timer.running
-              ? {
-                  id: timer.running.id,
-                  label: labelOf(timer.running),
-                  projectKey: timer.running.project?.key ?? null,
-                  startedAt: timer.running.startedAt.toISOString(),
-                  description: timer.running.description,
-                }
-              : null
-          }
-          projects={projects}
-          workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))}
-          serverNow={serverNow}
-          noticeRequired={noticeRequired}
-        />
+        <Place id="quick-start" name={t(timer.running ? "quickStart.runningTitle" : "quickStart.title")}>
+          <QuickStart
+            running={
+              timer.running
+                ? {
+                    id: timer.running.id,
+                    label: labelOf(timer.running),
+                    projectKey: timer.running.project?.key ?? null,
+                    startedAt: timer.running.startedAt.toISOString(),
+                    description: timer.running.description,
+                  }
+                : null
+            }
+            projects={projects}
+            workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))}
+            serverNow={serverNow}
+            noticeRequired={noticeRequired}
+          />
+        </Place>
         {/* Copy last week (D6): only with something to copy and only past the notice gate — no verb before either. */}
         <TimeWeek
           days={week.days}
           dayLabels={dayLabels}
           entries={rows}
           durationStyle={prefs.durationStyle}
+          noticeRequired={noticeRequired}
           actions={lastWeekHasRows && !noticeRequired ? <CopyLastWeek weekFrom={week.from} /> : undefined}
         />
         {noticeRequired ? null : (
-          <NewEntryForm today={today} projects={projects} workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))} />
+          <Place id="new-entry" name={t("newEntry.title")}>
+            <NewEntryForm today={today} projects={projects} workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))} />
+          </Place>
         )}
+        {prefs.time.shiftsEnabled ? (
+          <ShiftsCard
+            {...shiftDialog}
+            shifts={ownShifts.map((s) => shiftView(s, ofShift))}
+            day={week.to < today ? week.from : null}
+            canAdd={!noticeRequired}
+          />
+        ) : null}
         {/* The member's own monthly working-time statement (D1; SECURITY.md §9.7.3 self-access): the month the viewed
             week STARTS in — the same rule as /time/team — and only where shifts exist to state (time.shiftsEnabled). */}
         {prefs.time.shiftsEnabled ? (

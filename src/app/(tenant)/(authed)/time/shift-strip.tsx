@@ -3,6 +3,7 @@
 import { CoffeeIcon, LogInIcon, LogOutIcon, PlayIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { JumpLink } from "@/components/jump-link";
 import { MetricTile, SectionCard } from "@/components/semantic";
 import { notifyTimerChanged } from "@/components/shell/timer-pill";
 import { useServerNow } from "@/components/shell/use-server-now";
@@ -13,14 +14,15 @@ import { secondsSince } from "@/lib/duration";
 import { formatDurationSeconds, type DurationStyle } from "@/lib/format";
 import type { FormResult } from "@/lib/server-actions";
 
-import { clockInAction, clockOutAction, confirmShiftAction, startBreakAction, stopBreakAction } from "./actions";
+import { clockInAction, clockOutAction, startBreakAction, stopBreakAction } from "./actions";
+import { ToNotice } from "./notice-gate";
+import { SHIFTS_ID } from "./shift-dialog";
 
 export type ShiftStripShift = {
   id: string;
   startedAt: string;
   stoppedAt: string | null;
   workedSeconds: number | null;
-  needsReview: boolean;
   breaks: { id: string; startedAt: string; stoppedAt: string | null }[];
 };
 
@@ -28,9 +30,10 @@ export type ShiftStripShift = {
  * The day reconciliation strip (D1; UI.md §3.1 /time): clock in/out and
  * breaks, and today's arithmetic — shift − breaks − tracked = unallocated.
  * Everything here is the member's OWN day (never a colleague's: the
- * never-list). An auto-closed shift is visibly provisional until the
- * member confirms it. Live values tick from the server instants with the
- * same skew correction the pill uses.
+ * never-list). A time that is wrong is put right in the Shifts card below
+ * (`shifts-card.tsx`), and one the system closed is asked about above
+ * (`forgotten-shifts.tsx`). Live values tick from the server instants with
+ * the same skew correction the pill uses.
  */
 export function ShiftStrip({
   shiftsToday,
@@ -39,6 +42,7 @@ export function ShiftStrip({
   runningStartedAt,
   serverNow,
   durationStyle,
+  noticeRequired,
 }: {
   /** Closed shifts that started today (own). */
   shiftsToday: ShiftStripShift[];
@@ -50,6 +54,8 @@ export function ShiftStrip({
   runningStartedAt: string | null;
   serverNow: string;
   durationStyle: DurationStyle;
+  /** Nobody clocks in before the staff notice has been read. */
+  noticeRequired: boolean;
 }) {
   const t = useTranslations("time.shift");
   const locale = useLocale();
@@ -79,8 +85,6 @@ export function ShiftStrip({
   const run = (fn: () => Promise<FormResult>) =>
     // Either way: a save nobody answered may have gone through.
     save(() => fn().finally(notifyTimerChanged));
-
-  const provisional = [...shiftsToday, ...(openShift ? [openShift] : [])].filter((s) => s.needsReview);
 
   return (
     <SectionCard
@@ -121,7 +125,9 @@ export function ShiftStrip({
                 onClick={() =>
                   run(async () => {
                     const r = await clockOutAction();
-                    return r.ok ? { ok: true, message: t("clockedOut", { worked: fmt(r.value.workedSeconds) }) } : r;
+                    if (!r.ok) return r;
+                    const worked = fmt(r.value.workedSeconds);
+                    return { ok: true, message: t(r.value.stoppedTimerId ? "clockedOutTimerStopped" : "clockedOut", { worked }) };
                   })
                 }
               >
@@ -129,6 +135,8 @@ export function ShiftStrip({
                 {t("clockOut")}
               </Button>
             </>
+          ) : noticeRequired ? (
+            <ToNotice />
           ) : (
             <Button type="button" size="sm" disabled={pending} onClick={() => run(() => clockInAction())} data-testid="shift-clock-in">
               <LogInIcon aria-hidden="true" />
@@ -153,14 +161,12 @@ export function ShiftStrip({
         ) : (
           <Badge variant="outline">{t("status.clockedOut")}</Badge>
         )}
-        {provisional.map((s) => (
-          <span key={s.id} className="inline-flex items-center gap-2">
-            <Badge variant="outline">{t("provisional")}</Badge>
-            <Button type="button" size="xs" variant="ghost" disabled={pending} onClick={() => run(() => confirmShiftAction(s.id))}>
-              {t("confirm")}
-            </Button>
-          </span>
-        ))}
+        <JumpLink
+          to={SHIFTS_ID}
+          className="rounded-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {t("changeLink")}
+        </JumpLink>
       </div>
     </SectionCard>
   );

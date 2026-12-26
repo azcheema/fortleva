@@ -93,7 +93,6 @@ export function QuickStart({
 
   return (
     <SectionCard
-      id="quick-start"
       title={running ? t("runningTitle") : t("title")}
       description={noticeRequired ? t("noticeFirst") : running ? running.label : t("description")}
       actions={

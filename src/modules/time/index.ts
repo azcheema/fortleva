@@ -74,12 +74,13 @@ export {
   listTeamShiftTotals,
   startBreak,
   stopBreak,
-  updateShift,
   type CurrentShift,
   type ShiftBreakRow,
   type ShiftRow,
   type TeamDayTotal,
 } from "./shifts";
+export { addShift, changeShift, deleteShift, listUnconfirmedShifts, UNCONFIRMED_SHOWN } from "./shift-edits";
+export { lacksBreak, type ShiftChange } from "./shift-times";
 export { settleMember, settleMemberOnce, settleTenant, type SettleResult } from "./settle";
 export { recomputeProjectMonth } from "./summary";
 export type { EntryTargetInput, ResolvedTarget } from "./target";

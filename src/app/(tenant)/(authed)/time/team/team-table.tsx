@@ -32,6 +32,8 @@ export type TeamShiftDay = {
   workedSeconds: number;
   breakSeconds: number;
   shifts: number;
+  /** Closed by the system, and not confirmed by their member. */
+  unconfirmed: number;
 };
 
 /**
@@ -90,6 +92,9 @@ export function TeamTable({
     shiftByMember.set(s.memberId, m);
   }
   const shiftMembers = [...new Map(shifts.map((s) => [s.memberId, { id: s.memberId, name: s.memberName }])).values()];
+  const unconfirmed = [
+    ...new Map(shifts.filter((s) => s.unconfirmed > 0).map((s) => [s.memberId, s.memberName])).values(),
+  ];
 
   return (
     <>
@@ -316,6 +321,13 @@ export function TeamTable({
             </Table>
           </DataTable>
         )}
+        {/* Worked hours that are partly a guess: nobody clocked out, and only
+            the member can say when they stopped. */}
+        {unconfirmed.length > 0 ? (
+          <p className="border-t border-border p-4 text-sm text-muted-foreground" data-testid="team-unconfirmed">
+            {t("shifts.unconfirmed", { names: unconfirmed.join(", ") })}
+          </p>
+        ) : null}
       </SectionCard>
     </>
   );

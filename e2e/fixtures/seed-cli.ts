@@ -272,6 +272,9 @@ const DBTEST_PREFIXES = [
   "mv-",
   // Slice 136, saved views — `src/modules/work/saved-views.dbtest.ts`, `setupTenant("sview")`.
   "sview-",
+  // Slice 145, working time put right by hand — `src/modules/time/shift-edits.dbtest.ts`,
+  // `setupTenant("shedit")`.
+  "shedit-",
   "ordering-",
   "pauthz-",
   // Phase 3 slice 75, a client's comment on a shared task —
@@ -3609,6 +3612,66 @@ async function plantHours(tenantId: string, projectId: string, memberId: string,
 }
 
 /**
+ * TWO SHIFTS NOBODY CLOCKED OUT OF, for `shifts.spec.ts` (slice 145): the
+ * Monday and the Tuesday three weeks back, from 08:00 to the 22:00 the automatic
+ * close put there. Planted as rows: no browser can wait fourteen hours, and the
+ * close itself is `shift-edits.dbtest.ts`'s. Never the current or the previous
+ * week, which the time specs read. Prints that week's days. Throwaway tenant only.
+ */
+async function plantForgottenShifts(tenantId: string, memberId: string): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  // Both, or nothing: an undefined id is DROPPED from a Prisma where.
+  if (!tenantId || !memberId) throw new Error("plant-forgotten-shifts: a tenant and a member");
+  const { dateColumn, localDateString, localTimeInstant } = await import("../../src/lib/duration");
+  const { addDays, weekContaining } = await import("../../src/lib/week");
+  const db = getPlatformClient();
+  await assertE2ETenant(db, tenantId);
+  const zone = "Europe/Stockholm";
+  const { days } = weekContaining(addDays(localDateString(new Date(), zone), -21), "MONDAY");
+  await dropShifts(db, tenantId, memberId, days);
+  for (const day of days.slice(0, 2)) {
+    await db.shift.create({
+      data: {
+        tenantId,
+        memberId,
+        startedAt: localTimeInstant(day, "08:00", zone),
+        stoppedAt: localTimeInstant(day, "22:00", zone),
+        workedSeconds: 14 * 3600,
+        timezone: zone,
+        localDate: dateColumn(day),
+        needsReview: true,
+        reviewReason: "AUTO_STOPPED",
+      },
+      select: { id: true },
+    });
+  }
+  await db.$disconnect();
+  process.stdout.write(`${MARKER}${JSON.stringify({ days })}\n`);
+}
+
+/** Every shift of one member's on these days, whoever made it: the planted ones and what the spec added beside them. */
+async function dropShifts(db: PlatformDb, tenantId: string, memberId: string, days: readonly string[]): Promise<number> {
+  const { dateColumn } = await import("../../src/lib/duration");
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.time_maintenance', 'on', true)`;
+    const where = { tenantId, memberId, localDate: { in: days.map(dateColumn) } };
+    const rows = await tx.shift.findMany({ where, select: { id: true } });
+    await tx.shiftBreak.deleteMany({ where: { tenantId, shiftId: { in: rows.map((r) => r.id) } } });
+    return (await tx.shift.deleteMany({ where })).count;
+  });
+}
+
+async function clearShifts(tenantId: string, memberId: string, days: readonly string[]): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  if (!tenantId || !memberId || days.length === 0) throw new Error("clear-shifts: a tenant, a member and the days");
+  const db = getPlatformClient();
+  await assertE2ETenant(db, tenantId);
+  const removed = await dropShifts(db, tenantId, memberId, days);
+  await db.$disconnect();
+  process.stdout.write(`${MARKER}${JSON.stringify({ removed })}\n`);
+}
+
+/**
  * Slice 111b — THE SECOND WORKSPACE READY FOR A YEAR END (CI only), for
  * `invoices-year-end.spec.ts`. A year end books invoices DATED in a year
  * that has ended, which no writer can make (the database holds an issue
@@ -4698,6 +4761,8 @@ const main = async (): Promise<void> => {
   if (command === "year-end-workspace") return yearEndWorkspace(argument!);
   if (command === "plant-hours") return plantHours(argument!, process.argv[4]!, process.argv[5]!, Number(process.argv[6]));
   if (command === "forget-notice") return forgetNotice(argument!, process.argv[4]!);
+  if (command === "plant-forgotten-shifts") return plantForgottenShifts(argument!, process.argv[4]!);
+  if (command === "clear-shifts") return clearShifts(argument!, process.argv[4]!, process.argv.slice(5));
   if (command === "remove-contact") return removeContact(argument!, process.argv[4]!);
   if (command === "age-vault-factor") return ageVaultFactor(argument!, process.argv[4]!, Number(process.argv[5] ?? 20));
   if (command === "flag-login") return flagLogin(argument!, process.argv[4]!);

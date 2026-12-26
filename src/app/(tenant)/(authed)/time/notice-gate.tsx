@@ -3,16 +3,18 @@
 import { ShieldCheckIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { JumpLink, moveKeyboard, Place } from "@/components/jump-link";
 import { SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { useRun } from "@/components/use-run";
 
 import { acknowledgeNoticeAction } from "./actions";
+import { NOTICE_ID } from "./notice-id";
 
 /**
- * The staff notice (SECURITY.md §9.7.5): shown before the first timer or
- * clock-in and whenever a new version is published; the member reads it
- * and acknowledges (notice, not consent). The body is markdown-light
+ * The staff notice (SECURITY.md §9.7.5): shown until the member has read it,
+ * and again whenever a new version is published — nobody tracks time or
+ * clocks in before. They acknowledge it (notice, not consent). The body is markdown-light
  * from the seed or the tenant's own text: headings, bullets, bold —
  * rendered by a tiny structural renderer, never as HTML.
  */
@@ -25,25 +27,37 @@ export function NoticeGate({
   const { pending, run } = useRun();
 
   return (
-    <SectionCard
-      title={notice.title}
-      description={t("description", { version: notice.version })}
-      actions={
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => void run(() => acknowledgeNoticeAction(notice.id))}
-          disabled={pending}
-          data-testid="notice-acknowledge"
-        >
-          <ShieldCheckIcon aria-hidden="true" />
-          {t("acknowledge")}
-        </Button>
-      }
-    >
-      <NoticeBody body={notice.body} />
-      <p className="mt-4 text-xs text-muted-foreground">{t("footnote")}</p>
-    </SectionCard>
+    <Place id={NOTICE_ID} name={notice.title}>
+      <SectionCard
+        title={notice.title}
+        description={t("description", { version: notice.version })}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => void run(() => acknowledgeNoticeAction(notice.id), () => moveKeyboard({ from: NOTICE_ID, to: "quick-start" }))}
+            disabled={pending}
+            data-testid="notice-acknowledge"
+          >
+            <ShieldCheckIcon aria-hidden="true" />
+            {t("acknowledge")}
+          </Button>
+        }
+      >
+        <NoticeBody body={notice.body} />
+        <p className="mt-4 text-xs text-muted-foreground">{t("footnote")}</p>
+      </SectionCard>
+    </Place>
+  );
+}
+
+/** The way up to it, standing where the button of what waits for it will stand. */
+export function ToNotice() {
+  const t = useTranslations("time.notice");
+  return (
+    <Button asChild size="sm" variant="outline">
+      <JumpLink to={NOTICE_ID}>{t("read")}</JumpLink>
+    </Button>
   );
 }
 

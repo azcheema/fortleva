@@ -9,6 +9,7 @@ import { appUrl, payLinkUrl } from "@/config";
 import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
 import { DomainError, fail } from "@/lib/domain-error";
+import { errorTag } from "@/lib/error-tag";
 import { todayIn } from "@/lib/due-date";
 import { retryOnContention } from "@/lib/retry";
 import { isRecipientRefusal, send } from "@/mailer";
@@ -24,7 +25,7 @@ import type { InvoicingCtx } from "./drafts";
 import { readIssuedInvoice, SnapshotUnreadable } from "./issued";
 import { renderInvoiceMail, type InvoiceMailState } from "./mail";
 import { readFixed } from "./money";
-import { ensureInvoicePdf, errorTag } from "./pdf-store";
+import { ensureInvoicePdf } from "./pdf-store";
 import { isoDay } from "./print";
 import { textOrNull } from "./seller-fields";
 

@@ -410,6 +410,16 @@ export async function plantHours(tenantId: string, projectId: string, memberId: 
   return runCli<{ ids: string[]; day: string }>(["plant-hours", tenantId, projectId, memberId, String(count)]);
 }
 
+/** Two shifts of a member's that the automatic close ended, three weeks back (slice 145). Returns that week's days, Monday first. */
+export async function plantForgottenShifts(tenantId: string, memberId: string): Promise<string[]> {
+  return (await runCli<{ days: string[] }>(["plant-forgotten-shifts", tenantId, memberId])).days;
+}
+
+/** Take away every shift of a member's on these days. */
+export async function clearShifts(tenantId: string, memberId: string, days: readonly string[]): Promise<number> {
+  return (await runCli<{ removed: number }>(["clear-shifts", tenantId, memberId, ...days])).removed;
+}
+
 /**
  * The fixture owner's SECOND workspace ready for a year end (slice 111b; CI
  * only — `seed-cli.ts`'s `yearEndWorkspace` says how): reset, two invoices

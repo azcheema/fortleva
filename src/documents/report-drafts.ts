@@ -2,6 +2,7 @@ import { resolveScope, type MemberActor } from "@/authz/authorize";
 import { withTenant, type TenantDb } from "@/db";
 import { accessibleCodes, moduleOpenUnderSystem } from "@/entitlements/resolver";
 import { DomainError, isUniqueViolation } from "@/lib/domain-error";
+import { errorTag } from "@/lib/error-tag";
 import { localDateString } from "@/lib/duration";
 import { invoiceLocaleFor } from "@/modules/invoicing/print";
 import { emit } from "@/notify/emit";
@@ -11,7 +12,7 @@ import { readPreferences } from "@/preferences/service";
 
 import { audienceContact, deriveAsAudience } from "./made-report-check";
 import { MADE_REPORT_MAX_PROJECTS, type MadeReportContent } from "./made-report-content";
-import { errorTag, fileMadeReport } from "./made-reports";
+import { fileMadeReport } from "./made-reports";
 import { DRAFT_CLIENT_CAP, DRAFT_MAX_ATTEMPTS, isEmptyContent, type DraftOutcome } from "./report-drafts-rules";
 import { defaultReportMonth, reportMonthDate } from "./report-month";
 

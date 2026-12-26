@@ -10,7 +10,9 @@ import {
   isZeroDurationText,
   isoDateOf,
   localDateString,
+  localClock,
   localHourInstant,
+  localTimeInstant,
   monthStartOf,
   parseDurationSeconds,
   parseEstimateMinutes,
@@ -197,5 +199,20 @@ describe("localHourInstant (Phase 5 slice 100)", () => {
   it("works west of UTC too", () => {
     // 1 Nov 2026, New York EDT → EST at 02:00. 08:00 EST = 13:00 UTC.
     expect(localHourInstant("2026-11-01", 8, "America/New_York").toISOString()).toBe("2026-11-01T13:00:00.000Z");
+  });
+});
+
+describe("a clock time on a day (slice 145)", () => {
+  it("goes to an instant and back, on the wall clock also on the two Sundays the clocks change", () => {
+    for (const day of ["2026-10-07", "2026-10-25", "2026-03-29"]) {
+      for (const clock of ["00:05", "08:05", "09:00", "17:30", "23:59"]) {
+        expect(localClock(localTimeInstant(day, clock, "Europe/Stockholm"), "Europe/Stockholm"), `${day} ${clock}`).toBe(clock);
+      }
+    }
+    expect(localTimeInstant("2026-10-25", "09:30", "Europe/Stockholm").toISOString()).toBe("2026-10-25T08:30:00.000Z");
+  });
+
+  it("writes midnight as 00, never 24", () => {
+    expect(localClock(new Date("2026-10-07T22:00:00Z"), "Europe/Stockholm")).toBe("00:00");
   });
 });

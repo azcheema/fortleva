@@ -4365,11 +4365,30 @@ model StaffNoticeAcknowledgment {
 /// open break (working ⇒ not on break); clockOut closes the open break,
 /// recomputes workedSeconds, closes the shift, and auto-stops a running
 /// timer (undo offered). Auto-stop at time.shiftAutoStopHours (pref,
-/// default 14): deterministic stopped_at = started_at + cap ⇒
-/// idempotent under lazy + cron double-run; closes the open break at
-/// the same bound; needsReview + AUTO_STOPPED; auto-closed shifts are
-/// VISIBLY PROVISIONAL until the member confirms the real end (one
-/// click from the needs-review banner). Statutory-break WARN flag
+/// default 14): deterministic stopped_at = started_at + cap (or the end
+/// of a finished break that lies past it — slice 145: the bounds trigger
+/// refused such a close, and the settle that runs before every page then
+/// failed every page) ⇒ idempotent under lazy + cron double-run; closes
+/// the open break at the same bound; needsReview + AUTO_STOPPED. A settle
+/// that fails is logged and never thrown at a page. Auto-closed shifts are
+/// VISIBLY PROVISIONAL until their member says when they stopped, or that
+/// the time is right: on any later day, from the banner on /time.
+/// PUT RIGHT BY HAND (slice 145; shift-edits.ts, the rules for the times
+/// pure in shift-times.ts and run by the dialog too): a member changes the
+/// day, the start, the end and the breaks of their OWN shift, adds a finished one
+/// nobody clocked (past the staff notice, as clocking in) and deletes a
+/// finished one (soft), however old; another's finished one needs
+/// time:edit_any / time:delete_any, and another's OPEN one is answered as
+/// if it were not there. An open shift's start and finished breaks can be
+/// changed; only clocking out ends it. Times are clock times in the
+/// shift's own zone, at most 24 hours apart and never in the future; what was
+/// typed gives way to a recorded time of the same minute (its seconds are
+/// kept). needsReview goes when the end is said, or the shift is said to be
+/// right as it stands — not when a break is put in. A span that moves may not
+/// cover another of the member's shifts by a minute or more — the SERVICE's
+/// rule, under the same advisory lock: no constraint holds it; correcting
+/// somebody else's looks at their finished ones only (SECURITY.md §9.7.2).
+/// Each change keeps the times before and after in the audit trail. Statutory-break WARN flag
 /// (computed, never stored, NEVER auto-inserted — auto-deduction
 /// fabricates records; Clockodo's warn-at-entry is the model): a closed
 /// span > 5 h without a recorded break gets a rast badge (ATL). v1
@@ -4381,7 +4400,7 @@ model StaffNoticeAcknowledgment {
 /// Permissions: reuses time:track / time:view_team / time:edit_any /
 /// time:delete_any — zero new codes for shifts.
 /// scope=tenant  rls=A (principalScoped — never portal-reachable)  ret=working-time/HR class (§5)  enc=none
-/// audit: shift.started | shift.stopped | shift.auto_stopped | shift.edited_by_other | shift.deleted | shift.break_started | shift.break_stopped
+/// audit: shift.started | shift.stopped | shift.auto_stopped | shift.created | shift.updated | shift.edited_by_other | shift.deleted | shift.break_started | shift.break_stopped
 model Shift {
   id                String            @id @default(uuid(7))
   tenantId          String

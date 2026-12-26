@@ -17,6 +17,7 @@ import {
   type FortnoxTransport,
 } from "@/integrations/fortnox";
 import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
+import { errorTag } from "@/lib/error-tag";
 import { todayIn } from "@/lib/due-date";
 import { INTEGRATION_CONNECTED_MAIL, INTEGRATION_DISCONNECTED_MAIL } from "@/notify/integration-mail-keys";
 import { noticeToOwners } from "@/notify/owner-notice";
@@ -26,7 +27,6 @@ import { allowStrict } from "@/ratelimit";
 import { EXPORT_LOCK_WAIT_MS, EXPORT_TX_TIMEOUT_MS, pendingForFiles, readBookkeepingSettings } from "./bookkeeping";
 import { ACCOUNT_ROLES, methodOf, type AccountRole } from "./bookkeeping-accounts";
 import type { InvoicingCtx } from "./drafts";
-import { errorTag } from "./pdf-store";
 import { orgDigitsOf } from "./org-digits";
 import { INVOICE_DETAILS_STEP_UP_MINUTES, readSeller } from "./seller";
 import { normalizeOrgNr } from "./seller-fields";

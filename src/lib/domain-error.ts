@@ -206,6 +206,14 @@ export type DomainErrorCode =
   | "BREAK_ALREADY_OPEN"
   | "BREAK_NOT_OPEN"
   | "SHIFTS_DISABLED" // time.shiftsEnabled = false
+  // A shift put right by hand (slice 145 — src/modules/time/shift-times.ts has
+  // the rules for the times, shift-edits.ts the rest).
+  | "SHIFT_SPAN_INVALID" // it does not end after it starts
+  | "SHIFT_TOO_LONG" // more than 24 hours
+  | "SHIFT_IN_FUTURE" // it starts or ends later than now
+  | "SHIFT_OVERLAP" // the member has another shift at that time
+  | "SHIFT_CHANGED" // it, or a break in it, was changed or deleted since the page was read
+  | "BREAK_INVALID" // it does not end after it starts, or covers another break's time
   | "ADHOC_DISABLED" // time.allowAdhocEntries = false
   | "DESCRIPTION_REQUIRED" // ad-hoc or project-level entry without a note
   | "ITEM_REQUIRED" // time.allowEntriesWithoutItem = false

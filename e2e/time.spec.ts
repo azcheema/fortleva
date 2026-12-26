@@ -644,8 +644,15 @@ test.describe("my time (owner)", () => {
 
     await page.getByTestId("shift-end-break").click();
     await expect(page.getByText("Clocked in", { exact: true })).toBeVisible({ timeout: 15_000 * SLOW });
+
+    // Clocking out stops a running timer too, and says so (slice 145).
+    await page.getByTestId("quick-start-description").fill("E2E before going home");
+    await page.getByTestId("quick-start-start").click();
+    await expect(pill(page)).toBeVisible({ timeout: 15_000 * SLOW });
     await page.getByTestId("shift-clock-out").click();
+    await expect(page.getByText(/^Clocked out — .* worked\. The running timer was stopped\.$/)).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(page.getByText("Clocked out", { exact: true })).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(idlePill(page)).toBeVisible({ timeout: 15_000 * SLOW });
   });
 
   test("a typed duration entry lands in the week grid", async ({ page }) => {
@@ -655,6 +662,43 @@ test.describe("my time (owner)", () => {
     const row = page.getByTestId("time-entry-row").filter({ hasText: "E2E manual entry" });
     await expect(row.first()).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(row.first()).toContainText("1h 30m");
+  });
+
+  test("a new version of the staff notice: nothing offers to clock in or go on until it is read, and the answer takes no field from anybody", async ({ page }) => {
+    const note = `E2E before the notice ${Date.now().toString(36)}`;
+    await addEntry(page, { note, duration: "20m" });
+    const row = page.getByTestId("time-entry-row").filter({ hasText: note });
+    await expect(row.getByTestId("entry-continue")).toBeVisible({ timeout: 15_000 * SLOW });
+
+    await forgetStaffNotice(seed.tenantId, seed.email);
+    await page.reload();
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId("entry-continue")).toHaveCount(0);
+    await expect(page.getByTestId("shift-clock-in")).toHaveCount(0);
+
+    // The answer is a while in coming, and by then they are typing in the card below.
+    let release!: () => void;
+    const released = new Promise<void>((r) => {
+      release = r;
+    });
+    await page.route("**/*", async (route) => {
+      if (isActionPost(route.request())) await released;
+      await route.fallback();
+    });
+    try {
+      await page.getByTestId("notice-acknowledge").click();
+      const field = page.getByTestId("quick-start-description");
+      await field.fill("Design");
+      release();
+      await expect(page.locator("#notice")).toHaveCount(0, { timeout: 15_000 * SLOW });
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue("Design");
+      await expect(row.getByTestId("entry-continue")).toBeVisible();
+      await expect(page.getByTestId("shift-clock-in")).toBeVisible();
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
   });
 
   test("copy last week copies rows, not hours — and 'copy with durations' only what is not there yet", async ({ page }) => {

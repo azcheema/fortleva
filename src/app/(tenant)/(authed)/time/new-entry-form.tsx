@@ -86,7 +86,7 @@ export function NewEntryForm({
     });
 
   return (
-    <SectionCard id="new-entry" title={t("title")} description={t("description")} className="scroll-mt-16">
+    <SectionCard title={t("title")} description={t("description")}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

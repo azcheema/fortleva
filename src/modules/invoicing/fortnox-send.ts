@@ -14,6 +14,7 @@ import {
   type FortnoxVoucherRef,
 } from "@/integrations/fortnox";
 import { DomainError, isDeadlock, isLockTimeout } from "@/lib/domain-error";
+import { errorTag } from "@/lib/error-tag";
 import { todayIn } from "@/lib/due-date";
 import { emit } from "@/notify/emit";
 import type { NotificationReason } from "@/notify/reasons";
@@ -23,7 +24,6 @@ import { getStorage } from "@/storage";
 import { EXPORT_LOCK_WAIT_MS, EXPORT_TX_TIMEOUT_MS, makeFortnoxFile } from "./bookkeeping";
 import { PDF_GRACE_MS, draftOf, isOurVoucher, isThrowawayWorkspace, stopReminderDue, storedReason, type BrokenReason } from "./fortnox-voucher";
 import { orgDigitsOf } from "./org-digits";
-import { errorTag } from "./pdf-store";
 import { isoDay } from "./print";
 import { PDF_MAX_BYTES } from "./send";
 

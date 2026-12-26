@@ -6,18 +6,22 @@ import { z } from "zod";
 
 import { AuthzError } from "@/authz/errors";
 import { resolveTimeZone } from "@/i18n/resolve";
-import { addSeconds, localDateString, startOfLocalDay } from "@/lib/duration";
+import { CLOCK_RE, localDateString, localTimeInstant } from "@/lib/duration";
+import { errorTag } from "@/lib/error-tag";
 import { field, runAction, runForm, type ActionResult, type FormResult } from "@/lib/server-actions";
-import { isIsoDate } from "@/lib/week";
+import { addDays, isIsoDate } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
 import {
   acknowledgeNotice,
+  addShift,
+  changeShift,
   clockIn,
   clockOut,
   continueEntry,
   copyWeek,
   createEntry,
   deleteEntry,
+  deleteShift,
   getCurrentTimerOnce,
   getNoticeStatus,
   splitEntry,
@@ -27,7 +31,7 @@ import {
   stopTimer,
   undoStart,
   updateEntry,
-  updateShift,
+  type ShiftChange,
   type TimeCtx,
 } from "@/modules/time";
 import { listItems } from "@/modules/work";
@@ -65,8 +69,8 @@ export type TimerPillState = {
 };
 
 export async function getTimerStateAction(): Promise<TimerPillState | null> {
+  const ctx = await ctxOf();
   try {
-    const ctx = await ctxOf();
     // Once per request: the layout (pill) and /home (strip) share this snapshot.
     const c = await getCurrentTimerOnce(ctx.tenantId, ctx.actor.memberId, Boolean(ctx.actor.impersonated));
     return {
@@ -85,7 +89,10 @@ export async function getTimerStateAction(): Promise<TimerPillState | null> {
     };
   } catch (e) {
     if (e instanceof AuthzError) return null; // no time:track / module off ⇒ no pill
-    throw e;
+    // THE BAR OF EVERY PAGE ASKS THIS (slice 145): a page without its timer is
+    // drawn, where a throw here shut the member out of the whole app.
+    console.error(`[time] the timer in the bar could not be read: ${errorTag(e)}`);
+    return null;
   }
 }
 
@@ -282,8 +289,6 @@ export async function pickerOptionsAction(
   });
 }
 
-const hhmm = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
 /** The "New entry" form: a duration on a date, or a start + end on a date. */
 export async function createEntryAction(formData: FormData): Promise<FormResult> {
   const t = await getTranslations("time");
@@ -313,13 +318,10 @@ export async function createEntryAction(formData: FormData): Promise<FormResult>
     // the duration path (the clock the member typed would be dropped).
     if ((start && !end) || (!start && end)) throw new Error("INVALID_TIME");
     if (start && end) {
-      const ms = hhmm.exec(start);
-      const me = hhmm.exec(end);
-      if (!ms || !me) throw new Error("INVALID_TIME");
-      const dayStart = startOfLocalDay(date, timeZone);
-      const startedAt = addSeconds(dayStart, Number(ms[1]) * 3600 + Number(ms[2]) * 60);
-      let stoppedAt = addSeconds(dayStart, Number(me[1]) * 3600 + Number(me[2]) * 60);
-      if (stoppedAt <= startedAt) stoppedAt = addSeconds(stoppedAt, 24 * 3600); // past midnight
+      if (!CLOCK_RE.test(start) || !CLOCK_RE.test(end)) throw new Error("INVALID_TIME");
+      const startedAt = localTimeInstant(date, start, timeZone);
+      let stoppedAt = localTimeInstant(date, end, timeZone);
+      if (stoppedAt <= startedAt) stoppedAt = localTimeInstant(addDays(date, 1), end, timeZone); // past midnight
       await createEntry(ctx, { ...target, startedAt, stoppedAt });
     } else {
       await createEntry(ctx, { ...target, durationText: duration, localDate: date });
@@ -429,21 +431,68 @@ export async function splitEntryAction(entryId: string, first: string): Promise<
   return r;
 }
 
-/** Confirm a provisional (auto-stopped) shift as-is, or with a corrected end. */
-export async function confirmShiftAction(shiftId: string, stoppedAtIso?: string): Promise<FormResult> {
+const clock = z.string().regex(CLOCK_RE);
+/** More than anybody takes in a day, and an end to what one request can make. */
+const BREAKS_MAX = 30;
+const shiftChangeSchema = z
+  .object({
+    day: isoDate.optional(),
+    start: clock.optional(),
+    end: clock.optional(),
+    breaks: z.array(z.object({ id: uuid.optional(), start: clock.optional(), end: clock.optional() }).strict()).max(BREAKS_MAX).optional(),
+    removed: z.array(uuid).max(BREAKS_MAX).optional(),
+  })
+  .strict();
+const newShiftSchema = z
+  .object({
+    day: isoDate,
+    start: clock,
+    end: clock,
+    breaks: z.array(z.object({ start: clock, end: clock }).strict()).max(BREAKS_MAX),
+  })
+  .strict();
+
+const shiftForm = async (said: "shiftSaved" | "shiftConfirmed" | "shiftAdded" | "shiftDeleted", work: (ctx: TimeCtx) => Promise<unknown>) => {
   const t = await getTranslations("time");
-  const tCommon = await getTranslations("common");
-  const id = uuid.safeParse(shiftId);
-  if (!id.success) return { ok: false, message: tCommon("invalidInput") };
-  const stoppedAt = stoppedAtIso ? new Date(stoppedAtIso) : undefined;
-  if (stoppedAt && Number.isNaN(stoppedAt.getTime())) return { ok: false, message: tCommon("invalidInput") };
   const ctx = await ctxOf();
   const r = await runForm(PATH, async () => {
-    await updateShift(ctx, id.data, stoppedAt ? { stoppedAt } : {});
-    return t("toasts.shiftConfirmed");
+    await work(ctx);
+    return t(`toasts.${said}`);
   });
   if (r.ok) revalidate();
   return r;
+};
+
+/** The times that were changed on the member's own shift — nothing else is sent (`shift-dialog.tsx`). */
+export async function saveShiftAction(shiftId: string, change: ShiftChange): Promise<FormResult> {
+  const id = uuid.safeParse(shiftId);
+  const parsed = shiftChangeSchema.safeParse(change);
+  if (!id.success || !parsed.success) return { ok: false, message: (await getTranslations("common"))("invalidInput") };
+  return shiftForm("shiftSaved", (ctx) => changeShift(ctx, id.data, parsed.data));
+}
+
+/** "It's right": a shift the system closed, taken as it stands. */
+export async function confirmShiftAction(shiftId: string): Promise<FormResult> {
+  const id = uuid.safeParse(shiftId);
+  if (!id.success) return { ok: false, message: (await getTranslations("common"))("invalidInput") };
+  return shiftForm("shiftConfirmed", (ctx) => changeShift(ctx, id.data, {}));
+}
+
+export async function addShiftAction(input: {
+  day: string;
+  start: string;
+  end: string;
+  breaks: { start: string; end: string }[];
+}): Promise<FormResult> {
+  const parsed = newShiftSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: (await getTranslations("common"))("invalidInput") };
+  return shiftForm("shiftAdded", (ctx) => addShift(ctx, parsed.data));
+}
+
+export async function deleteShiftAction(shiftId: string): Promise<FormResult> {
+  const id = uuid.safeParse(shiftId);
+  if (!id.success) return { ok: false, message: (await getTranslations("common"))("invalidInput") };
+  return shiftForm("shiftDeleted", (ctx) => deleteShift(ctx, id.data));
 }
 
 /** Today's local date for the member (used by forms as the default). */

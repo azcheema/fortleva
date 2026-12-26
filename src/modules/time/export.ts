@@ -11,6 +11,7 @@ import { idsOnly, principalOf, type TimeCtx } from "./ctx";
 import { projectMoney, type MoneyLine } from "./money";
 import { projectRollup, type Range, type RollupLine } from "./rollup";
 import { settleMemberOnce } from "./settle";
+import { lacksBreak } from "./shift-times";
 import { breakSecondsOf } from "./worked";
 
 export { entriesCsv, rollupCsv, statementCsv } from "./export-csv";
@@ -384,7 +385,6 @@ export type WorkingTimeStatement = {
 };
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const FIVE_HOURS = 5 * 3600;
 
 /** "YYYY-MM" inside the product's year bounds (MIN_YEAR..MAX_YEAR — `monthContaining` would otherwise build an invalid date). */
 export const isMonth = (s: string | null | undefined): s is string =>
@@ -411,46 +411,38 @@ export async function workingTimeStatement(
       await requireAccess(tx, ctx.tenantId, ctx.actor, "time:view_team");
       await requireAccess(tx, ctx.tenantId, ctx.actor, "time:export");
     }
-    const [member, tenant, shifts, entries] = await Promise.all([
-      tx.member.findFirst({
-        where: { tenantId: ctx.tenantId, id: memberId },
-        select: { timezone: true, hoursPerDay: true, user: { select: { name: true } } },
-      }),
-      tx.tenant.findFirst({ where: { id: ctx.tenantId }, select: { name: true } }),
-      tx.shift.findMany({
-        where: {
-          tenantId: ctx.tenantId,
-          memberId,
-          deletedAt: null,
-          stoppedAt: { not: null },
-          localDate: { gte: dateColumn(from), lte: dateColumn(to) },
-        },
-        orderBy: { startedAt: "asc" },
-        select: {
-          id: true,
-          startedAt: true,
-          stoppedAt: true,
-          timezone: true,
-          localDate: true,
-          workedSeconds: true,
-          needsReview: true,
-          note: true,
-          breaks: { select: { startedAt: true, stoppedAt: true } },
-        },
-      }),
-      own
-        ? tx.timeEntry.findMany({
-            where: {
-              tenantId: ctx.tenantId,
-              memberId,
-              deletedAt: null,
-              stoppedAt: { not: null },
-              localDate: { gte: dateColumn(from), lte: dateColumn(to) },
-            },
-            select: { localDate: true, durationSeconds: true },
-          })
-        : Promise.resolve(null),
-    ]);
+    // In sequence on the transaction's one connection (AGENTS.md's
+    // `Promise.all` trap): this is the member's working-time record.
+    const finished = {
+      tenantId: ctx.tenantId,
+      memberId,
+      deletedAt: null,
+      stoppedAt: { not: null },
+      localDate: { gte: dateColumn(from), lte: dateColumn(to) },
+    };
+    const member = await tx.member.findFirst({
+      where: { tenantId: ctx.tenantId, id: memberId },
+      select: { timezone: true, hoursPerDay: true, user: { select: { name: true } } },
+    });
+    const tenant = await tx.tenant.findFirst({ where: { id: ctx.tenantId }, select: { name: true } });
+    const shifts = await tx.shift.findMany({
+      where: finished,
+      orderBy: { startedAt: "asc" },
+      select: {
+        id: true,
+        startedAt: true,
+        stoppedAt: true,
+        timezone: true,
+        localDate: true,
+        workedSeconds: true,
+        needsReview: true,
+        note: true,
+        breaks: { select: { startedAt: true, stoppedAt: true } },
+      },
+    });
+    const entries = own
+      ? await tx.timeEntry.findMany({ where: finished, select: { localDate: true, durationSeconds: true } })
+      : null;
     if (!member) fail("INVALID_INPUT", "unknown member");
 
     const trackedByDay = new Map<string, number>();
@@ -471,7 +463,7 @@ export async function workingTimeStatement(
         breakSeconds,
         workedSeconds: s.workedSeconds ?? Math.max(0, span - breakSeconds),
         provisional: s.needsReview,
-        noBreak: span > FIVE_HOURS && breakSeconds === 0,
+        noBreak: lacksBreak(span, breakSeconds),
         // A shift note is the member's own free text: it travels on the OWN statement only.
         // Another member's statement is start/end/break/worked (SECURITY.md §9.7.7 D1), nothing more.
         note: own ? s.note : null,

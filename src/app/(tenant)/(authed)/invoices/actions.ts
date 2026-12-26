@@ -11,6 +11,7 @@ import type { MemberActor } from "@/authz/authorize";
 import { enrolUrl } from "@/authz/redirects";
 import { isUuid } from "@/db/context";
 import { DomainError } from "@/lib/domain-error";
+import { errorTag } from "@/lib/error-tag";
 import { caution, runAction, runForm, type ActionResult, type FormResult } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
 import {
@@ -35,7 +36,7 @@ import {
   type DraftDetailsPatch,
   type LineInput,
 } from "@/modules/invoicing";
-import { ensureInvoicePdf, errorTag, invoicePdfUrl } from "@/modules/invoicing/pdf-store";
+import { ensureInvoicePdf, invoicePdfUrl } from "@/modules/invoicing/pdf-store";
 import { markInvoicePaid, markInvoiceSent, markInvoiceUnpaid, sendInvoice } from "@/modules/invoicing/send";
 
 /**

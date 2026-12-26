@@ -16,23 +16,23 @@ import { settleTenant } from "@/modules/time/settle";
 
 export async function runTimeSweep(
   now: Date = new Date(),
-): Promise<{ tenants: number; autoStoppedEntries: number; autoStoppedShifts: number }> {
+): Promise<{ tenants: number; autoStoppedEntries: number; autoStoppedShifts: number; failed: number }> {
   const tenantIds = await withPlatform(
     { type: "system", job: "time-sweep" },
     "list tenants with an open time entry or shift",
     async (tx) => {
-      const [entries, shifts] = await Promise.all([
-        tx.timeEntry.findMany({ where: { stoppedAt: null, deletedAt: null }, select: { tenantId: true }, distinct: ["tenantId"] }),
-        tx.shift.findMany({ where: { stoppedAt: null, deletedAt: null }, select: { tenantId: true }, distinct: ["tenantId"] }),
-      ]);
+      const open = { where: { stoppedAt: null, deletedAt: null }, select: { tenantId: true }, distinct: ["tenantId" as const] };
+      const entries = await tx.timeEntry.findMany(open);
+      const shifts = await tx.shift.findMany(open);
       return [...new Set([...entries, ...shifts].map((r) => r.tenantId))];
     },
   );
-  const out = { tenants: tenantIds.length, autoStoppedEntries: 0, autoStoppedShifts: 0 };
+  const out = { tenants: tenantIds.length, autoStoppedEntries: 0, autoStoppedShifts: 0, failed: 0 };
   for (const tenantId of tenantIds) {
     const r = await settleTenant(tenantId, now);
     out.autoStoppedEntries += r.autoStoppedEntries;
     out.autoStoppedShifts += r.autoStoppedShifts;
+    out.failed += r.failed;
   }
   return out;
 }

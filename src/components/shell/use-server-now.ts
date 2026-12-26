@@ -41,3 +41,22 @@ export function useServerNow(serverNow: string, live: boolean): number {
   }, [live]);
   return clock.now - clock.skew;
 }
+
+/**
+ * What time it is, for something OPENED on a page that may have been drawn hours
+ * ago: a dialog that refuses what lies later than now. The hook above measures
+ * the skew when it mounts, and there it would take the page's whole age for
+ * skew. This is the later of the server's instant and this computer's own
+ * clock; one that runs fast is put right by the server's answer.
+ *
+ * Only for what is never drawn on the server: its first render reads the clock.
+ * Judged to the minute, so it does not tick each second.
+ */
+export function useNow(serverNow: string): number {
+  const [now, setNow] = useState(() => Math.max(Date.parse(serverNow), Date.now()));
+  useEffect(() => {
+    const id = window.setInterval(() => setNow((shown) => Math.max(shown, Date.now())), 10_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}

@@ -5,6 +5,7 @@ import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
 import { localDateString } from "@/lib/duration";
+import { errorTag } from "@/lib/error-tag";
 import { newId } from "@/lib/ids";
 import { invoiceLocaleFor, isInvoiceLocale, type InvoiceLocale } from "@/modules/invoicing/print";
 import { synthesiseContactPrincipal } from "@/portal";
@@ -74,12 +75,6 @@ export type MakeReportInput = {
   readonly comingNext?: string | null;
 };
 
-/** What a log line may say about an error: its name and code, never its message. */
-export const errorTag = (e: unknown): string => {
-  if (!(e instanceof Error)) return typeof e;
-  const code = (e as { code?: unknown }).code;
-  return typeof code === "string" || typeof code === "number" ? `${e.name} (${code})` : e.name;
-};
 
 /** The team's text, as stored: trimmed, `\r\n` folded, at most MADE_REPORT_TEXT_MAX characters, null when empty. */
 export function cleanReportText(raw: unknown): string | null {

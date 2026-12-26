@@ -277,8 +277,14 @@ export function auditPage(): PageAudit {
   // --destructive probe) appends a 0x0 element and removes it in the
   // same synchronous turn, after the screenshot has already been taken.
 
-  /** The one solid --destructive fill the product allows is a confirm's "Yes". */
-  const inConfirm = (el: Element): boolean => el.closest('[role="group"]') !== null;
+  /**
+   * A solid --destructive fill is for the press that does it: a question's "Yes" or a
+   * dialog's last button. By their own marks: a `role="group"` is also a whole card
+   * (`<Place>`), a filter bar or a day of the calendar. (One stands in neither, under
+   * what a client wants changed in the portal; no stop opens it.)
+   */
+  const inConfirm = (el: Element): boolean =>
+    el.closest('[data-slot="inline-confirm"], [data-slot="dialog-footer"]') !== null;
 
   // MANDATE 1: a value that should read as text must not sit in a box.
   // Toggles are excluded on purpose — a checkbox IS its value, and the

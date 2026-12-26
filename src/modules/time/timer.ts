@@ -246,14 +246,14 @@ export async function getCurrentTimer(ctx: TimeCtx): Promise<CurrentTimer> {
   await settleMemberOnce(ctx.tenantId, ctx.actor.memberId);
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "time:track");
-    const [running, noticeRequired, { prefs }] = await Promise.all([
-      tx.timeEntry.findFirst({
-        where: { tenantId: ctx.tenantId, memberId: ctx.actor.memberId, stoppedAt: null, deletedAt: null },
-        select: entrySelect,
-      }),
-      noticeRequiredFor(tx, ctx.tenantId, ctx.actor.memberId), // the boolean, not the bodies
-      resolveZone(tx, ctx.tenantId, ctx.actor.memberId),
-    ]);
+    // In sequence on the transaction's one connection (AGENTS.md's
+    // `Promise.all` trap): this is read for the bar of every page.
+    const running = await tx.timeEntry.findFirst({
+      where: { tenantId: ctx.tenantId, memberId: ctx.actor.memberId, stoppedAt: null, deletedAt: null },
+      select: entrySelect,
+    });
+    const noticeRequired = await noticeRequiredFor(tx, ctx.tenantId, ctx.actor.memberId); // the boolean, not the bodies
+    const { prefs } = await resolveZone(tx, ctx.tenantId, ctx.actor.memberId);
     const serverNow = new Date();
     const elapsedSeconds = running ? secondsBetween(running.startedAt, serverNow) : 0;
     const nudge = running ? addHours(running.startedAt, prefs.time.nudgeHours) <= serverNow : false;

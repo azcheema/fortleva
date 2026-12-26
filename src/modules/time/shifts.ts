@@ -25,7 +25,8 @@ import { breakSecondsOf, workedSecondsOf } from "./worked";
  *  - NO LIVE PRESENCE: nothing here ever selects another member's open
  *    shift — team surfaces aggregate CLOSED rows only (listTeamShifts);
  *  - the staff-notice gate covers clockIn exactly as timer start;
- *  - the 14 h auto-stop is lazy + deterministic (settle.ts).
+ *  - the 14 h auto-stop is lazy + deterministic (settle.ts);
+ *  - putting one right afterwards, adding or deleting one: shift-edits.ts.
  */
 
 export type ShiftBreakRow = {
@@ -295,6 +296,8 @@ export type TeamDayTotal = {
   workedSeconds: number;
   breakSeconds: number;
   shifts: number;
+  /** Of those, the ones the system closed and their member has not confirmed. */
+  unconfirmed: number;
 };
 
 /**
@@ -323,6 +326,7 @@ export async function listTeamShiftTotals(
         startedAt: true,
         stoppedAt: true,
         workedSeconds: true,
+        needsReview: true,
         member: { select: { user: { select: { name: true } } } },
         breaks: { select: { startedAt: true, stoppedAt: true } },
       },
@@ -337,63 +341,16 @@ export async function listTeamShiftTotals(
         workedSeconds: 0,
         breakSeconds: 0,
         shifts: 0,
+        unconfirmed: 0,
       };
       t.workedSeconds += r.workedSeconds ?? 0;
       t.breakSeconds += breakSecondsOf(r.breaks, r.stoppedAt!);
       t.shifts += 1;
+      if (r.needsReview) t.unconfirmed += 1;
       totals.set(key, t);
     }
     return [...totals.values()].sort(
       (a, b) => a.memberName.localeCompare(b.memberName) || a.localDate.getTime() - b.localDate.getTime(),
     );
   });
-}
-
-/**
- * time:track (own) / time:edit_any (another member's) — correct a closed
- * shift's span (e.g. confirm a provisional auto-stop). The shrink guard
- * refuses a span that would orphan a break; workedSeconds is recomputed.
- */
-export async function updateShift(
-  ctx: TimeCtx,
-  shiftId: string,
-  patch: { startedAt?: Date; stoppedAt?: Date; note?: string | null },
-): Promise<ShiftRow> {
-  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
-    guarded(async () => {
-      const existing = await tx.shift.findFirst({
-        where: { tenantId: ctx.tenantId, id: shiftId, deletedAt: null },
-        select: shiftSelect,
-      });
-      if (!existing) fail("INVALID_INPUT", "unknown shift");
-      const forOther = existing!.memberId !== ctx.actor.memberId;
-      await requireAccess(tx, ctx.tenantId, ctx.actor, forOther ? "time:edit_any" : "time:track");
-      await lockMember(tx, ctx.tenantId, existing!.memberId);
-      const startedAt = patch.startedAt ? floorToSecond(patch.startedAt) : existing!.startedAt;
-      const stoppedAt = patch.stoppedAt ? floorToSecond(patch.stoppedAt) : existing!.stoppedAt;
-      if (stoppedAt && stoppedAt <= startedAt) fail("INVALID_DURATION", "end before start");
-      if (stoppedAt && secondsBetween(startedAt, stoppedAt) > 24 * 3600) fail("INVALID_DURATION", "over 24 h");
-      const workedSeconds = stoppedAt ? workedSecondsOf({ startedAt, stoppedAt }, existing!.breaks) : null;
-      const shift = await tx.shift.update({
-        where: { id: existing!.id },
-        data: {
-          startedAt,
-          stoppedAt,
-          workedSeconds,
-          localDate: localDateColumn(startedAt, existing!.timezone),
-          ...(patch.note !== undefined ? { note: patch.note?.trim() || null } : {}),
-          needsReview: false,
-          reviewReason: null,
-        },
-        select: shiftSelect,
-      });
-      await record(tx, {
-        action: forOther ? "shift.edited_by_other" : "shift.updated",
-        targetType: "Shift",
-        targetId: shift.id,
-        metadata: { fields: Object.keys(patch), ...(forOther ? { memberId: existing!.memberId } : {}) },
-      });
-      return shift;
-    }),
-  );
 }

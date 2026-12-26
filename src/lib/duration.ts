@@ -85,20 +85,32 @@ export function startOfLocalDay(isoDate: string, timeZone: string): Date {
 }
 
 /**
- * The instant a local wall-clock HOUR falls at, on a date, in a zone —
- * DST-safe on the day of a change, which "local midnight + N hours" is not:
- * on the last Sunday of October that put Stockholm's 08:00 at 07:00 local,
- * because the day is 25 hours long. Resolved like `startOfLocalDay`, by
- * probing the zone's offset at the instant itself. An hour that does not
- * exist that day (inside a spring-forward gap) resolves to the instant an
- * hour later on the wall clock; a doubled one (fall-back) to its second
- * occurrence.
+ * The instant a local wall-clock time ("08:05") falls at, on a date, in a
+ * zone — DST-safe on the day of a change, which "local midnight + N hours" is
+ * not: on the last Sunday of October that put Stockholm's 08:00 at 07:00
+ * local, because the day is 25 hours long. Resolved like `startOfLocalDay`,
+ * by probing the zone's offset at the instant itself. A time the clocks skip
+ * that day (spring) resolves to the instant an hour later on the wall clock,
+ * and one that comes twice (autumn) to its second occurrence — in Europe and
+ * east of it. West of Greenwich it is an hour earlier, and the first. Who needs
+ * to know of both asks for both (`readings` in `modules/time/shift-times.ts`).
  */
-export function localHourInstant(isoDate: string, hour: number, timeZone: string): Date {
-  const naive = Date.parse(`${isoDate}T${String(hour).padStart(2, "0")}:00:00.000Z`);
+export function localTimeInstant(isoDate: string, clock: string, timeZone: string): Date {
+  const naive = Date.parse(`${isoDate}T${clock}:00.000Z`);
   const first = naive - zoneOffsetMinutes(new Date(naive), timeZone) * 60_000;
   return new Date(naive - zoneOffsetMinutes(new Date(first), timeZone) * 60_000);
 }
+
+/** The same, for a whole hour. */
+export const localHourInstant = (isoDate: string, hour: number, timeZone: string): Date =>
+  localTimeInstant(isoDate, `${String(hour).padStart(2, "0")}:00`, timeZone);
+
+/** Back again: an instant on a zone's wall clock, "08:05" — as `<input type="time">` writes it. */
+export const localClock = (instant: Date, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(instant);
+
+/** A clock time as `<input type="time">` posts it. */
+export const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Offset of a zone at an instant, in minutes east of UTC. */
 export function zoneOffsetMinutes(instant: Date, timeZone: string): number {

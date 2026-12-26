@@ -6,6 +6,7 @@ import { deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
+import { errorTag } from "@/lib/error-tag";
 import { attachmentDisposition } from "@/lib/http-download";
 import { newId } from "@/lib/ids";
 import { getStorage } from "@/storage";
@@ -56,12 +57,6 @@ type Principal = { readonly type: "member"; readonly id: string } | { readonly t
 
 class LostRace extends Error {}
 
-/** What a log line may say about an error: its name and code, never its message. */
-export const errorTag = (e: unknown): string => {
-  if (!(e instanceof Error)) return typeof e;
-  const code = (e as { code?: unknown }).code;
-  return typeof code === "string" || typeof code === "number" ? `${e.name} (${code})` : e.name;
-};
 
 export type InvoicePdf = {
   readonly fileObjectId: string;
