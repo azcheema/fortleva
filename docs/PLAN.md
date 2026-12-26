@@ -35,7 +35,7 @@
 - **And to those:** nothing high or medium. One low and five nits, all TAKEN: four of the six places that delete a file nobody needs any more failed without a word; the mail to whoever runs Fortleva called a full storage a failure; and the words for it said "full" where only this one file had no room. The last look, once the slice stood on top of the finished 145, found nothing lost of either, and two sentences in the papers to put right, TAKEN.
 
 **Gates (slice 146)** — database tests on a private PostgreSQL 18: typecheck 0 · ESLint `src e2e` 0 · unit 250 files / 3 534 passed / 1 skipped · the whole database suite, 141 files / 2 393 tests, all but the two that fail only on this PC's server (the Windows collation; two splits at once) · three hundred and one faults put back by hand, each caught by a test · production build 0 · the browser: the whole suite, 377 passed, 6 skipped (no file storage here), all 424 pictures among them; the file tests again beside a stand-in for the storage: 39 passed; the new card looked at in both languages, light and dark, phone and desktop.
-- CI: read after the push.
+- CI: **run 52010606312 GREEN** on `1ac4ed8`: unit 250 files / 3 534 passed / 1 skipped, database 141 files / 2 393 passed, browser 378 passed, 5 skipped (no file storage in CI), none retried.
 
 **STATE, 2026-12-26: SLICE 145 IS BUILT — A FORGOTTEN CLOCK-OUT CAN BE PUT RIGHT ON ANY LATER DAY (founder order C117, the fourth slice of "nothing silent, nobody locked out"). NEXT = the rest of that step; its list is kept outside this repository, which is public.** No migration, no permission code; one audit action, `shift.created`. Commits and CI under "Gates (slice 145)" below.
 
