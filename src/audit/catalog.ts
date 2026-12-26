@@ -263,8 +263,12 @@ export const AUDIT_EVENTS = {
   // C79). `invoice.sent` (above) names the send's record and how it went,
   // never an address (they are on `invoice_delivery`); `invoice.paid` the day
   // and whether there is a note, never the note; `invoice.payment_undone` what
-  // was undone (C79 (h)). `invoice.pdf_downloaded` — a CLIENT's download from
-  // the portal, brokered and audited to the contact (`portal-writes.ts`).
+  // was undone (C79 (h)). Slice 140 (C116): a corrected copy paid with the
+  // payment its original holds names that invoice on `invoice.paid`
+  // (`paymentOf…`), and its undoing says `withOriginal`; a payment taken off
+  // an invoice credited since says `credited`. `invoice.pdf_downloaded` — a
+  // CLIENT's download from the portal, brokered and audited to the contact
+  // (`portal-writes.ts`).
   "invoice.payment_undone": TENANT,
   "invoice.pdf_downloaded": TENANT,
   // …and `invoice.send_attempted` — a send's RESERVATION, written and

@@ -260,6 +260,9 @@ describe("making a credit note's draft", () => {
       markSent: false,
       markPaid: false,
       markUnpaid: false,
+      // Slice 140: only a corrected copy counts another invoice's payment.
+      countPayment: false,
+      undoEarlier: false,
       // Slice 110: a credit note credits lines, never hours.
       addHours: false,
       returnHours: false,

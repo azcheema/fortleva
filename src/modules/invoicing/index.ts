@@ -73,6 +73,8 @@ export { issueInvoice, type IssueBlocker, type IssueCheck, type IssueCheckSeen, 
 // Phase 4 slice 108b — credit notes (founder decisions C76 (c), (f), C77).
 export { createCreditDraft, creditInFull, type CreditedInFull } from "./credit";
 export { type CreditNoteSummary } from "./credit-state";
+// Slice 140 — a corrected copy paid with its original's payment (founder decision C116).
+export { readShownPayment, shownPayment, type CountablePayment, type ShownPayment } from "./correction";
 export { type RateNets } from "./issue-check";
 export { type IssuedInvoice } from "./issued";
 // NOT the PDF store (`./pdf-store`): it reaches `@react-pdf/renderer`, an

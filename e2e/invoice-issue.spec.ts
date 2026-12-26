@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { auditPage } from "./audit";
 import { VIEWPORTS } from "./fixtures/stops";
+import { pageHears } from "./fixtures/keys";
 import { STORAGE_STATE, readyInvoicing, requireSeed, resetInvoiceDetails, setInvoiceSeries, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -28,6 +29,13 @@ import { STORAGE_STATE, readyInvoicing, requireSeed, resetInvoiceDetails, setInv
  *     listed, and the credit note's page: what it credits, why, minus signs.
  *     Part credits, the over-credit rule and the races are the dbtests'
  *     (`credit.dbtest.ts`).
+ *   - The copy, issued and marked paid, then credited with a copy of its own
+ *     (slice 140; C116): that one says the client has paid already, is issued
+ *     as paid with the same payment, and the two invoices name each other. The
+ *     money's side — the bookkeeping file, a copy that comes to more or less,
+ *     the ways back — is `correction.dbtest.ts`'s. Credited in its turn before
+ *     it is marked paid, that copy's own copy names the invoice the payment
+ *     stands on, whose page says how the money is moved.
  *
  * Runs before `invoices.spec.ts` (one worker, alphabetical), which resets the
  * company details afterwards; the issued invoice stays — it can never be
@@ -58,10 +66,27 @@ async function editInline(page: Page, scope: Locator, label: string, value: stri
   await answered;
 }
 
+/** Mark as unpaid, from the page's own menu; its question holds together at any width. */
+async function markUnpaid(page: Page, statusAfter: string): Promise<void> {
+  await page.getByRole("button", { name: "Payment actions" }).click();
+  await page.getByRole("menuitem", { name: "Mark as unpaid" }).click();
+  const question = page.getByRole("group").filter({ hasText: "Mark this invoice as unpaid?" });
+  await expect(question).toBeVisible();
+  // Longer than the line it is asked on: it wraps, and never widens the page.
+  const { overflow } = await page.evaluate(auditPage);
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+  await question.getByRole("button", { name: "Yes" }).click();
+  // The first: the one before it may still be on the screen.
+  await expect(toast(page, "Marked as unpaid.").first()).toBeVisible();
+  await expect(page.getByTestId("invoice-status")).toHaveText(statusAfter);
+}
+
 test.describe.serial("issuing an invoice", () => {
   test.use({ storageState: STORAGE_STATE, locale: "en-US" });
 
   let draftUrl = "";
+  let copyUrl = "";
+  let secondCopyUrl = "";
   let first = 0;
 
   test.beforeAll(async () => {
@@ -199,6 +224,7 @@ test.describe.serial("issuing an invoice", () => {
 
     // The corrected copy: a plain draft with the same line, ready to fix and issue.
     await page.waitForURL((url) => /\/invoices\/[0-9a-f-]{36}$/.test(url.pathname) && url.href !== draftUrl, { timeout: 15_000 });
+    copyUrl = page.url();
     await expect(page.getByRole("heading", { name: "Draft invoice", level: 1 })).toBeVisible();
     await expect(page.getByTestId("invoice-line")).toHaveCount(1);
     await expect(page.getByTestId("invoice-total")).toContainText("1,250.00");
@@ -229,6 +255,173 @@ test.describe.serial("issuing an invoice", () => {
     expect(audit.invisibleText).toEqual([]);
     expect(audit.overflow.offenders).toEqual([]);
     expect(audit.overflow.scrollWidth).toBeLessThanOrEqual(audit.overflow.clientWidth);
+  });
+
+  test("a paid invoice credited with a corrected copy (slice 140; C116): the copy is issued as paid with the same payment", async ({ page }) => {
+    // The copy made above corrects an invoice nobody had paid: nothing to count.
+    await page.goto(copyUrl);
+    await expect(page.getByTestId("invoice-corrects")).toHaveText(`Corrected copy of invoice ${first}.`);
+    await expect(page.getByTestId("invoice-payment-waits")).toHaveCount(0);
+    const issue = page.getByTestId("issue-dialog");
+    await page.getByTestId("issue-open").click();
+    await expect(issue.getByTestId("issue-confirm")).toBeVisible();
+    await expect(issue.getByTestId("issue-count-payment")).toHaveCount(0);
+    await issue.getByTestId("issue-confirm").click();
+    const paid = first + 2;
+    await expect(page.getByRole("heading", { name: `Invoice ${paid}`, level: 1 })).toBeVisible();
+    await page.getByTestId("paid-open").click();
+    await page.getByTestId("paid-dialog").getByTestId("paid-confirm").click();
+    await expect(toast(page, "Marked as paid.")).toBeVisible();
+    await expect(page.getByTestId("invoice-status")).toHaveText("Paid");
+
+    // Crediting it says what becomes of the money — with a copy, and without one.
+    await page.getByTestId("credit-open").click();
+    const credit = page.getByTestId("credit-dialog");
+    await expect(credit.getByTestId("credit-paid")).toContainText("The payment can be used for the corrected copy");
+    await credit.getByTestId("credit-copy").uncheck();
+    await expect(credit.getByTestId("credit-paid")).toContainText("Remember to pay back what you credit.");
+    await credit.getByTestId("credit-copy").check();
+    await credit.getByLabel("Reason").fill("The client's reference was missing");
+    await credit.getByTestId("credit-confirm").click();
+    await page.waitForURL((url) => /\/invoices\/[0-9a-f-]{36}$/.test(url.pathname) && url.href !== copyUrl, { timeout: 15_000 });
+
+    // Its copy knows the client has paid — counted unless someone says otherwise.
+    await expect(page.getByTestId("invoice-corrects")).toHaveText(`Corrected copy of invoice ${paid}.`);
+    await expect(page.getByTestId("invoice-payment-waits")).toContainText(`1,250.00 for invoice ${paid}`);
+    // Deleted, it takes the one place that payment could be used with it: the question says so.
+    await page.getByRole("button", { name: "Draft invoice actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete draft" }).click();
+    const gone = page.getByRole("group").filter({ hasText: "Delete this draft and its lines?" });
+    await expect(gone).toContainText(`The client's payment of invoice ${paid} can then no longer be used`);
+    await gone.getByRole("button", { name: "No" }).click();
+    await page.getByTestId("issue-open").click();
+    await expect(issue.getByTestId("issue-count-payment")).toBeChecked();
+    await issue.getByTestId("issue-confirm").click();
+    const last = paid + 2;
+    await expect(
+      toast(page, HAS_R2 ? `Invoice ${last} issued and marked as paid.` : `Invoice ${last} is issued and marked as paid. Its PDF couldn't be made yet.`),
+    ).toBeVisible();
+    await expect(page.getByTestId("invoice-status")).toHaveText("Paid");
+    await expect(page.getByTestId("invoice-paid-with")).toContainText(`With the payment of invoice ${paid}`);
+    await expect(page.getByTestId("invoice-payment-waits")).toHaveCount(0);
+
+    // The credited one names its copy and keeps the payment: it is taken off the copy first.
+    await page.goto(copyUrl);
+    await expect(page.getByTestId("invoice-status")).toHaveText("Credited");
+    await expect(page.getByTestId("invoice-corrected-by")).toHaveText(`Corrected by invoice ${last}.`);
+    await expect(page.getByTestId("invoice-payment-counts-for")).toHaveText(`Used for invoice ${last}, which corrects this one.`);
+    await expect(page.getByRole("button", { name: "Payment actions" })).toHaveCount(0);
+
+    // …and both hold together on a phone.
+    await page.setViewportSize(VIEWPORTS.mobile);
+    for (const next of [null, page.getByTestId("invoice-corrected-by").getByRole("link")]) {
+      if (next) {
+        await next.click();
+        await expect(page.getByRole("heading", { name: `Invoice ${last}`, level: 1 })).toBeVisible();
+      }
+      const audit = await page.evaluate(auditPage);
+      expect(audit.h1.count).toBe(1);
+      expect(audit.rawKeys).toEqual([]);
+      expect(audit.invisibleText).toEqual([]);
+      expect(audit.overflow.offenders).toEqual([]);
+      expect(audit.overflow.scrollWidth).toBeLessThanOrEqual(audit.overflow.clientWidth);
+    }
+
+    // The way back: off the copy first, then off the original, which stays credited.
+    await page.setViewportSize(VIEWPORTS.desktop);
+    await markUnpaid(page, "Issued");
+    await expect(page.getByTestId("invoice-payment-waits")).toContainText("That payment covers this invoice.");
+    // Sending it now would ask the client to pay again: the dialog says so.
+    await page.getByTestId("send-open").click();
+    const send = page.getByTestId("send-dialog");
+    await expect(send.getByTestId("send-paid-before")).toContainText(`The client's payment of invoice ${paid}`);
+    await send.getByRole("button", { name: "Cancel" }).click();
+    await expect(send).toHaveCount(0);
+    // Marked as paid again: that payment is what the dialog starts from, so it asks for no day.
+    await page.getByTestId("paid-open").click();
+    const pay = page.getByTestId("paid-dialog");
+    await expect(pay.getByTestId("paid-count-payment")).toBeChecked();
+    await expect(pay.getByTestId("paid-on")).toHaveCount(0);
+    await pay.getByTestId("paid-count-payment").uncheck();
+    await expect(pay.getByTestId("paid-on")).toBeVisible();
+    await pay.getByTestId("paid-count-payment").check();
+    await pay.getByTestId("paid-confirm").click();
+    await expect(toast(page, "Marked as paid.")).toBeVisible();
+    await expect(page.getByTestId("invoice-paid-with")).toContainText(`With the payment of invoice ${paid}`);
+    await markUnpaid(page, "Issued");
+    secondCopyUrl = page.url();
+    await page.goto(copyUrl);
+    await expect(page.getByTestId("invoice-payment-counts-for")).toHaveCount(0);
+  });
+
+  test("a payment two copies back (slice 140): the newest copy names it, and the invoice it stands on says how to move it", async ({ page }) => {
+    const paid = first + 2;
+    // The copy, not marked as paid, credited with a copy of its own.
+    await page.goto(secondCopyUrl);
+    await pageHears(page);
+    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await page.getByTestId("credit-open").click();
+    const credit = page.getByTestId("credit-dialog");
+    await credit.getByLabel("Reason").fill("The reference was still wrong");
+    await credit.getByTestId("credit-confirm").click();
+    await page.waitForURL((url) => /\/invoices\/[0-9a-f-]{36}$/.test(url.pathname) && url.href !== secondCopyUrl, { timeout: 15_000 });
+
+    // The first one keeps its payment, and sends to the newest copy for what to do with it.
+    const thirdCopyUrl = page.url();
+    const free = page.getByTestId("invoice-payment-free");
+    await page.goto(copyUrl);
+    await expect(free).toHaveText("The newest corrected copy is a draft. Once it's issued, its page says what to do with this payment.");
+    await free.getByRole("link", { name: "a draft" }).click();
+    await page.waitForURL(thirdCopyUrl);
+
+    // It can't be paid with that payment: nothing to tick as it is issued, and, once it is, the same caution where it is marked as paid.
+    const waits = page.getByTestId("invoice-payment-earlier");
+    await expect(waits).toContainText(
+      "That payment can't be used for this invoice. Unless you have paid it back, write in the note what the client has already paid: the PDF, the email and the client's portal all ask for the whole amount. Once this invoice is issued, this page says what to do with the payment.",
+    );
+    const way = `That payment can't be used for this invoice. Unless you have paid it back, mark invoice ${paid} as unpaid, then come back and mark this one as paid with today's date, not the day the money arrived. Otherwise the same payment is recorded twice.`;
+    await expect(page.getByTestId("invoice-payment-waits")).toHaveCount(0);
+    await page.getByTestId("issue-open").click();
+    const issue = page.getByTestId("issue-dialog");
+    await expect(issue.getByTestId("issue-confirm")).toBeVisible();
+    await expect(issue.getByTestId("issue-count-payment")).toHaveCount(0);
+    await issue.getByTestId("issue-confirm").click();
+    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await expect(waits).toContainText(way);
+    await page.getByTestId("paid-open").click();
+    const pay = page.getByTestId("paid-dialog");
+    await expect(pay.getByTestId("paid-earlier")).toContainText(way);
+    await expect(pay.getByTestId("paid-count-payment")).toHaveCount(0);
+    // The way there, from inside the dialog.
+    await pay.getByRole("link", { name: `invoice ${paid}` }).click();
+    await expect(page.getByRole("heading", { name: `Invoice ${paid}`, level: 1 })).toBeVisible();
+    // The second copy's credit note, then this one: two numbers on.
+    await expect(free).toHaveText(`The newest corrected copy is invoice ${paid + 4}. Its page says what to do with this payment.`);
+    await markUnpaid(page, "Credited");
+    await expect(page.getByRole("button", { name: "Payment actions" })).toHaveCount(0);
+    await expect(free).toHaveCount(0);
+    // Back on the newest copy, as it said: nothing stands behind it now, and the day it starts from is today's.
+    await page.goto(thirdCopyUrl);
+    await pageHears(page);
+    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await expect(waits).toHaveCount(0);
+    await page.getByTestId("paid-open").click();
+    await expect(pay.getByTestId("paid-on")).toHaveValue(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date()));
+    await expect(pay.getByTestId("paid-earlier")).toHaveCount(0);
+    await pay.getByTestId("paid-confirm").click();
+    await expect(page.getByTestId("invoice-status")).toHaveText("Paid");
+
+    // Credited without a copy: its payment is free, and no other page says how it is moved.
+    await page.getByTestId("credit-open").click();
+    await credit.getByTestId("credit-copy").uncheck();
+    await credit.getByLabel("Reason").fill("The work was called off");
+    await credit.getByTestId("credit-confirm").click();
+    await page.waitForURL((url) => /\/invoices\/[0-9a-f-]{36}$/.test(url.pathname) && url.href !== thirdCopyUrl, { timeout: 15_000 });
+    await page.goto(thirdCopyUrl);
+    await expect(page.getByTestId("invoice-status")).toHaveText("Credited");
+    await expect(free).toHaveText(
+      "If this money now pays for another invoice, issue that one first. Then mark this one as unpaid, and the other one as paid with today's date, not the day the money arrived. Otherwise the same payment is recorded twice.",
+    );
   });
 
   test("the issued invoice holds together on a phone (the visual walk's audit, on this page)", async ({ page }) => {

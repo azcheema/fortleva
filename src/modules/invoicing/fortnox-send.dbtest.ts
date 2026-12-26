@@ -9,11 +9,13 @@ import { AuthzError } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { defaultFakeCompany, fakeCompanyTenantIdFor, fakeConsent, readFakeCompany, removeFakeCompany, setFakeCompany } from "@/integrations/fortnox/fake";
 import { DomainError } from "@/lib/domain-error";
+import { todayIn } from "@/lib/due-date";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
 import { resetLocalLimiter } from "@/ratelimit";
 import { LocalDiskTransport, setStorage } from "@/storage";
 
 import { createExport, exportFile, makeFortnoxFile, readBookkeeping, updateBookkeepingSettings } from "./bookkeeping";
+import { creditInFull } from "./credit";
 import { addLine, createDraft, updateLine } from "./drafts";
 import { beginFortnoxConnect, completeFortnoxConnect, disconnectFortnox } from "./fortnox-connection";
 import { sendToFortnox } from "./fortnox-send";
@@ -22,6 +24,7 @@ import { LIST_COLUMNS, LIST_EVENTS, type ListWords } from "./invoice-list";
 import { issueInvoice } from "./issue";
 import { orgDigitsOf } from "./org-digits";
 import { ensureInvoicePdf } from "./pdf-store";
+import { markInvoicePaid } from "./send";
 import { updateCompanyDetails, updatePaymentDetails } from "./seller";
 import { setFirstInvoiceNumber } from "./series";
 import { VAT_PROFILES } from "./vat";
@@ -46,7 +49,10 @@ import { VAT_PROFILES } from "./vat";
  *   - a refusal stops the line in order, BROKEN once, restored when it goes;
  *     no financial year; a PDF attached on a later run, and a PDF owed past a
  *     day reported without flapping;
- *   - a stop only a person mends is left alone; a disconnect sends nothing.
+ *   - a stop only a person mends is left alone; a disconnect sends nothing;
+ *   - the CASH method's night, in a workspace of its own (slice 140): the
+ *     payments, what a corrected copy differs by, and a night whose rows book
+ *     nothing.
  *
  * Not here: the year end's Fortnox file (a year end needs invoices dated in
  * an ended year — `year-end.dbtest.ts` plants them, CI only).
@@ -184,8 +190,8 @@ async function connect(): Promise<void> {
   if (done.outcome !== "CONNECTED" && done.outcome !== "RECONNECTED") throw new Error(`connect: ${done.outcome}`);
 }
 
-beforeAll(async () => {
-  setStorage(new LocalDiskTransport(storageDir));
+/** A workspace connected to a fake Fortnox company of its own, its books kept by this method — what the helpers above then speak to. */
+async function openWorkspace(method: "INVOICE" | "CASH"): Promise<void> {
   f = await setupTenant("fnxs");
   clientId = randomUUID();
   await f.platform.client.create({
@@ -204,20 +210,14 @@ beforeAll(async () => {
   });
   await updatePaymentDetails(owner(), { bankgiro: "5050-1055" });
   await setFirstInvoiceNumber(owner(), "6001");
-  await updateBookkeepingSettings(owner(), { method: "INVOICE" });
+  await updateBookkeepingSettings(owner(), { method });
   companyTenantId = fakeCompanyTenantIdFor(f.tenantId);
   removeFakeCompany(companyTenantId);
   await connect();
-}, 240_000);
+}
 
-beforeEach(() => {
-  resetLocalLimiter();
-});
-
-afterAll(async () => {
-  setStorage(null);
+async function dropWorkspace(): Promise<void> {
   removeFakeCompany(companyTenantId ?? "");
-  rmSync(storageDir, { recursive: true, force: true });
   if (!f) return;
   await f.deleteInvoices();
   // Slice 114c: a stop now tells the owners — inbox rows RESTRICT the tenant.
@@ -227,6 +227,21 @@ afterAll(async () => {
   await f.platform.tenantPreference.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.tenantKey.deleteMany({ where: { tenantId: f.tenantId } });
   await f.cleanup();
+}
+
+beforeAll(async () => {
+  setStorage(new LocalDiskTransport(storageDir));
+  await openWorkspace("INVOICE");
+}, 240_000);
+
+beforeEach(() => {
+  resetLocalLimiter();
+});
+
+afterAll(async () => {
+  setStorage(null);
+  rmSync(storageDir, { recursive: true, force: true });
+  await dropWorkspace();
 }, 240_000);
 
 describe("whose books an entry belongs in", () => {
@@ -631,5 +646,77 @@ describe("what only a person mends", () => {
     // Disconnected: nothing is sent at all.
     await disconnectFortnox(owner());
     expect(await night()).toMatchObject({ skipped: "none" });
+  });
+});
+
+describe("the cash method's night (slice 140)", () => {
+  // A workspace of its own: the method is fixed by the first file.
+  let first: { f: Fixture; clientId: string; companyTenantId: string };
+  beforeAll(async () => {
+    first = { f, clientId, companyTenantId };
+    await openWorkspace("CASH");
+  }, 240_000);
+  afterAll(async () => {
+    if (f !== first.f) await dropWorkspace();
+    ({ f, clientId, companyTenantId } = first);
+  }, 240_000);
+
+  it("sends the payments and what a corrected copy differs by — and nothing for a row that books nothing", async () => {
+    const T = todayIn("Europe/Stockholm", new Date());
+    const paid = async (price: string): Promise<string> => {
+      const id = await issued(price);
+      await markInvoicePaid(admin(), id, { paidOn: T, note: null });
+      return id;
+    };
+    /** Credited in full, and its corrected copy at `price` issued as paid with the same payment. */
+    const corrected = async (id: string, price: string): Promise<string> => {
+      const { copyId } = await creditInFull(admin(), id, { reason: "Wrong reference", correctedCopy: true });
+      const line = await f.platform.invoiceLine.findFirstOrThrow({ where: { invoiceId: copyId! } });
+      await updateLine(manager(), copyId!, line.id, { unitPrice: price });
+      await issueInvoice(admin(), copyId!, { payWithOriginal: true });
+      await ensureInvoicePdf(admin(), copyId!);
+      return copyId!;
+    };
+    /** Tonight's file: what it holds, and what of it is a voucher in Fortnox. */
+    const tonight = async () => {
+      expect((await readBookkeeping(admin())).fortnox).toMatchObject({ status: "ACTIVE", waiting: 0 });
+      await openNight();
+      const run = await night();
+      const file = await f.platform.invoiceExport.findFirstOrThrow({ where: { tenantId: f.tenantId }, orderBy: { number: "desc" } });
+      const entries = await f.platform.invoiceExportEntry.findMany({ where: { exportId: file.id }, orderBy: { position: "asc" } });
+      return { run, rows: entries.map((e) => [e.event, e.invoiceId, e.voucher !== null]), sent: (await deliveriesOf(file.id)).map((d) => [d.entry.invoiceId, d.state, d.fortnoxNumber]) };
+    };
+    const willSend = async () => (await readBookkeeping(admin())).fortnox?.tonight;
+
+    const a = await paid("1000");
+    const b = await paid("500");
+    expect(await willSend()).toBe(2);
+    const one = await tonight();
+    expect(one.run).toMatchObject({ skipped: null, booked: 2, attached: 2, files: 1, stopped: null });
+    expect(one.sent).toEqual([[a, "DONE", 1], [b, "DONE", 2]]);
+
+    // Paid with the same money: a file that books nothing — made, nothing sent, the night closed.
+    const same = await corrected(a, "1000");
+    expect(await willSend()).toBe(0);
+    const two = await tonight();
+    expect(two.run).toMatchObject({ skipped: null, booked: 0, attached: 0, files: 1, stopped: null });
+    expect(two.rows.map((r) => [r[0], r[2]]).sort()).toEqual([["CREDIT_NOTED", false], ["PAYMENT", false]]);
+    expect(two.rows.find((r) => r[0] === "PAYMENT")![1]).toBe(same);
+    expect(two.sent).toEqual([]);
+    expect(await night()).toMatchObject({ skipped: null, booked: 0, files: 0 });
+
+    // …and one that comes to less: only what is paid back.
+    const lower = await corrected(b, "400");
+    expect(await willSend()).toBe(1);
+    const three = await tonight();
+    expect(three.run).toMatchObject({ skipped: null, booked: 1, attached: 1, files: 1, stopped: null });
+    expect(three.sent).toEqual([[lower, "DONE", 3]]);
+    const books = readFakeCompany(companyTenantId)!;
+    expect(books.vouchers).toHaveLength(3);
+    expect(books.vouchers?.[2]?.rows.map((r) => [String(r.account), r.debit, r.credit])).toEqual([
+      ["1930", "0", "125.00"],
+      ["3001", "100.00", "0"],
+      ["2611", "25.00", "0"],
+    ]);
   });
 });

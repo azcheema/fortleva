@@ -17,6 +17,7 @@ import { resolvePortalModuleGates } from "@/portal";
 import { readPreferences } from "@/preferences/service";
 import { getStorage } from "@/storage";
 
+import { holdOriginal, readCountablePayment, readIssuedCopy, stillShown, type CountablePayment, type ShownPayment } from "./correction";
 import { readCreditedTotal } from "./credit-state";
 import { guarded } from "./db-errors";
 import type { InvoicingCtx } from "./drafts";
@@ -70,6 +71,12 @@ import { textOrNull } from "./seller-fields";
  * reversal (C79 (h)). Each: the gates, the invoice locked, the write, the audit
  * row, one transaction (AGENTS.md); the database holds every rule again
  * (`invoice_guard`, `invoice_delivery_guard`, migration 20261010120000).
+ *
+ * A CORRECTED COPY may be marked paid WITH the payment its original holds
+ * (slice 140, C116; `correction.ts`): alone, when it covers the copy, or with
+ * the rest that has now arrived. While it is, that payment cannot be taken off
+ * the original; otherwise a payment marked by mistake can be, even after the
+ * invoice was credited (INVOICE_PAYMENT_COUNTED says which).
  */
 
 /** Addresses one send may go to (C79 (e): the billing email and up to two more). */
@@ -134,13 +141,29 @@ async function openInvoice(
 async function lockInvoice(
   tx: TenantDb,
   invoiceId: string,
-): Promise<{ readonly status: string; readonly kind: string; readonly sentAt: Date | null; readonly paidOn: Date | null; readonly issueDate: Date | null }> {
-  const rows = await tx.$queryRaw<{ status: string; kind: string; sent_at: Date | null; paid_on: Date | null; issue_date: Date | null }[]>`
-    SELECT status::text AS status, kind::text AS kind, sent_at, paid_on, issue_date
+): Promise<{
+  readonly status: string;
+  readonly kind: string;
+  readonly sentAt: Date | null;
+  readonly paidOn: Date | null;
+  readonly paidWithOriginal: boolean;
+  readonly issueDate: Date | null;
+}> {
+  const rows = await tx.$queryRaw<
+    { status: string; kind: string; sent_at: Date | null; paid_on: Date | null; paid_with_original: boolean; issue_date: Date | null }[]
+  >`
+    SELECT status::text AS status, kind::text AS kind, sent_at, paid_on, paid_with_original, issue_date
       FROM invoice WHERE id = ${invoiceId} FOR UPDATE`;
   const row = rows[0];
   if (!row) return deny("NOT_FOUND");
-  return { status: row.status, kind: row.kind, sentAt: row.sent_at, paidOn: row.paid_on, issueDate: row.issue_date };
+  return {
+    status: row.status,
+    kind: row.kind,
+    sentAt: row.sent_at,
+    paidOn: row.paid_on,
+    paidWithOriginal: row.paid_with_original,
+    issueDate: row.issue_date,
+  };
 }
 
 /** The audit action that RESERVES a send's place in the budget, before any mail goes. */
@@ -488,27 +511,48 @@ const daysBetween = (a: string, b: string): number =>
  * `invoice:record_payment` — "Mark as paid…" (C79 (d)): an unpaid INVOICE paid,
  * on the day the money arrived — not after today in the workspace's zone, not
  * more than a year before the invoice's date — with the agency's own note.
+ *
+ * `withOriginal` (slice 140, C116): a corrected copy, paid with the payment of
+ * the invoice it corrects. When that payment covers what there is to pay of
+ * the copy, nothing more came in and the day given is not used: the copy is
+ * paid on the day it was covered (`coveredOn`) — its own date, mostly, which
+ * is the day the books carry any difference on. Otherwise the day is when the
+ * REST arrived. It carries what the member was SHOWN (`ShownPayment`) — that
+ * day, or null where the rest's was asked for, what is to be paid back and what
+ * is left to pay — and what no longer holds is refused: a credit note issued on
+ * the copy since the page was read would otherwise turn "the rest came in on
+ * the 20th" into "nothing more came in", and that money would be in no book
+ * (the security review's 1), or leave the client owed money nobody was told of.
  */
 export async function markInvoicePaid(
   ctx: InvoicingCtx,
   invoiceId: string,
-  input: { readonly paidOn: unknown; readonly note: unknown },
+  input: { readonly paidOn: unknown; readonly note: unknown; readonly withOriginal?: ShownPayment | null },
   now: Date = new Date(),
 ): Promise<void> {
-  const paidOn = parseDay(input.paidOn);
+  const asked = parseDay(input.paidOn);
   const note = input.note === undefined || input.note === null ? null : textOrNull(input.note, PAYMENT_NOTE_MAX);
+  const withOriginal = input.withOriginal ?? null;
   await guarded(() =>
     withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
       const clientId = await openInvoice(tx, ctx, invoiceId, "invoice:record_payment");
+      if (withOriginal) await holdOriginal(tx, invoiceId);
       const locked = await lockInvoice(tx, invoiceId);
       if (locked.kind !== "INVOICE" || (locked.status !== "ISSUED" && locked.status !== "SENT")) return fail("INVOICE_NOT_PAYABLE");
+      let counted: CountablePayment | null = null;
+      if (withOriginal) {
+        const copy = await readIssuedCopy(tx, invoiceId);
+        counted = copy ? await readCountablePayment(tx, copy) : null;
+        if (counted === null || !stillShown(counted, withOriginal)) return fail("INVOICE_PAYMENT_NOT_COUNTABLE");
+      }
+      const paidOn = counted?.coveredOn ?? asked;
       const today = todayIn((await readPreferences(tx, ctx.tenantId)).timezone, now);
       if (paidOn > today || (locked.issueDate !== null && daysBetween(paidOn, isoDay(locked.issueDate)) > 366)) {
         return fail("INVOICE_PAID_ON");
       }
       await tx.invoice.update({
         where: { id: invoiceId },
-        data: { status: "PAID", paidOn: new Date(`${paidOn}T00:00:00Z`) },
+        data: { status: "PAID", paidOn: new Date(`${paidOn}T00:00:00Z`), ...(counted ? { paidWithOriginal: true } : {}) },
         select: { id: true },
       });
       // The note on its own class-A row, AFTER the move: its guard admits it
@@ -524,7 +568,11 @@ export async function markInvoicePaid(
         targetType: "Invoice",
         targetId: invoiceId,
         // The day and whether there is a note — never the note (it is the agency's).
-        metadata: { paidOn, noted: note !== null },
+        metadata: {
+          paidOn,
+          noted: note !== null,
+          ...(counted ? { paymentOfInvoiceId: counted.invoiceId, paymentOfNumber: counted.displayNumber } : {}),
+        },
       });
     }),
   );
@@ -534,26 +582,46 @@ export async function markInvoicePaid(
  * `invoice:record_payment` — "Mark as unpaid" (C79 (h)): a paid INVOICE back to
  * SENT (or ISSUED, never sent), its day and note cleared — audited with what
  * was undone, the only trace of it once the row forgets.
+ *
+ * One CREDITED since (slice 140, C116) gives its payment up too — a mark made
+ * by mistake and found late would otherwise stand in the books for good — but
+ * stays credited: nothing leads out of that, and it is never paid again. Not
+ * while a corrected copy is paid with that payment: that one is marked unpaid
+ * first (the guard holds the same).
  */
 export async function markInvoiceUnpaid(ctx: InvoicingCtx, invoiceId: string): Promise<void> {
   await guarded(() =>
     withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
       await openInvoice(tx, ctx, invoiceId, "invoice:record_payment");
       const locked = await lockInvoice(tx, invoiceId);
-      if (locked.kind !== "INVOICE" || locked.status !== "PAID") return fail("INVOICE_NOT_PAID");
+      const credited = locked.status === "CREDITED";
+      if (locked.kind !== "INVOICE" || locked.paidOn === null || (locked.status !== "PAID" && !credited)) return fail("INVOICE_NOT_PAID");
+      if ((await tx.invoice.count({ where: { correctsInvoiceId: invoiceId, paidWithOriginal: true } })) > 0) {
+        return fail("INVOICE_PAYMENT_COUNTED");
+      }
       // Whether there was a note, read under the lock: the move below takes it
       // away — the invoice's own guard deletes it with the payment.
       const noted = (await tx.invoicePaymentNote.count({ where: { invoiceId } })) > 0;
       await tx.invoice.update({
         where: { id: invoiceId },
-        data: { status: locked.sentAt !== null ? "SENT" : "ISSUED", paidOn: null },
+        data: {
+          ...(credited ? {} : { status: locked.sentAt !== null ? "SENT" : "ISSUED" }),
+          paidOn: null,
+          // Whose payment it was goes with it.
+          paidWithOriginal: false,
+        },
         select: { id: true },
       });
       await record(tx, {
         action: "invoice.payment_undone",
         targetType: "Invoice",
         targetId: invoiceId,
-        metadata: { paidOn: locked.paidOn ? isoDay(locked.paidOn) : null, noted },
+        metadata: {
+          paidOn: isoDay(locked.paidOn),
+          noted,
+          ...(credited ? { credited } : {}),
+          ...(locked.paidWithOriginal ? { withOriginal: true } : {}),
+        },
       });
     }),
   );

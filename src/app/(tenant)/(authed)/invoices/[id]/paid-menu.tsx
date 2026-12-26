@@ -17,8 +17,11 @@ import { DOWNLOAD_PDF_ID, focusWhenRendered } from "./issue-dialog";
  * takes the payment's day and note away and the client's portal says unpaid
  * again, so it earns the danger weight and asks first (a confirm on any other
  * tone never renders — AGENTS.md). Audited with what was undone.
+ *
+ * On an invoice CREDITED since (slice 140, C116) the question says what is
+ * different: it stays credited, and is never marked paid again.
  */
-export function PaidMenu({ invoiceId, label }: { invoiceId: string; label: string }) {
+export function PaidMenu({ invoiceId, label, credited }: { invoiceId: string; label: string; credited: boolean }) {
   const t = useTranslations("invoices.payment");
   const reach = useReach();
   const [, start] = useTransition();
@@ -31,7 +34,7 @@ export function PaidMenu({ invoiceId, label }: { invoiceId: string; label: strin
           label: t("undo"),
           icon: Undo2Icon,
           tone: "danger",
-          confirm: t("undoConfirm"),
+          confirm: credited ? t("undoConfirmCredited") : t("undoConfirm"),
           onSelect: () =>
             start(async () => {
               const r = await reach(() => markInvoiceUnpaidAction(invoiceId));

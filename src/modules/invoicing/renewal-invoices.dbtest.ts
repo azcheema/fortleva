@@ -170,6 +170,9 @@ describe("the database's one system path for invoices", () => {
     expect(await said(drafting((tx) => renewalDraft(tx, { note: "Pay to 123-4567" })))).toContain("carries nothing but");
     expect(await said(drafting((tx) => renewalDraft(tx, { ourReference: "Someone" })))).toContain("carries nothing but");
     expect(await said(drafting((tx) => renewalDraft(tx, { includeHours: true })))).toContain("carries nothing but");
+    // Slice 140: it corrects no invoice, and is paid with nobody's payment.
+    expect(await said(drafting((tx) => renewalDraft(tx, { correctsInvoiceId: randomUUID() })))).toContain("carries nothing but");
+    expect(await said(drafting((tx) => renewalDraft(tx, { paidWithOriginal: true })))).toContain("carries nothing but");
     expect(await said(drafting((tx) => renewalDraft(tx, { clientId: gone })))).toContain("an active client");
     expect(await said(drafting((tx) => renewalDraft(tx, { periodStart: midnight("2031-01-01"), periodEnd: midnight("2031-01-31") })))).toBe("ok");
   });

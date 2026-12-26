@@ -1768,6 +1768,7 @@ model Invoice {
   projectId         String?       @map("project_id")
   kind              InvoiceKind   @default(INVOICE)
   creditsInvoiceId  String?       @map("credits_invoice_id") // CREDIT_NOTE → the invoice it credits
+  correctsInvoiceId String?       @map("corrects_invoice_id") // slice 140: a corrected copy → the invoice it was made from; set as it is made, never changed
   status            InvoiceStatus @default(DRAFT)
   seriesId          String?       @map("series_id") // set at issue (slice 108)
   number            Int? // allocated at issue BY THE GUARD; NULL while DRAFT
@@ -1817,6 +1818,12 @@ model Invoice {
   payLinkUrl        String?       @map("pay_link_url")
   sentAt            DateTime?     @map("sent_at") @db.Timestamptz(6)
   paidOn            DateTime?     @map("paid_on") @db.Date
+  // Slice 140 (C116): this corrected copy is paid WITH the payment the invoice
+  // it corrects still holds (that one is CREDITED and keeps its `paidOn`): the
+  // cash method's file then books only what differs. Said with the move to
+  // PAID, taken back with it (the guard). Internal, as `correctsInvoiceId` is —
+  // both on `PORTAL_NEVER_SELECTED` (this row is class B).
+  paidWithOriginal  Boolean       @default(false) @map("paid_with_original")
   // Slice 110b (C80 (d), C81) — THE TIME BREAKDOWN page on the PDF. The tick
   // is a draft field (an INVOICE's only — CHECK), off by default; the page is
   // WRITTEN BY THE DATABASE as the invoice leaves DRAFT
@@ -1846,6 +1853,8 @@ model Invoice {
   project     Project?       @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict)
   credits     Invoice?       @relation("InvoiceCredits", fields: [tenantId, clientId, creditsInvoiceId], references: [tenantId, clientId, id], onDelete: NoAction, onUpdate: NoAction)
   creditNotes Invoice[]      @relation("InvoiceCredits")
+  corrects    Invoice?       @relation("InvoiceCorrections", fields: [tenantId, clientId, correctsInvoiceId], references: [tenantId, clientId, id], onDelete: NoAction, onUpdate: NoAction)
+  correctedBy Invoice?       @relation("InvoiceCorrections")
   lines       InvoiceLine[]
   deliveries  InvoiceDelivery[]
   paymentNote InvoicePaymentNote?
@@ -1858,6 +1867,7 @@ model Invoice {
   @@unique([tenantId, clientId, id]) // the line's FK: its client is its invoice's
   @@unique([tenantId, seriesId, number]) // the gap-free series' backstop (slice 108)
   @@unique([tenantId, pdfFileId]) // one PDF belongs to one invoice
+  @@unique([tenantId, clientId, correctsInvoiceId]) // one corrected copy per invoice (slice 140)
   @@index([tenantId, clientId, status])
   @@index([tenantId, status, createdAt])
   @@index([tenantId, projectId])
@@ -2034,6 +2044,7 @@ model InvoiceExportEntry {
   bookedOn  DateTime           @map("booked_on") @db.Date // the voucher's date
   voucher   Json? // { text, rows: [{ account, amount }] } as booked; NULL — nothing to book
   detail    Json // the list's frozen facts (amounts as booked, deductions, remark)
+  paidWithOriginal Boolean     @default(false) @map("paid_with_original") // slice 140: a PAYMENT booked as the difference between a corrected copy and the invoice it corrects
   createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
   tenant   Tenant                 @relation(fields: [tenantId], references: [id])

@@ -8,6 +8,10 @@ import { cn } from "@/lib/utils";
  * truncating a chip or a button and requires both locales to pass at the
  * longest Swedish string; at 390px "Visa arkiverade" + "Ny klient" alone
  * is most of the line.
+ *
+ * From `md` up the actions keep their own width — never more than the page's:
+ * a `<RowActions>` question asked here is longer than the line, and wraps
+ * (slice 140; it ran off the right edge, taking the page with it).
  */
 export function PageHeader({
   title,
@@ -41,7 +45,7 @@ export function PageHeader({
         {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? (
-        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:shrink-0">{actions}</div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:max-w-full md:shrink-0">{actions}</div>
       ) : null}
     </div>
   );

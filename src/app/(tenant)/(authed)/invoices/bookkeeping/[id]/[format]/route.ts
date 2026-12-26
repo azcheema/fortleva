@@ -36,7 +36,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     invoice: t("invoice"),
     creditNote: t("creditNote"),
     treatments: Object.fromEntries(VAT_PROFILES.map((p) => [p, t(`treatments.${p}`)])) as ListWords["treatments"],
-    remark: (r) => (r.day !== undefined && r.file !== undefined ? t(`remarks.${r.kind}`, { day: day(r.day), file: r.file }) : t(`remarks.${r.kind}`, { day: "", file: 0 })),
+    remark: (r) => t(`remarks.${r.kind}`, { day: r.day === undefined ? "" : day(r.day), file: r.file ?? 0, number: r.number ?? "" }),
   };
   try {
     const file = await exportFile({ tenantId: membership.tenantId, actor }, id, format, words);

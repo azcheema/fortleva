@@ -258,6 +258,28 @@ export default async function BookkeepingPageRoute({ searchParams }: { searchPar
                   {t("yearEnd.leftOut", { count: l.count, orgNr: l.orgNr })}
                 </p>
               ))}
+              {yearEnd.paidBefore.map((c) => (
+                // Slice 140: the sale is in the books already, as that payment.
+                // `open`: the invoice's own page says what to do with it.
+                // Otherwise that page has nothing to say, so none is promised.
+                <div key={c.number} data-testid="year-end-paid-before" data-open={c.open}>
+                  <Callout tone="caution">
+                    {t.rich(c.open ? "yearEnd.paidBefore" : "yearEnd.paidBeforeClosed", {
+                      number: c.number,
+                      paidNumber: c.paidNumber,
+                      day: day(c.paidOn),
+                      link: (text) => (
+                        <Link
+                          href={`/invoices/${c.invoiceId}`}
+                          className="rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        >
+                          {text}
+                        </Link>
+                      ),
+                    })}
+                  </Callout>
+                </div>
+              ))}
               {yearEnd.count === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("yearEnd.none", { day: day(yearEnd.date) })}</p>
               ) : (

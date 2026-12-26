@@ -17,7 +17,9 @@ import { describe, expect, it } from "vitest";
  * A reviewer then reads only the marked hunks.
  *
  * Slice 114c (migration 20261021090000) re-creates `integration_connection_guard`
- * the same way, its hunks marked "114c" — the second block below.
+ * the same way, its hunks marked "114c" — the second block below. Slice 140
+ * (migration 20261225150000) re-creates `invoice_guard` and
+ * `invoice_export_entry_guard`, its hunks marked "140" — the third.
  */
 
 const MIGRATIONS = join(__dirname, "..", "..", "..", "prisma", "migrations");
@@ -64,9 +66,32 @@ const REPLACED_114C: readonly Replaced[] = [
   },
 ];
 
+/** Slice 140: a corrected copy paid with its original's payment — the invoice's guard and a file's entry guard. */
+const REPLACED_140: readonly Replaced[] = [
+  {
+    fn: "invoice_guard",
+    from: "20261018090000_renewal_invoices",
+    removed: [
+      "mutable constant text[] := ARRAY['status', 'updated_at', 'pdf_file_id', 'sent_at', 'paid_on'];",
+      "IS DISTINCT FROM jsonb_build_object('kind', 'INVOICE', 'status', 'DRAFT', 'origin', 'RENEWAL', 'include_hours', false) THEN",
+      "OR (OLD.status = 'PAID' AND NEW.status IN ('SENT', 'ISSUED'))) THEN",
+    ],
+  },
+  {
+    fn: "invoice_export_entry_guard",
+    from: "20261020090000_fortnox_send",
+    removed: [
+      "SELECT i.kind, i.status, i.issue_date, i.paid_on, i.seller_snapshot ->> 'orgNr' AS seller_org",
+      "SELECT x.booked_on, x.voucher",
+      "IF booked_count <> 1 OR last_paid.booked_on IS NOT DISTINCT FROM doc.paid_on THEN",
+    ],
+  },
+];
+
 const MIGRATIONS_UNDER_TEST: readonly { readonly migration: string; readonly marker: string; readonly replaced: readonly Replaced[] }[] = [
   { migration: "20261020090000_fortnox_send", marker: "114b", replaced: REPLACED_114B },
   { migration: "20261021090000_fortnox_people", marker: "114c", replaced: REPLACED_114C },
+  { migration: "20261225150000_corrected_copy_payment", marker: "140", replaced: REPLACED_140 },
 ];
 
 /** A function's lines, from its CREATE to its closing `$fn$;`, whitespace normalised, blank lines dropped. */
@@ -120,7 +145,7 @@ function hunks(a: readonly string[], b: readonly string[]): Hunk[] {
   return out;
 }
 
-describe("the guards slices 114b and 114c re-create", () => {
+describe("the guards slices 114b, 114c and 140 re-create", () => {
   for (const { migration, marker, replaced } of MIGRATIONS_UNDER_TEST) {
     for (const { fn, from, removed } of replaced) {
       it(`${migration} — ${fn}: every change from ${from} is in a hunk marked ${marker}, and only the listed old lines are gone`, () => {

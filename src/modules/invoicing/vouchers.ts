@@ -16,7 +16,9 @@ import type { VatProfile } from "./vat";
  * THE CASH METHOD (C82 (e)) — each PAYMENT on the day it arrived, the same
  * voucher with the BANK (1930) debited, for the invoice LESS every credit note
  * of it issued on or before that day (document by document, each with its own
- * VAT and kronor); a payment undone is its booked voucher negated.
+ * VAT and kronor); a payment undone is its booked voucher negated. A CORRECTED
+ * COPY paid with its original's payment books only what differs from it — most
+ * often nothing (`paymentDifference`; slice 140).
  *
  * A credit note's voucher (invoice method) is its invoice's with every sign
  * reversed. In kronor:
@@ -96,7 +98,7 @@ export function bookedAmounts(inv: BookableInvoice): BookedAmounts {
   return total(groups);
 }
 
-/** An invoice less its credit notes, rate by rate, each document's own figures (the cash method's payment). */
+/** An invoice less its credit notes, rate by rate, each document's own figures (the cash method's payment) — or a corrected copy less its original. */
 export function lessCredits(invoice: BookedAmounts, credits: readonly BookedAmounts[]): BookedAmounts {
   const map = new Map<bigint, { net: Minor; vat: Minor; netSek: Minor; vatSek: Minor }>();
   for (const g of invoice.groups) map.set(g.rate, { net: g.net, vat: g.vat, netSek: g.netSek, vatSek: g.vatSek });
@@ -159,6 +161,45 @@ export function paymentVoucher(
   if (inv.kind !== "INVOICE") throw new Error("vouchers: only an invoice is paid");
   const rows = rowsFor(s.bank, amounts, inv.vatProfile, s, 1n);
   return voucherOf(paidOn, voucherText("Inbetalning faktura", inv.displayNumber, inv.clientName), rows);
+}
+
+/**
+ * A CORRECTED COPY PAID WITH ITS ORIGINAL'S PAYMENT (slice 140; C116). The
+ * client's money is in the books already, as the original's payment, so this
+ * books only WHAT DIFFERS: the copy (less the credit notes its own mark
+ * deducts) minus the original, each side by its own VAT treatment, rows to one
+ * account merged. The same amounts book nothing (null); a lower copy takes the
+ * rest back out of the bank, for what is paid back; a higher one brings in what
+ * was paid on top.
+ *
+ * BOTH sides in kronor at the rates that payment was booked at (`at`: the
+ * original's — or, when it was itself paid with an earlier one's, that one's).
+ * It is one sum of money, and it came in once: a copy issued on a day with
+ * another rate changes nothing in the bank, and VAT taken off again leaves
+ * nothing behind.
+ */
+export function paymentDifference(
+  copy: BookableInvoice,
+  credits: readonly BookableInvoice[],
+  original: BookableInvoice,
+  at: BookableInvoice,
+  paidOn: string,
+  s: BookkeepingSettings,
+): { readonly amounts: BookedAmounts; readonly voucher: SieVoucher | null } {
+  if (copy.kind !== "INVOICE" || original.kind !== "INVOICE") throw new Error("vouchers: only an invoice is paid");
+  if (copy.currency !== original.currency || copy.currency !== at.currency) throw new Error("vouchers: a payment counted in another currency");
+  const amountsOf = (inv: BookableInvoice) => bookedAmounts({ ...inv, bookRate: at.bookRate, vatRate: at.vatRate });
+  const now = lessCredits(amountsOf(copy), credits.map(amountsOf));
+  const before = amountsOf(original);
+  const byAccount = new Map<string, Minor>();
+  for (const r of [...rowsFor(s.bank, now, copy.vatProfile, s, 1n), ...rowsFor(s.bank, before, original.vatProfile, s, -1n)]) {
+    byAccount.set(r.account, (byAccount.get(r.account) ?? 0n) + r.amount);
+  }
+  const rows = [...byAccount.entries()].filter(([, amount]) => amount !== 0n).map(([account, amount]) => ({ account, amount }));
+  return {
+    amounts: lessCredits(now, [before]),
+    voucher: voucherOf(paidOn, voucherText("Rättelse betald faktura", copy.displayNumber, copy.clientName), rows),
+  };
 }
 
 /**

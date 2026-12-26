@@ -160,6 +160,9 @@ const DBTEST_PREFIXES = [
   // `setupTenant("cntr")`.
   "cntr-",
   "copy-",
+  // Slice 140, a corrected copy paid with its original's payment —
+  // `src/modules/invoicing/correction.dbtest.ts`, `setupTenant("copypay")`.
+  "copypay-",
   // Phase 3 slice 77, a contact's last sign-in — `src/clients/contact-sign-ins.dbtest.ts`,
   // `setupTenant("csign")`.
   "csign-",

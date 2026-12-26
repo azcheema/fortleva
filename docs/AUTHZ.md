@@ -91,7 +91,7 @@ Seeding column: **C** = CEO (owner-equivalent), **M** = Manager, **A** = Admin, 
 | `invoice:edit` | invoicing | Edit draft invoices | C M A | scoped | v1 |
 | `invoice:issue` | invoicing | Issue: allocate gap-free number from `InvoiceSeries` — irreversible (§10.2) | C A | scoped | v1 |
 | `invoice:send` | invoicing | Send an issued invoice | C A | scoped | v1 |
-| `invoice:record_payment` | invoicing | Register payment / mark paid | C A | scoped | v1 |
+| `invoice:record_payment` | invoicing | Register payment / mark paid *(slice 140, C116: also taking a payment off an invoice credited since, and — with `invoice:issue` — issuing a corrected copy as paid with the payment its original already has)* | C A | scoped | v1 |
 | `invoice:credit` | invoicing | Issue a credit note (never delete issued invoices) | C A | scoped | v1 |
 | `invoice:delete` | invoicing | Delete **draft** invoices only | C A | scoped | v1 |
 | `invoice:manage_series` | invoicing | Configure `InvoiceSeries` (legal numbering config) ✦ | C | — | v1 |

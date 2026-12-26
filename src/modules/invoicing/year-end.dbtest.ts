@@ -10,9 +10,11 @@ import { todayIn } from "@/lib/due-date";
 import { addDays } from "@/lib/week";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
 
+import { financialYearEndOf } from "./bookkeeping-accounts";
 import { bookYearEnd, createExport, exportFile, readBookkeeping, readNewestYearEnd, readYearEndReminder, updateBookkeepingSettings } from "./bookkeeping";
+import { readEarlierPayments } from "./correction";
 import { createCreditDraft, creditInFull } from "./credit";
-import { addLine, createDraft, removeLine, updateLine } from "./drafts";
+import { addLine, createDraft, getInvoice, removeLine, updateLine } from "./drafts";
 import { LIST_COLUMNS, LIST_EVENTS, type ListWords } from "./invoice-list";
 import { issueInvoice } from "./issue";
 import { markInvoicePaid, markInvoiceUnpaid } from "./send";
@@ -207,6 +209,10 @@ describe.skipIf(!superuser)("the cash method's year end, in time (CI only — a 
   let E: string; // the year end: the last day of the month before last
   const ids: Record<string, string> = {};
   const credits: Record<string, string> = {};
+  type Moved = { first: string; newest: string; all: string[] };
+  let movedBefore: Moved; // its payment moved before the year end is booked
+  let movedInYear: Moved; // …too, its copies issued in the year as well
+  let movedAfter: Moved; // …and after
 
   beforeAll(async () => {
     f = await setupTenant("bkye");
@@ -296,6 +302,112 @@ describe.skipIf(!superuser)("the cash method's year end, in time (CI only — a 
     expect((await readBookkeeping(admin())).yearEnd?.waiting).toBe(0);
   });
 
+  /** An invoice paid in the year, credited in full, and its corrected copy issued unpaid — both dated `on`; the copy at `price`. */
+  async function correctedOn(paid: string, on: string, price = paid): Promise<{ original: string; copy: string }> {
+    const original = await issuedOn(paid, addDays(E, -20));
+    await markInvoicePaid(admin(), original, { paidOn: addDays(E, -10), note: null });
+    const made = await creditInFull(admin(), original, { reason: "Wrong reference", correctedCopy: true });
+    await plant(made.creditNoteId, on, on);
+    const line = await f.platform.invoiceLine.findFirstOrThrow({ where: { invoiceId: made.copyId! } });
+    await updateLine(admin(), made.copyId!, line.id, { unitPrice: price });
+    await issueInvoice(admin(), made.copyId!);
+    await plant(made.copyId!, on);
+    return { original, copy: made.copyId! };
+  }
+  const numberOf = async (id: string) => (await f.platform.invoice.findUniqueOrThrow({ where: { id } })).displayNumber!;
+
+  it("lists a corrected copy unpaid that day, naming the payment behind it — and not one paid with that payment, on its own date (slice 140)", async () => {
+    const before = addDays(E, -5);
+    const { original, copy } = await correctedOn("300", before);
+    await createExport(admin());
+    // Issued without the payment: unpaid on the day, like any other — and said to be in the books already.
+    const listed = (await readBookkeeping(admin())).yearEnd;
+    expect(listed).toMatchObject({ count: 6, totalSek: "6125.00", waiting: 0 });
+    expect(listed?.paidBefore).toEqual([{ invoiceId: copy, number: await numberOf(copy), paidNumber: await numberOf(original), paidOn: addDays(E, -10), open: true }]);
+    // Marked with it — on its own date, in the year, whatever day was sent.
+    await markInvoicePaid(admin(), copy, { paidOn: T, note: null, withOriginal: { coveredOn: before, over: "0.00", left: "0.00" } });
+    expect(day((await f.platform.invoice.findUniqueOrThrow({ where: { id: copy } })).paidOn)).toBe(before);
+    expect((await readBookkeeping(admin())).yearEnd).toMatchObject({ waiting: 1 });
+    const file = await createExport(admin());
+    expect((await entriesOf(file.id)).map((e) => [e.event, e.invoiceId === copy, day(e.bookedOn), e.paidWithOriginal, e.voucher])).toEqual([["PAYMENT", true, before, true, null]]);
+    expect((await readBookkeeping(admin())).yearEnd).toMatchObject({ count: 5, totalSek: "5750.00", waiting: 0, paidBefore: [] });
+  });
+
+  it("pays a corrected copy on the day a credit note brought it down to what was paid, not on its own (slice 140)", async () => {
+    // 250.00 paid; the copy 375.00 on E − 8, less 125.00 credited on E − 4.
+    const { original, copy } = await correctedOn("200", addDays(E, -8), "300");
+    const asked = (await getInvoice(admin(), copy)).corrects?.payment;
+    expect(asked).toMatchObject({ covers: false, coveredOn: null, left: 12_500n });
+    const part = await partCreditOn(copy, "100", addDays(E, -4));
+    expect((await getInvoice(admin(), copy)).corrects?.payment).toMatchObject({ covers: true, coveredOn: addDays(E, -4), over: 0n });
+    await markInvoicePaid(admin(), copy, { paidOn: T, note: null, withOriginal: { coveredOn: addDays(E, -4), over: "0.00", left: "0.00" } });
+    const mine = (await entriesOf((await createExport(admin())).id)).filter((e) => e.invoiceId === copy);
+    expect(mine.map((e) => [e.event, day(e.bookedOn), e.voucher, (e.detail as { relates: string[] }).relates])).toEqual([
+      ["PAYMENT", addDays(E, -4), null, [await numberOf(original), await numberOf(part)]],
+    ]);
+    expect((await readBookkeeping(admin())).yearEnd).toMatchObject({ count: 5, totalSek: "5750.00", waiting: 0 });
+    // …and one left unpaid, for the year end to book: its original paid 125.00.
+    ids["M"] = (await correctedOn("100", addDays(E, -6))).copy;
+    await createExport(admin());
+    const asOf = async () => (await readBookkeeping(admin())).yearEnd;
+    expect(await asOf()).toMatchObject({ count: 6, totalSek: "5875.00", waiting: 0, paidBefore: [{ invoiceId: ids["M"]!, number: await numberOf(ids["M"]!), open: true }] });
+    // Paid since, in the new year: unpaid on the day all the same, and its own page has nothing left to say.
+    await markInvoicePaid(admin(), ids["M"]!, { paidOn: addDays(E, 1), note: null });
+    expect(await asOf()).toMatchObject({ count: 6, totalSek: "5875.00", paidBefore: [{ invoiceId: ids["M"]!, open: false }] });
+    await markInvoiceUnpaid(admin(), ids["M"]!);
+    expect(await asOf()).toMatchObject({ count: 6, totalSek: "5875.00", waiting: 0, paidBefore: [{ invoiceId: ids["M"]!, open: true }] });
+  });
+
+  /** An invoice paid in the year, credited with a copy, and that one credited with a copy of its own — whose page names the payment. All of it since the year ended, or dated `on`. */
+  async function paidTwoBack(price: string, on?: string): Promise<Moved> {
+    const first = await issuedOn(price, addDays(E, -20));
+    await markInvoicePaid(admin(), first, { paidOn: addDays(E, -10), note: null });
+    const all = [first];
+    for (const reason of ["Wrong reference", "Still the wrong one"]) {
+      const made = await creditInFull(admin(), all.at(-1)!, { reason, correctedCopy: true });
+      if (on) await plant(made.creditNoteId, on, on);
+      await issueInvoice(admin(), made.copyId!);
+      if (on) await plant(made.copyId!, on);
+      all.push(made.creditNoteId, made.copyId!);
+    }
+    const newest = all.at(-1)!;
+    expect((await getInvoice(admin(), newest)).corrects?.earlier).toMatchObject({ invoiceId: first, paidOn: addDays(E, -10), over: 0n, left: 0n });
+    return { first, newest, all };
+  }
+  /** What the files hold of these invoices' sales: in the year that ended on E, and since. */
+  async function salesOf(invoiceIds: string[]): Promise<{ year: number; since: number }> {
+    const entries = await f.platform.invoiceExportEntry.findMany({ where: { tenantId: f.tenantId, invoiceId: { in: invoiceIds } } });
+    const sum = (inYear: boolean) =>
+      entries
+        .filter((e) => day(e.bookedOn)! <= E === inYear)
+        .flatMap((e) => rowsOf(e.voucher))
+        .reduce((n, r) => (r.startsWith("3001 ") ? n - Number(r.slice(5)) : n), 0);
+    return { year: sum(true), since: sum(false) };
+  }
+
+  it("a payment moved to another invoice with today's date while its year end isn't booked: the year end has the sale instead (slice 140)", async () => {
+    movedBefore = await paidTwoBack("40");
+    movedInYear = await paidTwoBack("40", addDays(E, -6));
+    movedAfter = await paidTwoBack("40");
+    await createExport(admin());
+    for (const m of [movedBefore, movedInYear]) expect(await salesOf(m.all)).toEqual({ year: 40, since: 0 });
+    // Of the newest copies only the one issued in the year was unpaid on its last day: booked as such beside that payment, its sale would be in it twice.
+    const asOf = async () => (await readBookkeeping(admin())).yearEnd;
+    const m = { invoiceId: ids["M"]! };
+    expect(await asOf()).toMatchObject({ count: 7, totalSek: "5925.00", waiting: 0, paidBefore: [m, { invoiceId: movedInYear.newest, paidOn: addDays(E, -10), open: true }] });
+    // The way the newest copy's page gives: off the one it stands on, then this one paid today.
+    for (const { first, newest } of [movedBefore, movedInYear]) {
+      await markInvoiceUnpaid(admin(), first);
+      await markInvoicePaid(admin(), newest, { paidOn: T, note: null });
+    }
+    expect(await asOf()).toMatchObject({ waiting: 2, paidBefore: [m] });
+    await createExport(admin());
+    // The payments are out of the year; the new ones wait for a file of their own year.
+    for (const { all } of [movedBefore, movedInYear]) expect(await salesOf(all)).toEqual({ year: 0, since: 0 });
+    // The year end has each sale instead, once: the first of the one, credited only after it, and the newest of the other, with nothing left to say of it.
+    expect(await asOf()).toMatchObject({ count: 8, totalSek: "5975.00", waiting: 0, paidBefore: [m] });
+  });
+
   it("refuses, in the database, a year end for an invoice paid by then", async () => {
     const yeRows = ["1510 1250.00", "3001 -1000.00", "2611 -250.00"];
     expect(await refusedBy(inFreshFile(E, (tx, x) => rawEntry(tx, x, ids["B"]!, "YEAR_END", E, E, yeRows)), "INVOICE_EXPORT_ENTRY_GUARD")).toBe(true);
@@ -304,10 +416,10 @@ describe.skipIf(!superuser)("the cash method's year end, in time (CI only — a 
   });
 
   it("books the year end: a voucher per unpaid invoice on its last day, to receivables, less the credits by then — once", async () => {
-    expect(await outcome(bookYearEnd(manager(), { yearEnd: E, count: 5, totalSek: "5750.00" }))).toBe("FORBIDDEN");
-    expect(await outcome(bookYearEnd(admin(), { yearEnd: E, count: 4, totalSek: "5750.00" }))).toBe("INVOICE_YEAR_END_CHANGED");
-    const booked = await bookYearEnd(admin(), { yearEnd: E, count: 5, totalSek: "5750.00" });
-    expect(booked.count).toBe(5);
+    expect(await outcome(bookYearEnd(manager(), { yearEnd: E, count: 8, totalSek: "5975.00" }))).toBe("FORBIDDEN");
+    expect(await outcome(bookYearEnd(admin(), { yearEnd: E, count: 7, totalSek: "5975.00" }))).toBe("INVOICE_YEAR_END_CHANGED");
+    const booked = await bookYearEnd(admin(), { yearEnd: E, count: 8, totalSek: "5975.00" });
+    expect(booked.count).toBe(8);
     const file = await f.platform.invoiceExport.findUniqueOrThrow({ where: { id: booked.id } });
     expect(day(file.yearEnd)).toBe(E);
     const entries = await entriesOf(booked.id);
@@ -338,6 +450,19 @@ describe.skipIf(!superuser)("the cash method's year end, in time (CI only — a 
     await f.platform.invoice.delete({ where: { id: draft } });
   });
 
+  it("a corrected copy counted after the year end is booked: withdrawn with its payment, which books nothing (slice 140)", async () => {
+    const copy = ids["M"]!;
+    const on = addDays(E, -6);
+    expect((await getInvoice(admin(), copy)).corrects?.payment).toMatchObject({ covers: true, coveredOn: on });
+    await markInvoicePaid(admin(), copy, { paidOn: T, note: null, withOriginal: { coveredOn: on, over: "0.00", left: "0.00" } });
+    expect((await readBookkeeping(admin())).next?.intoBookedYear).toBe(E);
+    const m = (await entriesOf((await createExport(admin())).id)).filter((e) => e.invoiceId === copy);
+    expect(m.map((e) => [e.event, day(e.bookedOn), e.paidWithOriginal, e.voucher === null ? null : rowsOf(e.voucher)])).toEqual([
+      ["YEAR_END_UNDONE", E, false, negate(["1510 125.00", "3001 -100.00", "2611 -25.00"])],
+      ["PAYMENT", on, true, null],
+    ]);
+  });
+
   it("a late payment before the reversal is filed: withdrawn with its payment, in one file — and never reversed", async () => {
     await markInvoicePaid(admin(), ids["G"]!, { paidOn: addDays(E, -2), note: null });
     expect((await readBookkeeping(admin())).next?.intoBookedYear).toBe(E);
@@ -358,7 +483,7 @@ describe.skipIf(!superuser)("the cash method's year end, in time (CI only — a 
     const made = await createExport(admin());
     const entries = await entriesOf(made.id);
     const reversed = entries.filter((e) => e.event === "YEAR_END_REVERSED");
-    expect(reversed.map((e) => e.invoiceId).sort()).toEqual([ids["A"]!, ids["C"]!, ids["D"]!, ids["K"]!].sort());
+    expect(reversed.map((e) => e.invoiceId).sort()).toEqual([ids["A"]!, ids["C"]!, ids["D"]!, ids["K"]!, movedBefore.first, movedInYear.newest].sort());
     expect(reversed.every((e) => day(e.bookedOn) === addDays(E, 1) && day(e.yearEnd) === E)).toBe(true);
     expect(rowsOf(reversed.find((e) => e.invoiceId === ids["D"])!.voucher)).toEqual(negate(["1510 750.00", "3001 -600.00", "2611 -150.00"]));
     const paidAfter = entries.find((e) => e.invoiceId === ids["C"] && e.event === "PAYMENT");
@@ -411,5 +536,41 @@ describe.skipIf(!superuser)("the cash method's year end, in time (CI only — a 
     expect(day(h.find((e) => e.event === "PAYMENT_UNDONE")!.bookedOn)).toBe(E);
     expect(day(h.find((e) => e.event === "PAYMENT")!.bookedOn)).toBe(addDays(E, -8));
     expect(await outcome(createExport(admin()))).toBe("INVOICE_EXPORT_EMPTY");
+  });
+
+  it("a corrected copy's mark taken back after its year is closed: undone by nothing, as it was booked (slice 140)", async () => {
+    await markInvoiceUnpaid(admin(), ids["M"]!);
+    expect((await readBookkeeping(admin())).next).toMatchObject({ count: 1, intoBookedYear: null });
+    const made = await createExport(admin());
+    expect((await entriesOf(made.id)).map((e) => [e.event, e.invoiceId === ids["M"], e.voucher])).toEqual([["PAYMENT_UNDONE", true, null]]);
+  });
+
+  it("a payment moved to another invoice with today's date after its year is closed: the sale stays there, once (slice 140)", async () => {
+    // Moved before the year end was booked: that one has the sale, taken back the day after — as the payment took its place.
+    for (const { all } of [movedBefore, movedInYear]) expect(await salesOf(all)).toEqual({ year: 40, since: 0 });
+    // Moved after it: out and in again since, both in this year.
+    expect(await salesOf(movedAfter.all)).toEqual({ year: 40, since: 0 });
+    await markInvoiceUnpaid(admin(), movedAfter.first);
+    // Not filed yet. Seen from after the NEXT year end, the newest copy still
+    // unpaid: that file would come after it, so the year would hold the payment
+    // beside the invoice its end books as unpaid. The mark is gone, so the books
+    // are asked — and the copy's page has nothing to say of it (`open`).
+    const nextEnd = financialYearEndOf(addDays(E, 1), (Number(E.slice(5, 7)) % 12) + 1);
+    const seen = (await readBookkeeping(admin(), { now: new Date(`${addDays(nextEnd, 5)}T12:00:00Z`) })).yearEnd;
+    expect(seen).toMatchObject({ date: nextEnd, waiting: 0 });
+    expect(seen?.paidBefore.find((p) => p.invoiceId === movedAfter.newest)).toMatchObject({ paidNumber: await numberOf(movedAfter.first), paidOn: addDays(E, -10), open: false });
+    const behind = (inBooksOn?: string) => asAdmin(async (tx) => (await readEarlierPayments(tx, [movedAfter.newest], { inBooksOn })).get(movedAfter.newest)?.paidOn ?? null);
+    expect([await behind(), await behind(nextEnd)]).toEqual([null, addDays(E, -10)]);
+    await markInvoicePaid(admin(), movedAfter.newest, { paidOn: T, note: null });
+    expect((await readBookkeeping(admin())).next).toMatchObject({ count: 2, intoBookedYear: null });
+    const made = await createExport(admin());
+    const madeOn = day((await f.platform.invoiceExport.findUniqueOrThrow({ where: { id: made.id } })).madeOn);
+    expect((await entriesOf(made.id)).map((e) => [e.event, e.invoiceId, day(e.bookedOn)]).sort()).toEqual([
+      ["PAYMENT", movedAfter.newest, T],
+      ["PAYMENT_UNDONE", movedAfter.first, madeOn],
+    ]);
+    expect(await salesOf(movedAfter.all)).toEqual({ year: 40, since: 0 });
+    // Filed in time: the next year end finds nothing of it. The closed year keeps it.
+    expect([await behind(nextEnd), await behind(E)]).toEqual([null, addDays(E, -10)]);
   });
 });

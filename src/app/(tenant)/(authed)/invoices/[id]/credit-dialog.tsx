@@ -39,6 +39,11 @@ const RADIO =
  *     the invoice has been credited yet.
  *   - "Part of it" — a credit-note DRAFT with every line opens, to lower or
  *     remove what is not credited and then issue.
+ * On a PAID invoice it says what becomes of the money (slice 140, C116): the
+ * payment can count for the corrected copy — the copy's page says how — and
+ * without one, what is credited is to be paid back. The confirm button is
+ * described by it: it stands between the last choice and the buttons, where
+ * someone tabbing would never hear it.
  * Busy is plain state, never a transition (AGENTS.md: an action that
  * revalidates keeps a transition pending through the whole re-render). A
  * refusal is toasted and the dialog stays open with what was typed.
@@ -48,6 +53,7 @@ export function CreditDialog({
   displayNumber,
   partlyCredited,
   canCopy,
+  paidOn,
 }: {
   invoiceId: string;
   displayNumber: string;
@@ -55,6 +61,8 @@ export function CreditDialog({
   partlyCredited: boolean;
   /** The member may create invoices — the corrected copy is a new draft (`invoice:create`). */
   canCopy: boolean;
+  /** The day the client paid it, as printed — null while it is unpaid. */
+  paidOn: string | null;
 }) {
   const t = useTranslations("invoices.credit");
   const tCommon = useTranslations("common");
@@ -70,6 +78,7 @@ export function CreditDialog({
   const [copy, setCopy] = useState(canCopy);
   const whole = scope === "whole" && !partlyCredited;
   const reasonId = `${ids}-reason`;
+  const paidId = `${ids}-paid`;
 
   const submit = async () => {
     setBusy(true);
@@ -175,11 +184,22 @@ export function CreditDialog({
               </span>
             </label>
           </fieldset>
+          {paidOn !== null ? (
+            <p id={paidId} className="text-sm text-muted-foreground" data-testid="credit-paid">
+              {whole && canCopy && copy ? t("paidWithCopy", { day: paidOn }) : t("paidNoCopy", { day: paidOn })}
+            </p>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={busy}>
               {tCommon("cancel")}
             </Button>
-            <Button type="submit" size="sm" disabled={busy || !reason.trim()} data-testid="credit-confirm">
+            <Button
+              type="submit"
+              size="sm"
+              disabled={busy || !reason.trim()}
+              aria-describedby={paidOn !== null ? paidId : undefined}
+              data-testid="credit-confirm"
+            >
               {busy ? <Pending label={tCommon("loading")} /> : whole ? t("confirmWhole") : t("confirmPart")}
             </Button>
           </DialogFooter>

@@ -18,6 +18,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { NativeCheckbox } from "@/components/ui/native-checkbox";
 
 import { useFailureText } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
@@ -88,12 +89,18 @@ const CLIENT_BLOCKERS: ReadonlySet<IssueBlocker> = new Set(["clientAddress", "cl
  * revalidates stays pending until the whole page has re-rendered (AGENTS.md).
  * A failure is toasted and the dialog stays open — never a revert-looking
  * close; a success closes it and the page re-renders as the issued invoice.
+ *
+ * A CORRECTED COPY the client has already paid for (slice 140, C116) carries
+ * one box, ticked: count that payment, and this invoice is paid as it is
+ * issued. Ticked, because asking the client for the same money again is the
+ * worse mistake; the exception — the money was paid back — is in its hint.
  */
 export function IssueDialog({
   invoiceId,
   clientId,
   total,
   check,
+  alreadyPaid,
   payLink,
   hasFactor,
   enrolHref,
@@ -103,6 +110,12 @@ export function IssueDialog({
   /** The total, formatted in the invoice's currency. */
   total: string;
   check: IssueDialogCheck;
+  /**
+   * Slice 140: the payment of the invoice this one corrects, when it covers
+   * this one and the member may record payments — already worded; `rest` is
+   * what was paid beyond this one's total. Null: nothing to count.
+   */
+  alreadyPaid: { readonly number: string; readonly amount: string; readonly day: string; readonly rest: string | null } | null;
   /**
    * Slice 109 (C79 (c), (g)): the draft's Pay now link, shown IN FULL — where
    * the client's money would go — and, when there is one, the issuer's code
@@ -120,6 +133,7 @@ export function IssueDialog({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
+  const [countPayment, setCountPayment] = useState(true);
   const codeId = `issue-code-${invoiceId}`;
   const needsCode = payLink !== null;
   // Issued: the trigger is gone from the re-rendered page, so focus goes to
@@ -139,7 +153,8 @@ export function IssueDialog({
   const issue = async () => {
     setBusy(true);
     try {
-      const r = await issueInvoiceAction(invoiceId, check.fingerprint, needsCode ? code : undefined);
+      const paid = alreadyPaid !== null && countPayment;
+      const r = await issueInvoiceAction(invoiceId, check.fingerprint, needsCode ? code : undefined, paid);
       if (!r.ok) {
         toast.error(r.message);
         // A code is spent or wrong once checked: type the next one. One
@@ -165,8 +180,12 @@ export function IssueDialog({
       open={open}
       onOpenChange={(next) => {
         if (busy) return;
-        // Each opening starts without a code (one typed before is spent or stale).
-        if (next) setCode("");
+        // Each opening starts without a code (one typed before is spent or
+        // stale), and with a payment already made counted.
+        if (next) {
+          setCode("");
+          setCountPayment(true);
+        }
         setOpen(next);
       }}
     >
@@ -256,6 +275,28 @@ export function IssueDialog({
               </dd>
             </dl>
             <p className="text-muted-foreground">{t("language", { language: check.language })}</p>
+            {alreadyPaid ? (
+              <label className="flex items-start gap-2 text-sm">
+                <NativeCheckbox
+                  className="mt-0.5"
+                  checked={countPayment}
+                  onChange={(ev) => setCountPayment(ev.target.checked)}
+                  data-testid="issue-count-payment"
+                />
+                <span className="flex min-w-0 flex-col">
+                  <span>{t("alreadyPaid", { number: alreadyPaid.number })}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {/* What was paid, always; what follows from it, while it is ticked. */}
+                    {[
+                      t("alreadyPaidHint", { amount: alreadyPaid.amount, day: alreadyPaid.day }),
+                      ...(countPayment ? [t("alreadyPaidNow")] : []),
+                      ...(countPayment && alreadyPaid.rest !== null ? [t("alreadyPaidLess", { rest: alreadyPaid.rest })] : []),
+                      t("alreadyPaidUntick"),
+                    ].join(" ")}
+                  </span>
+                </span>
+              </label>
+            ) : null}
             {check.needsFx ? <p className="text-muted-foreground">{fxText}</p> : null}
             {check.hoursPage && !credit ? (
               <p className="text-muted-foreground" data-testid="issue-hours-page">

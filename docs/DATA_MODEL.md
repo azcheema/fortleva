@@ -1840,7 +1840,8 @@ model InvoiceLine {
 //    the invoice date); PAID → SENT|ISSUED is the reversal (C79 (h)); a
 //    payment is recorded or undone, never rewritten; the code for a move is
 //    keyed on (OLD, NEW): →SENT invoice:send, →PAID and the reversal
-//    invoice:record_payment, →CREDITED invoice:credit.
+//    invoice:record_payment, →CREDITED invoice:credit. (Slice 140 below: a
+//    CREDITED invoice may give its payment up too; its status stays.)
 //  - `invoice` is CLASS B (B_clientScoped, PORTAL_GATE_VARIANTS status): a
 //    contact reads a row of their own client that is not a draft and has been
 //    SENT — invoices AND credit notes, each on its own send; shown whatever its
@@ -2063,6 +2064,153 @@ model InvoiceLine {
 //    a prepayment dated in an earlier year than its year end, marked late and
 //    unmarked between the two files, leaves that year short until the next
 //    year end.
+
+// AS BUILT — slice 140 (2026-12-25; founder decision C116; migration
+// 20261225150000_corrected_copy_payment). A CORRECTED COPY, AND THE PAYMENT
+// THE INVOICE IT CORRECTS ALREADY HAS. Until this slice, a corrected copy of
+// an invoice the client had paid, marked as paid too, booked the one payment
+// twice in the cash method's file, and the first could not be taken back:
+//  - `invoice.corrects_invoice_id` — the invoice a corrected copy was made
+//    from (108b's "Make a corrected copy"; NULL on every other). Written as
+//    the copy is made, by a member holding invoice:credit, of an issued
+//    INVOICE of the same client (composite FK), one copy per invoice (UNIQUE);
+//    it never changes. Copies made before this slice have none: nothing was
+//    guessed for them.
+//  - `invoice.paid_with_original` — this copy is PAID WITH the payment its
+//    original still holds, in whole or in part. The payment never moves: the
+//    original stays CREDITED and keeps its `paid_on`, its note and its
+//    bookkeeping. Said only in the statement that moves the copy to PAID,
+//    while the original (held FOR SHARE) is CREDITED with a `paid_on`, in the
+//    same currency and from the same company (`invoice_org_digits` of the two
+//    seller snapshots); taken back only with the payment. CHECK
+//    `invoice_paid_with_original`: never without the link, never on an unpaid
+//    one.
+//  - HOW MUCH it covers is the app's rule (`correction.ts`), not the
+//    database's: the original's total against what is left to pay of the copy
+//    (less the credit notes issued on it). Covered, no new money came in, so
+//    no day is asked for: the copy is paid on its own issue date, or its
+//    newest credit note's if that is later (a payment deducts only the credit
+//    notes dated by its day). Not covered, the day is when the REST arrived.
+//    Mark as paid sends back what the member was SHOWN (`ShownPayment`: that
+//    day, or that the rest's was asked for; what is to be paid back; what is
+//    left to pay) and is refused when it no longer holds
+//    (INVOICE_PAYMENT_NOT_COUNTABLE): a credit note issued on the copy since
+//    would turn "the rest came in on the 20th" into "nothing more came in", or
+//    leave the client owed money nobody was told of.
+//    A copy issued as paid (`issueInvoice`'s `payWithOriginal`) takes
+//    invoice:issue AND invoice:record_payment, in one transaction: a payment
+//    that no longer counts issues nothing.
+//  - A PAYMENT THAT CANNOT BE COUNTED IS NAMED ALL THE SAME
+//    (`readEarlierPayments`): one in another currency or to another company,
+//    and one further back, behind a copy credited before anybody marked it
+//    paid. Marking this copy paid as well would record the same money twice,
+//    so its page, and its Mark as paid…, name the invoice the payment stands
+//    on, and the way out: that one marked unpaid first, then this one paid
+//    WITH TODAY'S DATE (`earlierAgainst`: what is still to come, or to be paid
+//    back; neither in another currency). Today's, never the day the money
+//    came: `paymentUndoDay` takes the payment out of the books on the file's
+//    day once its year end is booked, so entered again on its old day it would
+//    stand in that year twice; and in a year that has ended with no year end
+//    booked yet, the original, unpaid again, is booked by the year end when it
+//    was credited only after it. Dated today the sale is in the books ONCE IN
+//    ALL, always, and once in its year too but for the two edges below. A
+//    draft has nothing to mark: its page says to write in the note what was
+//    paid. The page of the invoice the payment stands on says how the money is
+//    moved once its copy was credited in its turn (`correctedBy.credited`) —
+//    or, while a copy is open further on (`correctedBy.ahead`, read by
+//    `readStillOpen`), sends the member to that one's page, which says when as
+//    well as how. A payment that was itself an earlier invoice's comes off
+//    each in turn: the later one's page sends the member on to the earlier's.
+//    The year end's card names every copy it would book as unpaid with a
+//    payment behind it — one it can be paid with as well
+//    (`yearEnd.paidBefore`) — and links the copy. A payment taken off since is
+//    named all the same while the BOOKS hold it on that day
+//    (`readEarlierPayments`' `inBooksOn`, asked once nothing waits for a
+//    file): with its own year end booked it comes out on the file's day, later
+//    than the day this year end books. The copy's page says what to do with the
+//    payment while the copy is unpaid and the payment's mark stands (`open`);
+//    without either it says nothing, and the card says to ask the accountant —
+//    of one credited since the year ended too, though the page of its own open
+//    copy, further on, says how the payment is moved.
+//    An unpaid copy's Send… says that neither the email nor the portal takes
+//    off what was paid.
+//  - A WAY BACK from a mark found wrong after the credit: `paid_on` may be
+//    cleared on a CREDITED invoice, its note with it, by a member holding
+//    invoice:record_payment. It stays CREDITED and is never paid again.
+//    Refused while its copy is paid with it (INVOICE_PAYMENT_COUNTED): the
+//    copy's mark is taken back first. LOCK ORDER: the original, then the
+//    copy, then the series.
+//  - THE CASH METHOD'S FILE books the client's money ONCE. A PAYMENT entry
+//    carries `paid_with_original` as its invoice's mark says; its voucher is
+//    then the DIFFERENCE between copy and original, account by account
+//    (`paymentDifference`), or none when nothing differs. In another currency
+//    both sides are put in kronor at the rate the money was booked at — the
+//    original's, or the first invoice's in a chain of copies
+//    (`detail.bookRate`) — so an exchange difference is never invented. The
+//    guard refuses one until the original's PAYMENT stands in the books
+//    (PAYMENTs less PAYMENT_UNDONEs = 1); both may be in one file, the
+//    original's first. A PAYMENT_UNDONE is also filed when the same day was
+//    marked again with the other say. A payment that books nothing is left out
+//    of what the night sends and never reopens a booked year (`books`); it is
+//    an entry all the same: the next file counts it, and a year end waits for
+//    it. In the list, a credit note whose invoice's payment MAY still be used
+//    for an unpaid copy, however far on in the line of copies
+//    (`readStillOpen`), says so (`afterPaymentCopy`): a refund booked from the
+//    bank on that row's word would otherwise be booked again with the copy.
+//  - Edges not guarded, written down:
+//    · a copy still UNPAID on a financial year's last day is booked by the
+//      year end in full beside its original's payment. The card names each
+//      one; marked paid with that payment it leaves the list, or is withdrawn
+//      after, when the day it is then paid on falls in that year. One whose
+//      rest arrived in the new year, or that a credit note of the new year
+//      brought down to what was paid, stays, and is the accountant's.
+//    · a copy that comes to less books the rest out of the bank on the COPY's
+//      day, not on the day it was paid back.
+//    · the PDF of a copy issued as paid still prints its amount and due date,
+//      and of one partly paid the PDF, the email and the portal ask for the
+//      whole total: the draft's page says to write it in the note, and while a
+//      copy is unpaid its Send… says that the email and the portal don't take
+//      it off.
+//    · under the cash method a copy whose payment books nothing sends Fortnox
+//      no voucher, so its PDF does not reach Fortnox either (under the invoice
+//      method its issue does, with its PDF).
+//    · the difference is booked on the accounts set when the file is made.
+//      Accounts changed between two files leave the original's rows on the old
+//      ones (the totals are right); taking the stored voucher's instead would
+//      move the money between two bank accounts.
+//    · in another currency the copy's VAT in kronor stays at the rate the money
+//      was booked at, while its PDF states its own: a question for the
+//      accountant, as one payment has one rate.
+//    · deleting the copy's draft gives the payment up for good, as a credited
+//      invoice makes no second copy: the question says so, and the credited
+//      invoice's page says how the money is then moved.
+//    · of a copy of a copy, the paid line names the invoice it corrects, its
+//      total and its day, not the first one's in the chain.
+//    · a payment moved to another invoice and given its old day there, instead
+//      of today's as the page says, can count the sale twice in a year that has
+//      ended (slice 111b's edge; Mark as paid… warns once its year end is
+//      booked).
+//    · moved with today's date, its own year end booked, a payment stands in a
+//      second year when that year ends before the file that takes it off: the
+//      year books the copy too, as unpaid on its last day or as paid on the
+//      day of the move, and the file's year takes one out. The card names the
+//      first; the second (moved in December, the next file made in January)
+//      nobody does.
+//    · moved with today's date once the payment's year has ended, its year end
+//      not booked yet, and none of its invoices open on that year's last day
+//      (each credited in full by then, or issued after it): the sale leaves
+//      the year the client paid in, and stands in a later one — the year of the
+//      move, or an ended one before it whose last day finds a copy unpaid.
+//    · the card names a payment made to another company as well (the workspace
+//      changed its company between the two invoices), though it stands in that
+//      company's books, and each company's have the sale once.
+//    · a payment made up of an earlier invoice's and a rest of its own comes
+//      off one mark at a time: with the later one's off and the earlier one's
+//      still on, the copy's page names the earlier one's alone, and counts the
+//      rest that had come as still to come.
+//    · a payment unmarked and marked again on the SAME day, with a credit note
+//      issued in between and no file between the marks, is not booked again
+//      (true of every invoice since slice 111).
 
 // ───────────────────────────────────────────────────────────────────
 // 6.8 DOCUMENTS & FILES (§5, §6) — three layers:

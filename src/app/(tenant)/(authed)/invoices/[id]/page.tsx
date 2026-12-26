@@ -20,6 +20,7 @@ import {
   printFxRate,
   rateToNumber,
   readNewestYearEnd,
+  shownPayment,
   signed,
   type InvoiceDetail,
 } from "@/modules/invoicing";
@@ -62,6 +63,11 @@ const LINK =
  * issue, **Credit…** (slice 108b) — with its credit notes listed and "Partly
  * credited" derived from them.
  *
+ * A CORRECTED COPY and the invoice it corrects name each other (slice 140,
+ * C116). Where the client had already paid that one, the copy says so while it
+ * is still unpaid, and may be issued as paid with that payment — or marked
+ * paid with it later; its paid line then says whose payment it is.
+ *
  * A CREDIT NOTE (slice 108b; C77) names the invoice it credits and why; its
  * terms are that invoice's (read-only), it bills the parties as that invoice
  * did, and every amount and quantity it shows has a minus sign (C77 (a) — the
@@ -84,6 +90,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const tMissing = await getTranslations("settings.invoicing.missing.items");
   const tCommon = await getTranslations("common");
   const tHoursPage = await getTranslations("invoices.hoursPage");
+  const tCorrection = await getTranslations("invoices.correction");
   const locale = await getLocale();
   const format = await getFormatter();
 
@@ -121,6 +128,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   // Every amount a credit note shows has a minus sign (C77 (a)).
   const sign = (minor: bigint) => signed(minor, invoice.kind);
   const money = (minor: bigint, currency = invoice.currency) => formatMoney(locale, minorToNumber(minor), currency);
+  const invoiceLink = (id: string, text: React.ReactNode) => (
+    <Link href={`/invoices/${id}`} className={LINK}>
+      {text}
+    </Link>
+  );
   // Who it bills: live on an invoice's draft; as the credited invoice named
   // them on a credit note's draft; as it was at issue once issued.
   const party = issued
@@ -132,6 +144,55 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const address = [party.addressLine1, party.addressLine2, [party.postalCode, party.city].filter(Boolean).join(" "), party.countryCode]
     .filter((s): s is string => Boolean(s && s.trim()));
   const totals = issued ? issued.print.totals : invoice.totals;
+  // Slice 140 (C116): the payment this corrected copy could be paid with — and
+  // what the page says of it while the copy is a draft or unpaid. Where it
+  // can't be, the payment standing further back is named instead (`earlier`).
+  const { corrects, correctedBy } = invoice;
+  const counted = corrects?.payment ?? null;
+  const countedText = counted ? { number: counted.displayNumber, amount: money(counted.total), day: counted.paidOn } : null;
+  const overText = counted !== null && counted.over > 0n ? money(counted.over) : null;
+  const leftText = counted !== null && counted.left > 0n ? money(counted.left) : null;
+  const paymentWaits = countedText !== null && (draft || invoice.status === "ISSUED" || invoice.status === "SENT");
+  const earlier = corrects?.earlier ?? null;
+  // Said on the page, and again where this one would be marked as paid. The
+  // move is dated TODAY, never the day the money came — which is what the
+  // dialog's own field asks for: entered again on its old day, a payment could
+  // count the sale twice in a year that has ended (`paymentUndoDay`;
+  // DATA_MODEL's slice 140).
+  const earlierText = earlier ? (
+    <>
+      {tCorrection("paid", { number: earlier.displayNumber, amount: money(earlier.total, earlier.currency), day: earlier.paidOn })}
+      {draft ? (
+        // Nothing to mark yet: what to do with it, the page says once it is issued.
+        invoice.can.issue ? ` ${tCorrection("earlierDraft")}` : null
+      ) : !invoice.can.undoEarlier ? (
+        ` ${tCorrection("askOther")}`
+      ) : (
+        <>
+          {" "}
+          {tCorrection.rich(earlier.left > 0n ? "earlierMore" : "earlier", {
+            number: earlier.displayNumber,
+            left: money(earlier.left),
+            link: (text) => invoiceLink(earlier.invoiceId, text),
+          })}
+          {earlier.over > 0n ? ` ${tCorrection("earlierLess", { rest: money(earlier.over) })}` : null}
+        </>
+      )}
+    </>
+  ) : null;
+  // The payment on THIS one, credited, where it belongs to no other invoice.
+  // An open copy further on: that one's page says how to move it, and when.
+  // Otherwise the way, here — on an invoice paid with an earlier one's payment
+  // from the earlier one's page, which holds it too.
+  const ahead = correctedBy?.ahead ?? null;
+  const freeText = ahead
+    ? tCorrection.rich(ahead.displayNumber ? "paymentAhead" : "paymentAheadDraft", {
+        number: ahead.displayNumber ?? "",
+        link: (text) => invoiceLink(ahead.invoiceId, text),
+      })
+    : invoice.paidWithOriginal && corrects
+      ? tCorrection.rich("paymentFreeBoth", { number: corrects.displayNumber, link: (text) => invoiceLink(corrects.id, text) })
+      : tCorrection("paymentFree");
   const reducedRateLines = invoice.lines.filter((l) => l.vatRate === 1200n || l.vatRate === 600n).length;
   const check = invoice.issueCheck;
   const number = invoice.displayNumber ?? "";
@@ -195,6 +256,21 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 billingEmailBlocked={invoice.billingEmailBlocked}
                 sentBefore={invoice.sentAt !== null}
                 canMarkSent={invoice.can.markSent}
+                paidBefore={
+                  // Slice 140: neither the email nor the portal takes off what
+                  // was paid for the invoice this one corrects. "Mark it as
+                  // paid first" to a member who may; to another, that somebody
+                  // should.
+                  paymentWaits && counted && countedText
+                    ? !counted.covers
+                      ? tSend("paidBeforeMore", { ...countedText, left: leftText ?? "" })
+                      : invoice.can.countPayment
+                        ? tSend("paidBeforeCovers", countedText)
+                        : tSend("paidBeforeCoversOther", countedText)
+                    : earlier
+                      ? tSend("paidBefore", { number: earlier.displayNumber, amount: money(earlier.total, earlier.currency) })
+                      : null
+                }
               />
             ) : null}
             {invoice.can.markPaid && invoice.displayNumber && invoice.today ? (
@@ -207,15 +283,24 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                     ? { day: newestYearEnd, label: format.dateTime(new Date(`${newestYearEnd}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" }) }
                     : null
                 }
+                counted={
+                  invoice.can.countPayment && counted && countedText
+                    ? { ...countedText, shown: shownPayment(counted), rest: overText, left: leftText }
+                    : null
+                }
+                earlier={earlierText}
               />
             ) : null}
-            {invoice.can.markUnpaid ? <PaidMenu invoiceId={invoice.id} label={tPayment("menuLabel")} /> : null}
+            {invoice.can.markUnpaid ? (
+              <PaidMenu invoiceId={invoice.id} label={tPayment("menuLabel")} credited={invoice.status === "CREDITED"} />
+            ) : null}
             {invoice.can.credit && invoice.displayNumber ? (
               <CreditDialog
                 invoiceId={invoice.id}
                 displayNumber={invoice.displayNumber}
                 partlyCredited={Boolean(summary?.partly)}
                 canCopy={invoice.can.copy}
+                paidOn={invoice.paidOn ? dayText(invoice.paidOn) : null}
               />
             ) : null}
             {draft && invoice.can.issue && check ? (
@@ -250,13 +335,23 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   hoursPageDiffers: check.hoursPageDiffers.map((p) => invoice.lines.findIndex((l) => l.position === p) + 1).join(", "),
                   hoursPageRowsMax: HOURS_PAGE_ROWS_MAX,
                 }}
+                alreadyPaid={
+                  invoice.can.countPayment && counted?.covers && countedText
+                    ? { ...countedText, rest: overText }
+                    : null
+                }
                 payLink={invoice.payLinkUrl}
                 hasFactor={actor.mfa?.enrolled === true}
                 enrolHref={enrolUrl(`/invoices/${invoice.id}`)}
               />
             ) : null}
             {invoice.can.delete ? (
-              <DraftMenu invoiceId={invoice.id} label={credit ? t("creditMenuLabel") : t("menuLabel")} creditNote={credit} />
+              <DraftMenu
+                invoiceId={invoice.id}
+                label={credit ? t("creditMenuLabel") : t("menuLabel")}
+                creditNote={credit}
+                paymentOf={counted?.displayNumber ?? null}
+              />
             ) : null}
           </div>
         }
@@ -267,6 +362,47 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           // Slice 113b (C88 (a)): the renewal job made it; a person checks and issues it.
           <div data-testid="invoice-renewal-note">
             <Callout tone="info">{t("renewalNote")}</Callout>
+          </div>
+        ) : null}
+        {corrects ? (
+          <p className="text-sm text-muted-foreground" data-testid="invoice-corrects">
+            {tCorrection.rich("copyOf", { number: corrects.displayNumber, link: (text) => invoiceLink(corrects.id, text) })}
+          </p>
+        ) : null}
+        {correctedBy ? (
+          <p className="text-sm text-muted-foreground" data-testid="invoice-corrected-by">
+            {correctedBy.displayNumber
+              ? tCorrection.rich("correctedBy", { number: correctedBy.displayNumber, link: (text) => invoiceLink(correctedBy.id, text) })
+              : tCorrection.rich("correctedByDraft", { link: (text) => invoiceLink(correctedBy.id, text) })}
+          </p>
+        ) : null}
+        {paymentWaits && counted ? (
+          // The client's payment for the invoice this one corrects: a fact for
+          // everyone who sees the page, and what to do with it for a member
+          // who may record payments. Another is told whom to ask — but not on a
+          // draft they can't issue: whoever issues it reads this page too.
+          <div data-testid="invoice-payment-waits">
+            <Callout tone="info">
+              {tCorrection("paid", countedText)}
+              {invoice.can.countPayment
+                ? ` ${
+                    counted.covers
+                      ? tCorrection(draft ? "draftCovers" : "openCovers")
+                      : tCorrection(draft ? "draftMore" : "openMore", { left: leftText ?? "" })
+                  }`
+                : !draft
+                  ? ` ${tCorrection("askOther")}`
+                  : invoice.can.issue
+                    ? ` ${tCorrection("draftOther")}`
+                    : null}
+            </Callout>
+          </div>
+        ) : null}
+        {earlier ? (
+          // The client has paid, but with money this copy can't be paid with:
+          // marked paid as well, the same payment would be recorded twice.
+          <div data-testid="invoice-payment-earlier">
+            <Callout tone="caution">{earlierText}</Callout>
           </div>
         ) : null}
         {issued && issued.pdfFileId === null ? (
@@ -402,6 +538,25 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   <dt className="text-xs text-muted-foreground">{tPayment("paidOnLabel")}</dt>
                   <dd className="text-sm">
                     <span className="num">{dayText(invoice.paidOn)}</span>
+                    {/* Slice 140: whose payment it is, on both invoices. */}
+                    {invoice.paidWithOriginal && countedText ? (
+                      <span className="mt-0.5 block text-muted-foreground" data-testid="invoice-paid-with">
+                        {tCorrection("paidWith", countedText)}
+                      </span>
+                    ) : null}
+                    {correctedBy?.paidWithThis ? (
+                      <span className="mt-0.5 block text-muted-foreground" data-testid="invoice-payment-counts-for">
+                        {tCorrection.rich("countsFor", { number: correctedBy.displayNumber ?? "", link: (text) => invoiceLink(correctedBy.id, text) })}
+                      </span>
+                    ) : null}
+                    {/* …and one that belongs to no other invoice: credited
+                        without a copy, its draft deleted since, or the copy
+                        credited in its turn (`freeText`). */}
+                    {invoice.status === "CREDITED" && invoice.can.markUnpaid && (correctedBy === null || correctedBy.credited) ? (
+                      <span className="mt-0.5 block text-muted-foreground" data-testid="invoice-payment-free">
+                        {freeText}
+                      </span>
+                    ) : null}
                     {invoice.paymentNote ? (
                       <span className="mt-0.5 block whitespace-pre-line text-muted-foreground" data-testid="invoice-payment-note">
                         {invoice.paymentNote}

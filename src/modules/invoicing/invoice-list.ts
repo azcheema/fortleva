@@ -32,7 +32,11 @@ export type ListEvent = (typeof LIST_EVENTS)[number];
  * (the re-check's 2: from the FROZEN record — "deducted" only when a booked,
  * not undone, payment names it), and what a reversal reverses (its 3) — and
  * for the year end (slice 111b): which year end a reversal reverses, why one
- * was withdrawn (the payment's day), and which reversal went with it.
+ * was withdrawn (the payment's day), and which reversal went with it. Slice
+ * 140: a corrected copy paid with its original's payment (nothing left to book,
+ * or only the difference), and that payment beside the original's credit note —
+ * used for the copy (`countsFor`), or still free to be (`afterPaymentCopy`: a
+ * refund booked by hand now would be booked again with the copy).
  */
 export const LIST_REMARKS = [
   "nothing",
@@ -45,15 +49,20 @@ export const LIST_REMARKS = [
   "paidByYearEnd",
   "paidInBooks",
   "undoesReversal",
+  "paidWith",
+  "paidWithDifference",
+  "countsFor",
+  "afterPaymentCopy",
 ] as const;
 export type ListRemarkKind = (typeof LIST_REMARKS)[number];
 
-/** A remark, with the payment it refers to where it names one: its day and its file. */
+/** A remark, with the payment it refers to where it names one: its day and its file — and the other invoice's number, where it names one. */
 export type ListRemark = {
   readonly kind: ListRemarkKind;
   /** `YYYY-MM-DD`. */
   readonly day?: string;
   readonly file?: number;
+  readonly number?: string;
 };
 
 /** Decimal texts, signed as booked. */
@@ -72,7 +81,7 @@ export type ListedEntry = {
   readonly bookedOn: string;
   readonly kind: "INVOICE" | "CREDIT_NOTE";
   readonly displayNumber: string;
-  /** A credit note: the invoice it credits; a payment: the credit notes deducted. */
+  /** A credit note: the invoice it credits; a payment: the credit notes deducted — after the invoice whose payment it was paid with (slice 140). */
   readonly relates: readonly string[];
   readonly issueDate: string;
   readonly dueDate: string;
@@ -155,7 +164,7 @@ export type ListWords = {
   readonly invoice: string;
   readonly creditNote: string;
   readonly treatments: Readonly<Record<VatProfile, string>>;
-  /** A remark's text — `day` and `file` given where it names a payment. */
+  /** A remark's text — `day` and `file` given where it names a payment, `number` where it names another invoice. */
   readonly remark: (remark: ListRemark) => string;
 };
 

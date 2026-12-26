@@ -1,6 +1,10 @@
+import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 
-import { LIST_COLUMNS, listColumns, listRow, type ListedEntry, type ListWords } from "./invoice-list";
+import en from "@/messages/en.json";
+import sv from "@/messages/sv.json";
+
+import { LIST_COLUMNS, LIST_REMARKS, listColumns, listRow, type ListedEntry, type ListRemarkKind, type ListWords } from "./invoice-list";
 
 const words: ListWords = {
   headers: Object.fromEntries(LIST_COLUMNS.map((c) => [c, c.toUpperCase()])) as ListWords["headers"],
@@ -17,7 +21,7 @@ const words: ListWords = {
   invoice: "Invoice",
   creditNote: "Credit note",
   treatments: { SE_DOMESTIC: "Swedish VAT", EU_REVERSE_CHARGE: "Reverse charge", OUTSIDE_SCOPE: "Outside the EU" },
-  remark: (r) => (r.file === undefined ? r.kind : `${r.kind} ${r.day} #${r.file}`),
+  remark: (r) => [r.file === undefined ? r.kind : `${r.kind} ${r.day} #${r.file}`, ...(r.number === undefined ? [] : [r.number])].join(" of "),
 };
 
 const payment: ListedEntry = {
@@ -78,6 +82,33 @@ describe("the bookkeeping list", () => {
     };
     expect(row(noted)).toMatchObject({ entry: "Credit note noted", type: "Credit note", relates: "10002", total: "-100.00", remark: "deducted 2026-10-20 #3" });
     expect(row({ ...noted, remark: { kind: "afterPayment" } }).remark).toBe("afterPayment");
+  });
+
+  it("says whose payment a corrected copy is paid with, and what its original's credit note leaves to book (slice 140)", () => {
+    const zero = { net: "0.00", vat: "0.00", total: "0.00", netSek: "0.00", vatSek: "0.00", totalSek: "0.00" };
+    const copy: ListedEntry = { ...payment, displayNumber: "10007", relates: ["10005"], amounts: zero, remark: { kind: "paidWith", number: "10005", day: "2026-12-20", file: 3 } };
+    expect(row(copy)).toMatchObject({ entry: "Payment", number: "10007", relates: "10005", total: "0.00", remark: "paidWith 2026-12-20 #3 of 10005" });
+    expect(row({ ...copy, event: "CREDIT_NOTED", kind: "CREDIT_NOTE", remark: { kind: "countsFor", number: "10007", day: "2026-12-20", file: 3 } }).remark).toBe(
+      "countsFor 2026-12-20 #3 of 10007",
+    );
+  });
+
+  it("has a sentence for every remark in both languages, with the other invoice's number, the day and the file where it names them", () => {
+    const naming: ReadonlySet<ListRemarkKind> = new Set(["paidWith", "paidWithDifference", "countsFor"]);
+    const bare: ReadonlySet<ListRemarkKind> = new Set(["nothing", "unpaid", "creditedUnpaid"]);
+    for (const [locale, messages] of [["en", en], ["sv", sv]] as const) {
+      const t = createTranslator({ locale, messages, namespace: "invoices.bookkeeping.list.remarks", onError: (e) => { throw e; } });
+      for (const kind of LIST_REMARKS) {
+        const text = t(kind, { day: "THE-DAY", file: 73, number: "10005" });
+        expect([locale, kind, text.includes("10005"), text.includes("THE-DAY"), text.includes("73")]).toEqual([
+          locale,
+          kind,
+          naming.has(kind),
+          !bare.has(kind),
+          !bare.has(kind),
+        ]);
+      }
+    }
   });
 
   it("names the year end's rows and what each negation undoes (slice 111b)", () => {

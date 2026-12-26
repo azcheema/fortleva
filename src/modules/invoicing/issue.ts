@@ -11,6 +11,7 @@ import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
 import { INVOICE_PAY_LINK_ISSUED_MAIL } from "@/notify/invoice-pay-link-mail-key";
 import { readPreferences } from "@/preferences/service";
 
+import { holdOriginal, readCountablePayment, readIssuedCopy } from "./correction";
 import { readCreditedNets, readInvoiceNets } from "./credit-state";
 import { guarded } from "./db-errors";
 import type { InvoicingCtx } from "./drafts";
@@ -44,6 +45,11 @@ import type { VatProfile } from "./vat";
  * — the guard restates it); its parties the original's (the guard copies the
  * snapshots); its VAT in SEK at the original's rate; and, when it completes
  * the credit, the original moved to CREDITED in the same transaction.
+ *
+ * A CORRECTED COPY whose original the client has already paid may be issued
+ * AND marked paid with that payment, in the same transaction (slice 140, C116;
+ * `payWithOriginal`) — when the payment covers it. `invoice:record_payment` as
+ * well, as Mark as paid… asks; the original held before the copy.
  *
  * The recipe: `invoice:issue` (CA) → the client in DIRECT scope → the draft
  * locked (the one lock order — a credit note's original first, then the
@@ -451,6 +457,12 @@ export async function issueLocked(
      * in the same transaction (the design review's H1).
      */
     readonly hours?: "free" | "keep";
+    /**
+     * Slice 140 (C116): a corrected copy the client has already paid for — with
+     * the payment of the invoice it corrects. It is marked paid as it is
+     * issued, on its own date: nothing more came in.
+     */
+    readonly payWithOriginal?: boolean;
   },
 ): Promise<Issued> {
   const { now, rate } = opts;
@@ -471,6 +483,13 @@ export async function issueLocked(
     // a credit that completes the credit frees them after the series is
     // taken, and that must never wait behind a member editing one.
     await lockInvoiceHours(tx, ctx.tenantId, kind.creditsInvoiceId);
+  }
+  if (opts.payWithOriginal === true) {
+    if (credit) return fail("INVOICE_PAYMENT_NOT_COUNTABLE");
+    // Recording a payment is its own right, here too.
+    await requireAccess(tx, ctx.tenantId, ctx.actor, "invoice:record_payment");
+    // The one lock order: the invoice whose payment it is, then this copy.
+    await holdOriginal(tx, invoiceId);
   }
   const locked = await tx.$queryRaw<{ status: string; pay_link_url: string | null; include_hours: boolean }[]>`
     SELECT status::text AS status, pay_link_url, include_hours FROM invoice WHERE id = ${invoiceId} FOR UPDATE`;
@@ -627,6 +646,26 @@ export async function issueLocked(
       ...(hoursPage ? { hoursPage } : {}),
     },
   });
+  // Slice 140 (C116): paid at once, with the payment its original holds — read
+  // now, from what was just frozen, under both locks. One that is gone, or no
+  // longer covers the copy, takes the whole issue back: the issuer was told
+  // the invoice would be paid, and it must not go out asking for money.
+  if (opts.payWithOriginal === true) {
+    const copy = await readIssuedCopy(tx, invoiceId);
+    const counted = copy ? await readCountablePayment(tx, copy) : null;
+    if (counted === null || counted.coveredOn === null) return fail("INVOICE_PAYMENT_NOT_COUNTABLE");
+    await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { status: "PAID", paidOn: new Date(`${counted.coveredOn}T00:00:00Z`), paidWithOriginal: true },
+      select: { id: true },
+    });
+    await record(tx, {
+      action: "invoice.paid",
+      targetType: "Invoice",
+      targetId: invoiceId,
+      metadata: { paidOn: counted.coveredOn, noted: false, paymentOfInvoiceId: counted.invoiceId, paymentOfNumber: counted.displayNumber },
+    });
+  }
   // C79 (g): every active owner told that an invoice went out with a Pay now
   // link — a link to it, never the URL (ARC-09); once per invoice.
   if (payLink !== null) {
@@ -681,7 +720,9 @@ export async function inIssueTransaction<T>(ctx: InvoicingCtx, fn: (tx: TenantDb
  * that no longer fits, is INVOICE_CHANGED; the ECB unreachable is
  * INVOICE_FX_UNAVAILABLE, a work period ended before its history
  * INVOICE_FX_TOO_OLD; a credit note's invoice credited in full meanwhile is
- * INVOICE_NOT_CREDITABLE; a series held past the bound is INVOICE_ISSUE_BUSY.
+ * INVOICE_NOT_CREDITABLE; a series held past the bound is INVOICE_ISSUE_BUSY; a
+ * corrected copy to be paid with a payment that no longer covers it is
+ * INVOICE_PAYMENT_NOT_COUNTABLE (nothing is issued).
  * The PDF is the caller's next step (`pdf-store.ts`).
  */
 export async function issueInvoice(
@@ -694,6 +735,8 @@ export async function issueInvoice(
     readonly fingerprint?: string;
     /** The issuer's code typed and verified in this request (C79 (g); `issueLocked`). */
     readonly codeTypedNow?: boolean;
+    /** Slice 140 (C116): this corrected copy is paid with its original's payment (`issueLocked`). */
+    readonly payWithOriginal?: boolean;
   } = {},
 ): Promise<Issued> {
   const now = opts.now ?? new Date();
@@ -725,6 +768,13 @@ export async function issueInvoice(
 
   // 3. The issue.
   return inIssueTransaction(ctx, (tx) =>
-    issueLocked(tx, ctx, invoiceId, { now, rate, bookRate, fingerprint: opts.fingerprint, codeTypedNow: opts.codeTypedNow }),
+    issueLocked(tx, ctx, invoiceId, {
+      now,
+      rate,
+      bookRate,
+      fingerprint: opts.fingerprint,
+      codeTypedNow: opts.codeTypedNow,
+      payWithOriginal: opts.payWithOriginal,
+    }),
   );
 }

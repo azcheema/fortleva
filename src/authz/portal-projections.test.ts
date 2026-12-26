@@ -602,6 +602,11 @@ describe("portal projections never touch INTERNAL-only columns", () => {
         // visibility; the column itself is the agency's.
         "portalShowSpeed",
         "origin",
+        // Slice 140: which invoice a corrected copy corrects, and whose payment it is paid with.
+        "correctsInvoiceId",
+        "paidWithOriginal",
+        "corrects",
+        "correctedBy",
         // Slice 127/127b: a task's repeat, as a relation a select would name.
         "repeatHeld",
         "repeatMember",
@@ -823,6 +828,15 @@ const PORTAL_NEVER_SELECTED: ReadonlySet<string> = new Set([
   // visibility; the column itself is the agency's.
   "portalShowSpeed",
   "origin",
+  // Slice 140 (C116): which invoice an invoice corrects, and that it is paid
+  // with that one's payment — how the agency keeps its books. The client sees
+  // both invoices, and what each says of itself. The relations a select would
+  // name too: a broker under the system principal passes `portal_gate`, and an
+  // original may never have been sent (the security review's 3).
+  "correctsInvoiceId",
+  "paidWithOriginal",
+  "corrects",
+  "correctedBy",
   // Slice 127/127b: a task's repeat, as the relation a select would name on
   // ANY structural-tier surface (a broker under the system principal, where
   // `portal_deny` does not apply) — the review's L1.

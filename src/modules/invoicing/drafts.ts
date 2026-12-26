@@ -8,6 +8,16 @@ import { fail } from "@/lib/domain-error";
 import { todayIn } from "@/lib/due-date";
 import { CURRENCIES, readPreferences } from "@/preferences/service";
 
+import {
+  earlierAgainst,
+  readCountablePayment,
+  readEarlierPayments,
+  readIssuedCopy,
+  readStillOpen,
+  type CountablePayment,
+  type EarlierPayment,
+  type OpenCopy,
+} from "./correction";
 import { readCreditedNets, readCreditNotes, readInvoiceNets, type CreditNoteSummary } from "./credit-state";
 import { guarded } from "./db-errors";
 import { hoursPagePrint, type HoursPagePrint } from "./hours-page";
@@ -148,6 +158,34 @@ export type InvoiceDetail = {
   readonly creditLeft: RateNets | null;
   /** A credit note's DRAFT: the buyer as its invoice named them — what it will print (null if unreadable). */
   readonly creditsBuyer: BuyerPrint | null;
+  /**
+   * Slice 140 (C116). A corrected copy: the invoice it corrects, and the
+   * client's payment for that one while it can be counted for this one — or,
+   * once this one is paid with it, the payment it is paid with. `earlier`: this
+   * one is a draft or unpaid, and the client HAS paid an invoice behind it, but
+   * with money this one cannot be paid with (another currency or company, or
+   * further back) — said, so it is not recorded twice, with what was paid
+   * beyond this one's total or is still to come of it.
+   */
+  readonly corrects: {
+    readonly id: string;
+    readonly displayNumber: string;
+    readonly payment: CountablePayment | null;
+    readonly earlier: (EarlierPayment & { readonly over: bigint; readonly left: bigint }) | null;
+  } | null;
+  /**
+   * …and the other way: the corrected copy of this invoice, whether it is paid
+   * with this one's payment, and whether it is credited in its turn. `ahead`:
+   * this one holds a payment, that copy is credited, and one is still open
+   * further on — whose page says what to do with the payment.
+   */
+  readonly correctedBy: {
+    readonly id: string;
+    readonly displayNumber: string | null;
+    readonly paidWithThis: boolean;
+    readonly credited: boolean;
+    readonly ahead: OpenCopy | null;
+  } | null;
   readonly client: BillTo;
   readonly project: { readonly id: string; readonly key: string; readonly name: string } | null;
   readonly vatProfile: VatProfile;
@@ -180,6 +218,8 @@ export type InvoiceDetail = {
   /** Marked paid by hand (C79 (d)): the day the money arrived, and the agency's note. */
   readonly paidOn: Date | null;
   readonly paymentNote: string | null;
+  /** Slice 140: paid with the payment of the invoice it corrects (`corrects.payment`) — alone, or with more. */
+  readonly paidWithOriginal: boolean;
   /** An unpaid INVOICE past its due date in the workspace's zone. */
   readonly overdue: boolean;
   /** Issued: today in the workspace's zone, `YYYY-MM-DD` — Mark as paid's first day and its latest. */
@@ -214,8 +254,12 @@ export type InvoiceDetail = {
     readonly markSent: boolean;
     /** Mark as paid… (`invoice:record_payment`) — an unpaid INVOICE. */
     readonly markPaid: boolean;
-    /** Mark as unpaid (C79 (h)) — a PAID invoice. */
+    /** Mark as unpaid (C79 (h)) — a PAID invoice, or one credited since that still holds its payment (slice 140); never while a corrected copy is paid with it. */
     readonly markUnpaid: boolean;
+    /** Slice 140: count the original's payment for this corrected copy — as it is issued, or in Mark as paid…. */
+    readonly countPayment: boolean;
+    /** …or, where it cannot be counted, take it off the invoice it stands on (`corrects.earlier`). */
+    readonly undoEarlier: boolean;
     /** Slice 110: Add hours… — an INVOICE draft, `invoice:edit` + `invoice:generate_from_time`. */
     readonly addHours: boolean;
     /**
@@ -477,6 +521,8 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
         payLinkUrl: true,
         sentAt: true,
         paidOn: true,
+        paidWithOriginal: true,
+        correctsInvoiceId: true,
         includeHours: true,
         // The agency's note on the payment — its own class-A row (slice 109's
         // pre-apply review): `invoice` is a client's to read once sent.
@@ -576,8 +622,47 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
     // The corrected copy is a new draft: `invoice:create` (the code review's low).
     const canCopy = canCredit && (await hasAccess(tx, ctx.tenantId, ctx.actor, "invoice:create"));
 
+    // Slice 140 (C116): the invoice a corrected copy corrects, with the
+    // payment that could be counted for it — measured against what there is to
+    // pay of this one: a draft's lines and the company as it is now, an issued
+    // one's own record — and the copy that corrects this one.
+    const totals = invoiceTotals(lines.map((l) => ({ amount: l.amount, rate: l.vatRate })));
+    let corrects: InvoiceDetail["corrects"] = null;
+    if (invoice.correctsInvoiceId !== null) {
+      const original = await tx.invoice.findFirst({ where: { id: invoice.correctsInvoiceId }, select: { id: true, displayNumber: true } });
+      const seller = draft ? await tx.tenant.findFirst({ where: { id: ctx.tenantId }, select: { orgNr: true } }) : null;
+      const side = draft
+        ? {
+            correctsInvoiceId: invoice.correctsInvoiceId,
+            currency: invoice.currency,
+            due: totals.total,
+            dueSince: null,
+            sellerOrgNr: seller?.orgNr ?? null,
+          }
+        : await readIssuedCopy(tx, invoice.id);
+      const payment = side ? await readCountablePayment(tx, side) : null;
+      const waits = draft || invoice.status === "ISSUED" || invoice.status === "SENT";
+      const behind = side && payment === null && waits ? (await readEarlierPayments(tx, [invoice.id])).get(invoice.id) : undefined;
+      const earlier = side && behind ? { ...behind, ...earlierAgainst(behind, side) } : null;
+      if (original?.displayNumber) corrects = { id: original.id, displayNumber: original.displayNumber, payment, earlier };
+    }
+    const copy =
+      draft || isCreditNote
+        ? null
+        : await tx.invoice.findFirst({
+            where: { correctsInvoiceId: invoice.id },
+            select: { id: true, displayNumber: true, status: true, paidWithOriginal: true },
+          });
+    const copyCredited = copy?.status === "CREDITED";
+    const ahead = copyCredited && invoice.paidOn !== null ? ((await readStillOpen(tx, [invoice.id])).get(invoice.id) ?? null) : null;
+    const correctedBy = copy
+      ? { id: copy.id, displayNumber: copy.displayNumber, paidWithThis: copy.paidWithOriginal, credited: copyCredited, ahead }
+      : null;
+    const countable = corrects !== null && corrects.payment !== null;
+    const earlierPaid = corrects !== null && corrects.earlier !== null;
+
     // Slice 109 (C79): sending and payments. In turn, never a batch.
-    const mayRecordPayment = !draft && (await hasAccess(tx, ctx.tenantId, ctx.actor, "invoice:record_payment"));
+    const mayRecordPayment = (!draft || countable || earlierPaid) && (await hasAccess(tx, ctx.tenantId, ctx.actor, "invoice:record_payment"));
     const canSend = !draft && (await hasAccess(tx, ctx.tenantId, ctx.actor, "invoice:send"));
     const issuer = issued
       ? await tx.member.findFirst({ where: { id: issued.issuedByMemberId }, select: { user: { select: { name: true } } } })
@@ -646,6 +731,8 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
       creditSummary,
       creditLeft,
       creditsBuyer,
+      corrects,
+      correctedBy,
       client: { ...billTo, archived: status === "ARCHIVED" },
       project: invoice.project,
       vatProfile: invoice.vatProfile,
@@ -658,7 +745,7 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
       note: invoice.note,
       createdAt: invoice.createdAt,
       lines,
-      totals: invoiceTotals(lines.map((l) => ({ amount: l.amount, rate: l.vatRate }))),
+      totals,
       projects,
       locale: isInvoiceLocale(invoice.locale) ? invoice.locale : null,
       clientLocale: invoiceLocaleFor({ invoiceLocale, countryCode: billTo.countryCode }),
@@ -669,6 +756,7 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
       deliveries,
       paidOn: invoice.paidOn,
       paymentNote: invoice.paymentNote?.note ?? null,
+      paidWithOriginal: invoice.paidWithOriginal,
       overdue,
       today,
       billingEmailBlocked,
@@ -686,7 +774,13 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
         send: canSend,
         markSent: canSend && invoice.sentAt === null,
         markPaid: mayRecordPayment && unpaid,
-        markUnpaid: mayRecordPayment && !isCreditNote && invoice.status === "PAID",
+        markUnpaid:
+          mayRecordPayment &&
+          !isCreditNote &&
+          (invoice.status === "PAID" || (invoice.status === "CREDITED" && invoice.paidOn !== null)) &&
+          correctedBy?.paidWithThis !== true,
+        countPayment: mayRecordPayment && countable && (draft ? canIssue : unpaid),
+        undoEarlier: mayRecordPayment && earlierPaid,
         addHours: canAddHours,
         returnHours: canReturnHours,
       },

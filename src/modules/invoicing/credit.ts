@@ -201,6 +201,10 @@ export async function createCreditDraft(ctx: InvoicingCtx, invoiceId: string, in
  * never through `createDraft`: an archived client's invoice is still credited
  * and copied (the draft page says the client is archived) — `createDraft`'s
  * ARCHIVED refusal would roll the credit back with it (the design review's low).
+ *
+ * It names the invoice it corrects (slice 140, C116) — for good, the guard
+ * holds it — so that a payment the client has already made can be counted for
+ * it (`correction.ts`), and each of the two pages can say where the other is.
  */
 async function writeCorrectedCopy(tx: TenantDb, ctx: InvoicingCtx, original: Original): Promise<string> {
   const project = original.projectId
@@ -223,6 +227,7 @@ async function writeCorrectedCopy(tx: TenantDb, ctx: InvoicingCtx, original: Ori
       // Slice 110b: the copy bills the same hours (they move onto it), so it
       // prints the same breakdown unless the member unticks it.
       includeHours: original.includeHours,
+      correctsInvoiceId: original.id,
       createdByMemberId: ctx.actor.memberId,
     },
     select: { id: true },

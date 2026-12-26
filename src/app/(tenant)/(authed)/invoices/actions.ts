@@ -25,6 +25,7 @@ import {
   issueInvoice,
   markHours,
   moveLine,
+  readShownPayment,
   removeLine,
   returnHours,
   setDraftVatProfile,
@@ -256,11 +257,18 @@ export async function deleteDraftAction(invoiceId: unknown): Promise<FormResult>
 /** An issue's answer; `codeChecked: false` when a typed code was refused before it was checked (the dialog keeps it). */
 export type IssueResult = FormResult & { readonly codeChecked?: boolean };
 
-export async function issueInvoiceAction(invoiceId: unknown, fingerprint: unknown, code?: unknown): Promise<IssueResult> {
+export async function issueInvoiceAction(
+  invoiceId: unknown,
+  fingerprint: unknown,
+  code?: unknown,
+  /** Slice 140 (C116): this corrected copy is already paid, with the payment of the invoice it corrects. */
+  payWithOriginal?: unknown,
+): Promise<IssueResult> {
   // The fingerprint of what the issuer saw (the security review's medium) — a
   // sha-256 the page computed; the issue refuses if the draft moved since.
   if (typeof invoiceId !== "string" || !isUuid(invoiceId)) return invalid();
   if (typeof fingerprint !== "string" || !/^[0-9a-f]{64}$/.test(fingerprint)) return invalid();
+  if (payWithOriginal !== undefined && typeof payWithOriginal !== "boolean") return invalid();
   // Slice 109 (C79 (g)): a draft with a Pay now link is issued only with the
   // issuer's code typed in the dialog — verified here through the one step-up
   // path that spends the attempt budget; the service accepts a factor no older
@@ -278,10 +286,13 @@ export async function issueInvoiceAction(invoiceId: unknown, fingerprint: unknow
   }
   const t = await getTranslations("invoices.issue");
   const r = await runForm(pageOf(invoiceId), async () => {
-    const { displayNumber, kind } = await issueInvoice(ctx, invoiceId, { fingerprint, codeTypedNow });
+    const paid = payWithOriginal === true;
+    const { displayNumber, kind } = await issueInvoice(ctx, invoiceId, { fingerprint, codeTypedNow, payWithOriginal: paid });
     const credit = kind === "CREDIT_NOTE";
-    if (!(await pdfMade(ctx, invoiceId))) return caution(t(credit ? "creditIssuedNoPdf" : "issuedNoPdf", { number: displayNumber }));
-    return t(credit ? "creditIssued" : "issued", { number: displayNumber });
+    if (!(await pdfMade(ctx, invoiceId))) {
+      return caution(t(credit ? "creditIssuedNoPdf" : paid ? "issuedPaidNoPdf" : "issuedNoPdf", { number: displayNumber }));
+    }
+    return t(credit ? "creditIssued" : paid ? "issuedPaid" : "issued", { number: displayNumber });
   });
   revalidatePath(pageOf(invoiceId));
   // A credit note may have moved its invoice to Credited: the whole list.
@@ -424,19 +435,28 @@ export async function markInvoiceSentAction(invoiceId: unknown): Promise<FormRes
 }
 
 /** Mark as paid… (C79 (d)): the day the money arrived and the agency's own note. */
-export async function markInvoicePaidAction(invoiceId: unknown, paidOn: unknown, note: unknown): Promise<FormResult> {
+export async function markInvoicePaidAction(
+  invoiceId: unknown,
+  paidOn: unknown,
+  note: unknown,
+  /**
+   * Slice 140 (C116): with the payment of the invoice this copy corrects — what
+   * the dialog said of it (`ShownPayment`). Null or absent: a payment of its own.
+   */
+  withOriginal?: unknown,
+): Promise<FormResult> {
   if (typeof invoiceId !== "string" || !isUuid(invoiceId) || typeof paidOn !== "string") return invalid();
   if (note !== null && note !== undefined && typeof note !== "string") return invalid();
+  const shown = withOriginal === undefined || withOriginal === null ? null : readShownPayment(withOriginal);
+  if (shown === undefined) return invalid();
   const ctx = await ctxOf();
   const t = await getTranslations("invoices.payment");
   const r = await runForm(pageOf(invoiceId), async () => {
-    await markInvoicePaid(ctx, invoiceId, { paidOn, note: note ?? null });
+    await markInvoicePaid(ctx, invoiceId, { paidOn, note: note ?? null, withOriginal: shown });
     return t("marked");
   });
-  if (r.ok) {
-    revalidatePath(pageOf(invoiceId));
-    revalidatePath(LIST);
-  }
+  // The whole list's pages: the invoice a copy corrects says whose its payment is.
+  if (r.ok) revalidatePath(LIST, "layout");
   return r;
 }
 
@@ -449,10 +469,7 @@ export async function markInvoiceUnpaidAction(invoiceId: unknown): Promise<FormR
     await markInvoiceUnpaid(ctx, invoiceId);
     return t("undone");
   });
-  if (r.ok) {
-    revalidatePath(pageOf(invoiceId));
-    revalidatePath(LIST);
-  }
+  if (r.ok) revalidatePath(LIST, "layout");
   return r;
 }
 

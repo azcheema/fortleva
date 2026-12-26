@@ -24,6 +24,7 @@ import {
   type BookkeepingMethod,
   type BookkeepingSettings,
 } from "./bookkeeping-accounts";
+import { readEarlierPayments, readStillOpen, type OpenCopy } from "./correction";
 import type { InvoicingCtx } from "./drafts";
 import { LIST_EVENTS, listColumns, listRow, type ListAmounts, type ListedEntry, type ListEvent, type ListRemark, type ListWords } from "./invoice-list";
 import { formatFixed, readFixed, type Minor } from "./money";
@@ -37,6 +38,7 @@ import {
   bookedAmounts,
   issueVoucher,
   lessCredits,
+  paymentDifference,
   paymentVoucher,
   reversalOf,
   yearEndVoucher,
@@ -85,6 +87,15 @@ import {
  * the newest `invoice.paid` audit row for the invoice, written in the mark's
  * own transaction) — the re-check's 2 (c): the credit the client could have
  * paid net of. What it deducted is frozen in its `detail`.
+ *
+ * A CORRECTED COPY PAID WITH ITS ORIGINAL'S PAYMENT (slice 140; C116). That
+ * payment is in the books — as the original's, on the day it arrived — so the
+ * copy's own `PAYMENT` books only what differs between the two, most often
+ * nothing (`paymentDifference`), and never before the original's
+ * (`dependsOn`; the guard's rule too). Two marks on ONE day may say different
+ * things about the original's payment: how each was booked is on its entry
+ * (`paid_with_original`), and a changed say is reversed and booked again like
+ * a changed day.
  *
  * Locks: the workspace's one export lock first (`invoice_export_lock`), then
  * the invoices whose payment state the file reads, `FOR SHARE` in id order —
@@ -285,6 +296,8 @@ type EntryDetail = {
   readonly remark: ListRemark | null;
   /** A payment: the credit notes it deducted, by id. */
   readonly deductedIds?: readonly string[];
+  /** The rate its kronor are at, when that is not its document's own (slice 140: a copy paid with its original's payment). */
+  readonly bookRate?: string;
 };
 
 const amountsOf = (a: BookedAmounts, sign: bigint): ListAmounts => ({
@@ -304,7 +317,13 @@ const negateAmounts = (a: ListAmounts): ListAmounts => {
 function detailFromJson(raw: unknown): EntryDetail {
   const d = (raw ?? {}) as Partial<EntryDetail>;
   if (!d.amounts) throw new Error("bookkeeping: a stored entry without its amounts");
-  return { amounts: d.amounts, relates: d.relates ?? [], remark: d.remark ?? null, ...(d.deductedIds ? { deductedIds: d.deductedIds } : {}) };
+  return {
+    amounts: d.amounts,
+    relates: d.relates ?? [],
+    remark: d.remark ?? null,
+    ...(d.deductedIds ? { deductedIds: d.deductedIds } : {}),
+    ...(d.bookRate ? { bookRate: d.bookRate } : {}),
+  };
 }
 
 // ── The cash method's payment state ─────────────────────────────────
@@ -313,10 +332,19 @@ function detailFromJson(raw: unknown): EntryDetail {
 type PayState = {
   readonly invoiceId: string;
   readonly paidOn: string | null;
+  /** Slice 140: a corrected copy paid with the payment of the invoice it corrects. */
+  readonly withOriginal: boolean;
+  readonly correctsId: string | null;
   /** PAYMENTs less PAYMENT_UNDONEs booked: 0 or 1. */
   readonly booked: number;
   /** The newest booked PAYMENT (undone or not). */
-  readonly last: { readonly bookedOn: string; readonly voucher: unknown; readonly detail: unknown; readonly file: number } | null;
+  readonly last: {
+    readonly bookedOn: string;
+    readonly withOriginal: boolean;
+    readonly voucher: unknown;
+    readonly detail: unknown;
+    readonly file: number;
+  } | null;
 };
 
 /**
@@ -325,7 +353,18 @@ type PayState = {
  */
 async function payStates(tx: TenantDb, tenantId: string, opts: { readonly candidates: boolean; readonly ids: readonly string[] }): Promise<Map<string, PayState>> {
   const rows = await tx.$queryRaw<
-    { id: string; paid_on: Date | null; booked: number; last_on: Date | null; last_voucher: unknown; last_detail: unknown; last_file: number | null }[]
+    {
+      id: string;
+      paid_on: Date | null;
+      paid_with_original: boolean;
+      corrects_invoice_id: string | null;
+      booked: number;
+      last_on: Date | null;
+      last_with: boolean | null;
+      last_voucher: unknown;
+      last_detail: unknown;
+      last_file: number | null;
+    }[]
   >`
     WITH booked AS (
       SELECT x.invoice_id,
@@ -334,14 +373,14 @@ async function payStates(tx: TenantDb, tenantId: string, opts: { readonly candid
        WHERE x.tenant_id = ${tenantId} AND x.event IN ('PAYMENT', 'PAYMENT_UNDONE')
        GROUP BY x.invoice_id
     ), last_paid AS (
-      SELECT DISTINCT ON (x.invoice_id) x.invoice_id, x.booked_on, x.voucher, x.detail, f.number
+      SELECT DISTINCT ON (x.invoice_id) x.invoice_id, x.booked_on, x.paid_with_original, x.voucher, x.detail, f.number
         FROM invoice_export_entry x
         JOIN invoice_export f ON f.tenant_id = x.tenant_id AND f.id = x.export_id
        WHERE x.tenant_id = ${tenantId} AND x.event = 'PAYMENT'
        ORDER BY x.invoice_id, f.number DESC, x.position DESC
     )
-    SELECT i.id, i.paid_on, coalesce(b.n, 0)::int AS booked,
-           l.booked_on AS last_on, l.voucher AS last_voucher, l.detail AS last_detail, l.number AS last_file
+    SELECT i.id, i.paid_on, i.paid_with_original, i.corrects_invoice_id, coalesce(b.n, 0)::int AS booked,
+           l.booked_on AS last_on, l.paid_with_original AS last_with, l.voucher AS last_voucher, l.detail AS last_detail, l.number AS last_file
       FROM invoice i
       LEFT JOIN booked b ON b.invoice_id = i.id
       LEFT JOIN last_paid l ON l.invoice_id = i.id
@@ -349,7 +388,9 @@ async function payStates(tx: TenantDb, tenantId: string, opts: { readonly candid
        AND (   i.id = ANY(${[...opts.ids]}::text[])
             OR (${opts.candidates}::boolean
                 AND (   (i.paid_on IS NOT NULL AND coalesce(b.n, 0) = 0)
-                     OR (coalesce(b.n, 0) = 1 AND l.booked_on IS DISTINCT FROM i.paid_on))))
+                     OR (coalesce(b.n, 0) = 1
+                         AND (   l.booked_on IS DISTINCT FROM i.paid_on
+                              OR l.paid_with_original IS DISTINCT FROM i.paid_with_original)))))
      ORDER BY i.id`;
   return new Map(
     rows.map((r) => [
@@ -357,14 +398,21 @@ async function payStates(tx: TenantDb, tenantId: string, opts: { readonly candid
       {
         invoiceId: r.id,
         paidOn: r.paid_on ? isoDay(r.paid_on) : null,
+        withOriginal: r.paid_with_original,
+        correctsId: r.corrects_invoice_id,
         booked: r.booked,
-        last: r.last_on && r.last_file !== null ? { bookedOn: isoDay(r.last_on), voucher: r.last_voucher, detail: r.last_detail, file: r.last_file } : null,
+        last:
+          r.last_on && r.last_file !== null
+            ? { bookedOn: isoDay(r.last_on), withOriginal: r.last_with === true, voucher: r.last_voucher, detail: r.last_detail, file: r.last_file }
+            : null,
       },
     ]),
   );
 }
 
-const needsUndo = (s: PayState): boolean => s.booked === 1 && s.last !== null && s.last.bookedOn !== s.paidOn;
+/** Its booked payment is no longer the mark: another day, none — or (slice 140) the same day, saying something else about its original's payment. */
+const needsUndo = (s: PayState): boolean =>
+  s.booked === 1 && s.last !== null && (s.last.bookedOn !== s.paidOn || s.last.withOriginal !== s.withOriginal);
 const needsPay = (s: PayState): boolean => s.paidOn !== null && (s.booked === 0 || needsUndo(s));
 
 // ── The cash method's year ends (slice 111b) ────────────────────────
@@ -473,6 +521,10 @@ type Plan = {
   readonly candidates: readonly Candidate[];
   readonly docs: ReadonlyMap<string, Doc>;
   readonly states: ReadonlyMap<string, PayState>;
+  /** An invoice → the corrected copy paid with its payment (slice 140). */
+  readonly countedFor: ReadonlyMap<string, string>;
+  /** The invoices with an unpaid corrected copy in front of them, however far on, a draft included: their payment may still be used for it (`readStillOpen`, slice 140). */
+  readonly openCopyOf: ReadonlyMap<string, OpenCopy>;
   /** Booked year ends a candidate reverses or withdraws, by `yearEndKey`. */
   readonly yearEnds: ReadonlyMap<string, FiledYearEnd>;
   /** A paid invoice → when its payment was marked (the newest `invoice.paid` audit row). */
@@ -521,6 +573,8 @@ async function plan(tx: TenantDb, tenantId: string, method: BookkeepingMethod, t
       candidates,
       docs,
       states: new Map(),
+      countedFor: new Map(),
+      openCopyOf: new Map(),
       yearEnds: new Map(),
       markedAt: new Map(),
       creditIssuedAt: new Map(),
@@ -540,6 +594,32 @@ async function plan(tx: TenantDb, tenantId: string, method: BookkeepingMethod, t
   const originals = [...new Set(noted.map((n) => n.creditsInvoiceId).filter((id): id is string => id !== null && !due.has(id)))];
   const more = originals.length > 0 ? await payStates(tx, tenantId, { candidates: false, ids: originals }) : new Map<string, PayState>();
   const states = new Map([...due, ...more]);
+  // Slice 140: the corrected copy of such an invoice — paid with its payment,
+  // or not paid yet, however far on in the line of copies (the credit note's
+  // remark says which)…
+  const notedOf = [...new Set(noted.map((n) => n.creditsInvoiceId).filter((id): id is string => id !== null))];
+  const copies =
+    notedOf.length === 0
+      ? []
+      : await tx.invoice.findMany({
+          where: { correctsInvoiceId: { in: notedOf } },
+          select: { id: true, paidWithOriginal: true },
+        });
+  const openCopyOf = await readStillOpen(tx, notedOf);
+  let toRead = copies.filter((c) => c.paidWithOriginal && !states.has(c.id)).map((c) => c.id);
+  // …and behind every copy paid so, the invoice whose payment it is: its
+  // amounts, its day and its file — however far back (a copy of a copy).
+  for (;;) {
+    if (toRead.length > 0) {
+      const read = await payStates(tx, tenantId, { candidates: false, ids: toRead });
+      if (read.size === 0) throw new Error("bookkeeping: a payment counted from an invoice that is not there");
+      for (const [id, s] of read) states.set(id, s);
+    }
+    toRead = [...states.values()].flatMap((s) => (s.withOriginal && s.correctsId !== null && !states.has(s.correctsId) ? [s.correctsId] : []));
+    if (toRead.length === 0) break;
+  }
+  const countedFor = new Map<string, string>();
+  for (const s of states.values()) if (s.withOriginal && s.correctsId !== null) countedFor.set(s.correctsId, s.invoiceId);
   // …and the booked year ends still to reverse or withdraw (slice 111b).
   const yearEnds = await yearEndStates(tx, tenantId);
   const yearEndIds = [...new Set([...yearEnds.values()].map((y) => y.invoiceId))];
@@ -650,7 +730,10 @@ async function plan(tx: TenantDb, tenantId: string, method: BookkeepingMethod, t
     }
     if (needsPay(s)) {
       const withdrawal = withdrawalOf.get(doc.id);
-      candidates.push({ key: paymentKey, event: "PAYMENT", doc, bookedOn: s.paidOn!, dependsOn: [...keys, ...(withdrawal ? [withdrawal] : [])] });
+      // Slice 140: after the payment it is counted from, while that one is still to book.
+      const from = s.withOriginal && s.correctsId !== null ? states.get(s.correctsId) : undefined;
+      const counted = from && needsPay(from) ? [keyOf("PAYMENT", from.invoiceId)] : [];
+      candidates.push({ key: paymentKey, event: "PAYMENT", doc, bookedOn: s.paidOn!, dependsOn: [...keys, ...(withdrawal ? [withdrawal] : []), ...counted] });
       keys.push(paymentKey);
     }
     pendingOf.set(doc.id, keys);
@@ -681,6 +764,8 @@ async function plan(tx: TenantDb, tenantId: string, method: BookkeepingMethod, t
     candidates,
     docs,
     states,
+    countedFor,
+    openCopyOf,
     yearEnds,
     markedAt,
     creditIssuedAt,
@@ -717,7 +802,22 @@ const byDate = (a: Candidate, b: Candidate): number =>
 
 // ── Turning a picked event into what is stored ──────────────────────
 
-type Built = { readonly c: Candidate; readonly voucher: SieVoucher | null; readonly detail: EntryDetail };
+type Built = {
+  readonly c: Candidate;
+  readonly voucher: SieVoucher | null;
+  readonly detail: EntryDetail;
+  /** A payment booked as the difference from its original's (slice 140). */
+  readonly withOriginal?: boolean;
+};
+
+/** The invoice an invoice is paid with IN THE END: the one it corrects — or, when that one was paid with an earlier one's payment, that one (slice 140). */
+function paidFrom(p: Plan, invoiceId: string): Doc {
+  let id = invoiceId;
+  for (let s = p.states.get(id); s?.withOriginal && s.correctsId !== null; s = p.states.get(id)) id = s.correctsId;
+  const doc = p.docs.get(id);
+  if (!doc) throw new Error("bookkeeping: a payment counted from an invoice the plan did not read");
+  return doc;
+}
 
 /** The credit notes of an invoice a payment deducts (see the header). */
 function deductedBy(p: Plan, invoice: Doc, paidOn: string): Doc[] {
@@ -731,6 +831,49 @@ function deductedBy(p: Plan, invoice: Doc, paidOn: string): Doc[] {
       return issued !== null && issued < marked;
     })
     .sort((a, b) => Number(a.displayNumber) - Number(b.displayNumber));
+}
+
+/**
+ * What a payment books: the invoice less the credit notes before it — or, for a
+ * corrected copy paid with its original's payment, only what differs from that
+ * one (slice 140: `counted` names it, and the invoice whose rates it was booked
+ * at). Most often that is nothing, and the voucher is null.
+ */
+function paymentOf(
+  p: Plan,
+  doc: Doc,
+  paidOn: string,
+  s: BookkeepingSettings,
+): {
+  readonly credits: readonly Doc[];
+  readonly counted: { readonly original: Doc; readonly at: Doc } | null;
+  readonly amounts: BookedAmounts;
+  readonly voucher: SieVoucher | null;
+} {
+  const credits = deductedBy(p, doc, paidOn);
+  const st = p.states.get(doc.id);
+  if (st?.withOriginal && st.correctsId !== null) {
+    const original = p.docs.get(st.correctsId);
+    if (!original) throw new Error("bookkeeping: a payment counted from an invoice the plan did not read");
+    const at = paidFrom(p, doc.id);
+    return { credits, counted: { original, at }, ...paymentDifference(doc, credits, original, at, paidOn, s) };
+  }
+  const amounts = lessCredits(bookedAmounts(doc), credits.map(bookedAmounts));
+  return { credits, counted: null, amounts, voucher: paymentVoucher(doc, amounts, paidOn, s) };
+}
+
+/**
+ * Whether an event becomes a voucher — an entry in Fortnox, a day in a year.
+ * A credit note's listing never does; a copy's payment that differs in nothing
+ * from its original's does not either, nor that one taken back (slice 140). An
+ * invoice of 0.00 is counted all the same: its file is what says it books nothing.
+ */
+function books(p: Plan, c: Candidate, s: BookkeepingSettings): boolean {
+  if (c.event === "CREDIT_NOTED") return false;
+  const st = p.states.get(c.doc.id);
+  if (c.event === "PAYMENT" && st?.withOriginal) return paymentOf(p, c.doc, c.bookedOn, s).voucher !== null;
+  if (c.event === "PAYMENT_UNDONE") return st?.last?.voucher != null;
+  return true;
 }
 
 function build(p: Plan, picked: readonly Candidate[], s: BookkeepingSettings, fileNumber: number): Built[] {
@@ -767,24 +910,49 @@ function build(p: Plan, picked: readonly Candidate[], s: BookkeepingSettings, fi
           amounts: negateAmounts(wasDetail.amounts),
           relates: [],
           remark: { kind: "reverses", day: st.last.bookedOn, file: st.last.file },
+          // At the rate it was booked at, as its amounts are (slice 140).
+          ...(wasDetail.bookRate ? { bookRate: wasDetail.bookRate } : {}),
         },
       });
       bookedAfter.set(doc.id, null);
     } else if (c.event === "PAYMENT") {
-      const credits = deductedBy(p, doc, c.bookedOn);
-      const amounts = lessCredits(bookedAmounts(doc), credits.map(bookedAmounts));
-      const voucher = paymentVoucher(doc, amounts, c.bookedOn, s);
+      const { credits, counted, amounts, voucher } = paymentOf(p, doc, c.bookedOn, s);
       const deductedIds = credits.map((d) => d.id);
-      out.push({
-        c,
-        voucher,
-        detail: {
-          amounts: amountsOf(amounts, 1n),
-          relates: credits.map((d) => d.displayNumber),
-          remark: voucher === null ? { kind: "nothing" } : null,
-          deductedIds,
-        },
-      });
+      if (counted) {
+        // Slice 140: the client's money is booked already, as the original's
+        // payment — only what differs is booked here, most often nothing.
+        const { original, at } = counted;
+        const paid = bookedAfter.get(original.id) ?? null;
+        if (paid === null) throw new Error("bookkeeping: a payment counted from one that is not booked");
+        out.push({
+          c,
+          voucher,
+          withOriginal: true,
+          detail: {
+            amounts: amountsOf(amounts, 1n),
+            relates: [original.displayNumber, ...credits.map((d) => d.displayNumber)],
+            remark: {
+              kind: voucher === null ? "paidWith" : "paidWithDifference",
+              number: original.displayNumber,
+              day: paid.bookedOn,
+              file: paid.file,
+            },
+            deductedIds,
+            ...(at.bookRate !== null ? { bookRate: formatFixed(at.bookRate, 6) } : {}),
+          },
+        });
+      } else {
+        out.push({
+          c,
+          voucher,
+          detail: {
+            amounts: amountsOf(amounts, 1n),
+            relates: credits.map((d) => d.displayNumber),
+            remark: voucher === null ? { kind: "nothing" } : null,
+            deductedIds,
+          },
+        });
+      }
       bookedAfter.set(doc.id, { bookedOn: c.bookedOn, file: fileNumber, deductedIds });
     } else if (c.event === "YEAR_END_REVERSED" || c.event === "YEAR_END_UNDONE" || c.event === "YEAR_END_REVERSAL_UNDONE") {
       // Slice 111b — a booked year end's negations, each its source's exact
@@ -822,11 +990,19 @@ function build(p: Plan, picked: readonly Candidate[], s: BookkeepingSettings, fi
       // CREDIT_NOTED — listed, never booked; its remark from the record as it stands now.
       const original = doc.creditsInvoiceId ? p.docs.get(doc.creditsInvoiceId) : undefined;
       const paid = doc.creditsInvoiceId ? (bookedAfter.get(doc.creditsInvoiceId) ?? null) : null;
+      // Slice 140: the payment counts for the corrected copy — whatever is
+      // paid back is that one's row, never this one's. While the copy is not
+      // paid yet nobody knows: a refund booked from the bank on this row's word
+      // would be booked again when the copy is (the money review's 5).
+      const copy = doc.creditsInvoiceId ? p.docs.get(p.countedFor.get(doc.creditsInvoiceId) ?? "") : undefined;
+      const mayCount = doc.creditsInvoiceId !== null && p.openCopyOf.has(doc.creditsInvoiceId);
       const remark: ListRemark =
         paid !== null
           ? paid.deductedIds.includes(doc.id)
             ? { kind: "deducted", day: paid.bookedOn, file: paid.file }
-            : { kind: "afterPayment", day: paid.bookedOn, file: paid.file }
+            : copy
+              ? { kind: "countsFor", number: copy.displayNumber, day: paid.bookedOn, file: paid.file }
+              : { kind: mayCount ? "afterPaymentCopy" : "afterPayment", day: paid.bookedOn, file: paid.file }
           : original?.status === "CREDITED"
             ? { kind: "creditedUnpaid" }
             : { kind: "unpaid" };
@@ -1135,9 +1311,10 @@ export async function pendingForFiles(
   const p = await plan(tx, tenantId, method, today, yearStartOf(settings));
   const candidates = opts.onlyOrg ? keepSellers(p.candidates, { only: opts.onlyOrg }) : p.candidates;
   // Only what BOOKS — a credit note's listing never becomes an entry in
-  // Fortnox (the code review's nit).
+  // Fortnox (the code review's nit), nor a copy's payment that differs in
+  // nothing from its original's.
   const days = candidates
-    .filter((c) => c.event !== "CREDIT_NOTED")
+    .filter((c) => books(p, c, settings))
     .map((c) => c.bookedOn)
     .sort();
   return { count: days.length, first: days[0] ?? null, last: days.at(-1) ?? null };
@@ -1222,6 +1399,23 @@ export type BookkeepingPage = {
     readonly waiting: number;
     /** Unpaid invoices of ANOTHER organisation number — not in this year end (the design review's H1). */
     readonly leftOut: readonly { readonly orgNr: string; readonly count: number }[];
+    /**
+     * Slice 140: of the invoices it would book, a corrected copy whose client
+     * had paid an invoice behind it by then. That payment is in the books, so
+     * unless the money was paid back the sale would be in them twice — and it
+     * may stay there though it has been taken off that invoice since
+     * (`readEarlierPayments`). `open`: the copy's page (`invoiceId`) says what
+     * to do with the payment — the copy is still unpaid, and that payment's
+     * mark still there. Without either that page says nothing: the
+     * accountant's.
+     */
+    readonly paidBefore: readonly {
+      readonly invoiceId: string;
+      readonly number: string;
+      readonly paidNumber: string;
+      readonly paidOn: string;
+      readonly open: boolean;
+    }[];
     /** The invoices unpaid then, as booking it now would book them. */
     readonly count: number;
     readonly totalSek: string;
@@ -1265,7 +1459,7 @@ export async function readBookkeeping(ctx: InvoicingCtx, opts: { readonly before
       // Slice 114b: while connected, Make file holds the other sellers' entries
       // only; the connected company's that book something wait for the night.
       const mine = keepSellers(p.candidates, live ? { except: live.org } : null);
-      if (live) tonight = keepSellers(p.candidates, { only: live.org }).filter((c) => c.event !== "CREDIT_NOTED").length;
+      if (live) tonight = keepSellers(p.candidates, { only: live.org }).filter((c) => books(p, c, settings)).length;
       const sorted = [...mine].sort(byDate);
       const picked = selectForFile(sorted, groupOf(yearStart, p.bookedYearEnds), EXPORT_MAX);
       const days = picked.map((c) => c.bookedOn).sort();
@@ -1276,8 +1470,8 @@ export async function readBookkeeping(ctx: InvoicingCtx, opts: { readonly before
         first: days[0] ?? null,
         last: days.at(-1) ?? null,
         waiting: mine.length - picked.length,
-        // A credit note's listing books nothing — it never reopens a year (the re-check's NIT).
-        intoBookedYear: lastYearEnd !== null && picked.some((c) => c.bookedOn <= lastYearEnd && c.event !== "CREDIT_NOTED") ? lastYearEnd : null,
+        // What books nothing never reopens a year (the re-check's NIT).
+        intoBookedYear: lastYearEnd !== null && picked.some((c) => c.bookedOn <= lastYearEnd && books(p, c, settings)) ? lastYearEnd : null,
         // As each invoice froze its seller's number, read as the per-seller rule reads it (`orgDigitsOf`) —
         // one company once, however it was written (the code review's nit) — and printed NNNNNN-NNNN, sorted.
         otherOrgs: live
@@ -1293,10 +1487,25 @@ export async function readBookkeeping(ctx: InvoicingCtx, opts: { readonly before
       };
       if (due !== null) {
         const ye = await planYearEnd(tx, ctx.tenantId, due, settings, live?.org ?? null);
+        const waiting = p.candidates.filter((c) => holdsYearEnd(c, due)).length;
+        // With nothing left to file, the books are asked too: a payment taken
+        // off since may be in them on this day all the same, and stay there.
+        // Until then the next file may take it out (and the year end waits).
+        const earlier = await readEarlierPayments(
+          tx,
+          ye.items.map((it) => it.doc.id),
+          waiting === 0 ? { inBooksOn: due } : {},
+        );
         yearEnd = {
           date: due,
-          waiting: p.candidates.filter((c) => holdsYearEnd(c, due)).length,
+          waiting,
           leftOut: ye.leftOut,
+          paidBefore: ye.items.flatMap((it) => {
+            const paid = earlier.get(it.doc.id);
+            if (!paid || paid.paidOn > due) return [];
+            const open = paid.marked && (it.doc.status === "ISSUED" || it.doc.status === "SENT");
+            return [{ invoiceId: it.doc.id, number: it.doc.displayNumber, paidNumber: paid.displayNumber, paidOn: paid.paidOn, open }];
+          }),
           count: ye.items.length,
           totalSek: formatFixed(sumSek(ye.items), 2),
           rows: ye.items.slice(0, YEAR_END_PREVIEW).map((it) => ({
@@ -1543,6 +1752,7 @@ async function makeFile(
     bookedOn: new Date(`${b.c.bookedOn}T00:00:00Z`),
     ...(b.c.yearEnd ? { yearEnd: new Date(`${b.c.yearEnd}T00:00:00Z`) } : {}),
     ...(b.voucher ? { voucher: voucherToJson(b.voucher) } : {}),
+    ...(b.withOriginal ? { paidWithOriginal: true } : {}),
     detail: b.detail,
   }));
   // A few statements, not one per entry (the code review's 4: a thousand
@@ -1551,8 +1761,9 @@ async function makeFile(
   // its reversal, a payment by a booked year end's guard looks for that
   // year end's withdrawal, and a reversal's withdrawal for the year
   // end's (slice 111b) — then the rest. Within a statement each row's
-  // guard sees the rows before it, and nothing else in a file depends on
-  // another entry.
+  // guard sees the rows before it — a copy's payment the one it is counted
+  // from, picked before it (slice 140) — and nothing else in a file depends
+  // on another entry.
   const first = rows.filter((r) => FIRST_EVENTS.has(r.event));
   const rest = rows.filter((r) => !FIRST_EVENTS.has(r.event));
   for (const batch of [first, ...chunks(rest, ENTRY_BATCH)]) {
@@ -1737,7 +1948,7 @@ export async function exportFile(
           clientCountry: doc.clientCountry,
           vatProfile: doc.vatProfile,
           currency: doc.currency,
-          bookRate: doc.bookRate === null ? null : formatFixed(doc.bookRate, 6),
+          bookRate: d.bookRate ?? (doc.bookRate === null ? null : formatFixed(doc.bookRate, 6)),
           amounts: d.amounts,
           remark: d.remark,
         };

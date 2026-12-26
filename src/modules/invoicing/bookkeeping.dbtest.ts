@@ -355,6 +355,22 @@ describe("the INVOICE method", () => {
     expect(rowsOf(of(usd).voucher)).toEqual([`1510 ${amount}`, `3305 -${amount}`]);
   });
 
+  it("books a corrected copy paid with its original's payment by its issue alone: no payment is ever in this method's file (slice 140)", async () => {
+    const { se } = clients[inv.tenantId]!;
+    await outcome(createExport(admin(inv)));
+    const original = await issued(inv, se, [["700", "25"]]);
+    await markInvoicePaid(admin(inv), original, { paidOn: await today(inv), note: null });
+    const made = await creditInFull(admin(inv), original, { reason: "Wrong reference", correctedCopy: true });
+    await issueInvoice(admin(inv), made.copyId!, { payWithOriginal: true });
+    expect(await inv.platform.invoice.findUniqueOrThrow({ where: { id: made.copyId! }, select: { status: true, paidWithOriginal: true } })).toEqual({ status: "PAID", paidWithOriginal: true });
+    const entries = await entriesOf(inv, (await createExport(admin(inv))).id);
+    expect(entries.map((e) => [e.invoiceId, e.event, e.paidWithOriginal, rowsOf(e.voucher)])).toEqual([
+      [original, "ISSUE", false, ["1510 875.00", "3001 -700.00", "2611 -175.00"]],
+      [made.creditNoteId, "ISSUE", false, ["1510 -875.00", "3001 700.00", "2611 175.00"]],
+      [made.copyId, "ISSUE", false, ["1510 875.00", "3001 -700.00", "2611 -175.00"]],
+    ]);
+  });
+
   it("two makers at once never put one invoice in two files", async () => {
     const { se } = clients[inv.tenantId]!;
     await issued(inv, se, [["10", "25"]]);
@@ -434,6 +450,8 @@ describe("the CASH method (C82 (e))", () => {
   it("reverses a payment marked as unpaid after its file, then books the re-mark on its new day — the reversal first", async () => {
     const { se } = clients[cash.tenantId]!;
     const day = await today(cash);
+    // Yesterday in today's financial year, on 1 January as well: a file holds one.
+    await updateBookkeepingSettings(owner(cash), { yearStart: String(Number(addDays(day, -1).slice(5, 7))) });
     const id = await issued(cash, se, [["800", "25"]]);
     await markInvoicePaid(admin(cash), id, { paidOn: day, note: null });
     const first = await createExport(admin(cash));
@@ -453,6 +471,7 @@ describe("the CASH method (C82 (e))", () => {
     await markInvoiceUnpaid(admin(cash), id);
     await markInvoicePaid(admin(cash), id, { paidOn: addDays(day, -1), note: null });
     expect(await outcome(createExport(admin(cash)))).toBe("INVOICE_EXPORT_EMPTY");
+    await updateBookkeepingSettings(owner(cash), { yearStart: "1" });
   });
 
   it("never stalls at the year's turn: a payment waiting on its reversal never decides the year (the re-check's 1)", async () => {
