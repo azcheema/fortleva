@@ -25,6 +25,7 @@ import {
 } from "@/modules/vault";
 
 import { isNotificationKind, type NotificationKind } from "./catalog";
+import { givenUpSubject, isGivenUpKind } from "./given-up";
 import { INBOX_GROUPS, inboxGroupOf, type InboxGroup } from "./inbox-groups";
 import { isNotificationReason, type NotificationReason } from "./reasons";
 
@@ -590,6 +591,16 @@ async function resolveSubjects(
       out.set(id, { title: subject.title, href: subject.href });
     }
     rows = rows.filter((r) => !isReportSubjectKind(r.kind));
+    if (rows.length === 0) return out;
+  }
+
+  // …AND MAIL THAT WAS GIVEN UP (slice 146): the newest address and the list in
+  // Settings, for a reader who may open it (`givenUpSubject`). One answer for
+  // every such row: there is one list. Never the fall-through below.
+  if (rows.some((r) => isGivenUpKind(r.kind))) {
+    const subject = await givenUpSubject(tx, ctx);
+    for (const r of rows) if (subject && isGivenUpKind(r.kind)) out.set(r.id, subject);
+    rows = rows.filter((r) => !isGivenUpKind(r.kind));
     if (rows.length === 0) return out;
   }
 

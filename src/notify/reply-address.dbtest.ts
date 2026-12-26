@@ -20,6 +20,7 @@ import {
   requestReplyAddressAndMail,
   resolveReplyAddress,
 } from "./reply-address";
+import { updateOwnPreferences } from "./preferences";
 import { REPLY_ADDRESS_CHANGED_MAIL } from "./reply-address-mail-key";
 
 /**
@@ -304,6 +305,8 @@ describe("removing it, and where it is carried", () => {
     await drainOutbox(50, { tenantId: f.tenantId }); // the owners' notice
     sent.length = 0;
 
+    // A reminder goes to who asked for it (`./late-mail`).
+    await updateOwnPreferences(ctxOf("employee"), { weeklyTimeReminder: true });
     const employee = f.seats.employee.memberId;
     await f.platform.emailOutbox.create({
       data: {
@@ -319,6 +322,7 @@ describe("removing it, and where it is carried", () => {
       },
     });
     await drainOutbox(50, { tenantId: f.tenantId });
+    await f.platform.notificationPreference.deleteMany({ where: { tenantId: f.tenantId } });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.replyTo).toBe("hello@agency.example");
 

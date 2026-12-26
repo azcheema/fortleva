@@ -10,6 +10,7 @@ import { AuthzError } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { DomainError } from "@/lib/domain-error";
 import { setTransport, type MailTransport } from "@/mailer";
+import { MailUnansweredError } from "@/mailer/amazon-ses";
 import { actorFor, noMfa, setupTenant } from "@/members/dbtest-fixture";
 import { resolvePortalModuleGates, withPortalRead, type PortalPrincipal } from "@/portal";
 import { getStorage, LocalDiskTransport, setStorage } from "@/storage";
@@ -137,6 +138,7 @@ beforeAll(async () => {
   setStorage(new LocalDiskTransport(storageDir));
   restoreTransport = setTransport(async (m) => {
     if (m.to.includes("boom")) throw new Error("transport down for this one");
+    if (m.to.includes("silent")) throw new MailUnansweredError("TimeoutError");
     mailed.push(m);
   });
   f = await setupTenant("invsend");
@@ -392,7 +394,7 @@ describe("sending (C79 (a), (e))", () => {
       attempt: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     expect(JSON.stringify(reserved[0]!.metadata)).not.toContain("@");
-    // The same invoice to the same addresses within the minute: a double click.
+    // The same invoice to the same addresses at once: a double click.
     expect(await outcome(sendInvoice(admin(), id, { to: [`cfo-${run}@test.invalid`, `accounts-${run}@test.invalid`] }))).toBe(
       "INVOICE_JUST_SENT",
     );
@@ -421,6 +423,66 @@ describe("sending (C79 (a), (e))", () => {
     expect(some).toMatchObject({ sent: [`ok-${run}@test.invalid`], blocked: [BLOCKED], recorded: true });
     const deliveries = await f.platform.invoiceDelivery.findMany({ where: { invoiceId: id } });
     expect(deliveries.map((d) => d.recipients)).toEqual([[`ok-${run}@test.invalid`]]);
+  });
+
+  it("one the mail service never answered may have arrived: nothing is recorded, and the same press again is refused", async () => {
+    const id = await issuedFor(acme, "100");
+    const silent = `silent-${run}@test.invalid`;
+    const to = [silent, `boom-${run}@test.invalid`];
+    expect(await sendInvoice(admin(), id, { to })).toMatchObject({
+      sent: [],
+      blocked: [],
+      failed: [`boom-${run}@test.invalid`],
+      unanswered: [silent],
+      firstSend: false,
+      recorded: false,
+    });
+    expect((await row(id)).status).toBe("ISSUED");
+    expect(await f.platform.invoiceDelivery.count({ where: { invoiceId: id } })).toBe(0);
+    // Its reservation stands, where a send that reached nobody gives its own back.
+    expect((await f.audits("invoice.send_attempt_voided")).filter((a) => a.targetId === id)).toEqual([]);
+    expect(await outcome(sendInvoice(admin(), id, { to }))).toBe("INVOICE_JUST_SENT");
+
+    // Beside one that went it is on the record of the send, as a number.
+    const went = `went-${run}@test.invalid`;
+    expect(await sendInvoice(admin(), id, { to: [went, silent] })).toMatchObject({ sent: [went], unanswered: [silent], firstSend: true, recorded: true });
+    const [delivery, ...more] = await f.platform.invoiceDelivery.findMany({ where: { invoiceId: id } });
+    expect(delivery).toMatchObject({ recipients: [went] });
+    expect(more).toEqual([]);
+    expect((await f.audits("invoice.sent")).find((a) => a.targetId === id)?.metadata).toEqual({
+      deliveryId: delivery!.id,
+      method: "email",
+      sent: 1,
+      notSent: 0,
+      unanswered: 1,
+      first: true,
+    });
+  });
+
+  it("the same press again is refused for a minute from when the last address could have been heard of, twenty seconds for each", async () => {
+    /** What becomes of a press so many seconds after one that wrote its reservation, somebody else's. */
+    const pressedAfter = async (seconds: number, to: readonly string[]): Promise<string> => {
+      const id = await issuedFor(acme, "100");
+      await f.platform.auditEvent.create({
+        data: {
+          tenantId: f.tenantId,
+          actorType: "MEMBER",
+          actorId: f.seats.manager.memberId,
+          action: "invoice.send_attempted",
+          visibility: "TENANT",
+          targetType: "Invoice",
+          targetId: id,
+          metadata: { addresses: to.length, to: createHash("sha256").update([...to].sort().join("\n")).digest("hex").slice(0, 16), attempt: randomUUID() },
+          createdAt: new Date(Date.now() - seconds * 1_000),
+        },
+      });
+      return outcome(sendInvoice(admin(), id, { to }));
+    };
+    const [one, ...others] = ["a", "b", "c"].map((who) => `again-${who}-${run}@test.invalid`);
+    expect(await pressedAfter(65, [one!])).toBe("INVOICE_JUST_SENT");
+    expect(await pressedAfter(95, [one!])).toBe("ok");
+    expect(await pressedAfter(105, [one!, ...others])).toBe("INVOICE_JUST_SENT");
+    expect(await pressedAfter(135, [one!, ...others])).toBe("ok");
   });
 
   it("refuses a draft, bad addresses, a member who may not send — and stops at the sending budget", async () => {

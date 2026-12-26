@@ -369,7 +369,7 @@ export type DomainErrorCode =
   | "INVOICE_PAY_LINK_REFUSED" // a Pay now link that is not a Stripe or PayPal payment page (C79 (f))
   | "INVOICE_PAY_LINK_CODE" // issuing an invoice with a Pay now link takes the code typed now (C79 (g))
   | "INVOICE_ALREADY_SENT" // "Mark as sent" on an invoice already sent
-  | "INVOICE_JUST_SENT" // the same invoice emailed under a minute ago — a double click
+  | "INVOICE_JUST_SENT" // the same invoice went to the same addresses moments ago, or may have — a double click
   | "INVOICE_SEND_LIMIT" // the sending budget: per member per hour, per workspace per day
   | "INVOICE_NOT_PAYABLE" // marking paid: a credit note, a draft, or paid/credited already
   | "INVOICE_PAID_ON" // the day a payment arrived: not in the future, not long before the invoice

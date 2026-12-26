@@ -91,7 +91,9 @@ export async function runClientDigests(
   const out = { tenants: tenantIds.length, enqueued: 0, failed: 0 };
   for (const tenantId of tenantIds) {
     try {
-      out.enqueued += await enqueueClientDigests(tenantId, now);
+      out.enqueued += await enqueueClientDigests(tenantId, now, () => {
+        out.failed += 1;
+      });
     } catch (e) {
       out.failed += 1;
       const code = typeof e === "object" && e !== null && "code" in e ? ` (${String((e as { code: unknown }).code)})` : "";
@@ -128,7 +130,12 @@ type Due = {
  * Enqueue this tenant's due summaries. Exported for the dbtest, which runs it
  * against its own throwaway tenant rather than every tenant of the database.
  */
-export async function enqueueClientDigests(tenantId: string, now: Date): Promise<number> {
+export async function enqueueClientDigests(
+  tenantId: string,
+  now: Date,
+  /** Called once for each person whose summary could not be made. */
+  onFailed: () => void = () => undefined,
+): Promise<number> {
   // Counted up to a minute ago, and the next summary starts from there
   // (`DIGEST_SETTLE_MS`): a row stamped just before a read and committed just
   // after it is the next summary's, never nobody's.
@@ -249,6 +256,7 @@ export async function enqueueClientDigests(tenantId: string, now: Date): Promise
       console.error(
         `client-digests: tenant ${tenantId} contact ${d.contact.id} failed: ${e instanceof Error ? e.name : typeof e}${code}`,
       );
+      onFailed();
       continue;
     }
     // Null: refused everywhere — no portal to summarise (`countClientSummary`).

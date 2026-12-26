@@ -13,7 +13,7 @@ import { CruxError, type CruxFormFactor, type CruxHistory, type CruxMetric, type
  *  - `nodata.…`  → null (Google has no data — the usual answer for a small site);
  *  - `down.…`    → an `unknown` failure (Google unreachable);
  *  - `refused.…` → a `refused` failure with a 400 (a bad origin);
- *  - `nokey.…`   → a `refused` failure with a 403 (the key refused);
+ *  - `nokey.…`   → a `key` failure with a 403 (the key refused);
  *  - `rate.…`    → phones answered, then computers refused with a 429 (the
  *                  per-minute quota) — so a partial answer is planted too;
  *  - `slow.…`    → a site in Google's Poor band on every metric;
@@ -62,7 +62,7 @@ export const fakeCrux: CruxTransport = {
     if (host.startsWith("nodata.")) return null;
     if (host.startsWith("down.")) throw new CruxError("unknown", 503);
     if (host.startsWith("refused.")) throw new CruxError("refused", 400);
-    if (host.startsWith("nokey.")) throw new CruxError("refused", 403);
+    if (host.startsWith("nokey.")) throw new CruxError("key", 403);
     if (host.startsWith("rate.") && formFactor === "DESKTOP") throw new CruxError("rate", 429);
     return fakeHistory(origin, formFactor, host.startsWith("slow."), new Date());
   },

@@ -7,8 +7,8 @@
  *
  * ONCE PER PERSON PER REPORT, whatever happens to the report afterwards — the
  * idempotency key (`reportMailKey`): hiding a report and publishing it again
- * tells nobody twice. A mail the outbox DROPPED unsent (`REPORT_MAIL_DROPPED`)
- * told nobody, so a later publish queues it again.
+ * tells nobody twice. A mail that was NEVER SENT told nobody, so a later publish
+ * queues it again.
  *
  * CHECKED AGAIN AT SEND, AS THE PERSON (`src/jobs/outbox.ts`): the outbox asks
  * the portal's own projection, under the person's principal, for the report's
@@ -32,16 +32,14 @@ export const reportMailKey = (documentId: string, contactId: string): string =>
 
 /**
  * Why the outbox dropped a report's mail UNSENT — its `lastError` tag (the
- * design review's L2). A mail dropped so told nobody, so publishing the report
- * again puts it back in the queue (`enqueueReportMails`) instead of the key
- * refusing a new one for ever:
+ * design review's L2; publishing the report again queues it again,
+ * `enqueueReportMails`):
  *   - `UNWANTED`: at the claim, the person was no longer active, invited, at
  *     a client still kept, at that address, or the workspace not sending;
  *   - `NOT_VISIBLE`: at send, as the person, the report was not theirs to see.
  */
 export const REPORT_MAIL_UNWANTED = "report_unwanted";
 export const REPORT_MAIL_NOT_VISIBLE = "report_not_visible";
-export const REPORT_MAIL_DROPPED = [REPORT_MAIL_UNWANTED, REPORT_MAIL_NOT_VISIBLE] as const;
 
 const MONTH = /^(\d{4})-(\d{2})-01$/;
 

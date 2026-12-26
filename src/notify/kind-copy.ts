@@ -44,7 +44,8 @@ type KindCopyKey =
   | "reportDrafted"
   | "fortnoxStopped"
   | "fortnoxStillStopped"
-  | "fortnoxRestored";
+  | "fortnoxRestored"
+  | "mailGivenUp";
 
 export const KIND_MESSAGE_KEY: Record<NotificationKind, KindCopyKey> = {
   "work_item.assigned": "assigned",
@@ -71,6 +72,7 @@ export const KIND_MESSAGE_KEY: Record<NotificationKind, KindCopyKey> = {
   "integration.fortnox_stopped": "fortnoxStopped",
   "integration.fortnox_still_stopped": "fortnoxStillStopped",
   "integration.fortnox_restored": "fortnoxRestored",
+  "mail.given_up": "mailGivenUp",
 };
 
 /** The label for a row whose kind this build does not know — a row

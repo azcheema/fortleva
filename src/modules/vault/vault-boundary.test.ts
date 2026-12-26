@@ -194,6 +194,8 @@ describe("vault ciphertext boundary", () => {
     // door's alarm in the reader's inbox (a person and their client, the
     // client card's rule under `client:view`) — never a login. The alarm
     // itself (`door-alarm`) is NOT on the index: only the two brokers call it.
+    // `mail-stands` (slice 146) says whether a mail's words are still true: ids
+    // in, some of the same ids out, ungated, so its caller is pinned below.
     const index = join(SRC, "modules", "vault", "index.ts");
     const targets = importsOf(index, readFileSync(index, "utf8"));
     expect(targets.sort()).toEqual([
@@ -212,6 +214,7 @@ describe("vault ciphertext boundary", () => {
       "modules/vault/export-csv",
       "modules/vault/fields",
       "modules/vault/items",
+      "modules/vault/mail-stands",
       "modules/vault/offboarding",
       "modules/vault/portal",
       "modules/vault/portal-writes",
@@ -354,6 +357,13 @@ describe("vault ciphertext boundary", () => {
   it("only the end of a client person's access cancels the links they were sent", () => {
     const allowed = ["modules/vault/offboarding.ts", "modules/vault/index.ts", "clients/contact-access.ts"];
     const callers = files.filter((f) => /\brevokeShareLinksTo\b/.test(readFileSync(f, "utf8"))).map(rel);
+    expect(callers.sort()).toEqual(allowed.sort());
+  });
+
+  /** Whether a mail's words are still true (slice 146) is asked in the caller's transaction, ungated: by the one that asks before sending. */
+  it("only the check before a mail goes asks the vault whether its mails are still true", () => {
+    const allowed = ["modules/vault/mail-stands.ts", "modules/vault/index.ts", "notify/late-mail.ts"];
+    const callers = files.filter((f) => /\b(stillAskedForALogin|sealedMailsStillTrue)\b/.test(readFileSync(f, "utf8"))).map(rel);
     expect(callers.sort()).toEqual(allowed.sort());
   });
 

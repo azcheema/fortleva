@@ -370,7 +370,8 @@
       "reportDrafted": "A monthly report is drafted and waiting",
       "fortnoxStopped": "Sending to Fortnox needs attention",
       "fortnoxStillStopped": "Sending to Fortnox still needs attention",
-      "fortnoxRestored": "Sending to Fortnox works again"
+      "fortnoxRestored": "Sending to Fortnox works again",
+      "mailGivenUp": "Some emails could not be sent"
     },
     "reminder": {
       "assetDue": "Due for renewal within {days, plural, one {# day} other {# days}}",
@@ -1170,6 +1171,26 @@
         "description": "The getting-started list on Home, for the people who set up this workspace.",
         "checklist": "Show the getting-started list on Home",
         "checklistHint": "It disappears by itself once every step is done."
+      },
+      "unsent": {
+        "title": "Emails that were not sent",
+        "description": "Fortleva gave up on these: every try failed or got no answer, or the client portal was closed. If a client's address is wrong, correct it on their Contacts tab first: Send again uses the address the person has now.",
+        "facts": "“{about}” · written {date}",
+        "factsUnknown": "An email · written {date}",
+        "goesTo": "Goes to {email}, their address now.",
+        "again": "Send again",
+        "againTo": "Send again to {email}",
+        "allAgain": "Send all again",
+        "outcome": {
+          "again": "{count, plural, one {# email is back in the queue.} other {# emails are back in the queue.}}",
+          "gone": "{count, plural, one {# was for someone who no longer has access, and was taken off the list.} other {# were for people who no longer have access, and were taken off the list.}}",
+          "over": "{count, plural, one {# was no longer needed, and was taken off the list.} other {# were no longer needed, and were taken off the list.}}",
+          "readdressed": "{count, plural, one {# was for a contract whose signer has a new address, and was taken off the list. Send that contract again from its own page.} other {# were for contracts whose signers have new addresses, and were taken off the list. Send those contracts again from their own pages.}}",
+          "away": "{count, plural, one {# stays here: its reader can't sign in to the portal just now. Send it again when they can.} other {# stay here: their readers can't sign in to the portal just now. Send them again when they can.}}",
+          "blocked": "{count, plural, one {# stays here: emails to that address aren't being delivered.} other {# stay here: emails to those addresses aren't being delivered.}}"
+        },
+        "none": "There was nothing left to send again. Someone may have done it already.",
+        "more": "{count, plural, one {# older email is not shown. Send all again sends it too.} other {# older emails are not shown. Send all again sends them too.}}"
       }
     },
     "export": {
@@ -1969,7 +1990,6 @@
       "deliverableHint": "Listed first on the client's files page and shown on their timeline for every version, once the client can see it."
     },
     "errors": {
-      "quota": "Storage quota reached — delete files or upgrade the plan.",
       "notEntitled": "Not included in your plan.",
       "notFound": "File not found.",
       "forbidden": "You do not have permission to do that.",
@@ -2040,6 +2060,7 @@
     "NOT_FOUND": "Not found.",
     "FORBIDDEN": "You do not have permission to do that.",
     "NOT_ENTITLED": "Not included in your plan.",
+    "STORAGE_FULL": "There is no room for this in the workspace’s storage. Its plan sets how much there is.",
     "FEATURE_DISABLED": "This is temporarily unavailable. Try again later.",
     "DISABLED_BY_TENANT": "This is switched off for this workspace. Someone who can switch modules on and off can switch it on in Settings → Preferences.",
     "NOTICE_UNACKNOWLEDGED": "Read and acknowledge the time-tracking notice before you track time or clock in.",
@@ -2167,7 +2188,7 @@
     "INVOICE_PAY_LINK_REFUSED": "A Pay now link must be a Stripe payment link or invoice page, or a PayPal link.",
     "INVOICE_PAY_LINK_CODE": "This invoice has a Pay now link, so issuing it needs your authenticator code.",
     "INVOICE_ALREADY_SENT": "This invoice has already been sent.",
-    "INVOICE_JUST_SENT": "This invoice was sent to these addresses less than a minute ago. Wait a moment before sending it again.",
+    "INVOICE_JUST_SENT": "This invoice has just gone to these addresses, or may have. Wait a couple of minutes before you send it again.",
     "INVOICE_SEND_LIMIT": "Too many invoice emails have been sent for now. Try again later.",
     "INVOICE_NOT_PAYABLE": "This invoice can't be marked as paid.",
     "INVOICE_NOT_PAID": "This invoice isn't marked as paid.",
@@ -6344,6 +6365,8 @@
       "blocked": "Nothing was sent: emails to {list} aren't being delivered.",
       "failed": "The email couldn't be sent just now. Try again in a moment.",
       "unanswered": "We did not hear back, so the email may already have gone out. Reload the page and look under Sending before you send it again.",
+      "noAnswer": "The mail service gave no answer, so the email to {list} may have arrived all the same. Ask the client before you send it again.",
+      "notTo": "It was not sent to {missed}.",
       "marked": "Marked as sent.",
       "creditUnsent": "The client has the invoice this credit note corrects, but not this credit note. Send it to them.",
       "historyTitle": "Sending",

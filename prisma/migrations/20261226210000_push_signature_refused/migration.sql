@@ -1,0 +1,14 @@
+-- WHO REFUSES OUR SIGNATURE IS REMEMBERED (slice 146; DATA_MODEL §6.18 item 14).
+--
+-- `push_subscription.refused_at`: when this device's push service last said no
+-- to our own signature (401 or 403). That is no fault of the device's, so it
+-- counts against nobody, and it was heard of by nobody either: a sender's
+-- address one service does not accept, and every phone behind it stayed silent.
+-- The push drain writes it as the workspace's SYSTEM principal and takes it away
+-- once the service has taken a push for that device; so does the member who
+-- turns the device on again. The hourly run reads it and tells whoever runs
+-- Fortleva which service it is (`src/jobs/push-sweep.ts`).
+--
+-- One column that may be empty and has no default: no row is touched, and the
+-- table's own grants and policies hold for it as they stand.
+ALTER TABLE "push_subscription" ADD COLUMN "refused_at" TIMESTAMPTZ(6);

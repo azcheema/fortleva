@@ -5,8 +5,9 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 import { LOCALES } from "@/i18n/config";
-import { field, has, runForm, tickOf, type FormResult } from "@/lib/server-actions";
+import { caution, field, has, runForm, tickOf, type FormResult } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
+import { sendGivenUpMailAgain } from "@/notify/given-up";
 import { cancelReplyAddressRequest, removeReplyAddress, requestReplyAddressAndMail } from "@/notify/reply-address";
 import {
   CURRENCIES,
@@ -139,6 +140,30 @@ export async function removeReplyAddressAction(): Promise<FormResult> {
   const r = await runForm(PATH, async () => {
     await removeReplyAddress({ tenantId: membership.tenantId, actor });
     return t("removed");
+  });
+  if (r.ok) revalidatePath(PATH);
+  return r;
+}
+
+const unsentSchema = z.union([z.literal("all"), z.array(z.uuid()).min(1).max(50)]);
+
+/**
+ * MAIL THAT WAS GIVEN UP, SENT AGAIN (slice 146): one of the list, or all of it.
+ * `src/notify/given-up.ts` checks and audits, and the answer says what came of
+ * each: a plain success only when all of them go.
+ */
+export async function sendUnsentMailAgainAction(raw: unknown): Promise<FormResult> {
+  const parsed = unsentSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: (await getTranslations("common"))("invalidInput") };
+  const ctx = await ctxOf();
+  const t = await getTranslations("settings.preferences.unsent");
+  const r = await runForm(PATH, async () => {
+    const done = await sendGivenUpMailAgain(ctx, parsed.data);
+    const said = (["again", "gone", "over", "readdressed", "away", "blocked"] as const).flatMap((what) =>
+      done[what] > 0 ? [t(`outcome.${what}`, { count: done[what] })] : [],
+    );
+    if (said.length === 0) return caution(t("none"));
+    return said.length === 1 && done.again > 0 ? said[0]! : caution(said.join(" "));
   });
   if (r.ok) revalidatePath(PATH);
   return r;

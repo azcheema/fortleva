@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /* eslint-disable no-restricted-imports -- dbtest setup/cleanup uses the raw layer */
 import { getPlatformClient, runtimeClient } from "@/db/client";
@@ -32,7 +32,7 @@ import {
 /**
  * Documents service against the real DB as app_runtime (RLS live) with
  * the local-disk transport in a temp dir. Covers: allowlist, quota,
- * presign→PUT→commit, size mismatch → DELETED, storageUsedBytes,
+ * presign→PUT→commit, a refused commit that leaves its upload, storageUsedBytes,
  * versions, CLIENT_VISIBLE-needs-client, download + audit, and the
  * file-visibility family (contact principal sees no INTERNAL rows).
  */
@@ -139,7 +139,8 @@ describe("presign gates", () => {
     try {
       await expect(
         createUpload(ctx, { name: "big.txt", contentType: "text/plain", sizeBytes: 101, sha256: sha("x") }),
-      ).rejects.toMatchObject({ reason: "NOT_ENTITLED" });
+        // By this word it is told as a full storage, not as a plan without files (`domainMessageKey`).
+      ).rejects.toMatchObject({ reason: "NOT_ENTITLED", detail: expect.stringMatching(/^maxStorageBytes/) });
       // Under the limit: allowed, and the PENDING reservation now counts.
       const ok = await createUpload(ctx, {
         name: "small.txt",
@@ -240,7 +241,7 @@ describe("presign → PUT → commit", () => {
     expect(item.sizeBytes).toBe(v2.byteLength);
   });
 
-  it("size mismatch at commit → object DELETED, quota untouched, error surfaced", async () => {
+  it("size mismatch at commit → refused: the upload and its bytes stay for the hourly run, quota untouched", async () => {
     const before = await storageUsed();
     const presign = await createUpload(ctx, {
       name: "lie.txt",
@@ -256,24 +257,26 @@ describe("presign → PUT → commit", () => {
       code: "UPLOAD_SIZE_MISMATCH",
     });
     const obj = await platform().fileObject.findUniqueOrThrow({ where: { id: presign.fileObjectId } });
-    expect(obj.status).toBe("DELETED");
+    expect(obj.status).toBe("PENDING");
     expect(await storageUsed()).toBe(before);
-    expect(await storage.head(`${tenantId}/${presign.fileObjectId}`)).toBeNull();
+    expect(await storage.head(`${tenantId}/${presign.fileObjectId}`)).toMatchObject({ sizeBytes: 5 });
     expect(await platform().document.count({ where: { tenantId, name: "lie.txt" } })).toBe(0);
   });
 
-  it("missing bytes at commit → UPLOAD_MISSING and DELETED", async () => {
-    const presign = await createUpload(ctx, {
-      name: "ghost.txt",
-      contentType: "text/plain",
-      sizeBytes: 3,
-      sha256: sha("abc"),
-    });
-    await expect(commitUpload(ctx, { fileObjectId: presign.fileObjectId })).rejects.toBeInstanceOf(
-      DocumentError,
-    );
-    const obj = await platform().fileObject.findUniqueOrThrow({ where: { id: presign.fileObjectId } });
-    expect(obj.status).toBe("DELETED");
+  it("a commit asked before its bytes were there is refused, and can be asked again once they are", async () => {
+    const before = await storageUsed();
+    const body = new TextEncoder().encode("abc");
+    const presign = await createUpload(ctx, { name: "early.txt", contentType: "text/plain", sizeBytes: 3, sha256: sha(body) });
+    const refused = await commitUpload(ctx, { fileObjectId: presign.fileObjectId }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(DocumentError);
+    expect(refused).toMatchObject({ code: "UPLOAD_MISSING" });
+    // It keeps its share of the storage: its URL would still take the bytes.
+    expect((await platform().fileObject.findUniqueOrThrow({ where: { id: presign.fileObjectId } })).status).toBe("PENDING");
+    await putBytes(presign.uploadUrl, { ...presign.headers }, body);
+    const early = await commitUpload(ctx, { fileObjectId: presign.fileObjectId });
+    expect((await platform().fileObject.findUniqueOrThrow({ where: { id: presign.fileObjectId } })).status).toBe("COMMITTED");
+    expect(await storageUsed()).toBe(before + 3n);
+    await softDeleteDocument(ctx, early.documentId);
   });
 
   it("getDownloadUrl → presigned attachment URL that serves the latest version + file.downloaded audit", async () => {
@@ -441,32 +444,66 @@ describe("authorization", () => {
   });
 });
 
-describe("reconciliation: expirePendingUploads", () => {
-  it("marks stale PENDING objects DELETED and leaves fresh ones alone", async () => {
-    const stale = await createUpload(ctx, {
-      name: "stale.txt",
-      contentType: "text/plain",
-      sizeBytes: 5,
-      sha256: sha("stale"),
-    });
-    const fresh = await createUpload(ctx, {
-      name: "fresh.txt",
-      contentType: "text/plain",
-      sizeBytes: 5,
-      sha256: sha("fresh"),
-    });
-    await platform().fileObject.update({
-      where: { id: stale.fileObjectId },
-      data: { createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000) },
-    });
-    const { expired } = await expirePendingUploads(60);
-    expect(expired).toBeGreaterThanOrEqual(1);
-    const [s, f] = await Promise.all([
-      platform().fileObject.findUniqueOrThrow({ where: { id: stale.fileObjectId } }),
-      platform().fileObject.findUniqueOrThrow({ where: { id: fresh.fileObjectId } }),
-    ]);
-    expect(s.status).toBe("DELETED");
-    expect(f.status).toBe("PENDING");
+describe("an upload nobody finished", () => {
+  const body = new TextEncoder().encode("a day\n");
+  /** Presigned so many hours ago, and its bytes there. */
+  async function uploaded(name: string, hoursAgo: number): Promise<{ id: string; key: string }> {
+    const presign = await createUpload(ctx, { name: `${name}.txt`, contentType: "text/plain", sizeBytes: body.byteLength, sha256: sha(body) });
+    await putBytes(presign.uploadUrl, { ...presign.headers }, body);
+    await platform().fileObject.update({ where: { id: presign.fileObjectId }, data: { createdAt: new Date(Date.now() - hoursAgo * 3_600_000) } });
+    return { id: presign.fileObjectId, key: `${tenantId}/${presign.fileObjectId}` };
+  }
+  const statusOf = async (id: string) => (await platform().fileObject.findUniqueOrThrow({ where: { id } })).status;
+  const release = () => expirePendingUploads({ tenantId });
+
+  it("is released after a day, its bytes with it; a younger one is left alone", async () => {
+    const [old, young] = [await uploaded("old", 24.02), await uploaded("young", 23.98)];
+    expect(await release()).toEqual({ expired: 1, failed: 0 });
+    expect([await statusOf(old.id), await storage.head(old.key)]).toEqual(["DELETED", null]);
+    expect(await statusOf(young.id)).toBe("PENDING");
+    expect(await storage.head(young.key)).not.toBeNull();
+    expect(await release()).toEqual({ expired: 0, failed: 0 });
+  });
+
+  it("cannot be finished in its last hour: no file is committed while its bytes are being deleted (slice 146)", async () => {
+    const [late, inTime] = [await uploaded("late", 23.02), await uploaded("in-time", 22.98)];
+    const before = await storageUsed();
+    await expect(commitUpload(ctx, { fileObjectId: late.id })).rejects.toMatchObject({ code: "NOT_PENDING" });
+    expect(await statusOf(late.id)).toBe("PENDING");
+    expect(await storageUsed()).toBe(before);
+    await commitUpload(ctx, { fileObjectId: inTime.id });
+    expect(await statusOf(inTime.id)).toBe("COMMITTED");
+  });
+
+  it("the bytes go first: what the storage would not delete is said, stays as it is and is tried again the next hour (slice 146)", async () => {
+    const [refused, taken] = [await uploaded("refused", 30), await uploaded("taken", 29)];
+    /** Each key asked for, and what its row said at that moment. */
+    const asked: [string, string][] = [];
+    class Refusing extends LocalDiskTransport {
+      override async delete(key: string): Promise<void> {
+        asked.push([key, await statusOf(key.split("/")[1]!)]);
+        if (key === refused.key) throw Object.assign(new Error(`Access Denied: ${key}`), { name: "AccessDenied" });
+        return super.delete(key);
+      }
+    }
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    setStorage(new Refusing(storageDir));
+    try {
+      expect(await release()).toEqual({ expired: 1, failed: 1 });
+      expect([...asked].sort()).toEqual([[refused.key, "PENDING"], [taken.key, "PENDING"]].sort());
+      expect([await statusOf(refused.id), await statusOf(taken.id)]).toEqual(["PENDING", "DELETED"]);
+      asked.length = 0;
+      expect(await release()).toEqual({ expired: 0, failed: 1 });
+      expect(asked).toEqual([[refused.key, "PENDING"]]);
+      expect(log.mock.calls.flat().join("\n")).toBe(
+        ["", ""].map(() => "expire-pending-uploads: 1 not deleted from the storage: AccessDenied").join("\n"),
+      );
+    } finally {
+      setStorage(storage);
+      log.mockRestore();
+    }
+    expect(await release()).toEqual({ expired: 1, failed: 0 });
+    expect(await statusOf(refused.id)).toBe("DELETED");
   });
 });
 

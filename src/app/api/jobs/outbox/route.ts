@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 import { isCronRequest } from "@/jobs/cron-auth";
 import { drainOutboxKick } from "@/jobs/outbox-kick";
-import { runPushes } from "@/jobs/push-sweep";
+import { pushTrouble, runPushes } from "@/jobs/push-sweep";
+import { job, runJobs, type RunLimits } from "@/jobs/run-jobs";
 
 /**
  * THE LIGHT KICK (slice 122, founder decision C98 — going live): mail and
@@ -15,8 +16,11 @@ import { runPushes } from "@/jobs/push-sweep";
  *
  * The pushes' backstop runs here as well, on a short budget: a push whose own
  * kick was lost is due for fifteen minutes (`push-sweep.ts`), so an hourly
- * backstop alone would miss most of them (the slice's review). Its failure
- * is its own.
+ * backstop alone would miss most of them (the slice's review). Each of the two
+ * is caught alone, and a failure of either makes the answer a 500; the hourly
+ * run, which has both too, is the one that tells anybody. Should only THIS kick
+ * stop coming, mail leaves once an hour, and the hosting's list of runs is where
+ * it shows.
  *
  * GET with `Authorization: Bearer <CRON_SECRET>` only; with no secret
  * configured there is no caller at all (`src/jobs/cron-auth.ts`). The proxy
@@ -27,17 +31,17 @@ import { runPushes } from "@/jobs/push-sweep";
 export const maxDuration = 300;
 
 const PUSH_BUDGET_MS = 20_000;
+/** Each of the two ends by itself well inside two minutes, or hangs. */
+const LIMITS: RunLimits = { jobMs: 2 * 60_000, runMs: 4.5 * 60_000 };
 
 export async function GET(request: Request): Promise<NextResponse> {
   if (!isCronRequest(request)) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const outbox = await drainOutboxKick();
-  let pushes: Awaited<ReturnType<typeof runPushes>> | { failed: "discovery" };
-  try {
-    pushes = await runPushes({ budgetMs: PUSH_BUDGET_MS });
-  } catch (e) {
-    const code = typeof e === "object" && e !== null && "code" in e ? ` (${String((e as { code: unknown }).code)})` : "";
-    console.error(`jobs: pushes failed: ${e instanceof Error ? e.name : typeof e}${code}`);
-    pushes = { failed: "discovery" };
-  }
-  return NextResponse.json({ outbox, pushes });
+  const { results, failures } = await runJobs(
+    [
+      job("outbox", drainOutboxKick, (r) => r.broke),
+      job("pushes", () => runPushes({ budgetMs: PUSH_BUDGET_MS }), pushTrouble),
+    ],
+    LIMITS,
+  );
+  return NextResponse.json({ ...results, failures }, { status: failures.length > 0 ? 500 : 200 });
 }

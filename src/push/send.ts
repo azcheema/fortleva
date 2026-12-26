@@ -24,13 +24,15 @@ import type { PushRequest } from "./web-push";
  *   - 401, 403, 406, 429, 5xx, a timeout, a network error → TRANSIENT: never
  *     counted. 429 and 5xx are the vendor's trouble; 401 and 403 are almost
  *     always OURS — a VAPID signature the service will not accept (a subject
- *     it refuses, a clock that skews the token's expiry, a key pair replaced)
- *     — and 406 is Microsoft's throttling. Counting any of them would forget
+ *     it refuses, a clock that skews the token's expiry) — and 406 is
+ *     Microsoft's throttling. Counting any of them would forget
  *     every device a vendor serves in three pushes, for a fault no device has
  *     (both reviews' medium; `src/push/keys.ts` says the same of other
  *     environments' rows).
  * Nothing is retried: a push is late or never (the email and the inbox carry
- * it — C74 (e)).
+ * it — C74 (e)). A no to OUR signature is noted on the device (`isOurs`, slice
+ * 146), and whoever runs Fortleva is told which service it is
+ * (`src/jobs/push-sweep.ts`): it was everybody's silence, and nobody's error.
  */
 
 export type PushOutcome =
@@ -52,6 +54,9 @@ export function classifyPushStatus(status: number): PushOutcome {
   if (NOT_THE_DEVICE.has(status) || status >= 500) return { kind: "transient", status, error: null };
   return { kind: "refused", status };
 }
+
+/** The push service would not take our signature, whoever the push was for. */
+export const isOurs = (o: PushOutcome): boolean => o.kind === "transient" && (o.status === 401 || o.status === 403);
 
 /** The error's NAME only — a message can carry the URL, and the endpoint is a device's address. */
 const errorName = (e: unknown): string => (e instanceof Error ? e.name : typeof e);

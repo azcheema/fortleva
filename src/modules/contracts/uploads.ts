@@ -7,6 +7,7 @@ import { isUuid } from "@/db/context";
 import { withTenant, type TenantDb } from "@/db";
 import { UploadRejectedError, validateUpload } from "@/documents/allowlist";
 import { enforceStorageQuota } from "@/documents/service";
+import { removeBytes, standsAfterAll } from "@/documents/unrecorded";
 import { requireAccess } from "@/entitlements/resolver";
 import { todayIn } from "@/lib/due-date";
 import { fail } from "@/lib/domain-error";
@@ -35,9 +36,10 @@ import { memberPrincipal, type ContractsCtx } from "./templates";
  *   3. `commitContractUpload`: the gates again and the placeholder this
  *      member's; OUTSIDE any transaction the stored bytes READ BACK — the size
  *      promised, a PDF's first bytes (`%PDF-`), the SHA-256 recomputed and
- *      equal to the one announced — or the placeholder is DELETED with its
- *      bytes (CONTRACT_UPLOAD_INVALID); then the checked bytes written to a
- *      key of their OWN (the presigned URL can no longer touch them), and ONE
+ *      equal to the one announced — or it is refused (CONTRACT_UPLOAD_INVALID)
+ *      and the placeholder left to the hourly run, as a document's is
+ *      (`commitFileObject`, `src/documents/service.ts`); then the checked bytes
+ *      written to a key of their OWN (the presigned URL can no longer touch them), and ONE
  *      transaction: the placeholder DELETED, the copy recorded as a COMMITTED
  *      contract PDF, the workspace's storage counted, the contract inserted
  *      SIGNED and NOT SHOWN (C86 (a)), audited.
@@ -203,12 +205,6 @@ export async function commitContractUpload(ctx: ContractsCtx, input: ContractUpl
   const bytes = head && BigInt(head.sizeBytes) === placeholder.sizeBytes ? await storage.getObject(placeholder.r2Key) : null;
   const sha256 = bytes ? createHash("sha256").update(bytes).digest("hex") : null;
   if (!bytes || BigInt(bytes.byteLength) !== placeholder.sizeBytes || !isPdf(bytes) || sha256 !== placeholder.sha256) {
-    const { count } = await withTenant(ctx.tenantId, memberPrincipal(ctx), (tx) =>
-      tx.fileObject.updateMany({ where: mine, data: { status: "DELETED" } }),
-    );
-    // Only the call that retired the placeholder removes its bytes: a
-    // concurrent commit that won must keep its file (the review's low).
-    if (count === 1) await storage.delete(placeholder.r2Key).catch(() => undefined);
     return fail("CONTRACT_UPLOAD_INVALID");
   }
 
@@ -289,20 +285,22 @@ export async function commitContractUpload(ctx: ContractsCtx, input: ContractUpl
     // unrecoverable mistake.
     let recorded: { id: string } | null;
     try {
-      recorded = await withTenant(ctx.tenantId, memberPrincipal(ctx), (tx) =>
-        tx.contract.findFirst({ where: { tenantId: ctx.tenantId, signedPdfFileId: fileId }, select: { id: true } }),
+      recorded = await standsAfterAll(() =>
+        withTenant(ctx.tenantId, memberPrincipal(ctx), (tx) =>
+          tx.contract.findFirst({ where: { tenantId: ctx.tenantId, signedPdfFileId: fileId }, select: { id: true } }),
+        ),
       );
     } catch {
       throw e;
     }
     if (!recorded) {
-      await storage.delete(key).catch(() => undefined);
+      await removeBytes(key);
       throw e;
     }
     id = recorded.id;
   }
   // The record stands: the placeholder's bytes are no longer anyone's.
-  await storage.delete(placeholder.r2Key).catch(() => undefined);
+  await removeBytes(placeholder.r2Key);
   return { id };
 }
 
@@ -420,15 +418,5 @@ export async function deleteUploadedContract(ctx: ContractsCtx, id: unknown): Pr
       return file?.r2Key ?? null;
     }),
   );
-  // After the commit: the bytes, best effort — the rows were the truth. The
-  // storage itself may not even construct (no bucket configured — the
-  // browser harness): a deletion that stood must never answer as a failure
-  // (the code review's high).
-  if (gone) {
-    try {
-      await getStorage().delete(gone);
-    } catch (e) {
-      console.error(`contract upload: a deleted contract's file bytes were not removed (${e instanceof Error ? e.name : typeof e})`);
-    }
-  }
+  if (gone) await removeBytes(gone);
 }

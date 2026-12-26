@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { dueAt, selectOptIns, type OptInCandidate } from "./weekly-reminder";
+import { dueAt, isThisWeeks, selectOptIns, type OptInCandidate } from "./weekly-reminder";
 
 /**
- * The two decisions in the weekly reminder that can send someone mail
- * they did not ask for, or send it at the wrong hour. Both are pure, so
- * both are tested here rather than against a database.
+ * The decisions in the weekly reminder that can send someone mail they did
+ * not ask for, or send it at the wrong hour or in the wrong week. All are
+ * pure, so they are tested here rather than against a database.
  */
 
 const row = (over: Partial<OptInCandidate> = {}): OptInCandidate => ({
@@ -126,5 +126,30 @@ describe("dueAt", () => {
     expect([due.isoYear, due.isoWeek]).toEqual([2026, 53]);
     // Monday of that week is 28 December 2026, 08:00 CET (UTC+1).
     expect(due.at.toISOString()).toBe("2026-12-28T07:00:00.000Z");
+  });
+});
+
+describe("isThisWeeks", () => {
+  const ZONE = "Europe/Stockholm";
+  const written = new Date("2026-10-05T06:00:00Z"); // Monday 08:00
+
+  it("from its Monday to the Sunday after, and no longer", () => {
+    expect(isThisWeeks(written, written, ZONE)).toBe(true);
+    // Sunday 23:59, and Monday 00:00.
+    expect(isThisWeeks(written, new Date("2026-10-11T21:59:00Z"), ZONE)).toBe(true);
+    expect(isThisWeeks(written, new Date("2026-10-11T22:00:00Z"), ZONE)).toBe(false);
+    // The same day a year on.
+    expect(isThisWeeks(written, new Date("2027-10-04T06:00:00Z"), ZONE)).toBe(false);
+  });
+
+  it("the week is the member's own: Monday comes sooner in Auckland than in Los Angeles", () => {
+    const wednesday = new Date("2026-10-07T12:00:00Z");
+    const now = new Date("2026-10-11T23:30:00Z");
+    expect(isThisWeeks(wednesday, now, "America/Los_Angeles")).toBe(true);
+    expect(isThisWeeks(wednesday, now, "Pacific/Auckland")).toBe(false);
+  });
+
+  it("holds over New Year, where one week lies in two years", () => {
+    expect(isThisWeeks(new Date("2026-12-28T07:00:00Z"), new Date("2027-01-01T12:00:00Z"), ZONE)).toBe(true);
   });
 });

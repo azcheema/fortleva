@@ -4,17 +4,20 @@ import { join } from "node:path";
 import { allowDevMailOutbox, amazonSesConfig, isProduction, mailFrom, mailTransportKind } from "@/config";
 import { isAddressSuppressed } from "@/db";
 
-import { amazonSesTransport, RecipientRefusedError } from "./amazon-ses";
+import { amazonSesTransport, MailRefusedError, MailUnansweredError, RecipientRefusedError } from "./amazon-ses";
 import { describeAttachments, type MailAttachment } from "./attachment";
 
 export type { MailAttachment } from "./attachment";
 
-/**
- * Did the transport refuse this one recipient (a reserved domain, a dev
- * allowlist) rather than fail? The outbox counts only real failures toward
- * "the transport is down" (slice 103).
- */
+// What a failed `send()` was (`./amazon-ses` tells them apart).
+/** This one address is refused, today and tomorrow. */
 export const isRecipientRefusal = (e: unknown): boolean => e instanceof RecipientRefusedError;
+/** This one mail is refused, for its address or for something else: no sign that the service is down. */
+export const isMailRefusal = (e: unknown): boolean => e instanceof MailRefusedError;
+/** Sent and never answered: it may have arrived. */
+export const isUnanswered = (e: unknown): boolean => e instanceof MailUnansweredError;
+/** And that is said after so long, for each address. */
+export { ANSWER_WITHIN_MS } from "./amazon-ses";
 
 /**
  * The one-interface mail adapter (ARC-09): everything that sends email

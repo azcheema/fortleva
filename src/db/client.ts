@@ -27,6 +27,7 @@ const platformUrl = () => {
 declare global {
   var __fortlevaRuntimeClient: ReturnType<typeof buildRuntimeClient> | undefined;
   var __fortlevaPlatformClient: PrismaClient | undefined;
+  var __fortlevaPulseClients: { readonly app: PrismaClient; readonly platform: PrismaClient } | undefined;
 }
 
 /**
@@ -72,5 +73,27 @@ export const getPlatformClient = (): PrismaClient =>
     adapter: new PrismaPg({ connectionString: platformUrl() }),
     omit: GLOBAL_OMIT,
   }).$extends(undefinedWhereGuard) as unknown as PrismaClient);
+
+/**
+ * THE TWO THE PULSE ASKS WITH (slice 146; `./health`, and nobody else): one
+ * connection for each role, and every question ends within four seconds, whether
+ * the database answers or not (it has a limit of its own there). The clients above
+ * wait as long as it takes, so one connection that has died under a question would
+ * have `/api/health` say "database" until the server is started again, however well
+ * the database is. Here such a connection is closed as soon as a question put to it
+ * has run out of time. One that was inside a transaction then comes back to the pool
+ * once more, and it is the NEXT question that finds it dead and closes it: which is
+ * why a question that fails is asked a second time (`watch`, `src/lib/health.ts`).
+ */
+const pulseClient = (connectionString: string) =>
+  new PrismaClient({
+    adapter: new PrismaPg({ connectionString, max: 1, connectionTimeoutMillis: 4_000, query_timeout: 4_000 }),
+    omit: GLOBAL_OMIT,
+  });
+export const getPulseClients = () =>
+  (globalThis.__fortlevaPulseClients ??= {
+    app: pulseClient(runtimeUrl()) as unknown as PrismaClient,
+    platform: pulseClient(platformUrl()) as unknown as PrismaClient,
+  });
 
 export type RuntimeClient = typeof runtimeClient;

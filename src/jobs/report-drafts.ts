@@ -2,6 +2,8 @@ import { withPlatform } from "@/db";
 import { draftMonthlyReports } from "@/documents/report-drafts";
 import { DIGEST_SENDING_TENANT_STATUSES } from "@/notify/digest";
 
+import type { JobFailure } from "./run-jobs";
+
 /**
  * REPORTS DRAFTED BY THEMSELVES ON THE 1ST (Phase 7 slice 120; founder
  * decision C96): for the month that just ended in each workspace's zone,
@@ -26,10 +28,10 @@ import { DIGEST_SENDING_TENANT_STATUSES } from "@/notify/digest";
  * the next tenant runs. Idempotent and hourly-safe: a (client, month) is
  * decided once (the ledger). BOUNDED: 45 seconds a kick across every
  * workspace, workspaces in a fresh random order each kick, at most 100
- * clients a workspace a kick. Invoked by `POST /api/jobs/run` until Vercel
- * Cron exists — so that route now DRAFTS REPORTS, uploading a PDF per
- * client per month, in every sending tenant of the database it runs against
- * whose switch is on (AGENTS.md).
+ * clients a workspace a kick. One of the hourly run's (`/api/jobs/run`),
+ * which therefore DRAFTS REPORTS, uploading a PDF per client per month, in
+ * every sending tenant of the database it runs against whose switch is on
+ * (AGENTS.md).
  */
 
 /** The time one kick may spend, across every workspace. */
@@ -45,10 +47,14 @@ function shuffled<T>(items: readonly T[]): T[] {
   return out;
 }
 
+/** What whoever runs Fortleva hears of a full storage: nothing failed, but the reports there wait until there is room. */
+export const storageFull = ({ full }: { readonly full: number }): JobFailure | null =>
+  full > 0 ? { job: "storageFull", why: `no room for the monthly reports of ${full} workspace${full === 1 ? "" : "s"}` } : null;
+
 export async function runReportDrafts(
   now: Date = new Date(),
   opts: { readonly budgetMs?: number } = {},
-): Promise<{ tenants: number; considered: number; drafted: number; failed: number; outOfTime: boolean }> {
+): Promise<{ tenants: number; considered: number; drafted: number; failed: number; full: number; outOfTime: boolean }> {
   const deadline = Date.now() + (opts.budgetMs ?? REPORT_DRAFTS_BUDGET_MS);
   const tenantIds = await withPlatform(
     { type: "system", job: "report-drafts" },
@@ -63,7 +69,8 @@ export async function runReportDrafts(
     },
   );
 
-  const out = { tenants: tenantIds.length, considered: 0, drafted: 0, failed: 0, outOfTime: false };
+  // `full`: workspaces whose reports wait, for their storage has no room for one.
+  const out = { tenants: tenantIds.length, considered: 0, drafted: 0, failed: 0, full: 0, outOfTime: false };
   for (const tenantId of shuffled(tenantIds)) {
     if (Date.now() >= deadline) {
       out.outOfTime = true; // the rest are considered next kick
@@ -74,6 +81,10 @@ export async function runReportDrafts(
       out.considered += r.considered;
       out.drafted += r.drafted;
       out.failed += r.byOutcome.FAILED;
+      if (r.full) {
+        out.full += 1;
+        console.warn(`report-drafts: tenant ${tenantId}: its storage is full, so its reports wait`);
+      }
       if (r.outOfTime) out.outOfTime = true;
     } catch (e) {
       out.failed += 1;

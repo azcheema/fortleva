@@ -1,6 +1,9 @@
 import { appUrl } from "@/config";
 import { withPlatform, withTenant } from "@/db";
-import { isRecipientRefusal, send, type SendOutcome } from "@/mailer";
+import type { Prisma } from "@/generated/prisma/client";
+import { errorTag } from "@/lib/error-tag";
+import { todayIn } from "@/lib/due-date";
+import { isMailRefusal, isRecipientRefusal, isUnanswered, send, type SendOutcome } from "@/mailer";
 import { isEmailLevel, isNotificationKind, NOTIFICATION_KINDS } from "@/notify/catalog";
 import { CONTACT_DIGEST_MAIL, renderContactDigest } from "@/notify/client-digest";
 import { clientSummaryToken } from "@/notify/client-summary-token";
@@ -9,6 +12,8 @@ import { portalReportMonth } from "@/documents/portal";
 import { REPORT_MAIL_NOT_VISIBLE, REPORT_MAIL_UNWANTED, REPORT_PUBLISHED_MAIL } from "@/notify/report-mail";
 import { synthesiseContactPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
+import { isTellable, tellOwnersMailGivenUp } from "@/notify/given-up";
+import { mailsNow, NOT_SENT, type MailNow } from "@/notify/late-mail";
 import {
   DIGEST_CATCH_UP_HOURS,
   DIGEST_DROPPED_LATE,
@@ -19,7 +24,7 @@ import {
 } from "@/notify/digest";
 import { quietHoursOf } from "@/notify/quiet-hours";
 import { MAIL_WITHOUT_REPLY_TO, resolveReplyAddress } from "@/notify/reply-address-resolve";
-import { isEmailTemplate, renderEmail } from "@/notify/templates";
+import { isEmailTemplate, renderEmail, type EmailTemplateKey } from "@/notify/templates";
 import { isSeen, isWorkMail, reminderOvertaken, workMailVerdict, type WorkMailReceiver } from "@/notify/work-mail";
 import { usableZone } from "@/notify/zone";
 import { MAIL_PREF_KEYS, PREF_KEYS, workspaceTimezoneOf } from "@/preferences/config";
@@ -27,13 +32,18 @@ import { MAIL_PREF_KEYS, PREF_KEYS, workspaceTimezoneOf } from "@/preferences/co
 /**
  * The outbox drain (ARC-21; §6.18): claims due rows with FOR UPDATE SKIP
  * LOCKED under the platform system principal, resolves each one INSIDE
- * the claim transaction (unknown kind → DEAD, a work email no longer wanted
- * or seen while its receiver's quiet hours held it → SKIPPED, one inside
+ * the claim transaction (a work email no longer wanted, or seen while its
+ * receiver's quiet hours or a failed try held it → SKIPPED, one inside
  * their quiet hours now → back to the queue until they end (slice 105,
  * `src/notify/work-mail.ts`), debounce cancelled → SKIPPED, suppressed
- * address → SUPPRESSED, template rendered), then sends each
+ * address → SUPPRESSED, template rendered), then asks of every other mail
+ * for whom it is NOW and whether it is still true (slice 146,
+ * `src/notify/late-mail.ts`; one whose clients' portal is closed goes back to the
+ * queue for an hour), then sends each
  * remaining message OUTSIDE any database transaction and finalises it in
- * its own short transaction. Invoked by Vercel Cron (slice 122,
+ * its own short transaction. What fails is tried again for three days, and
+ * only then given up, which the workspace's owners are told (`TRIES`; slice
+ * 146). Invoked by Vercel Cron (slice 122,
  * `vercel.json`): every five minutes through `/api/jobs/outbox` and every
  * hour through `/api/jobs/run`, whose POST is also the manual kick. (No
  * `after()` kick was ever built, whatever older notes say.) Safe to run
@@ -49,27 +59,61 @@ import { MAIL_PREF_KEYS, PREF_KEYS, workspaceTimezoneOf } from "@/preferences/co
  * finalise (TENANCY §12).
  */
 
-const MAX_ATTEMPTS = 8;
+/**
+ * HOW OFTEN A MAIL IS TRIED before it is given up, for good and out loud
+ * (`tellOwnersMailGivenUp`).
+ *
+ * One that is REFUSED FOR ITS ADDRESS (`isRecipientRefusal`) will be refused
+ * tomorrow too: eight tries, about two hours. Everything else that fails is
+ * the mail service, the network, our database or our own code, and none of it
+ * is the mail's fault. Eight tries for that as well meant that an evening
+ * without the mail service lost every mail of that evening, a contract's among
+ * them, with nobody told. So it is tried for THREE DAYS: after 1, 2, 4, 8, 16
+ * and 32 minutes, then every hour (`waitMinutes`).
+ *
+ * One that was sent and NEVER ANSWERED (`isUnanswered`) may have arrived, and
+ * then each further try is one more of the same mail. Such a try counts for ten:
+ * the next comes an hour later, and the eighth is the last.
+ */
+const TRIES = { refused: 8, failed: 78 } as const;
+const UNANSWERED_COUNTS_FOR = 10;
+/** How long until the next try, after so many in vain. */
+const waitMinutes = (tried: number): number => Math.min(2 ** (tried - 1), 60);
 /** A SENDING row older than this was abandoned mid-flight (crash, timeout) and is claimed again. */
 const LEASE_MINUTES = 10;
+/** Due for this long and only now claimed: no worker came by. */
+const LATE_AFTER_MS = 60 * 60_000;
 /**
- * How long one drain may spend counting the clients' summaries again after its
- * claim (slice 101), and asking whether each published report is still the
- * person's to see (slice 115) — one budget for both, well inside the lease,
+ * How long one drain may spend after its claim on asking whether each mail is
+ * still for its person, and still true (slice 146), whether each published
+ * report is still theirs to see (slice 115), and on counting the clients'
+ * summaries again (slice 101) — one budget for all three, well inside the lease,
  * leaving the sends their time.
  */
 const RECOUNT_BUDGET_MS = 4 * 60_000;
 /**
  * How long after its claim one drain may go on SENDING (slice 103, the design
  * review's low): with a real transport each send can take seconds (SES's
- * timeouts, one SDK retry), and a drain still sending when its rows' lease
+ * timeouts, one more try), and a drain still sending when its rows' lease
  * ran out would race the next drain's reclaim of them — the same mail twice.
  * Two minutes short of the lease; past it the rows not attempted go back to
  * the queue (`releaseUnattempted`), re-checked by the next drain.
  */
 const SEND_BUDGET_MS = (LEASE_MINUTES - 2) * 60_000;
-/** Failed sends in a row that say the transport is down: the pass ends. */
+/** Failed sends in a row that say the transport is down: the pass ends, and the rest of it has failed too (`failUntried`). One that was answered with a no does not count (`isMailRefusal`). */
 const MAX_FAILURES_IN_A_ROW = 3;
+const NOT_TRIED = new Error("mailer: not tried, the three before it had failed");
+/**
+ * A mail to a client's person whose portal is CLOSED TO EVERYBODY just now waits
+ * for it to open: asked again every hour, for as long as any mail is tried. It
+ * counts as no try, for the mail service has nothing to do with it. Left out
+ * instead, a contract sent on the evening the portal was closed would never be
+ * heard of, for nothing sends its mail twice.
+ */
+const PORTAL_ASKED_EVERY_MS = 60 * 60_000;
+const PORTAL_WAITED_FOR_MS = 3 * 24 * 60 * 60_000;
+const PORTAL_CLOSED = new Error(`mailer: ${NOT_SENT.closed} for three days`);
+const NOT_CLOSED = new Error("mailer: a mail that is not to be sent could not be closed");
 /**
  * No claim with less than this left before the caller's `sendUntil` (the
  * fix-pass review's low): a batch claimed a moment before the deadline would
@@ -101,7 +145,10 @@ type ClaimedRow = {
   lease: string;
 };
 
-type Outcome = "sent" | "skipped" | "suppressed" | "failed" | "dead";
+/** A mail to be asked about before it goes (`mailsNow`); the claim has seen that its kind is a template. */
+type AskedRow = ClaimedRow & { kind: EmailTemplateKey };
+
+type Outcome = "sent" | "skipped" | "suppressed" | "failed" | "dead" | "held";
 type Prepared = {
   row: ClaimedRow;
   subject: string;
@@ -136,6 +183,17 @@ type Recount =
 
 const SYSTEM = { type: "system", job: "outbox" } as const;
 
+/** Judged by rules of their own, below; every other mail that is not a colleague's work mail is asked of `mailsNow`. */
+const OWN_RULES: ReadonlySet<string> = new Set([MEMBER_DIGEST_MAIL, CONTACT_DIGEST_MAIL, REPORT_PUBLISHED_MAIL]);
+
+/**
+ * A work mail held back since it was made, by its receiver's quiet hours, by a
+ * try that failed or by a worker that did not come: what it points at may have
+ * been seen in the inbox meanwhile, or overtaken (`workMailVerdict`).
+ */
+const wasDelayed = (row: ClaimedRow, now: Date): boolean =>
+  row.quiet_held || row.attempts > 0 || now.getTime() - row.send_after.getTime() > LATE_AFTER_MS;
+
 export async function drainOutbox(
   limit = 50,
   opts?: {
@@ -158,15 +216,37 @@ export async function drainOutbox(
   },
 ): Promise<{ sent: number; skipped: number; suppressed: number; failed: number; dead: number; held: number }> {
   // `held`: claimed inside its receiver's quiet hours and put back until they
-  // end (slice 105) — claimed, so the jobs route counts it towards a full batch.
+  // end (slice 105), or while the clients' portal is closed (slice 146) —
+  // claimed, so the jobs route counts it towards a full batch.
   const out = { sent: 0, skipped: 0, suppressed: 0, failed: 0, dead: 0, held: 0 };
   const only = opts?.tenantId;
+  // What failed in this pass, and whose mail was given up: one line in the log
+  // at its end, and one notice to each workspace's owners.
+  const reasons = new Set<string>();
+  const givenUp = new Set<string>();
+  const noteFailure = (row: ClaimedRow, e: unknown, outcome: Outcome): void => {
+    out[outcome] += 1;
+    if (outcome !== "failed" && outcome !== "dead") return;
+    reasons.add(reasonOf(e));
+    if (outcome === "dead" && isTellable(row.kind)) givenUp.add(row.tenant_id);
+  };
+  /** Not to be sent: closed, with the reason. */
+  const skip = async (row: ClaimedRow, why: string | null): Promise<void> =>
+    noteFailure(row, NOT_CLOSED, await finaliseUnsent(row, { status: "SKIPPED", lockedAt: null, lastError: why }, "skipped", only));
+  /** Its clients' portal is closed: back for an hour, or given up like a mail nobody would take. */
+  const waitForThePortal = async (row: ClaimedRow): Promise<void> => {
+    const longEnough = Date.now() - row.created_at.getTime() > PORTAL_WAITED_FOR_MS;
+    const data = longEnough
+      ? { status: "DEAD" as const, lockedAt: null, lastError: PORTAL_CLOSED.message }
+      : { status: "QUEUED" as const, lockedAt: null, lastError: NOT_SENT.closed, sendAfter: new Date(Date.now() + PORTAL_ASKED_EVERY_MS) };
+    noteFailure(row, longEnough ? PORTAL_CLOSED : NOT_CLOSED, await finaliseUnsent(row, data, longEnough ? "dead" : "held", only));
+  };
   // The lease starts at the claim (`locked_at = now()` in it); every budget
   // below is measured from just before it, so it can only err early.
   const claimStarted = Date.now();
   if (opts?.sendUntil !== undefined && opts.sendUntil - claimStarted < CLAIM_MARGIN_MS) return out;
 
-  const { toSend: claimedToSend, recount } = await withPlatform(
+  const { toSend: claimedToSend, toAsk, recount } = await withPlatform(
     SYSTEM,
     only ? `claim one tenant's due email_outbox rows (FOR UPDATE SKIP LOCKED)` : "claim due email_outbox rows (FOR UPDATE SKIP LOCKED) and resolve them",
     async (tx) => {
@@ -206,6 +286,7 @@ export async function drainOutbox(
       )
       SELECT * FROM claimed ORDER BY send_after, id`;
       const toSend: Prepared[] = [];
+      const toAsk: AskedRow[] = [];
       const recount: Recount[] = [];
       // The summaries' receivers, read ONCE for the whole claim rather than
       // per row (the fix-pass review: two reads per summary inside a leased
@@ -355,7 +436,7 @@ export async function drainOutbox(
             email: (m.user.email ?? "").toLowerCase(),
           });
         }
-        const held = workRows.filter((r) => r.quiet_held && r.notification_ids.length > 0);
+        const held = workRows.filter((r) => wasDelayed(r, claimNow) && r.notification_ids.length > 0);
         if (held.length > 0) {
           const notes = await tx.notification.findMany({
             where: { id: { in: [...new Set(held.flatMap((r) => r.notification_ids))] }, tenantId: { in: tenantIds } },
@@ -426,10 +507,14 @@ export async function drainOutbox(
       for (const row of claimed) {
         // TEMPLATE key, not notification kind (see notify/templates.ts):
         // outbox rows exist that no fan-out produced — the 2T weekly
-        // self-reminder — and treating those as unknown killed them.
+        // self-reminder — and treating those as unknown killed them. A kind
+        // this build really does not know was made by a newer one (a deploy
+        // taken back): it is tried again like any failure, never killed at once.
         if (!isEmailTemplate(row.kind)) {
-          await tx.emailOutbox.update({ where: { id: row.id }, data: { status: "DEAD", lastError: "unknown kind", lockedAt: null } });
-          out.dead += 1;
+          const e = new Error("unknown kind");
+          const { outcome, data } = failed(row, e);
+          await tx.emailOutbox.update({ where: { id: row.id }, data, select: { id: true } });
+          noteFailure(row, e, outcome);
           continue;
         }
         const kind = row.kind;
@@ -438,7 +523,7 @@ export async function drainOutbox(
             {
               kind,
               toEmail: row.to_email,
-              quietHeld: row.quiet_held,
+              delayed: wasDelayed(row, claimNow),
               notificationCount: row.notification_ids.length,
               unseenCount: row.notification_ids.filter((id) => unseen.has(`${row.tenant_id}:${id}`)).length,
               overtaken: overtaken.has(row.id),
@@ -476,6 +561,12 @@ export async function drainOutbox(
             out.skipped += 1;
             continue;
           }
+        }
+        // Asked after this claim, in the workspace's own transaction: who it is
+        // for now, at which address, and whether it is still true.
+        if (!OWN_RULES.has(kind) && !(row.receiver_type === "MEMBER" && isWorkMail(kind))) {
+          toAsk.push({ ...row, kind });
+          continue;
         }
         // Suppression re-checked at send (a bounce may have landed since enqueue).
         const suppressed = await tx.emailSuppression.findUnique({ where: { email: row.to_email } });
@@ -566,6 +657,11 @@ export async function drainOutbox(
           continue;
         }
         let params = row.params;
+        // Made the day before, or earlier: "due today" has become "late".
+        if (kind === "project_update.due") {
+          const zone = workspaceZones.get(row.tenant_id) ?? workspaceTimezoneOf(undefined);
+          if (todayIn(zone, row.created_at) !== todayIn(zone, claimNow)) params = { ...params, late: "1" };
+        }
         if (kind === MEMBER_DIGEST_MAIL) {
           const now = new Date();
           // Still WANTED, and still on time (the code review's low): a member
@@ -621,17 +717,67 @@ export async function drainOutbox(
           const msg = renderEmail(kind, row.locale, params);
           toSend.push({ row, subject: msg.subject, text: msg.text });
         } catch (e) {
-          const dead = row.attempts + 1 >= MAX_ATTEMPTS;
-          await tx.emailOutbox.update({ where: { id: row.id }, data: failureData(row, e, dead) });
-          out[dead ? "dead" : "failed"] += 1;
+          const { outcome, data } = failed(row, e);
+          await tx.emailOutbox.update({ where: { id: row.id }, data, select: { id: true } });
+          noteFailure(row, e, outcome);
         }
       }
-      return { toSend, recount };
+      return { toSend, toAsk, recount };
     },
     // A one-tenant drain's audit row is THAT tenant's (TENANCY §12) — and so
     // a dbtest's goes with its throwaway tenant (the code review's low).
     { readOnly: false, ...(only ? { targetTenantId: only } : {}) },
   );
+
+  const prepared: Prepared[] = [...claimedToSend];
+  const askStarted = Date.now();
+  /** INSIDE THE LEASE (the code review's low): rows asked about for longer than `LEASE_MINUTES` could be claimed, and sent, by another drain. */
+  const outOfTime = (): boolean =>
+    Date.now() - askStarted > RECOUNT_BUDGET_MS || Date.now() > (opts?.sendUntil ?? Number.POSITIVE_INFINITY);
+
+  // FOR WHOM IS IT NOW, AND IS IT STILL TRUE? (slice 146) One question for all
+  // of a workspace's mails, in a transaction of its own as that workspace. What
+  // may not go is SKIPPED with the reason. A question that fails is a failed
+  // try like any other.
+  const byTenant = new Map<string, AskedRow[]>();
+  for (const row of toAsk) byTenant.set(row.tenant_id, [...(byTenant.get(row.tenant_id) ?? []), row]);
+  for (const [tenantId, rows] of byTenant) {
+    if (outOfTime()) {
+      await releaseUnattempted(rows, only);
+      continue;
+    }
+    let answers: ReadonlyMap<string, MailNow>;
+    try {
+      answers = await withTenant(tenantId, { type: "system" }, (tx) =>
+        mailsNow(
+          tx,
+          tenantId,
+          rows.map((r) => ({ id: r.id, kind: r.kind, receiverType: r.receiver_type, receiverId: r.receiver_id, params: r.params, createdAt: r.created_at })),
+        ),
+      );
+    } catch (e) {
+      const why = new Error(`mail check failed: ${errorTag(e)}`);
+      for (const row of rows) {
+        const { outcome, data } = failed(row, why);
+        noteFailure(row, why, await finaliseUnsent(row, data, outcome, only));
+      }
+      continue;
+    }
+    for (const row of rows) {
+      const mail = answers.get(row.id)!;
+      if (!mail.go) {
+        await (mail.why === "closed" ? waitForThePortal(row) : skip(row, NOT_SENT[mail.why]));
+        continue;
+      }
+      try {
+        const msg = renderEmail(row.kind, row.locale, mail.paused ? { ...row.params, paused: "1" } : row.params);
+        prepared.push({ row: { ...row, to_email: mail.to }, subject: msg.subject, text: msg.text });
+      } catch (e) {
+        const { outcome, data } = failed(row, e);
+        noteFailure(row, e, await finaliseUnsent(row, data, outcome, only));
+      }
+    }
+  }
 
   // THE CLIENTS' SUMMARIES, COUNTED AGAIN AT SEND (slice 101; the design
   // review's medium): the job counted to decide there was something to say,
@@ -643,15 +789,11 @@ export async function drainOutbox(
   // sequence. Nothing left to say → SKIPPED, untagged (it still chains: it
   // lost nothing). A failure → FAILED with the usual backoff, never a mail of
   // zeros; logged by ids, name and code only.
-  const prepared: Prepared[] = [...claimedToSend];
-  const recountStarted = Date.now();
   for (const [i, item] of recount.entries()) {
     const { row } = item;
-    // INSIDE THE LEASE (the code review's low): a recount that ran past
-    // `LEASE_MINUTES` could have its rows claimed — and sent — by an
-    // overlapping drain. Past the budget the rest go back to the queue, for
-    // the next drain to check again (and drop if too late by then).
-    if (Date.now() - recountStarted > RECOUNT_BUDGET_MS || Date.now() > (opts?.sendUntil ?? Number.POSITIVE_INFINITY)) {
+    // Past the budget the rest go back to the queue, for the next drain to
+    // check again (and drop if too late by then).
+    if (outOfTime()) {
       await releaseUnattempted(recount.slice(i).map((r) => r.row), only);
       break;
     }
@@ -666,16 +808,16 @@ export async function drainOutbox(
         const principal = await synthesiseContactPrincipal(row.tenant_id, item.contact);
         month = await portalReportMonth(principal, item.documentId);
       } catch (e) {
-        const code = typeof e === "object" && e !== null && "code" in e ? ` (${String((e as { code: unknown }).code)})` : "";
-        const what = `${e instanceof Error ? e.name : typeof e}${code}`;
+        const what = errorTag(e);
         console.error(`outbox: report mail ${row.id} could not be checked: ${what}`);
-        const dead = row.attempts + 1 >= MAX_ATTEMPTS;
-        out[await finaliseUnsent(row, failureData(row, new Error(`report check failed: ${what}`), dead), dead ? "dead" : "failed", only)] += 1;
+        const why = new Error(`report check failed: ${what}`);
+        const { outcome, data } = failed(row, why);
+        noteFailure(row, why, await finaliseUnsent(row, data, outcome, only));
         continue;
       }
       if (month === null) {
         // Tagged, as the claim's drop is: a later publish queues it again.
-        out[await finaliseUnsent(row, { status: "SKIPPED", lockedAt: null, lastError: REPORT_MAIL_NOT_VISIBLE }, "skipped", only)] += 1;
+        await skip(row, REPORT_MAIL_NOT_VISIBLE);
         continue;
       }
       // Rendered inside a try, as the claim's renders are (both reviews' nit):
@@ -684,8 +826,8 @@ export async function drainOutbox(
         const msg = renderEmail(REPORT_PUBLISHED_MAIL, row.locale, { month });
         prepared.push({ row, subject: msg.subject, text: msg.text });
       } catch (e) {
-        const dead = row.attempts + 1 >= MAX_ATTEMPTS;
-        out[await finaliseUnsent(row, failureData(row, e, dead), dead ? "dead" : "failed", only)] += 1;
+        const { outcome, data } = failed(row, e);
+        noteFailure(row, e, await finaliseUnsent(row, data, outcome, only));
       }
       continue;
     }
@@ -706,25 +848,25 @@ export async function drainOutbox(
       // security review's nit): a Prisma message prints the query's
       // arguments, and the row is kept 90 days and goes into the tenant's
       // own export.
-      const code = typeof e === "object" && e !== null && "code" in e ? ` (${String((e as { code: unknown }).code)})` : "";
-      const what = `${e instanceof Error ? e.name : typeof e}${code}`;
+      const what = errorTag(e);
       console.error(`outbox: client summary ${row.id} could not be counted: ${what}`);
-      const dead = row.attempts + 1 >= MAX_ATTEMPTS;
-      out[await finaliseUnsent(row, failureData(row, new Error(`client summary count failed: ${what}`), dead), dead ? "dead" : "failed", only)] += 1;
+      const why = new Error(`client summary count failed: ${what}`);
+      const { outcome, data } = failed(row, why);
+      noteFailure(row, why, await finaliseUnsent(row, data, outcome, only));
       continue;
     }
     if (refused) {
       // Refused EVERYWHERE — the person paused, or the portal switched off,
       // since the claim's checks: no longer wanted, and tagged so the next
       // summary does not count from it (the code review's low).
-      out[await finaliseUnsent(row, { status: "SKIPPED", lockedAt: null, lastError: DIGEST_DROPPED_UNWANTED }, "skipped", only)] += 1;
+      await skip(row, DIGEST_DROPPED_UNWANTED);
       continue;
     }
     if (mail === null) {
       // `lastError` cleared: a row that failed once and has nothing to say on
       // its retry lost nothing, so it must still be a link in the chain — the
       // job chains only from an untagged SKIPPED (the security review's nit).
-      out[await finaliseUnsent(row, { status: "SKIPPED", lockedAt: null, lastError: null }, "skipped", only)] += 1;
+      await skip(row, null);
       continue;
     }
     prepared.push({
@@ -770,10 +912,14 @@ export async function drainOutbox(
   prepared.sort((a, b) => a.row.send_after.getTime() - b.row.send_after.getTime() || (a.row.id < b.row.id ? -1 : 1));
   let failedInARow = 0;
   for (const [i, item] of prepared.entries()) {
+    if (failedInARow >= MAX_FAILURES_IN_A_ROW) {
+      for (const { row, outcome } of await failUntried(prepared.slice(i).map((p) => p.row), claimStarted, only)) noteFailure(row, NOT_TRIED, outcome);
+      break;
+    }
     // Inside the lease (`SEND_BUDGET_MS`) and the caller's own deadline. The
     // rows not attempted go straight back to the queue (the fix-pass review's
     // low) — never left leased for ten minutes, never sent by two drains.
-    if (Date.now() > sendDeadline || failedInARow >= MAX_FAILURES_IN_A_ROW) {
+    if (Date.now() > sendDeadline) {
       await releaseUnattempted(prepared.slice(i).map((p) => p.row), only);
       break;
     }
@@ -781,16 +927,27 @@ export async function drainOutbox(
     // to it would go to an address an admin may have set
     // (`MAIL_WITHOUT_REPLY_TO`).
     const address = MAIL_WITHOUT_REPLY_TO.has(item.row.kind) ? undefined : replyTo.get(item.row.tenant_id);
-    const { outcome, transportDown } = await sendAndFinalise(item, address, only);
-    out[outcome] += 1;
+    const { outcome, transportDown, sendError } = await sendAndFinalise(item, address, only);
+    noteFailure(item.row, sendError, outcome);
     // Only a SENT mail proves the transport up; a refusal of one recipient or
     // a blocked address never reached it, so it leaves the streak as it was
     // (the narrow re-check's nit).
     if (transportDown) failedInARow += 1;
     else if (outcome === "sent") failedInARow = 0;
   }
+  if (out.failed + out.dead > 0) {
+    // How many and why, never whose: the rows hold that.
+    console.error(`outbox: ${out.failed} mail(s) failed, ${out.dead} given up: ${[...reasons].sort().join("; ")}`);
+  }
+  // Each in a transaction of its own, after every row has its outcome: a
+  // notice that cannot be written takes no mail along.
+  for (const tenantId of givenUp) await tellOwnersMailGivenUp(tenantId);
   return out;
 }
+
+/** Why, for the log: our mail service's and our mailer's own errors carry a name and a status; of any other its name and code. */
+const reasonOf = (e: unknown): string =>
+  e instanceof Error && /^(amazon-ses|mailer|mail check failed|report check failed|client summary count failed|unknown kind)\b/.test(e.message) ? e.message.slice(0, 160) : errorTag(e);
 
 /**
  * Hand claimed rows that were never attempted back to the queue, in one short
@@ -823,6 +980,46 @@ async function releaseUnattempted(rows: readonly ClaimedRow[], only: string | un
 }
 
 /**
+ * THE REST OF A PASS THAT FOUND THE MAIL SERVICE DOWN (slice 146): each mail had
+ * its turn, and it counts as a try in vain. Handed back uncounted, all but three
+ * would wait for a turn of their own, the longer the more of them there are, and
+ * the three days (`TRIES`) would be weeks in which nobody hears that a contract
+ * never left. Their wait ends a little before the three's, and in the ORDER they
+ * stood in: was it the fault of those three, or of the next three, a pass that
+ * began with the same ones again would hold up every other mail until it was
+ * given up. One statement, for the rows still on this pass's lease; if it cannot
+ * be written, the lease brings them back uncounted.
+ */
+async function failUntried(
+  rows: readonly ClaimedRow[],
+  passBegan: number,
+  only: string | undefined,
+): Promise<readonly { readonly row: ClaimedRow; readonly outcome: "failed" | "dead" }[]> {
+  // From before the pass began, a millisecond apart: the three failed after it did.
+  const became = rows.map((row, i) => ({ row, ...failed(row, NOT_TRIED, passBegan - rows.length + i) }));
+  try {
+    const written = await withPlatform(
+      SYSTEM,
+      `count ${rows.length} outbox row(s) as tried in vain: the mail service is down`,
+      (tx) => tx.$queryRaw<{ id: string }[]>`
+        UPDATE email_outbox AS o
+           SET status = v.status::email_outbox_status, attempts = o.attempts + 1, last_error = ${NOT_TRIED.message},
+               send_after = v.send_after, locked_at = NULL, updated_at = now()
+          FROM unnest(${became.map((b) => b.row.id)}::text[], ${became.map((b) => b.data.status)}::text[],
+                      ${became.map((b) => b.data.sendAfter.toISOString())}::timestamptz[]) AS v(id, status, send_after)
+         WHERE o.id = v.id AND o.status = 'SENDING' AND o.locked_at = ${rows[0]!.lease}::timestamptz
+        RETURNING o.id`,
+      { readOnly: false, ...(only ? { targetTenantId: only } : {}) },
+    );
+    const ours = new Set(written.map((w) => w.id));
+    return became.filter((b) => ours.has(b.row.id));
+  } catch (e) {
+    console.error(`outbox: ${rows.length} row(s) not tried, and not counted as tried: ${errorTag(e)}`);
+    return [];
+  }
+}
+
+/**
  * A summary — the team's or a client person's — still unsent four hours after
  * its time: its three catch-up hours and one of grace. Measured from the
  * SUMMARY'S TIME (`params.dueAt`), else — a row made without one — from its
@@ -834,37 +1031,65 @@ function summaryIsLate(row: ClaimedRow, now: Date): boolean {
   return now.getTime() > from + (DIGEST_CATCH_UP_HOURS + DIGEST_SEND_GRACE_HOURS) * 3_600_000;
 }
 
-const failureData = (row: ClaimedRow, e: unknown, dead: boolean) => ({
-  status: (dead ? "DEAD" : "FAILED") as "DEAD" | "FAILED",
-  attempts: { increment: 1 },
-  lastError: (e instanceof Error ? e.message : String(e)).slice(0, 500),
-  // Exponential backoff: 1, 2, 4, 8 … minutes.
-  sendAfter: new Date(Date.now() + 2 ** row.attempts * 60_000),
-  lockedAt: null,
-});
+/** What a failed row becomes: tried again after a while, or given up (`TRIES`). */
+function failed(row: ClaimedRow, e: unknown, since = Date.now()) {
+  const counts = isUnanswered(e) ? UNANSWERED_COUNTS_FOR : 1;
+  const tried = row.attempts + counts;
+  const dead = tried >= (isRecipientRefusal(e) ? TRIES.refused : TRIES.failed);
+  return {
+    outcome: dead ? ("dead" as const) : ("failed" as const),
+    data: {
+      status: dead ? ("DEAD" as const) : ("FAILED" as const),
+      attempts: { increment: counts },
+      lastError: (e instanceof Error ? e.message : String(e)).slice(0, 500),
+      sendAfter: new Date(since + waitMinutes(tried) * 60_000),
+      lockedAt: null,
+    },
+  };
+}
 
 /**
- * Close a claimed row that will not be sent, in its own short transaction —
- * a client summary with nothing left to say, or one that could not be
- * counted. A finalise that itself fails leaves the row SENDING for the lease
- * reclaim, as `sendAndFinalise` does.
+ * Is the row still this pass's? One that stood still for longer than its lease
+ * (`LEASE_MINUTES`) may find that another has the row, or has sent it by now:
+ * "failed" written over that would send the mail once more. Holds the row until
+ * the caller has written.
+ */
+async function stillOurs(tx: Prisma.TransactionClient, row: ClaimedRow): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM email_outbox
+     WHERE id = ${row.id} AND status = 'SENDING' AND locked_at = ${row.lease}::timestamptz
+       FOR UPDATE`;
+  return rows.length > 0;
+}
+
+/**
+ * Write what becomes of a claimed row that is not sent, in its own short
+ * transaction: a mail that may not go any more, or not yet, a client summary with
+ * nothing left to say, or one that could not be asked about. "failed" when that did
+ * not come about: a finalise that itself fails leaves the row SENDING for the lease
+ * reclaim, as `sendAndFinalise` does, and a row that is another's by now is left to
+ * them.
  */
 async function finaliseUnsent(
   row: ClaimedRow,
-  data: ReturnType<typeof failureData> | { status: "SKIPPED"; lockedAt: null; lastError: string | null },
+  data:
+    | ReturnType<typeof failed>["data"]
+    | { status: "SKIPPED" | "DEAD"; lockedAt: null; lastError: string | null }
+    | { status: "QUEUED"; lockedAt: null; lastError: string; sendAfter: Date },
   outcome: Outcome,
   only: string | undefined,
 ): Promise<Outcome> {
   try {
-    await withPlatform(
+    return await withPlatform(
       SYSTEM,
       `finalise outbox row ${row.id} (${row.kind}) unsent`,
       async (tx) => {
+        if (!(await stillOurs(tx, row))) return "failed";
         await tx.emailOutbox.update({ where: { id: row.id }, data, select: { id: true } });
+        return outcome;
       },
       { readOnly: false, ...(only ? { targetTenantId: only } : {}) },
     );
-    return outcome;
   } catch {
     return "failed";
   }
@@ -872,15 +1097,15 @@ async function finaliseUnsent(
 
 /**
  * Send one row and finalise it; `transportDown` when the send failed for a
- * reason other than refusing this one recipient — what the pass counts.
+ * reason other than a no to this one mail — what the pass counts.
  */
 async function sendAndFinalise(
   prepared: Prepared,
   replyTo: string | undefined,
   only: string | undefined,
-): Promise<{ outcome: Outcome; transportDown: boolean }> {
-  const result = await sendAndFinaliseRow(prepared, replyTo, only);
-  return { outcome: result.outcome, transportDown: result.sendError !== null && !isRecipientRefusal(result.sendError) };
+): Promise<{ outcome: Outcome; transportDown: boolean; sendError: unknown }> {
+  const { outcome, sendError } = await sendAndFinaliseRow(prepared, replyTo, only);
+  return { outcome, sendError, transportDown: sendError !== null && !isMailRefusal(sendError) };
 }
 
 async function sendAndFinaliseRow(
@@ -890,6 +1115,8 @@ async function sendAndFinaliseRow(
 ): Promise<{ outcome: Outcome; sendError: unknown }> {
   let sendError: unknown = null;
   let outcome: SendOutcome | null = null;
+  // Where it went, which for most mails is asked just before (`mailsNow`).
+  const toEmail = row.to_email;
   try {
     outcome = await send({
       to: row.to_email,
@@ -906,17 +1133,11 @@ async function sendAndFinaliseRow(
       SYSTEM,
       `finalise outbox row ${row.id} (${row.kind})`,
       async (tx) => {
-        if (outcome === "suppressed") {
-          // Blocked between the claim's check and the send (a bounce or a
-          // complaint landed in between — slice 103): `send()` sent nothing,
-          // and the row says so, as the claim's own check would have.
-          await tx.emailOutbox.update({ where: { id: row.id }, data: { status: "SUPPRESSED", lockedAt: null } });
-          return "suppressed" as const;
-        }
-        if (sendError === null) {
+        if (outcome === "sent") {
+          // Whoever has the row by now: the mail has gone.
           await tx.emailOutbox.update({
             where: { id: row.id },
-            data: { status: "SENT", sentAt: new Date(), attempts: { increment: 1 }, lockedAt: null },
+            data: { status: "SENT", toEmail, sentAt: new Date(), attempts: { increment: 1 }, lockedAt: null },
           });
           // `emailedAt` says the mail ABOUT that one notification went. A
           // summary is an overview of many (C68 (h)) and counts them by time
@@ -929,9 +1150,17 @@ async function sendAndFinaliseRow(
           }
           return "sent" as const;
         }
-        const dead = row.attempts + 1 >= MAX_ATTEMPTS;
-        await tx.emailOutbox.update({ where: { id: row.id }, data: failureData(row, sendError, dead) });
-        return dead ? ("dead" as const) : ("failed" as const);
+        const notOurs = !(await stillOurs(tx, row));
+        if (outcome === "suppressed") {
+          // `send()` asks for itself and sent nothing: the address is blocked.
+          // Said as the claim says it of the mails it looks up there.
+          if (!notOurs) await tx.emailOutbox.update({ where: { id: row.id }, data: { status: "SUPPRESSED", toEmail, lockedAt: null } });
+          return "suppressed" as const;
+        }
+        if (notOurs) return "failed" as const;
+        const { outcome: became, data } = failed(row, sendError);
+        await tx.emailOutbox.update({ where: { id: row.id }, data: { ...data, toEmail }, select: { id: true } });
+        return became;
       },
       { readOnly: false, ...(only ? { targetTenantId: only } : {}) },
     );

@@ -53,6 +53,8 @@
  *        tsx e2e/fixtures/seed-cli.ts plant-renewal-draft <tenantId> <clientId>
  *        tsx e2e/fixtures/seed-cli.ts clear-renewal-drafts <tenantId>
  *        tsx e2e/fixtures/seed-cli.ts client-summary-link <tenantId> <contactEmail>
+ *        tsx e2e/fixtures/seed-cli.ts plant-unsent-mail <tenantId> <memberId> <contactEmail>
+ *        tsx e2e/fixtures/seed-cli.ts clear-unsent-mail <tenantId>
  *        tsx e2e/fixtures/seed-cli.ts remove-users <email> [email…]
  *        tsx e2e/fixtures/seed-cli.ts template-source <tenantId>
  *        tsx e2e/fixtures/seed-cli.ts clear-templates <tenantId>
@@ -196,6 +198,10 @@ const DBTEST_PREFIXES = [
   // `setupTenant("fnxp")`.
   "fnxp-",
   "gate-",
+  // Slice 146, mail that was given up — `src/notify/given-up.dbtest.ts`,
+  // `setupTenant("givenup")` and one tenant built directly
+  // (`slug: \`givenup-other-…\``).
+  "givenup-",
   // Slice 142, who at the agency hears a client — `src/notify/who-hears.dbtest.ts`,
   // `setupTenant("hears")`.
   "hears-",
@@ -231,6 +237,9 @@ const DBTEST_PREFIXES = [
   // Phase 5 slice 105, the progress-update layouts —
   // `src/modules/work/update-templates.dbtest.ts`, `setupTenant("layout")` twice.
   "layout-",
+  // Slice 146, mail that had to wait — `src/notify/late-mail.dbtest.ts`,
+  // `setupTenant("latemail")`.
+  "latemail-",
   // Phase 5 slice 103, real email sending — `src/jobs/mail-feedback.dbtest.ts`,
   // `setupTenant("mailfb")` (the outbox's blocked-at-send branch).
   "mailfb-",
@@ -368,6 +377,9 @@ const DBTEST_PREFIXES = [
   "totals-",
   "tree-",
   "triage-",
+  // Slice 146, a file whose record threw — `src/documents/unrecorded.dbtest.ts`,
+  // `setupTenant("unrec")`.
+  "unrec-",
   // Phase 5 slice 102, the progress-update reminders —
   // `src/modules/work/update-reminders.dbtest.ts`, `setupTenant("updrem")`.
   "updrem-",
@@ -390,6 +402,9 @@ const DBTEST_PREFIXES = [
   // Phase 3V slice 97, logins in search — `src/modules/vault/search.dbtest.ts`,
   // `setupTenant("vfind")`.
   "vfind-",
+  // Slice 146, what `/api/health` asks the database — `src/db/health.dbtest.ts`,
+  // one tenant built directly (`slug: \`vitals-…\``).
+  "vitals-",
   "vkey-",
   // Phase 3V slice 90, share links — `src/modules/vault/share.dbtest.ts`,
   // `setupTenant("vlink")`.
@@ -469,6 +484,7 @@ const isRecoveryAddress = (email: string): boolean =>
  *   - `plane-ep-`   src/auth/plane-endpoints.dbtest.ts (slice 58)
  *   - `member-rec-` src/auth/member-recovery.dbtest.ts (C30)
  *   - `ops-reset-`  src/jobs/reset-ops-password.dbtest.ts (C30)
+ *   - `job-alarm-`  src/jobs/job-alarm.dbtest.ts (slice 146)
  *   - `auth-`       src/auth/auth.dbtest.ts (a sign-up)
  *   - `e2e-member-` src/auth/portal.dbtest.ts (a sign-up; no browser fixture uses it)
  *   - `replaced-`   src/auth/replaced-session.dbtest.ts (slice 106)
@@ -479,6 +495,7 @@ export const DBTEST_USER_PREFIXES = [
   "plane-ep-",
   "member-rec-",
   "ops-reset-",
+  "job-alarm-",
   "auth-",
   "e2e-member-",
   "replaced-",
@@ -4683,6 +4700,50 @@ async function clearUndeliverable(tenantId: string, email: string): Promise<void
 }
 
 /**
+ * THREE EMAILS THAT WERE GIVEN UP, for `settings.spec.ts` (slice 146): one to
+ * the fixture's contact, two to a member at an address they no longer have. All
+ * three say what has happened, so none is over by the time it is sent again.
+ * Planted as rows: no browser can wait three days, and the worker's own
+ * judgement is `src/notify/given-up.dbtest.ts`'s. They are found again by their
+ * key, so nothing a spec really sent is touched. Throwaway tenant only.
+ */
+const UNSENT_KEY = "e2e-unsent:";
+
+async function plantUnsentMail(tenantId: string, memberId: string, contactEmail: string): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  const { newId } = await import("../../src/lib/ids");
+  const { CONTRACT_SIGNED_MAIL } = await import("../../src/notify/contract-mail-keys");
+  const { REPLY_ADDRESS_CHANGED_MAIL } = await import("../../src/notify/reply-address-mail-key");
+  // All three, or nothing: an undefined value is DROPPED from a Prisma where.
+  if (!tenantId || !memberId || !contactEmail) throw new Error("plant-unsent-mail: a tenant, a member and a contact's address");
+  const db = getPlatformClient();
+  await assertE2ETenant(db, tenantId);
+  await db.emailOutbox.deleteMany({ where: { tenantId, idempotencyKey: { startsWith: UNSENT_KEY } } });
+  const contact = await db.contact.findFirstOrThrow({ where: { tenantId, email: contactEmail }, select: { id: true } });
+  const toMember = { receiverType: "MEMBER" as const, receiverId: memberId, toEmail: `former-address${EMAIL_DOMAIN}`, kind: REPLY_ADDRESS_CHANGED_MAIL };
+  const toContact = { receiverType: "CONTACT" as const, receiverId: contact.id, toEmail: contactEmail, kind: CONTRACT_SIGNED_MAIL };
+  for (const mail of [toMember, toMember, toContact]) {
+    const id = newId();
+    await db.emailOutbox.create({
+      data: { id, tenantId, idempotencyKey: `${UNSENT_KEY}${id}`, ...mail, locale: "en", params: {}, status: "DEAD", attempts: 78 },
+      select: { id: true },
+    });
+  }
+  await db.$disconnect();
+  process.stdout.write(`${MARKER}${JSON.stringify({ former: toMember.toEmail })}\n`);
+}
+
+async function clearUnsentMail(tenantId: string): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  if (!tenantId) throw new Error("clear-unsent-mail: a tenant");
+  const db = getPlatformClient();
+  await assertE2ETenant(db, tenantId);
+  const { count } = await db.emailOutbox.deleteMany({ where: { tenantId, idempotencyKey: { startsWith: UNSENT_KEY } } });
+  await db.$disconnect();
+  process.stdout.write(`${MARKER}${JSON.stringify({ removed: count })}\n`);
+}
+
+/**
  * Mark a login "Change soon" (slice 94) by its name, as removing a member
  * who saw it would — the fixture's members stay, so `vault.spec.ts` sets
  * the mark straight on the row, then clears it through the UI by changing
@@ -4776,6 +4837,8 @@ const main = async (): Promise<void> => {
   if (command === "client-summary-link") return clientSummaryLink(argument!, process.argv[4]!);
   if (command === "suppress-address") return suppressAddress(argument!, process.argv[4]!);
   if (command === "clear-undeliverable") return clearUndeliverable(argument!, process.argv[4]!);
+  if (command === "plant-unsent-mail") return plantUnsentMail(argument!, process.argv[4]!, process.argv[5]!);
+  if (command === "clear-unsent-mail") return clearUnsentMail(argument!);
   if (command === "remove-users") return removeUsers(process.argv.slice(3));
   if (command === "sweep") return sweep(argument);
   if (command === "sweep-dbtests") return sweepDbtests(argument);

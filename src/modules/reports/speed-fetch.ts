@@ -110,8 +110,8 @@ async function ask(transport: CruxTransport, origin: string, deadline: number, p
         return { histories, failure: { outcome: "FAILED", detail: "network" } };
       }
       if (e.kind === "rate") return { histories, failure: { outcome: "FAILED", detail: "rate" } };
-      // A refusal with no status is the key missing (the code review's 8).
-      if (e.kind === "refused") return { histories, failure: { outcome: "REFUSED", detail: e.status === 400 ? "bad_request" : "key" } };
+      if (e.kind === "key") return { histories, failure: { outcome: "REFUSED", detail: "key" } };
+      if (e.kind === "refused") return { histories, failure: { outcome: "REFUSED", detail: "bad_request" } };
       if (e.kind === "shape") return { histories, failure: { outcome: "FAILED", detail: "shape" } };
       return { histories, failure: { outcome: "FAILED", detail: "network" } };
     }

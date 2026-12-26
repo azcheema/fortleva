@@ -9,7 +9,7 @@ import { drainOutbox } from "@/jobs/outbox";
 import { DomainError } from "@/lib/domain-error";
 import { setTransport, type MailMessage, type MailTransport } from "@/mailer";
 import { setupTenant } from "@/members/dbtest-fixture";
-import { REPORT_MAIL_NOT_VISIBLE, REPORT_PUBLISHED_MAIL } from "@/notify/report-mail";
+import { REPORT_MAIL_NOT_VISIBLE, REPORT_PUBLISHED_MAIL, reportMailKey } from "@/notify/report-mail";
 import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
 import { LocalDiskTransport, setStorage } from "@/storage";
@@ -512,6 +512,26 @@ describe("hiding, and the mail that has not gone yet", () => {
     } finally {
       await f.platform.contact.update({ where: { id: ids.una }, data: { portalStatus: "NO_ACCESS", invitedAt: null } });
     }
+    await deleteReport(ctxOf("owner"), id);
+  });
+
+  it.each([
+    ["was given up", { status: "DEAD", attempts: 78, lastError: "amazon-ses: ServiceUnavailable (503)" }],
+    ["was held back while nothing arrived at its address", { status: "SUPPRESSED" }],
+  ] as const)("a mail that %s told nobody either: publishing again sends that one after all, and no other twice", async (_, data) => {
+    const id = await upload(ids.acme, `Never sent ${run}`);
+    await publishReport(ctxOf("owner"), id);
+    await drainOutbox(50, { tenantId: f.tenantId });
+    sent.length = 0;
+    const { count } = await f.platform.emailOutbox.updateMany({
+      where: { tenantId: f.tenantId, idempotencyKey: reportMailKey(id, ids.dan) },
+      data,
+    });
+    expect(count).toBe(1);
+    await hideReport(ctxOf("owner"), id);
+    expect(await publishReport(ctxOf("owner"), id)).toEqual({ published: true, queued: 1, reachable: 3, mailable: 2 });
+    await drainOutbox(50, { tenantId: f.tenantId });
+    expect(sent.map((m) => m.to)).toEqual([emailOf("dan")]);
     await deleteReport(ctxOf("owner"), id);
   });
 

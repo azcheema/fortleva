@@ -122,7 +122,7 @@ export async function registerPushDevice(ctx: PushDeviceCtx, input: PushSubscrip
       const keysCiphertext = await encryptKeys(tx, tenantId, id, sub);
       await tx.pushSubscription.update({
         where: { id },
-        data: { keysCiphertext, vapidKey: server.fingerprint, label, sessionId: ctx.sessionId, boundAt: now, failCount: 0 },
+        data: { keysCiphertext, vapidKey: server.fingerprint, label, sessionId: ctx.sessionId, boundAt: now, failCount: 0, refusedAt: null },
         select: { id: true },
       });
       return { id };

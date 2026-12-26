@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { effectivePermissions } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
@@ -7,10 +7,12 @@ import { EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic
 import { withTenant } from "@/db";
 import { parseEntitlements } from "@/entitlements/resolver";
 import { requireTenantContext } from "@/members/tenant-context";
+import { readGivenUpMail } from "@/notify/given-up";
 import { readReplyAddressSettings } from "@/notify/reply-address";
 import { getPreferences, type TenantPreferences } from "@/preferences/service";
 
 import { ReplyAddressCard } from "./reply-address-card";
+import { UnsentMailCard } from "./unsent-mail-card";
 
 import {
   ClientMailPreferencesForm,
@@ -73,11 +75,14 @@ export default async function PreferencesPage() {
     },
   );
   const replies = await readReplyAddressSettings({ tenantId: membership.tenantId, actor });
+  const unsent = await readGivenUpMail({ tenantId: membership.tenantId, actor }, await getLocale());
 
   return (
     <Page width="form">
       <PageHeader title={t("title")} description={t("description")} />
       <div className="mt-6 flex flex-col gap-4">
+        {/* Slice 146: first, and only while there is any: the owners' notice opens it. */}
+        {unsent && unsent.mails.length > 0 ? <UnsentMailCard list={unsent} /> : null}
         <SectionCard title={t("regional")} description={t("regionalDescription")}>
           <RegionalPreferencesForm prefs={prefs} editable={held.has("settings:edit")} />
         </SectionCard>

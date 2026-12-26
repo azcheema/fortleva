@@ -1,12 +1,15 @@
+import { createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import type { SendEmailCommandInput } from "@aws-sdk/client-sesv2";
 import { describe, expect, it } from "vitest";
 
-import { amazonSesTransport, isReservedRecipient, RecipientRefusedError, sanitisedSesError, sendEmailInput } from "./amazon-ses";
+import { amazonSesTransport, failureOf, isReservedRecipient, MailRefusedError, MailUnansweredError, RecipientRefusedError, sendEmailInput, sesClientSend, withOneMoreTry } from "./amazon-ses";
 
 /**
  * The Amazon SES transport (Phase 5 slice 103, founder decision C71): what it
  * asks SES to send, and what it says when SES refuses. The AWS call is
- * injected — nothing here reaches AWS.
+ * injected, or made to a server on this machine: nothing here reaches AWS.
  */
 
 const config = {
@@ -141,17 +144,141 @@ describe("the transport", () => {
   });
 });
 
-describe("sanitisedSesError", () => {
+/** What the SDK throws: an error's name, and the status when there was an answer. */
+const thrown = (name: string, status?: number, message = "x", code?: string) =>
+  Object.assign(new Error(message), { name, ...(status === undefined ? {} : { $metadata: { httpStatusCode: status } }), ...(code === undefined ? {} : { code }) });
+
+describe("failureOf: what the outbox tells apart (slice 146)", () => {
+  const says = (e: unknown) => failureOf(e, msg).message;
+  const NOT_VERIFIED = "Email address is not verified. The following identities failed the check in region EU-CENTRAL-1: ";
+
   it("keeps a plain error name and the status, nothing else", () => {
-    const e = Object.assign(new Error("x"), { name: "TooManyRequestsException", $metadata: { httpStatusCode: 429 } });
-    expect(sanitisedSesError(e).message).toBe("amazon-ses: TooManyRequestsException (429)");
-    expect(sanitisedSesError(new Error("boom")).message).toBe("amazon-ses: Error");
+    expect(says(thrown("TooManyRequestsException", 429))).toBe("amazon-ses: TooManyRequestsException (429)");
+    expect(says(new Error("boom"))).toBe("amazon-ses: Error");
   });
 
   it("refuses a name that could smuggle text, and anything that is not an Error", () => {
-    const e = Object.assign(new Error("x"), { name: "Bad name: person@kund.se" });
-    expect(sanitisedSesError(e).message).toBe("amazon-ses: Error");
-    expect(sanitisedSesError("person@kund.se").message).toBe("amazon-ses: Error");
-    expect(sanitisedSesError({ $metadata: { httpStatusCode: "500" } }).message).toBe("amazon-ses: Error");
+    expect(says(thrown("Bad name: person@kund.se"))).toBe("amazon-ses: Error");
+    expect(says("person@kund.se")).toBe("amazon-ses: Error");
+    expect(says({ $metadata: { httpStatusCode: "500" } })).toBe("amazon-ses: Error");
+  });
+
+  it("the ADDRESS is refused when SES's answer names it, however it is written", () => {
+    const e = failureOf(thrown("MessageRejected", 400, `${NOT_VERIFIED}Person@Kund.se`), msg);
+    expect(e).toBeInstanceOf(RecipientRefusedError);
+    expect(e.message).toBe("amazon-ses: MessageRejected (400)");
+  });
+
+  it("not when it names OURS: a sender SES does not know loses everybody's mail, not one person's", () => {
+    for (const named of ["no-reply@mailer.example.test", "person@kund.se, no-reply@mailer.example.test", "something else"]) {
+      const e = failureOf(thrown("MessageRejected", 400, NOT_VERIFIED + named), msg);
+      expect(e, named).toBeInstanceOf(MailRefusedError);
+      expect(e, named).not.toBeInstanceOf(RecipientRefusedError);
+    }
+  });
+
+  it("a throttle, a fault of theirs and a line that is down refuse nothing", () => {
+    for (const e of [thrown("TooManyRequestsException", 429), thrown("InternalFailure", 500), thrown("ServiceUnavailable", 503), thrown("TimeoutError"), thrown("Error", undefined, "connect ECONNREFUSED", "ECONNREFUSED")]) {
+      expect(failureOf(e, msg), e.name).not.toBeInstanceOf(MailRefusedError);
+      expect(failureOf(e, msg), e.name).not.toBeInstanceOf(MailUnansweredError);
+    }
+  });
+
+  it("one that was sent and never answered is known as that", () => {
+    expect(failureOf(thrown("TimeoutError", undefined, "x", "ETIMEDOUT"), msg)).toBeInstanceOf(MailUnansweredError);
+  });
+});
+
+describe("one more try, at once", () => {
+  /** Fails as told, in turn, then sends; says how often it was asked. */
+  async function tried(...failures: Error[]): Promise<{ times: number; threw: unknown }> {
+    let times = 0;
+    const send = withOneMoreTry(async () => {
+      const e = failures[times++];
+      if (e) throw e;
+    }, 1);
+    try {
+      await send(sendEmailInput(msg, null));
+      return { times, threw: null };
+    } catch (threw) {
+      return { times, threw };
+    }
+  }
+
+  it("for a throttle, a fault of theirs, a dropped connection and none at all", async () => {
+    for (const e of [thrown("TooManyRequestsException", 429), thrown("ServiceUnavailable", 503), thrown("Error", undefined, "socket hang up", "ECONNRESET"), thrown("TimeoutError")]) {
+      expect(await tried(e), e.name).toEqual({ times: 2, threw: null });
+    }
+  });
+
+  it("not for a mail that was refused, nor for one that may have been taken: it would arrive twice", async () => {
+    for (const e of [thrown("MessageRejected", 400), thrown("AccessDenied", 403), thrown("TimeoutError", undefined, "x", "ETIMEDOUT")]) {
+      expect(await tried(e), e.name).toEqual({ times: 1, threw: e });
+    }
+  });
+
+  it("once: the second failure is the answer", async () => {
+    const second = thrown("ServiceUnavailable", 503);
+    expect(await tried(thrown("ServiceUnavailable", 503), second)).toEqual({ times: 2, threw: second });
+  });
+});
+
+/** The real client, asked against a server of this test's own. */
+describe("the client itself", () => {
+  async function against(answer: RequestListener, act: (send: () => Promise<void>) => Promise<void>): Promise<number> {
+    let asked = 0;
+    const server = createServer((req, res) => {
+      asked += 1;
+      answer(req, res);
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const here = { ...config, endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+    const send = amazonSesTransport(here, sesClientSend(here, { connectionTimeout: 500, requestTimeout: 400 }));
+    try {
+      await act(() => send(msg));
+    } finally {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+    return asked;
+  }
+
+  it("a request nobody answers ends by itself, and is made once", async () => {
+    const from = Date.now();
+    const asked = await against(() => undefined, async (send) => {
+      await expect(send()).rejects.toBeInstanceOf(MailUnansweredError);
+    });
+    expect(asked).toBe(1);
+    expect(Date.now() - from).toBeLessThan(5_000);
+  });
+
+  it("an address SES refuses, as SES says it", async () => {
+    const asked = await against(
+      (_, res) => {
+        res.writeHead(400, { "content-type": "application/json", "x-amzn-ErrorType": "MessageRejected" });
+        res.end(JSON.stringify({ message: "Email address is not verified. The following identities failed the check: person@kund.se" }));
+      },
+      async (send) => {
+        const e: unknown = await send().catch((thrownHere: unknown) => thrownHere);
+        expect(e).toBeInstanceOf(RecipientRefusedError);
+        expect((e as Error).message).toBe("amazon-ses: MessageRejected (400)");
+      },
+    );
+    expect(asked).toBe(1);
+  });
+
+  it("a fault of theirs, gone a moment later: the mail is sent, and nobody hears of it", async () => {
+    let first = true;
+    const asked = await against(
+      (_, res) => {
+        res.writeHead(first ? 503 : 200, { "content-type": "application/json" });
+        first = false;
+        res.end(JSON.stringify({ MessageId: "m-1" }));
+      },
+      async (send) => {
+        await expect(send()).resolves.toBeUndefined();
+      },
+    );
+    expect(asked).toBe(2);
   });
 });

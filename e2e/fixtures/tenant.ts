@@ -420,6 +420,16 @@ export async function clearShifts(tenantId: string, memberId: string, days: read
   return (await runCli<{ removed: number }>(["clear-shifts", tenantId, memberId, ...days])).removed;
 }
 
+/** Three emails that were given up: two to a member at an address they no longer have, which is returned, and one to a contact (slice 146). */
+export async function plantUnsentMail(tenantId: string, memberId: string, contactEmail: string): Promise<string> {
+  return (await runCli<{ former: string }>(["plant-unsent-mail", tenantId, memberId, contactEmail])).former;
+}
+
+/** Take away what `plantUnsentMail` planted, sent again or not. */
+export async function clearUnsentMail(tenantId: string): Promise<number> {
+  return (await runCli<{ removed: number }>(["clear-unsent-mail", tenantId])).removed;
+}
+
 /**
  * The fixture owner's SECOND workspace ready for a year end (slice 111b; CI
  * only — `seed-cli.ts`'s `yearEndWorkspace` says how): reset, two invoices

@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from "
 import type { TenantDb } from "@/db";
 
 import { decryptField, isEncryptedField } from "./root-keyring";
-import { getActiveTenantDek, getTenantDek } from "./tenant-key";
+import { getActiveTenantDek, getTenantDek, storedTenantDek } from "./tenant-key";
 
 // v1 primitives live next to the root keyring (they ARE root-key
 // operations); re-exported here so callers have one import.
@@ -77,11 +77,23 @@ export async function decryptFieldV2(
   // The row's rootKeyId is not checked against the ciphertext's: a root
   // re-wrap changes the row, never the data. Whatever root wrapped the
   // DEK at unwrap time is what decryptField() resolves.
+  const open = (dek: Buffer): string => {
+    const decipher = createDecipheriv(ALGO, dek, fromB64u(ivB64));
+    decipher.setAAD(aadOf(ctx));
+    decipher.setAuthTag(fromB64u(tagB64));
+    return Buffer.concat([decipher.update(fromB64u(ctB64)), decipher.final()]).toString("utf8");
+  };
   const { dek } = await getTenantDek(tx, ctx.tenantId, tenantKeyId);
-  const decipher = createDecipheriv(ALGO, dek, fromB64u(ivB64));
-  decipher.setAAD(aadOf(ctx));
-  decipher.setAuthTag(fromB64u(tagB64));
-  return Buffer.concat([decipher.update(fromB64u(ctB64)), decipher.final()]).toString("utf8");
+  try {
+    return open(dek);
+  } catch (e) {
+    // This server may hold a first key whose transaction was rolled back,
+    // while another has made the one that was kept (`./tenant-key`). The row
+    // knows; anything else that does not open, does not open.
+    const stored = await storedTenantDek(tx, ctx.tenantId, tenantKeyId);
+    if (stored.dek.equals(dek)) throw e;
+    return open(stored.dek);
+  }
 }
 
 export const isEncryptedFieldV2 = (value: string): boolean =>

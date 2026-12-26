@@ -441,6 +441,19 @@ const KINDS = {
     audience: "MEMBER",
     class: "COALESCED",
   },
+  /**
+   * Slice 146: the mail worker gave some of this workspace's mail up, after
+   * three days of trying, two hours of refusals (`TRIES`, `src/jobs/outbox.ts`) or
+   * three days of a closed client portal. To its ACTIVE OWNERS, reason OWNER, deduplicated per
+   * workspace while unread: an outage loses many at once. COALESCED, NO
+   * `email`: a mail about mail that cannot be sent would be one more of them.
+   * Entity: the workspace; the inbox names the newest address and links to the
+   * list in Settings, for a reader who may open it (`givenUpSubject`).
+   */
+  "mail.given_up": {
+    audience: "MEMBER",
+    class: "COALESCED",
+  },
 } as const satisfies Record<string, NotificationKindSpec>;
 
 export type NotificationKind = keyof typeof KINDS;

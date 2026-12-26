@@ -303,8 +303,8 @@ export async function changeContactAddressAction(clientId: string, contactId: st
 
 /**
  * INVITE, AND RESEND, AND THEY ARE THE SAME CALL. `inviteContact`'s
- * allowlist admits NO_ACCESS (a first invitation) and INVITED (the
- * legitimate resend) and supersedes any live token, so a second code
+ * allowlist admits NO_ACCESS (a first invitation), REVOKED (they come back)
+ * and INVITED (the legitimate resend) and supersedes any live token, so a second code
  * path for "resend" would either mint two live invitations or trip the
  * `contact_invite_one_live_idx` partial unique. The row picks the LABEL
  * from the status and says here which status that was (`seen`): it is refused

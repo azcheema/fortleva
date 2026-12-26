@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /* eslint-disable no-restricted-imports -- dbtest cleanup uses the raw layer */
 import { getPlatformClient, runtimeClient } from "@/db/client";
@@ -25,6 +25,9 @@ import { getActiveTenantDek, resetTenantDekCache } from "./tenant-key";
 const run = randomUUID().slice(0, 8);
 const A = { id: randomUUID(), slug: `enc-a-${run}` };
 const B = { id: randomUUID(), slug: `enc-b-${run}` };
+// Two with no key yet: the first secret of each is the test.
+const C = { id: randomUUID(), slug: `enc-c-${run}` };
+const D = { id: randomUUID(), slug: `enc-d-${run}` };
 const sys = { type: "system" } as const;
 
 beforeAll(async () => {
@@ -32,7 +35,7 @@ beforeAll(async () => {
     { type: "system", job: "field-encryption-dbtest-seed" },
     "seed field-encryption fixtures",
     async (tx) => {
-      for (const t of [A, B]) {
+      for (const t of [A, B, C, D]) {
         await tx.tenant.create({ data: { id: t.id, name: t.slug, slug: t.slug, entitlements: {} } });
       }
     },
@@ -43,7 +46,7 @@ beforeAll(async () => {
 afterAll(async () => {
   const platform = getPlatformClient();
   await platform.$transaction(async (tx) => {
-    const ids = [A.id, B.id];
+    const ids = [A.id, B.id, C.id, D.id];
     await tx.tenantKey.deleteMany({ where: { tenantId: { in: ids } } });
     await tx.tenant.deleteMany({ where: { id: { in: ids } } });
     await tx.$executeRaw`SELECT set_config('app.audit_maintenance', 'on', true)`;
@@ -59,6 +62,51 @@ const ctxA = (over: Partial<EncryptionContext> = {}): EncryptionContext => ({
   rowId: newId(),
   field: "password",
   ...over,
+});
+
+/** The first secret of a workspace, sealed and then not kept: its transaction, and the key made in it, are rolled back. */
+const sealAndLose = (tenantId: string) =>
+  expect(
+    withTenant(tenantId, sys, async (tx) => {
+      await encryptFieldV2(tx, ctxA({ tenantId }), "never kept");
+      expect(await tx.tenantKey.count()).toBe(1);
+      throw new Error("the save failed");
+    }),
+  ).rejects.toThrow("the save failed");
+
+describe("the first secret's transaction is rolled back", () => {
+  it("the next secret is sealed with the key that is kept, not with the one that went", async () => {
+    await sealAndLose(C.id);
+    expect(await withTenant(C.id, sys, (tx) => tx.tenantKey.count())).toBe(0);
+
+    const ctx = ctxA({ tenantId: C.id });
+    const kept = await withTenant(C.id, sys, (tx) => encryptFieldV2(tx, ctx, "kept"));
+    // All that another server has, and this one in five minutes: the row.
+    resetTenantDekCache();
+    expect(await withTenant(C.id, sys, (tx) => decryptFieldV2(tx, ctx, kept))).toBe("kept");
+  });
+
+  it("what another server sealed since opens here too, where the lost key is still remembered", async () => {
+    await sealAndLose(D.id);
+
+    // Another server: its own copy of every module, its own connection.
+    const ours = globalThis.__fortlevaRuntimeClient;
+    globalThis.__fortlevaRuntimeClient = undefined;
+    vi.resetModules();
+    const there = { ...(await import("./field-encryption")), ...(await import("@/db/with-tenant")), ...(await import("@/db/client")) };
+    globalThis.__fortlevaRuntimeClient = ours;
+    expect(there.runtimeClient).not.toBe(ours);
+    const ctx = ctxA({ tenantId: D.id });
+    try {
+      const sealed = await there.withTenant(D.id, sys, (tx) => there.encryptFieldV2(tx, ctx, "sealed there"));
+      expect(await withTenant(D.id, sys, (tx) => decryptFieldV2(tx, ctx, sealed))).toBe("sealed there");
+      // And the other way: what is sealed here from now on opens there.
+      const back = await withTenant(D.id, sys, (tx) => encryptFieldV2(tx, ctx, "sealed here"));
+      expect(await there.withTenant(D.id, sys, (tx) => there.decryptFieldV2(tx, ctx, back))).toBe("sealed here");
+    } finally {
+      await there.runtimeClient.$disconnect();
+    }
+  });
 });
 
 describe("TenantKey lifecycle", () => {

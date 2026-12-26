@@ -1,9 +1,10 @@
 import { createDecipheriv, createECDH, hkdfSync, randomBytes, randomUUID } from "node:crypto";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
 import { withTenant } from "@/db";
 import { deliverPushes, forgetStaleDevices } from "@/jobs/push";
+import { servicesRefusingUs } from "@/jobs/push-sweep";
 import { DomainError } from "@/lib/domain-error";
 import { setupTenant } from "@/members/dbtest-fixture";
 import type { NotificationKind } from "@/notify/catalog";
@@ -45,12 +46,12 @@ let employeeSession: string;
 const hourNow = () => new Date().getUTCHours();
 
 /** A "browser": its subscription as `toJSON()` gives it, and the private half to read what it receives. */
-function browser() {
+function browser(service = "fcm.googleapis.com") {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
   const auth = randomBytes(16);
   return {
-    endpoint: `https://fcm.googleapis.com/fcm/send/pushd-${randomUUID()}`,
+    endpoint: `https://${service}/fcm/send/pushd-${randomUUID()}`,
     p256dh: ecdh.getPublicKey().toString("base64url"),
     auth: auth.toString("base64url"),
     read(body: Buffer): unknown {
@@ -571,6 +572,119 @@ describe("the drain", () => {
     const stamped = [await pushedAt(first), await pushedAt(second)];
     expect(stamped.filter((s) => s === null)).toHaveLength(1);
   }, 30_000);
+
+  describe("a push service that refuses our signature (slice 146)", () => {
+    const APPLE = "web.push.apple.com";
+    const GOOGLE = "fcm.googleapis.com";
+    const refusing = () => servicesRefusingUs({ tenantId: f.tenantId });
+    const refusedAt = async (id: string) => (await f.platform.pushSubscription.findUniqueOrThrow({ where: { id }, select: { refusedAt: true } })).refusedAt;
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+    /** Apple says no to us, Google takes what we send. */
+    const appleRefuses = (status = 403) => recorder((req) => classifyPushStatus(req.endpoint.host === APPLE ? status : 201));
+    let said: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+    afterEach(() => said.mockRestore());
+
+    it("is remembered on the device until the service takes a push for it again, and nothing is sent twice", async () => {
+      const phone = await register(browser(APPLE));
+      for (const status of [401, 403]) {
+        const id = await notify();
+        said.mockClear();
+        expect(await deliver(appleRefuses(status).transport), String(status)).toMatchObject({ sent: 0, failed: 1, released: 0 });
+        expect(await refusedAt(phone.id), String(status)).not.toBeNull();
+        expect(await pushedAt(id), String(status)).not.toBeNull();
+        expect(said.mock.calls.map((c: unknown[]) => String(c[0]))).toEqual([`push: tenant ${f.tenantId}: our signature was refused by ${APPLE}`]);
+        expect(await refusing()).toEqual([APPLE]);
+        // Its own trouble meanwhile says nothing of us.
+        await notify();
+        await deliver(recorder(() => classifyPushStatus(503)).transport);
+        expect(await refusing()).toEqual([APPLE]);
+        await notify();
+        expect(await deliver(recorder().transport)).toMatchObject({ sent: 1 });
+        expect(await refusedAt(phone.id), String(status)).toBeNull();
+        expect(await refusing()).toEqual([]);
+      }
+    });
+
+    it("is told of although the same notification reached the member's other device", async () => {
+      await register(browser(APPLE));
+      const laptop = await register(browser(GOOGLE));
+      await notify();
+      expect(await deliver(appleRefuses().transport)).toMatchObject({ sent: 1, failed: 1 });
+      expect(await refusing()).toEqual([APPLE]);
+      expect(await refusedAt(laptop.id)).toBeNull();
+    });
+
+    it("is not told of once it has taken a push for some other device: then it was that one subscription", async () => {
+      const mine = await register(browser(APPLE));
+      const other = await register(browser(APPLE), manager, await sessionFor(managerUser));
+      const [at, before, after] = [hoursAgo(1), hoursAgo(1.5), hoursAgo(0.5)];
+      const set = (id: string, data: { refusedAt?: Date; lastSentAt?: Date }) => f.platform.pushSubscription.update({ where: { id }, data });
+      await set(mine.id, { refusedAt: at });
+      await set(other.id, { lastSentAt: before });
+      expect(await refusing()).toEqual([APPLE]);
+      // In the same pass, which writes one moment for all of its devices.
+      await set(other.id, { lastSentAt: at });
+      expect(await refusing()).toEqual([]);
+      await set(other.id, { lastSentAt: after });
+      expect(await refusing()).toEqual([]);
+    });
+
+    it("is told of for three hours, and only by the server whose key it was", async () => {
+      const phone = await register(browser(APPLE));
+      await f.platform.pushSubscription.update({ where: { id: phone.id }, data: { refusedAt: hoursAgo(2.9) } });
+      expect(await refusing()).toEqual([APPLE]);
+      await f.platform.pushSubscription.update({ where: { id: phone.id }, data: { refusedAt: hoursAgo(3.1) } });
+      expect(await refusing()).toEqual([]);
+      await f.platform.pushSubscription.update({ where: { id: phone.id }, data: { refusedAt: hoursAgo(1), vapidKey: "another-environment" } });
+      expect(await refusing()).toEqual([]);
+    });
+
+    it("counts beside a refusal of the device's own, and turning the device on again begins anew", async () => {
+      const b = browser(APPLE);
+      const phone = await register(b);
+      await notify();
+      await notify();
+      // In one pass: a malformed one, then a no to our signature.
+      await deliver(recorder((_, n) => classifyPushStatus(n === 1 ? 400 : 401)).transport);
+      expect(await f.platform.pushSubscription.findUniqueOrThrow({ where: { id: phone.id } })).toMatchObject({ failCount: 1, lastSentAt: null, refusedAt: expect.any(Date) as Date });
+      // And one it took, then a no: the later answer is how things stand.
+      await notify();
+      await notify();
+      await deliver(recorder((_, n) => classifyPushStatus(n === 1 ? 201 : 401)).transport);
+      expect(await f.platform.pushSubscription.findUniqueOrThrow({ where: { id: phone.id } })).toMatchObject({
+        failCount: 0,
+        lastSentAt: expect.any(Date) as Date,
+        refusedAt: expect.any(Date) as Date,
+      });
+      await register(b);
+      expect(await refusedAt(phone.id)).toBeNull();
+    });
+
+    it("holds up nobody: whoever waits behind a whole batch it refused still gets theirs in the same call", async () => {
+      await register(browser(APPLE));
+      await register(browser(GOOGLE), manager, await sessionFor(managerUser));
+      await f.platform.notification.createMany({
+        data: Array.from({ length: 25 }, () => ({
+          id: randomUUID(),
+          tenantId: f.tenantId,
+          receiverType: "MEMBER" as const,
+          receiverId: employee,
+          kind: "comment.mentioned",
+          class: "INSTANT" as const,
+          entityType: "WorkItem",
+          entityId: randomUUID(),
+          reason: "ASSIGNEE",
+        })),
+      });
+      await notify("comment.mentioned", { system: true, to: manager });
+      const r = appleRefuses();
+      expect(await deliver(r.transport)).toMatchObject({ sent: 1, failed: 25, released: 0 });
+      expect(r.sent).toHaveLength(26);
+    }, 30_000);
+  });
 
   it("on one browser shared by two members, only the most recently linked one's row gets pushes (L2)", async () => {
     const b = browser();

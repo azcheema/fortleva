@@ -149,7 +149,7 @@ export function NewEntryForm({
         <Field htmlFor="ne-description" label={t("note")} className="md:col-span-4">
           <Input id="ne-description" name="description" placeholder={t("notePlaceholder")} autoComplete="off" data-testid="new-entry-description" />
         </Field>
-        <div className="flex items-center gap-3 md:col-span-2">
+        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           {/* "" ⇒ the default decides; "1" / "0" ⇒ explicit (the action maps it to null / true / false). */}
           <input type="hidden" name="billable" value={billable === "" ? "" : billable === "yes" ? "1" : "0"} />
           <label className="flex items-center gap-2 text-sm">

@@ -9,10 +9,12 @@ import { quietRelease, type QuietHours } from "./quiet-hours";
  * or comment or sign-off, a renewal reminder, a login handed over, an update
  * due. Nothing else Fortleva mails is one: security notices, codes, resets,
  * invitations, summaries and the weekly self-reminder go under their own
- * template keys, never held (C73's "settled with it").
+ * template keys, never held (C73's "settled with it"); what else waits in the
+ * queue is asked about by `./late-mail`.
  *
  * Quiet hours can hold such a mail from a Friday evening to a Monday morning,
- * so what was true at enqueue may not be at send. The drain asks this, per
+ * and a mail service that is down for days (slice 146), so what was true at
+ * enqueue may not be at send. The drain asks this, per
  * row, with what it read once for the whole claim (`src/jobs/outbox.ts`):
  *
  *   1. Is it still WANTED? The member still active, their workspace still
@@ -24,10 +26,10 @@ import { quietRelease, type QuietHours } from "./quiet-hours";
  *   2. Is it quiet for them NOW? Then it waits again, until the quiet ends —
  *      a drain a few minutes into the night, a failed send's retry landing in
  *      it, hours changed since enqueue.
- *   3. Was it held, and has everything behind it been SEEN in the inbox —
- *      read, archived, or snoozed for later (C73 (e), (h))? Then it is not
- *      sent: the email only ever pointed at the inbox.
- *   4. Was it a held "update due" reminder that a NEWER reminder for the same
+ *   3. Was it held, or tried before in vain, and has everything behind it been
+ *      SEEN in the inbox — read, archived, or snoozed for later (C73 (e),
+ *      (h))? Then it is not sent: the email only ever pointed at the inbox.
+ *   4. Was it such an "update due" reminder that a NEWER reminder for the same
  *      project, or a post that counts, has overtaken? It says the update is
  *      still missing, and the job sends the next one itself. (Not "the day
  *      changed": a member far from the workspace's zone whose quiet hours end
@@ -66,11 +68,12 @@ export function workMailVerdict(
     readonly kind: NotificationKind;
     /** The address the row was made for (lower-cased at enqueue). */
     readonly toEmail: string;
-    readonly quietHeld: boolean;
+    /** Held by quiet hours, by a try that failed or by a worker that did not come: only then do the last two apply. */
+    readonly delayed: boolean;
     /** The row's notification ids, and how many of them are still unseen. */
     readonly notificationCount: number;
     readonly unseenCount: number;
-    /** A held update reminder a newer one or a post has overtaken (`reminderOvertaken`). */
+    /** A delayed update reminder a newer one or a post has overtaken (`reminderOvertaken`). */
     readonly overtaken: boolean;
   },
   receiver: WorkMailReceiver | undefined,
@@ -85,10 +88,10 @@ export function workMailVerdict(
   if (!wanted) return { action: "skip", why: WORK_MAIL_SKIPPED.unwanted };
   const until = quietRelease(now, receiver.quiet, receiver.zone);
   if (until !== null) return { action: "hold", until };
-  if (row.quietHeld && row.notificationCount > 0 && row.unseenCount === 0) {
+  if (row.delayed && row.notificationCount > 0 && row.unseenCount === 0) {
     return { action: "skip", why: WORK_MAIL_SKIPPED.seen };
   }
-  if (row.quietHeld && row.overtaken) return { action: "skip", why: WORK_MAIL_SKIPPED.overtaken };
+  if (row.delayed && row.overtaken) return { action: "skip", why: WORK_MAIL_SKIPPED.overtaken };
   return { action: "send" };
 }
 

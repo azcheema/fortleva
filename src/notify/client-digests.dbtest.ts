@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deleteContact } from "@/clients/service";
 import { enqueueClientDigests } from "@/jobs/client-digests";
@@ -33,6 +33,12 @@ import { digestPeriod } from "./digest";
  * before it. The outbox measures "too late" on the real clock, so the send
  * tests plant their own queued rows, due an hour ago, as the team's do.
  */
+
+// The real thing; one test makes it fail for one person.
+vi.mock("@/portal/weekly-summary", async (original) => {
+  const real = await original<typeof import("@/portal/weekly-summary")>();
+  return { ...real, countClientSummary: vi.fn(real.countClientSummary) };
+});
 
 const run = randomUUID().slice(0, 8);
 const ZONE = "Europe/Stockholm";
@@ -459,6 +465,27 @@ describe("the job's enqueue", () => {
     expect(await enqueueClientDigests(f.tenantId, new Date(MONDAY.getTime() - 60_000))).toBe(0);
     expect(await enqueueClientDigests(f.tenantId, new Date(MONDAY.getTime() + 3 * 3_600_000))).toBe(0);
     expect(await summaries()).toHaveLength(0);
+  });
+
+  it("one person's that cannot be counted is said, costs nobody else theirs, and is made by the next run (slice 146)", async () => {
+    // Anna's, by name: the job reads its people in no order, and one of them has nothing to say anyway.
+    const count = vi.mocked(countClientSummary);
+    const real = count.getMockImplementation()!;
+    count.mockImplementation(async (who, since, until) => {
+      if (who.contactId === ids.anna) throw new Error("no database for a moment");
+      return real(who, since, until);
+    });
+    const onFailed = vi.fn();
+    try {
+      expect(await enqueueClientDigests(f.tenantId, NOW, onFailed)).toBe(4);
+    } finally {
+      count.mockImplementation(real);
+    }
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect((await summaries()).map((r) => r.receiverId)).not.toContain(ids.anna);
+    expect(await enqueueClientDigests(f.tenantId, NOW, onFailed)).toBe(1);
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(await summaries()).toHaveLength(5);
   });
 
   it("nobody, while the workspace's switch is off (C69 (d))", async () => {

@@ -7,6 +7,7 @@ import type { MemberActor } from "@/authz/authorize";
 import type { TenantDb } from "@/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { setTransport, type MailMessage, type MailTransport } from "@/mailer";
+import { MailUnansweredError } from "@/mailer/amazon-ses";
 import { actorFor, setupTenant, whileHeld } from "@/members/dbtest-fixture";
 import { holdInvitations, INVITES_PER_HOUR } from "@/members/invite-budget";
 
@@ -299,6 +300,13 @@ describe("issuing a portal invitation", () => {
     try {
       expect((await inviteContact(ctxOf("manager"), anna, { seen: "INVITED" })).mailed).toBe("failed");
       expect([(await contactRow(anna)).portalStatus, await live()]).toEqual(["INVITED", 0]);
+      // Sent and never answered for (slice 146): it may have arrived, so its
+      // link stands, and the next one replaces it.
+      setTransport(async () => {
+        throw new MailUnansweredError("TimeoutError");
+      });
+      expect((await inviteContact(ctxOf("manager"), anna, { seen: "INVITED" })).mailed).toBe("failed");
+      expect(await live()).toBe(1);
     } finally {
       setTransport(ours);
     }
@@ -1194,6 +1202,19 @@ describe("taking access away, and giving it back", () => {
     await activate();
     await handOver("Blocks the delete");
     await setContactPortalAccess(ctxOf("manager"), anna, "REMOVE");
+    // The mails written to them have their address, so they go too (slice 146);
+    // nobody else's do.
+    const mailTo = (contactId: string, status: "SENT" | "DEAD") => ({
+      tenantId: f.tenantId,
+      idempotencyKey: `cinv:${randomUUID()}`,
+      receiverType: "CONTACT" as const,
+      receiverId: contactId,
+      toEmail: `cinv-somebody-${run}@test.invalid`,
+      kind: "contract.signed_client",
+      locale: "en",
+      status,
+    });
+    await f.platform.emailOutbox.createMany({ data: [mailTo(anna, "SENT"), mailTo(anna, "DEAD"), mailTo(bo, "SENT")] });
 
     // `deleteContact` admits NO_ACCESS or REVOKED — both mean "no live
     // access", which is what that guard is actually protecting.
@@ -1201,6 +1222,9 @@ describe("taking access away, and giving it back", () => {
     expect(
       await f.platform.contact.count({ where: { tenantId: f.tenantId, id: anna } }),
     ).toBe(0);
+    const left = await f.platform.emailOutbox.findMany({ where: { tenantId: f.tenantId }, select: { receiverId: true } });
+    await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId } });
+    expect(left).toEqual([{ receiverId: bo }]);
 
     // Restored for the suite's other cases, which share the fixture.
     await f.platform.contact.create({

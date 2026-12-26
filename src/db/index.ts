@@ -15,7 +15,8 @@ export { withUser } from "./with-user";
 // withTenant/withPlatform/withUser, and deliberately narrow: it is the
 // only path that can write an audit row with tenant_id NULL without also
 // writing withPlatform's self-describing invocation row. Only
-// src/auth/platform-audit-hooks.ts may import it (pinned by
+// src/auth/platform-audit-hooks.ts and the jobs (the hourly run's own row,
+// src/jobs/job-alarm.ts) may import it (pinned by
 // src/db/import-boundary.test.ts).
 export { recordPlatformEvent } from "./platform-audit";
 // The PORTAL IDENTITY seam. A FIFTH narrow entry point: the only way
@@ -51,3 +52,13 @@ export { lockCounter, nextCounter, nextCounters } from "./counters";
 // transaction instead (src/notify/undeliverable.ts). TENANCY.md §3 records the
 // carve-out.
 export { isAddressSuppressed } from "./email-suppression";
+// The DATABASE'S PULSE (slice 146). A SEVENTH narrow entry point: whether the
+// database answers, when the hourly run last finished and whether mail goes
+// out, for `/api/health`, which nobody signed in asks. It reads as the platform,
+// on a client of its own whose questions end by themselves, and without
+// `withPlatform`'s row about itself, because it is asked all day long; what
+// comes out is a time and a yes or no. Exactly one permitted
+// importer (src/app/api/health/route.ts), pinned by
+// src/db/import-boundary.test.ts.
+export { readVitals } from "./health";
+export type { Vitals } from "./health";

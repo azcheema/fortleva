@@ -1,5 +1,5 @@
 import type { TenantDb } from "@/db";
-import { REPORT_MAIL_DROPPED, REPORT_PUBLISHED_MAIL, reportMailKey } from "@/notify/report-mail";
+import { REPORT_PUBLISHED_MAIL, reportMailKey } from "@/notify/report-mail";
 
 /**
  * THE ONE OUTBOX WRITER FOR A PUBLISHED REPORT'S MAILS (Phase 6 slice 115;
@@ -18,11 +18,11 @@ import { REPORT_MAIL_DROPPED, REPORT_PUBLISHED_MAIL, reportMailKey } from "@/not
  *
  * ONCE PER PERSON PER REPORT (`reportMailKey`, `skipDuplicates`): publishing
  * again after a hide tells nobody twice; a person invited in between gets
- * theirs. A mail the outbox DROPPED unsent (`REPORT_MAIL_DROPPED` — the person
- * not reachable then, or the report hidden before it went) told nobody, so it
- * is made again here instead (the design review's L2). In the
- * person's language, else the workspace's. `params` holds the document's id
- * only — the month is read at send.
+ * theirs. A mail that was NEVER SENT told nobody (the person not reachable then,
+ * the report hidden before it went, the address blocked, or every try in vain),
+ * so it is made again here instead (the design review's L2). In the person's
+ * language, else the workspace's. `params` holds the document's id only — the
+ * month is read at send.
  */
 export type ReportMailOutcome = {
   /** Rows written now — people never told about this report (or whose mail was dropped unsent). */
@@ -70,17 +70,16 @@ export async function enqueueReportMails(
       notificationIds: [],
     }));
   if (data.length === 0) return { queued: 0, reachable: people.length, mailable: 0 };
-  // A mail dropped unsent before — tagged by the outbox — is made again, at
-  // the person's address and in their language NOW (an address changed since
-  // would otherwise be refused at the claim for ever). Only a terminal,
-  // tagged row: one queued, leased or sent is never touched.
+  // A mail that was never sent is made again, at the person's address and in
+  // their language NOW (an address changed since would otherwise be refused at
+  // the claim for ever). Only what is over: a row queued, leased or sent is
+  // never touched.
   await tx.emailOutbox.deleteMany({
     where: {
       tenantId,
       kind: REPORT_PUBLISHED_MAIL,
       idempotencyKey: { in: data.map((d) => d.idempotencyKey) },
-      status: "SKIPPED",
-      lastError: { in: [...REPORT_MAIL_DROPPED] },
+      status: { in: ["SKIPPED", "SUPPRESSED", "DEAD"] },
     },
   });
   const { count } = await tx.emailOutbox.createMany({ data, skipDuplicates: true });

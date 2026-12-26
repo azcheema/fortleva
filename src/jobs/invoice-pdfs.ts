@@ -31,7 +31,7 @@ export async function runInvoicePdfs(now: Date = new Date()): Promise<{ tenants:
       out.failed += r.failed;
     } catch (e) {
       out.failed += 1;
-      console.error(`jobs: invoice pdfs failed for a workspace: ${e instanceof Error ? e.name : typeof e}`);
+      console.error(`jobs: invoice pdfs failed for tenant ${tenantId}: ${e instanceof Error ? e.name : typeof e}`);
     }
   }
   return out;

@@ -1,4 +1,5 @@
 import { withPlatform } from "@/db";
+import { errorTag } from "@/lib/error-tag";
 import { checkBudgetAlerts } from "@/modules/time/budgets";
 import { settleTenant } from "@/modules/time/settle";
 
@@ -10,8 +11,9 @@ import { settleTenant } from "@/modules/time/settle";
  *  - hourly budget alerts — once per (budget, period, threshold).
  * Cross-tenant discovery runs under withPlatform (the one audited
  * cross-tenant entry point); each tenant's work then runs under that
- * tenant's SYSTEM principal with RLS fully active. Invoked by Vercel
- * Cron (Pro) later; today by POST /api/jobs/run.
+ * tenant's SYSTEM principal with RLS fully active. One workspace's failure
+ * is counted and logged, and the others still have their turn. Part of the
+ * hourly run (`./hourly-run`).
  */
 
 export async function runTimeSweep(
@@ -29,17 +31,22 @@ export async function runTimeSweep(
   );
   const out = { tenants: tenantIds.length, autoStoppedEntries: 0, autoStoppedShifts: 0, failed: 0 };
   for (const tenantId of tenantIds) {
-    const r = await settleTenant(tenantId, now);
-    out.autoStoppedEntries += r.autoStoppedEntries;
-    out.autoStoppedShifts += r.autoStoppedShifts;
-    out.failed += r.failed;
+    try {
+      const r = await settleTenant(tenantId, now);
+      out.autoStoppedEntries += r.autoStoppedEntries;
+      out.autoStoppedShifts += r.autoStoppedShifts;
+      out.failed += r.failed;
+    } catch (e) {
+      out.failed += 1;
+      console.error(`time-sweep: tenant ${tenantId} failed: ${errorTag(e)}`);
+    }
   }
   return out;
 }
 
 export async function runBudgetAlerts(
   now: Date = new Date(),
-): Promise<{ tenants: number; checked: number; alerts: number }> {
+): Promise<{ tenants: number; checked: number; alerts: number; failed: number }> {
   const tenantIds = await withPlatform(
     { type: "system", job: "budget-alerts" },
     "list tenants with an ACTIVE project budget",
@@ -48,11 +55,16 @@ export async function runBudgetAlerts(
         (r) => r.tenantId,
       ),
   );
-  const out = { tenants: tenantIds.length, checked: 0, alerts: 0 };
+  const out = { tenants: tenantIds.length, checked: 0, alerts: 0, failed: 0 };
   for (const tenantId of tenantIds) {
-    const r = await checkBudgetAlerts(tenantId, now);
-    out.checked += r.checked;
-    out.alerts += r.alerts;
+    try {
+      const r = await checkBudgetAlerts(tenantId, now);
+      out.checked += r.checked;
+      out.alerts += r.alerts;
+    } catch (e) {
+      out.failed += 1;
+      console.error(`budget-alerts: tenant ${tenantId} failed: ${errorTag(e)}`);
+    }
   }
   return out;
 }

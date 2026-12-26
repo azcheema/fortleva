@@ -1,39 +1,63 @@
 import { withPlatform } from "@/db";
+import { RELEASED_AFTER_MS } from "@/documents/upload-age";
+import { errorTag } from "@/lib/error-tag";
 import { getStorage } from "@/storage";
 
 /**
- * Reconciliation job for the documents service (src/jobs — the one
- * place besides the platform plane and src/db that may use
- * withPlatform, ARC-16 import boundary).
+ * ABANDONED UPLOADS ARE RELEASED: a file presigned a day ago and never committed
+ * loses its bytes, if any came, and becomes DELETED, which gives back what it held
+ * of its workspace's storage. Cross-tenant by nature, so a system job under
+ * `withPlatform` (audited there). One of the hourly run's (slice 122).
+ *
+ * THE BYTES FIRST, AND THE ROW ONLY ONCE THEY ARE GONE (slice 146). The other way
+ * round, a run cut off between the two, or a storage that would not delete, left
+ * bytes that nobody came back for. What the storage refuses stays PENDING for the
+ * next hour, and is counted in `failed`. No commit counts on these bytes meanwhile:
+ * a document's is refused from an hour earlier on, and a contract signed elsewhere
+ * keeps a copy of its own (`src/documents/upload-age.ts`).
  */
 
-/**
- * Stale PENDING objects (presigned but never committed) release their
- * quota reservation: mark DELETED and best-effort remove any bytes.
- * Cross-tenant by nature ⇒ system job under withPlatform (audited
- * there). Called manually for now; cron in a later phase.
- */
+/** So many in one hour, the oldest first; the rest in the next. */
+const AT_MOST = 500;
+
+const SYSTEM = { type: "system", job: "expire-pending-uploads" } as const;
+
 export async function expirePendingUploads(
-  olderThanMinutes: number,
-): Promise<{ expired: number }> {
-  const cutoff = new Date(Date.now() - olderThanMinutes * 60_000);
-  const keys = await withPlatform(
-    { type: "system", job: "expire-pending-uploads" },
-    `expire PENDING file objects older than ${olderThanMinutes} min`,
-    async (tx) => {
-      // ONE statement, and only the rows IT flipped hand back their key (the
-      // slice-112c pre-apply review): a SELECT then an UPDATE deleted the
-      // bytes of every row the SELECT saw — a commit landing between the two
-      // kept its row COMMITTED and lost its file for good.
-      const flipped = await tx.$queryRaw<{ r2_key: string }[]>`
-        UPDATE file_object SET status = 'DELETED'
-         WHERE status = 'PENDING' AND created_at < ${cutoff}
-        RETURNING r2_key`;
-      return flipped.map((r) => r.r2_key);
-    },
-    { readOnly: false },
+  /** One workspace's uploads only: a test's, whose database has everybody's. */
+  only: { readonly tenantId?: string } = {},
+): Promise<{ expired: number; failed: number }> {
+  const abandoned = await withPlatform(SYSTEM, "list the uploads presigned a day ago and never committed", (tx) =>
+    tx.fileObject.findMany({
+      where: { ...only, status: "PENDING", createdAt: { lt: new Date(Date.now() - RELEASED_AFTER_MS) } },
+      select: { id: true, r2Key: true },
+      orderBy: { createdAt: "asc" },
+      take: AT_MOST,
+    }),
   );
+  if (abandoned.length === 0) return { expired: 0, failed: 0 };
+
   const storage = getStorage();
-  await Promise.all(keys.map((k) => storage.delete(k).catch(() => undefined)));
-  return { expired: keys.length };
+  const gone: string[] = [];
+  const refusals: unknown[] = [];
+  await Promise.all(
+    abandoned.map((f) =>
+      storage.delete(f.r2Key).then(
+        () => gone.push(f.id),
+        (why: unknown) => refusals.push(why),
+      ),
+    ),
+  );
+  if (refusals.length > 0) {
+    console.error(`expire-pending-uploads: ${refusals.length} not deleted from the storage: ${errorTag(refusals[0])}`);
+  }
+  const expired =
+    gone.length === 0
+      ? 0
+      : await withPlatform(
+          SYSTEM,
+          `release ${gone.length} abandoned upload(s) whose bytes are deleted`,
+          async (tx) => (await tx.fileObject.updateMany({ where: { id: { in: gone }, status: "PENDING" }, data: { status: "DELETED" } })).count,
+          { readOnly: false },
+        );
+  return { expired, failed: refusals.length };
 }

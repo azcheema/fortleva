@@ -16,6 +16,7 @@ import { retryOnDeadlock } from "@/lib/retry";
 import { getStorage } from "@/storage";
 
 import { validateUpload } from "./allowlist";
+import { COMMITTED_WITHIN_MS } from "./upload-age";
 
 /**
  * Documents & files (DATA_MODEL.md §6.8, SECURITY.md §5). Three layers:
@@ -42,7 +43,7 @@ export class DocumentError extends Error {
       | "ANCHOR_INTERNAL" // CLIENT_VISIBLE attachment on an item the client cannot see (2W-A; the trigger's twin)
       | "UPLOAD_MISSING" // commit: no bytes at the key
       | "UPLOAD_SIZE_MISMATCH" // commit: HEAD size ≠ presigned size
-      | "NOT_PENDING", // commit: object already committed/deleted
+      | "NOT_PENDING", // commit: object already committed or deleted, or presigned too long ago
     detail?: string,
   ) {
     super(detail ? `${code}: ${detail}` : code);
@@ -79,29 +80,33 @@ const storageKeyFor = (tenantId: string, fileObjectId: string): string =>
 // ── Quota ────────────────────────────────────────────────────────────
 
 /**
- * Creation-time storage limit (AUTHZ.md §5 read-only grandfathering):
- * COMMITTED bytes + PENDING reservations + this upload must fit under
- * entitlements.limits.maxStorageBytes. Unlimited (null) always passes.
+ * How many bytes this workspace may still store: `limits.maxStorageBytes`, less
+ * the COMMITTED ones and what uploads on their way have reserved (PENDING). Null
+ * where there is no limit.
  */
-export async function enforceStorageQuota(
-  tx: TenantDb,
-  tenantId: string,
-  incomingBytes: number,
-): Promise<void> {
+export async function storageRoom(tx: TenantDb, tenantId: string): Promise<number | null> {
   const tenant = await tx.tenant.findFirst({
     where: { id: tenantId },
     select: { entitlements: true, storageUsedBytes: true },
   });
   const max = parseEntitlements(tenant?.entitlements).limits.maxStorageBytes;
-  if (max === null) return;
+  if (max === null) return null;
   const pending = await tx.fileObject.aggregate({
     where: { status: "PENDING" },
     _sum: { sizeBytes: true },
   });
-  const used =
-    Number(tenant?.storageUsedBytes ?? 0n) + Number(pending._sum.sizeBytes ?? 0n);
-  if (used + incomingBytes > max) {
-    deny("NOT_ENTITLED", `maxStorageBytes reached (${used + incomingBytes}/${max})`);
+  return max - Number(tenant?.storageUsedBytes ?? 0n) - Number(pending._sum.sizeBytes ?? 0n);
+}
+
+/** Creation-time storage limit (AUTHZ.md §5 read-only grandfathering): these bytes must fit into what is left. */
+export async function enforceStorageQuota(
+  tx: TenantDb,
+  tenantId: string,
+  incomingBytes: number,
+): Promise<void> {
+  const room = await storageRoom(tx, tenantId);
+  if (room !== null && incomingBytes > room) {
+    deny("NOT_ENTITLED", `maxStorageBytes reached (${incomingBytes} bytes, room for ${Math.max(room, 0)})`);
   }
 }
 
@@ -271,8 +276,15 @@ type CommittedObject = {
 /**
  * HEAD-verify then flip PENDING → COMMITTED inside `tx`, incrementing
  * Tenant.storageUsedBytes and recording file.uploaded. Size mismatch or
- * missing bytes ⇒ the object is marked DELETED (in its own tx) and the
- * error propagates — the presigned size is what quota was checked with.
+ * missing bytes ⇒ refused — the presigned size is what quota was checked with.
+ *
+ * A REFUSED COMMIT TOUCHES NOTHING (slice 146): the upload stays PENDING, keeps
+ * its share of the storage and can be committed after all, once its bytes are
+ * there. Its presigned URL works for a while yet, so a row given up here would let
+ * bytes in afterwards that nobody counts and nobody clears; and a commit asked a
+ * second time could delete what the first had just recorded. The hourly run clears
+ * what is left of it a day later (`src/jobs/expire-pending-uploads.ts`).
+ *
  * Exported for `./reports.ts` (slice 115), whose report commit is this same
  * HEAD-verify with its own row — never a second copy of it.
  */
@@ -297,35 +309,26 @@ export async function commitFileObject(
 
   // HEAD outside any transaction: network I/O never holds a tx open.
   const head = await storage.head(pending.key);
-  const problem: DocumentError | null = !head
-    ? new DocumentError("UPLOAD_MISSING", "no bytes at the presigned key")
-    : head.sizeBytes !== pending.sizeBytes
-      ? new DocumentError(
-          "UPLOAD_SIZE_MISMATCH",
-          `expected ${pending.sizeBytes}, found ${head.sizeBytes}`,
-        )
-      : null;
-
-  if (problem) {
-    await withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
-      await tx.fileObject.updateMany({
-        where: { id: fileObjectId, status: "PENDING" },
-        data: { status: "DELETED" },
-      });
-    });
-    // Best-effort blob cleanup; the DELETED row is the source of truth.
-    await storage.delete(pending.key).catch(() => undefined);
-    throw problem;
+  if (!head) throw new DocumentError("UPLOAD_MISSING", "no bytes at the presigned key");
+  if (head.sizeBytes !== pending.sizeBytes) {
+    throw new DocumentError("UPLOAD_SIZE_MISMATCH", `expected ${pending.sizeBytes}, found ${head.sizeBytes}`);
   }
 
   // Pass 2: commit + caller's rows + audit — ONE transaction.
   await withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "document:upload");
     const flipped = await tx.fileObject.updateMany({
-      where: { id: fileObjectId, status: "PENDING", kind: "GENERAL", createdByMemberId: ctx.actor.memberId },
+      where: {
+        id: fileObjectId,
+        status: "PENDING",
+        kind: "GENERAL",
+        createdByMemberId: ctx.actor.memberId,
+        // The hourly run deletes the bytes of one that has waited an hour longer.
+        createdAt: { gt: new Date(Date.now() - COMMITTED_WITHIN_MS) },
+      },
       data: { status: "COMMITTED", committedAt: new Date() },
     });
-    if (flipped.count !== 1) throw new DocumentError("NOT_PENDING", "raced");
+    if (flipped.count !== 1) throw new DocumentError("NOT_PENDING", "raced, or too late");
     const obj = await tx.fileObject.findFirstOrThrow({ where: { id: fileObjectId } });
     await tx.tenant.update({
       where: { id: ctx.tenantId },

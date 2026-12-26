@@ -6,7 +6,7 @@ import { usableZone } from "@/notify/zone";
 import { readPreferences } from "@/preferences/service";
 import { serverVapid } from "@/push/keys";
 import { PUSH_KINDS, encodePushPayload, isPushKind, pushPayload } from "@/push/payload";
-import { configuredPushTransport, type PushOutcome, type PushTransport } from "@/push/send";
+import { configuredPushTransport, isOurs, type PushOutcome, type PushTransport } from "@/push/send";
 import { pushTtlSeconds, pushVerdict, type PushReceiver } from "@/push/verdict";
 import { buildPushRequest, receiverKeysOf, type ReceiverKeys } from "@/push/web-push";
 import { pushEndpointUrl } from "@/config";
@@ -44,8 +44,11 @@ import { pushEndpointUrl } from "@/config";
  * WHAT THE ANSWER DOES (`src/push/send.ts`): delivered → the device's refusal
  * count resets; gone (404/410) → the row is deleted; refused (other 4xx) → the
  * count rises, three in a row and the row is deleted (SECURITY §10); the push
- * service's own trouble (401/403/406/429/5xx, timeouts) counts for nothing. No
- * audit row for any of it — the inbox housekeeping's precedent (C74 (k)).
+ * service's own trouble or ours (401/403/406/429/5xx, timeouts) counts for nothing. A
+ * no to OUR SIGNATURE (401/403) is noted on the device until its service takes a
+ * push for it again (`refused_at`, slice 146): the sweep tells whoever runs Fortleva
+ * which service that is (`./push-sweep.ts`), for every phone behind it is silent.
+ * No audit row for any of it — the inbox housekeeping's precedent (C74 (k)).
  *
  * RUNS AS THE TENANT'S OWN SYSTEM PRINCIPAL under RLS (`withTenant(t,
  * {type:"system"})`, TENANCY §12): `own_device` and the `pushed_at` guard let
@@ -60,8 +63,8 @@ import { pushEndpointUrl } from "@/config";
  *
  * NO PLATFORM DOOR IN THIS MODULE: `notify.emit` reaches it through the kick,
  * and the portal's routes reach `emit` (their announcers) — which must never
- * reach `withPlatform` (`src/portal/share-route-boundary.test.ts`). The one
- * cross-tenant read, the sweep's discovery, lives in `./push-sweep.ts`.
+ * reach `withPlatform` (`src/portal/share-route-boundary.test.ts`). What is read
+ * across workspaces, the sweep reads, in `./push-sweep.ts`.
  */
 
 export const PUSH_WINDOW_MINUTES = 15;
@@ -99,6 +102,8 @@ type PlannedSend = {
   readonly plannedAt: number;
 };
 
+type Answer = { readonly deviceId: string; readonly service: string; readonly outcome: PushOutcome };
+
 type Plan = {
   readonly sends: readonly PlannedSend[];
   readonly claimed: number;
@@ -128,6 +133,7 @@ export async function deliverPushes(
   if (transport === null || server === null) return out;
   if (opts.ids !== undefined && opts.ids.length === 0) return out;
   const deadline = Date.now() + (opts.budgetMs ?? 20_000);
+  const refusing = new Set<string>(); // the services that said no to our signature
 
   for (;;) {
     if (deadline - Date.now() < CLAIM_MARGIN_MS) break;
@@ -139,22 +145,22 @@ export async function deliverPushes(
     if (plan.claimed === 0) break;
 
     const attempted = new Set<string>();
-    const outcomes = await sendAll(plan.sends, transport, deadline, attempted);
-    const planned = new Set(plan.sends.map((s) => s.notificationId));
-    const unattempted = [...planned].filter((id) => !attempted.has(id));
-    for (const [, results] of outcomes) {
-      for (const r of results) {
-        if (r.kind === "delivered") out.sent += 1;
-        else out.failed += 1;
-      }
+    const answers = await sendAll(plan.sends, transport, deadline, attempted);
+    const outcomes = new Map<string, PushOutcome[]>(); // by device, for what it says of the device
+    for (const { deviceId, service, outcome } of answers) {
+      if (outcome.kind === "delivered") out.sent += 1;
+      else out.failed += 1;
+      if (isOurs(outcome)) refusing.add(service);
+      outcomes.set(deviceId, [...(outcomes.get(deviceId) ?? []), outcome]);
     }
+    const unattempted = [...new Set(plan.sends.map((s) => s.notificationId))].filter((id) => !attempted.has(id));
     const finalised = await finalise(tenantId, stamp, outcomes, unattempted);
     out.released += finalised.released;
     out.forgotten += finalised.forgotten;
-    // A pass that could not finish its sends ends the call; one that claimed
-    // a whole batch goes round again for more.
+    // A pass the budget cut short hands back; one that claimed a whole batch goes round again.
     if (unattempted.length > 0 || plan.claimed < CLAIM_BATCH) break;
   }
+  if (refusing.size > 0) console.error(`push: tenant ${tenantId}: our signature was refused by ${[...refusing].sort().join(", ")}`);
   return out;
 }
 
@@ -336,8 +342,8 @@ async function sendAll(
   transport: PushTransport,
   deadline: number,
   attempted: Set<string>,
-): Promise<Map<string, PushOutcome[]>> {
-  const outcomes = new Map<string, PushOutcome[]>();
+): Promise<readonly Answer[]> {
+  const answers: Answer[] = [];
   const byOrigin = new Map<string, PlannedSend[]>();
   for (const s of sends) {
     const list = byOrigin.get(s.endpoint.origin) ?? [];
@@ -345,7 +351,7 @@ async function sendAll(
     byOrigin.set(s.endpoint.origin, list);
   }
   const server = serverVapid();
-  if (server === null) return outcomes;
+  if (server === null) return answers;
   // Not a database transaction: plain network calls, safe side by side.
   await Promise.all(
     [...byOrigin.values()].map(async (queue) => {
@@ -362,17 +368,15 @@ async function sendAll(
         } catch (e) {
           outcome = { kind: "transient", status: null, error: what(e) };
         }
-        const list = outcomes.get(s.deviceId) ?? [];
-        list.push(outcome);
-        outcomes.set(s.deviceId, list);
+        answers.push({ deviceId: s.deviceId, service: s.endpoint.host, outcome });
       }
     }),
   );
-  return outcomes;
+  return answers;
 }
 
 /**
- * The devices' new state, and the claim's unattempted rows handed back, in one
+ * The devices' new state, and what goes back to be claimed again, in one
  * short transaction. A finalise that fails leaves the stamps (those buzzes are
  * lost — at most once) and the counts as they were; it is logged.
  *
@@ -382,7 +386,10 @@ async function sendAll(
  * device whose answers were all the vendor's trouble is not written at all; a
  * delivery sets the count to the refusals that came AFTER it in this pass (the
  * last real answer was a success); refusals alone INCREMENT it, and the row is
- * forgotten when the count it then holds reaches three.
+ * forgotten when the count it then holds reaches three. `refused_at` is a moment
+ * and no count, and is written as this pass saw it: of two drains the one that
+ * writes last may have the older answer, which the device's next push puts right,
+ * or the three hours the sweep looks back.
  *
  * ONE ROW AT A TIME, IN ID ORDER (the fix-pass review's low): two drains that
  * touched the same devices in different orders would otherwise lock them
@@ -396,7 +403,11 @@ async function finalise(
   outcomes: ReadonlyMap<string, readonly PushOutcome[]>,
   unattempted: readonly string[],
 ): Promise<{ released: number; forgotten: number }> {
-  type Act = { id: string } & ({ kind: "gone" } | { kind: "delivered"; refusalsSince: number } | { kind: "refused"; refusals: number });
+  type Act = { id: string } & (
+    | { kind: "gone" }
+    | { kind: "delivered"; refusalsSince: number; signatureRefused: boolean }
+    | { kind: "undelivered"; refusals: number; signatureRefused: boolean }
+  );
   const acts: Act[] = [];
   for (const [deviceId, results] of outcomes) {
     if (results.some((r) => r.kind === "gone")) {
@@ -404,10 +415,12 @@ async function finalise(
       continue;
     }
     const lastDelivery = results.map((r) => r.kind).lastIndexOf("delivered");
-    const refusalsAfter = results.slice(lastDelivery + 1).filter((r) => r.kind === "refused").length;
-    if (lastDelivery >= 0) acts.push({ id: deviceId, kind: "delivered", refusalsSince: refusalsAfter });
-    else if (refusalsAfter > 0) acts.push({ id: deviceId, kind: "refused", refusals: refusalsAfter });
-    // All transient: the device said nothing about itself — nothing to write.
+    const after = results.slice(lastDelivery + 1);
+    const refusalsAfter = after.filter((r) => r.kind === "refused").length;
+    const signatureRefused = after.some(isOurs);
+    if (lastDelivery >= 0) acts.push({ id: deviceId, kind: "delivered", refusalsSince: refusalsAfter, signatureRefused });
+    else if (refusalsAfter > 0 || signatureRefused) acts.push({ id: deviceId, kind: "undelivered", refusals: refusalsAfter, signatureRefused });
+    // Otherwise the vendor's own trouble: neither the device nor we are at fault, and nothing is written.
   }
   acts.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   try {
@@ -418,9 +431,15 @@ async function finalise(
         if (a.kind === "gone") {
           forgotten += (await tx.pushSubscription.deleteMany({ where: { tenantId, id: a.id } })).count;
         } else if (a.kind === "delivered") {
-          await tx.pushSubscription.updateMany({ where: { tenantId, id: a.id }, data: { failCount: a.refusalsSince, lastSentAt: now } });
+          await tx.pushSubscription.updateMany({
+            where: { tenantId, id: a.id },
+            data: { failCount: a.refusalsSince, lastSentAt: now, refusedAt: a.signatureRefused ? now : null },
+          });
         } else {
-          await tx.pushSubscription.updateMany({ where: { tenantId, id: a.id }, data: { failCount: { increment: a.refusals } } });
+          await tx.pushSubscription.updateMany({
+            where: { tenantId, id: a.id },
+            data: { failCount: { increment: a.refusals }, ...(a.signatureRefused ? { refusedAt: now } : {}) },
+          });
         }
       }
       // Forgotten at three, on the count the rows hold NOW (after any other drain's writes).

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { withTenant } from "@/db";
 import { setupTenant } from "@/members/dbtest-fixture";
@@ -10,6 +10,7 @@ import { setTransport, type MailTransport } from "@/mailer";
 import { LocalDiskTransport, setStorage } from "@/storage";
 
 import { makeReport, readMakeReportForm } from "./made-reports";
+import * as drawing from "./pdf/made-report-pdf";
 import { draftMonthlyReports } from "./report-drafts";
 import { reportMonthDate } from "./report-month";
 import { reportSubjects } from "./report-subjects";
@@ -40,6 +41,12 @@ import { softDeleteDocumentsInTx, type DocumentCtx } from "./service";
  * (e2e/fixtures/seed-cli.ts) so `sweep-dbtests` collects orphans.
  */
 
+// Drawn for real, and counted.
+vi.mock("./pdf/made-report-pdf", async (original) => {
+  const real = await original<typeof import("./pdf/made-report-pdf")>();
+  return { ...real, renderMadeReportPdf: vi.fn(real.renderMadeReportPdf) };
+});
+
 const run = randomUUID().slice(0, 8);
 const up = run.slice(0, 3).toUpperCase();
 
@@ -60,15 +67,17 @@ const ids = {
   echo: randomUUID(), // ARCHIVED — never considered
   foxtrot: randomUUID(), // an audience and 26 portal projects → TOO_LARGE
   hotel: randomUUID(), // a FAILED row with tries left → DRAFTED
-  india: randomUUID(), // a FAILED row at its third try — left alone
+  india: randomUUID(), // a FAILED row at its third try, three hours ago → waits
   carol: randomUUID(), // Acme, main contact
   dan: randomUUID(), // Acme, collaborator — the narrowest, so the draft is read as them
   p1: randomUUID(),
   pGamma: randomUUID(),
   pHotel: randomUUID(),
+  pIndia: randomUUID(),
   doneAug: randomUUID(),
   internalDone: randomUUID(),
   hotelDone: randomUUID(),
+  indiaDone: randomUUID(),
   uAug: randomUUID(),
   deltaUpload: randomUUID(),
 };
@@ -76,7 +85,7 @@ const emailOf = (who: string) => `rdft-${who}-${run}@test.invalid`;
 
 /** Strings a client of Acme must never read. */
 const S = { internalTask: `SENTINELDRAFTINTERNALTASK-${run}`, stateName: `SENTINELDRAFTSTATE-${run}` } as const;
-const T = { doneAug: `Shipped the landing page ${run}`, hotelDone: `Hotel task ${run}`, uAug: `August update ${run}` } as const;
+const T = { doneAug: `Shipped the landing page ${run}`, hotelDone: `Hotel task ${run}`, indiaDone: `India task ${run}`, uAug: `August update ${run}` } as const;
 
 const states: Record<string, string> = {};
 
@@ -88,6 +97,10 @@ const expectNoSentinel = (value: unknown) => {
 };
 
 const ledger = (clientId: string) => f.platform.monthlyReportDraft.findMany({ where: { tenantId: f.tenantId, clientId }, orderBy: { month: "asc" } });
+
+/** The workspace's storage limit; null is none. */
+const limitStorage = (maxStorageBytes: number | null) =>
+  f.platform.tenant.update({ where: { id: f.tenantId }, data: { entitlements: maxStorageBytes === null ? {} : { limits: { maxStorageBytes } } }, select: { storageUsedBytes: true } });
 
 const liveReports = (clientId: string) =>
   f.platform.document.findMany({
@@ -234,6 +247,7 @@ beforeAll(async () => {
       { id: ids.p1, tenantId: f.tenantId, clientId: ids.acme, key: `DA${up}`, name: `Alpha site ${run}`, portalEnabled: true },
       { id: ids.pGamma, tenantId: f.tenantId, clientId: ids.gamma, key: `DG${up}`, name: `Gamma site ${run}`, portalEnabled: true },
       { id: ids.pHotel, tenantId: f.tenantId, clientId: ids.hotel, key: `DH${up}`, name: `Hotel site ${run}`, portalEnabled: true },
+      { id: ids.pIndia, tenantId: f.tenantId, clientId: ids.india, key: `DI${up}`, name: `India site ${run}`, portalEnabled: true },
       ...Array.from({ length: 26 }, (_, i) => ({
         id: randomUUID(),
         tenantId: f.tenantId,
@@ -246,11 +260,13 @@ beforeAll(async () => {
   });
   await statesFor(ids.p1);
   await statesFor(ids.pHotel);
+  await statesFor(ids.pIndia);
   // August 2026 in Europe/Stockholm (the fixture tenant's zone) is
   // [2026-07-31T22:00Z, 2026-08-31T22:00Z).
   await item({ projectId: ids.p1, clientId: ids.acme, id: ids.doneAug, title: T.doneAug, visibility: "CLIENT_VISIBLE", completedAt: new Date("2026-08-15T10:00:00Z") });
   await item({ projectId: ids.p1, clientId: ids.acme, id: ids.internalDone, title: S.internalTask, visibility: "INTERNAL", completedAt: new Date("2026-08-10T10:00:00Z") });
   await item({ projectId: ids.pHotel, clientId: ids.hotel, id: ids.hotelDone, title: T.hotelDone, visibility: "CLIENT_VISIBLE", completedAt: new Date("2026-08-05T10:00:00Z") });
+  await item({ projectId: ids.pIndia, clientId: ids.india, id: ids.indiaDone, title: T.indiaDone, visibility: "CLIENT_VISIBLE", completedAt: new Date("2026-08-06T10:00:00Z") });
   await f.platform.projectUpdate.create({
     data: {
       id: ids.uAug,
@@ -278,11 +294,11 @@ beforeAll(async () => {
   await f.platform.document.create({
     data: { id: ids.deltaUpload, tenantId: f.tenantId, clientId: ids.delta, name: `Delta August ${run}`, kind: "REPORT", visibility: "INTERNAL", reportMonth: reportMonthDate(MONTH), createdByMemberId: f.seats.owner.memberId, versions: { create: { versionNumber: 1, fileObjectId: deltaFile, uploadedByMemberId: f.seats.owner.memberId } } },
   });
-  // Hotel failed once before; India has had its three tries.
+  // Hotel failed once before; India has had its three tries, the last three hours ago.
   await f.platform.monthlyReportDraft.createMany({
     data: [
       { tenantId: f.tenantId, clientId: ids.hotel, month: reportMonthDate(MONTH), outcome: "FAILED", attempts: 1, decidedAt: new Date("2026-09-01T01:00:00Z") },
-      { tenantId: f.tenantId, clientId: ids.india, month: reportMonthDate(MONTH), outcome: "FAILED", attempts: 3, decidedAt: new Date("2026-09-01T03:00:00Z") },
+      { tenantId: f.tenantId, clientId: ids.india, month: reportMonthDate(MONTH), outcome: "FAILED", attempts: 3, decidedAt: new Date("2026-09-03T07:00:00Z") },
     ],
   });
   // The manager and the employee are assigned to Acme — the manager may
@@ -372,7 +388,7 @@ describe("the run", () => {
   it("decides every other active client once, with its outcome", async () => {
     const r = await draftMonthlyReports(f.tenantId, NOW);
     expect(r.month).toBe(MONTH);
-    // Six candidates in all (Echo archived, India out of tries): one went in the capped kick.
+    // Six candidates in all (Echo archived, India waiting): one went in the capped kick.
     expect(r.considered).toBe(5);
     expect(r.decidedElsewhere).toBe(0);
     expect(r.outOfTime).toBe(false);
@@ -388,7 +404,7 @@ describe("the run", () => {
     const rows = await f.platform.monthlyReportDraft.findMany({ where: { tenantId: f.tenantId, month: reportMonthDate(MONTH) } });
     expect(Object.fromEntries(rows.map((row) => [row.clientId, row.outcome]))).toEqual(expected);
     expect(rows.find((row) => row.clientId === ids.echo)).toBeUndefined();
-    // A retry that reached a verdict keeps its count; the one out of tries is untouched.
+    // A retry that reached a verdict keeps its count; the one that waits is untouched.
     expect(rows.find((row) => row.clientId === ids.hotel)).toMatchObject({ attempts: 1 });
     expect(rows.find((row) => row.clientId === ids.india)).toMatchObject({ attempts: 3 });
     // DRAFTED iff a document.
@@ -447,6 +463,89 @@ describe("the run", () => {
     const r = await draftMonthlyReports(f.tenantId, NOW);
     expect(r).toMatchObject({ considered: 0, drafted: 0, decidedElsewhere: 0 });
     expect(await f.platform.document.count({ where: { tenantId: f.tenantId, kind: "REPORT" } })).toBe(before);
+  });
+
+  it("one that has failed three times is tried again every six hours, for as long as the month is the last one (slice 146)", async () => {
+    const kick = (hoursLater: number) => draftMonthlyReports(f.tenantId, new Date(NOW.getTime() + hoursLater * 3_600_000));
+    const row = async () => (await ledger(ids.india))[0]!;
+    // Its last try was three hours before NOW.
+    expect(await kick(2)).toMatchObject({ considered: 0 });
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const put = vi.spyOn(storage, "putObject").mockRejectedValue(new Error("the storage is down"));
+    try {
+      expect(await kick(4)).toMatchObject({ considered: 1, drafted: 0, byOutcome: { FAILED: 1 } });
+    } finally {
+      put.mockRestore();
+      said.mockRestore();
+    }
+    expect(await row()).toMatchObject({ outcome: "FAILED", attempts: 3, documentId: null, decidedAt: new Date(NOW.getTime() + 4 * 3_600_000) });
+    expect(await kick(9)).toMatchObject({ considered: 0 });
+    expect(await kick(11)).toMatchObject({ considered: 1, drafted: 1, full: false, byOutcome: { FAILED: 0 } });
+    expect(await row()).toMatchObject({ outcome: "DRAFTED", documentId: (await liveReports(ids.india))[0]!.id });
+    expect(await kick(18)).toMatchObject({ considered: 0 });
+  });
+
+  it("a storage with no room for a report ends the kick at the first client who has one coming, draws nothing, writes nothing, and says so (slice 146)", async () => {
+    const late = async (i: number, clientId: string): Promise<string> => {
+      const projectId = randomUUID();
+      await f.platform.client.create({ data: { id: clientId, tenantId: f.tenantId, name: `Late ${i} ${run}` } });
+      await f.platform.contact.create({ data: person(randomUUID(), clientId, `late${i}`, "CONTACT_PRIMARY") });
+      await f.platform.project.create({ data: { id: projectId, tenantId: f.tenantId, clientId, key: `DL${i}${up}`, name: `Late site ${i} ${run}`, portalEnabled: true } });
+      await statesFor(projectId);
+      return projectId;
+    };
+    // One with nothing to show has its verdict all the same: no report is waiting, and there is nothing to say.
+    const ines = randomUUID();
+    await late(2, ines);
+    await limitStorage(1);
+    expect(await draftMonthlyReports(f.tenantId, NOW)).toMatchObject({ considered: 1, drafted: 0, full: false, byOutcome: { EMPTY: 1 } });
+    expect(await ledger(ines)).toMatchObject([{ outcome: "EMPTY" }]);
+    // Two more, each with something to show: whichever comes first, the other is not looked at.
+    const [jade, kim] = [randomUUID(), randomUUID()];
+    for (const [i, clientId] of [jade, kim].entries()) {
+      const projectId = await late(i, clientId);
+      await item({ projectId, clientId, id: randomUUID(), title: `Late task ${i} ${run}`, visibility: "CLIENT_VISIBLE", completedAt: new Date("2026-08-07T10:00:00Z") });
+    }
+    const verdicts = () => f.platform.monthlyReportDraft.count({ where: { tenantId: f.tenantId, clientId: { in: [jade, kim] } } });
+    const drawn = vi.mocked(drawing.renderMadeReportPdf);
+    drawn.mockClear();
+    const real = storage.putObject.bind(storage);
+    const stored: string[] = [];
+    let filledMeanwhile = false;
+    const put = vi.spyOn(storage, "putObject").mockImplementation(async (key, ...rest) => {
+      stored.push(key);
+      await real(key, ...rest);
+      if (filledMeanwhile) await limitStorage(1);
+    });
+    const waits = { considered: 1, drafted: 0, full: true, outOfTime: false, decidedElsewhere: 0 };
+    try {
+      const used = Number((await limitStorage(1)).storageUsedBytes);
+      await limitStorage(used + 999_999);
+      const kicked = await draftMonthlyReports(f.tenantId, NOW);
+      expect(kicked).toMatchObject(waits);
+      expect(Object.values(kicked.byOutcome).every((n) => n === 0)).toBe(true);
+      expect(stored).toEqual([]);
+      expect(drawn).not.toHaveBeenCalled();
+      // Filled while the report was being drawn: what was stored of it goes again.
+      filledMeanwhile = true;
+      await limitStorage(null);
+      expect(await draftMonthlyReports(f.tenantId, NOW)).toMatchObject(waits);
+      expect(stored).toHaveLength(1);
+      expect(await storage.head(stored[0]!)).toBeNull();
+      expect(await verdicts()).toBe(0);
+      // Room for a report, and both are drawn; what each takes of it is counted.
+      filledMeanwhile = false;
+      await limitStorage(used + 1_000_000);
+      expect(await draftMonthlyReports(f.tenantId, NOW, { clientCap: 1 })).toMatchObject({ considered: 1, drafted: 1, full: false });
+      await limitStorage(null);
+      expect(await draftMonthlyReports(f.tenantId, NOW)).toMatchObject({ considered: 1, drafted: 1, full: false });
+      // Nothing due any more: a full storage keeps nothing back, and there is nothing to say.
+      await limitStorage(1);
+      expect(await draftMonthlyReports(f.tenantId, NOW)).toMatchObject({ considered: 0, full: false });
+    } finally {
+      put.mockRestore();
+      await limitStorage(null);
+    }
   });
 
   it("the Reports tab lists the draft as drafted, and the Make card offers to replace it; Gamma's card says the month was empty", async () => {

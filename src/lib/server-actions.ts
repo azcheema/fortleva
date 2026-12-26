@@ -21,7 +21,7 @@ export type ActionResult<T = undefined> =
 /** `caution`: it worked, but see the message (`caution()` below). */
 export type FormResult = { ok: boolean; message: string; caution?: boolean; code?: DomainMessageKey };
 
-type AuthzMessageKey = "FORBIDDEN" | "NOT_FOUND" | "NOT_ENTITLED" | "FEATURE_DISABLED" | "DISABLED_BY_TENANT";
+type AuthzMessageKey = "FORBIDDEN" | "NOT_FOUND" | "NOT_ENTITLED" | "STORAGE_FULL" | "FEATURE_DISABLED" | "DISABLED_BY_TENANT";
 
 /**
  * Each gate's own words (AUTHZ.md §5's evaluation order): the kill-switch is
@@ -44,6 +44,8 @@ const AUTHZ_MESSAGE_KEY: Record<AuthzError["reason"], AuthzMessageKey> = {
 export type DomainMessageKey = DomainErrorCode | AuthzMessageKey;
 
 export function domainMessageKey(e: unknown): DomainMessageKey | null {
+  // The plan includes files, only no more of them (`enforceStorageQuota`).
+  if (e instanceof AuthzError && e.reason === "NOT_ENTITLED" && e.detail?.startsWith("maxStorageBytes")) return "STORAGE_FULL";
   if (e instanceof AuthzError) return AUTHZ_MESSAGE_KEY[e.reason];
   if (e instanceof DomainError) return e.code;
   return null;

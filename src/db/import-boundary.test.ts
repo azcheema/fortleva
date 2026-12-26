@@ -359,6 +359,39 @@ describe("the suppression lookup: isAddressSuppressed", () => {
   });
 });
 
+// ── The database's pulse (slice 146) ────────────────────────────────
+
+/**
+ * `readVitals` is the SEVENTH narrow entry point (`src/db/index.ts`): it reads
+ * on the platform client and writes no row about having done so, which is what
+ * `withPlatform` is for. It may stay that narrow because one address asks it
+ * and says one word of what it heard.
+ */
+export const VITALS_ALLOWED_FILES = ["app/api/health/route.ts"] as const;
+
+export const vitalsUsagesIn = (source: string, fileName = "probe.ts"): string[] =>
+  moduleRefsOf(source, fileName)
+    .filter((ref) => ref.bindsValue && (ref.names.includes("readVitals") || /(?:^|\/)db\/health$/.test(normalizeSpecifier(ref.specifier))))
+    .map((ref) => `${ref.kind} ${ref.specifier}`);
+
+describe("the database's pulse: readVitals", () => {
+  it("only `/api/health` asks", () => {
+    expect([...VITALS_ALLOWED_FILES]).toEqual(["app/api/health/route.ts"]);
+    const importers = walkSourceFiles(SRC).filter(
+      (rel) => !rel.startsWith("db/") && !isTest(rel) && vitalsUsagesIn(readFileSync(join(SRC, rel), "utf8"), rel).length > 0,
+    );
+    expect(importers).toEqual([...VITALS_ALLOWED_FILES]);
+  });
+
+  it("catches the named import and the defining module; leaves its type and the rest of the barrel alone", () => {
+    expect(vitalsUsagesIn(`import { readVitals } from "@/db";`)).toHaveLength(1);
+    expect(vitalsUsagesIn(`import { readVitals as r } from "@/db";`)).toHaveLength(1);
+    expect(vitalsUsagesIn(`import { x } from "@/db/health";`)).toHaveLength(1);
+    expect(vitalsUsagesIn(`import type { Vitals } from "@/db";`)).toEqual([]);
+    expect(vitalsUsagesIn(`import { withTenant } from "@/db";`)).toEqual([]);
+  });
+});
+
 // ── Support's unblock (Phase 5 slice 103) ───────────────────────────
 
 /**

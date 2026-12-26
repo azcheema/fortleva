@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
@@ -235,8 +235,11 @@ describe("putting a signed PDF in", () => {
     const real = pdf("the real one");
     expect(await outcome(putIn(real, { announced: sha(pdf("the othr one")) }))).toBe("CONTRACT_UPLOAD_INVALID");
     expect(await f.platform.contract.count({ where: { tenantId: f.tenantId } })).toBe(before);
-    // Each refused placeholder is DELETED, never left PENDING.
-    expect(await f.platform.fileObject.count({ where: { tenantId: f.tenantId, status: "PENDING" } })).toBe(0);
+    // Each refused placeholder and its bytes are left to the hourly run, which clears them a day later.
+    const left = await f.platform.fileObject.findMany({ where: { tenantId: f.tenantId, status: "PENDING" }, select: { r2Key: true } });
+    expect(left).toHaveLength(2);
+    for (const { r2Key } of left) expect(await storage.head(r2Key)).not.toBeNull();
+    await f.platform.fileObject.deleteMany({ where: { tenantId: f.tenantId, status: "PENDING" } });
 
     // Another member's placeholder is not this member's to commit.
     const bytes = pdf("presigned by the manager");
@@ -384,5 +387,25 @@ describe("deleting one put in wrong", () => {
     expect(await storageUsed()).toBe(before);
     const audit = (await f.audits("contract.uploaded_deleted")).filter((a) => a.targetId === id);
     expect(audit.map((a) => (a.metadata as { wasShown: boolean; fileObjectId: string }))).toEqual([{ clientId: acme, fileObjectId: signedPdfFileId, wasShown: true }]);
+  });
+
+  it("bytes the storage will not delete stand in the log by their key, and the contract is put in, and deleted, all the same", async () => {
+    const lines = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const refusing = vi.spyOn(storage, "delete").mockRejectedValue(new Error("Access Denied"));
+    try {
+      const id = await putIn(pdf("nobody can delete this"));
+      const { signedPdfFileId } = await f.platform.contract.findFirstOrThrow({ where: { id }, select: { signedPdfFileId: true } });
+      await deleteUploadedContract(manager(), id);
+      expect(await f.platform.contract.count({ where: { id } })).toBe(0);
+
+      const [placeholder, copy, ...more] = refusing.mock.calls.map(([key]) => key);
+      expect([copy, more]).toEqual([`${f.tenantId}/${signedPdfFileId}`, []]);
+      expect(await f.platform.fileObject.findFirst({ where: { r2Key: placeholder }, select: { status: true } })).toEqual({ status: "DELETED" });
+      const said = (key: string | undefined) => [`storage: bytes nobody needs any more were not deleted: ${key} (Error)`];
+      expect(lines.mock.calls).toEqual([said(placeholder), said(copy)]);
+    } finally {
+      refusing.mockRestore();
+      lines.mockRestore();
+    }
   });
 });

@@ -4,6 +4,7 @@ import { record } from "@/audit/record";
 import { assertInScope } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
+import { removeBytes, standsAfterAll } from "@/documents/unrecorded";
 import { requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
 import { errorTag } from "@/lib/error-tag";
@@ -122,10 +123,8 @@ async function makePdf(tenantId: string, principal: Principal, invoiceId: string
   // The storage too is "try again", never a raw error: a deployment without
   // its bucket (the browser harness's production build — local disk is
   // dev-only) refuses here, after the drawing, with the same sentence.
-  let storage: ReturnType<typeof getStorage>;
   try {
-    storage = getStorage();
-    await storage.putObject(r2Key, bytes, "application/pdf");
+    await getStorage().putObject(r2Key, bytes, "application/pdf");
   } catch (e) {
     console.error(`invoice pdf: upload failed (invoice ${invoiceId}): ${errorTag(e)}`);
     return fail("INVOICE_PDF_UNAVAILABLE");
@@ -177,13 +176,13 @@ async function makePdf(tenantId: string, principal: Principal, invoiceId: string
     // frozen). So the upload goes only when the invoice is not ours.
     let recorded: InvoicePdf | null = null;
     try {
-      recorded = await withTenant(tenantId, principal, (tx) => recordedPdf(tx, invoiceId));
+      recorded = await standsAfterAll(() => withTenant(tenantId, principal, (tx) => recordedPdf(tx, invoiceId)));
     } catch {
       // Unknown: keep the bytes. An orphan costs storage; a deleted record costs the archive.
       throw e;
     }
     if (recorded?.fileObjectId === fileObjectId) return { ...recorded, created: true };
-    await storage.delete(r2Key).catch(() => undefined);
+    await removeBytes(r2Key);
     // Another call's PDF is recorded: the invoice has its PDF, whatever ours met.
     if (recorded) return recorded;
     if (e instanceof LostRace) return fail("INVOICE_PDF_UNAVAILABLE");

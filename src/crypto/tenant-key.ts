@@ -15,30 +15,34 @@ import { DEK_BYTES, mintFirstTenantKey } from "./tenant-key-material";
  * field-encryption format); v2 ciphertext is encrypted under the DEK.
  * Created lazily on a tenant's first encrypt. Unwrapped DEKs are cached
  * per process for a bounded time; RETIRED keys stay decryptable.
+ *
+ * A CACHED KEY IS NOT YET A KEY THAT WAS KEPT. The first one is made inside
+ * the transaction of the first secret, and goes with it if that is rolled
+ * back; the next secret then makes another under the same name (`t1`). The
+ * cache went on answering with the first: that secret was sealed with a key
+ * no row holds, readable for the five minutes the cache lasts and never
+ * again. So a cached key counts only while it is the one the row in hand was
+ * unwrapped from (`dekOf`), and a read that has no row in hand asks for the
+ * row when the cached key does not open what it is given (`storedTenantDek`).
  */
 
 export type TenantDek = { keyId: string; rootKeyId: string; dek: Buffer };
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-type CacheEntry = { value: TenantDek; expiresAt: number };
+type CacheEntry = { value: TenantDek; wrappedDek: string; expiresAt: number };
 const cache = new Map<string, CacheEntry>();
 
 const cacheKey = (tenantId: string, keyId: string) => `${tenantId}:${keyId}`;
 
-const cached = (tenantId: string, keyId: string): TenantDek | undefined => {
+const cached = (tenantId: string, keyId: string): CacheEntry | undefined => {
   const hit = cache.get(cacheKey(tenantId, keyId));
   if (!hit) return undefined;
   if (hit.expiresAt <= Date.now()) {
     cache.delete(cacheKey(tenantId, keyId));
     return undefined;
   }
-  return hit.value;
-};
-
-const remember = (tenantId: string, value: TenantDek): TenantDek => {
-  cache.set(cacheKey(tenantId, value.keyId), { value, expiresAt: Date.now() + CACHE_TTL_MS });
-  return value;
+  return hit;
 };
 
 /** Test seam — drops every cached DEK. */
@@ -56,12 +60,23 @@ function assertContextTenant(tenantId: string): void {
   }
 }
 
-const unwrap = (row: { keyId: string; rootKeyId: string; wrappedDek: string }): TenantDek => {
+type KeyRow = { keyId: string; rootKeyId: string; wrappedDek: string };
+
+const unwrap = (row: KeyRow): TenantDek => {
   const dek = Buffer.from(decryptField(row.wrappedDek), "base64");
   if (dek.length !== DEK_BYTES) {
     throw new Error(`tenant-key: unwrapped DEK for "${row.keyId}" has the wrong size`);
   }
   return { keyId: row.keyId, rootKeyId: row.rootKeyId, dek };
+};
+
+/** The key a row in hand holds: the cached one only if it came out of these very bytes. */
+const dekOf = (tenantId: string, row: KeyRow): TenantDek => {
+  const hit = cached(tenantId, row.keyId);
+  if (hit && hit.wrappedDek === row.wrappedDek) return hit.value;
+  const value = unwrap(row);
+  cache.set(cacheKey(tenantId, row.keyId), { value, wrappedDek: row.wrappedDek, expiresAt: Date.now() + CACHE_TTL_MS });
+  return value;
 };
 
 /**
@@ -75,7 +90,7 @@ export async function getActiveTenantDek(tx: TenantDb, tenantId: string): Promis
   assertContextTenant(tenantId);
 
   const active = await tx.tenantKey.findFirst({ where: { status: "ACTIVE" } });
-  if (active) return cached(tenantId, active.keyId) ?? remember(tenantId, unwrap(active));
+  if (active) return dekOf(tenantId, active);
 
   const minted = mintFirstTenantKey();
   const rootKeyId = minted.rootKeyId;
@@ -99,7 +114,7 @@ export async function getActiveTenantDek(tx: TenantDb, tenantId: string): Promis
       metadata: { keyId: row.keyId, rootKeyId },
     });
   }
-  return cached(tenantId, row.keyId) ?? remember(tenantId, unwrap(row));
+  return dekOf(tenantId, row);
 }
 
 /** A specific tenant key by keyId, ACTIVE or RETIRED (decrypt path). */
@@ -109,9 +124,13 @@ export async function getTenantDek(
   keyId: string,
 ): Promise<TenantDek> {
   assertContextTenant(tenantId);
-  const hit = cached(tenantId, keyId);
-  if (hit) return hit;
+  return cached(tenantId, keyId)?.value ?? (await storedTenantDek(tx, tenantId, keyId));
+}
+
+/** The same key, read from its row whatever the cache says. */
+export async function storedTenantDek(tx: TenantDb, tenantId: string, keyId: string): Promise<TenantDek> {
+  assertContextTenant(tenantId);
   const row = await tx.tenantKey.findFirst({ where: { keyId } });
   if (!row) throw new Error(`tenant-key: no key "${keyId}" for this tenant`);
-  return remember(tenantId, unwrap(row));
+  return dekOf(tenantId, row);
 }

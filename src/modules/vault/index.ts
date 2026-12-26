@@ -77,6 +77,7 @@ export {
   type CredentialView,
   type VaultIndex,
 } from "./items";
+export { sealedMailsStillTrue, stillAskedForALogin } from "./mail-stands";
 export { flagLoginsKnownBy, revokeShareLinksMadeBy, revokeShareLinksTo, ROTATION_WINDOW_DAYS } from "./offboarding";
 export { copyCredentialField, generateCredentialTotp, revealCredentialField, type RevealKind } from "./reveal";
 export {

@@ -4,11 +4,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { withTenant } from "@/db";
 import { drainOutbox } from "@/jobs/outbox";
 import { DomainError } from "@/lib/domain-error";
+import { setTransport } from "@/mailer";
 import { setupTenant } from "@/members/dbtest-fixture";
 
 import type { NotificationKind } from "./catalog";
 import { emit } from "./emit";
 import { readOwnPreferences, updateOwnPreferences } from "./preferences";
+import { renderEmail } from "./templates";
 import { WORK_MAIL_SKIPPED } from "./work-mail";
 
 /**
@@ -244,8 +246,41 @@ describe("at send (the outbox drain)", () => {
     expect(await mailOf(newer.mail.id)).toMatchObject({ status: "SENT" });
   });
 
+  it("one no worker came for in an hour has been held as well, and goes only unread; within the hour it goes", async () => {
+    const waited = async (minutes: number, read: boolean) => {
+      const { noteId, mail } = await notify("comment.mentioned");
+      await f.platform.emailOutbox.update({ where: { id: mail.id }, data: { sendAfter: new Date(Date.now() - minutes * 60_000) } });
+      if (read) await f.platform.notification.update({ where: { id: noteId }, data: { readAt: new Date() } });
+      return mail.id;
+    };
+    const [longRead, longUnread, shortRead] = [await waited(65, true), await waited(65, false), await waited(50, true)];
+    expect(await drain()).toMatchObject({ sent: 2, skipped: 1 });
+    expect(await mailOf(longRead)).toMatchObject({ status: "SKIPPED", lastError: WORK_MAIL_SKIPPED.seen });
+    for (const id of [longUnread, shortRead]) expect(await mailOf(id)).toMatchObject({ status: "SENT" });
+  });
+
+  it("an 'update due' reminder that goes on a later day than its own says that the update is late", async () => {
+    const texts: string[] = [];
+    const swapped = setTransport(async (msg) => void texts.push(msg.text));
+    const remind = async (hoursAgo: number) => {
+      const { mail } = await notify("project_update.due", { system: true, entity: { type: "Project", id: projectId }, project: projectId });
+      await f.platform.emailOutbox.update({ where: { id: mail.id }, data: { createdAt: new Date(Date.now() - hoursAgo * 3_600_000) } });
+      expect(await drain()).toMatchObject({ sent: 1 });
+      return { said: texts.pop(), params: mail.params as Record<string, unknown> };
+    };
+    try {
+      const today = await remind(0);
+      expect(today.said).toBe(renderEmail("project_update.due", "en", today.params).text);
+      const later = await remind(26);
+      expect(later.said).toBe(renderEmail("project_update.due", "en", { ...later.params, late: "1" }).text);
+      expect(later.said).not.toBe(today.said);
+    } finally {
+      setTransport(swapped);
+    }
+  });
+
   it("mail that is not work mail is never held — the weekly reminder goes inside quiet hours", async () => {
-    await updateOwnPreferences(employeeCtx(), { quietHours: quietNow(), quietWeekends: true });
+    await updateOwnPreferences(employeeCtx(), { quietHours: quietNow(), quietWeekends: true, weeklyTimeReminder: true });
     const row = await f.platform.emailOutbox.create({
       data: {
         tenantId: f.tenantId,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { field, tickOf } from "./server-actions";
+import { AuthzError } from "@/authz/errors";
+
+import { domainMessageKey, field, tickOf } from "./server-actions";
 
 describe("field", () => {
   const posted = (value: string) => {
@@ -31,5 +33,13 @@ describe("tickOf", () => {
     expect(tickOf(fd, "showIsoWeek")).toBe(true);
     // Read as "off", it switched off settings nobody had touched.
     expect(tickOf(fd, "shiftsEnabled")).toBeUndefined();
+  });
+});
+
+describe("domainMessageKey", () => {
+  it("tells a storage that is full from a plan that does not include the thing", () => {
+    expect(domainMessageKey(new AuthzError("NOT_ENTITLED", "maxStorageBytes reached (10 bytes, room for 0)"))).toBe("STORAGE_FULL");
+    expect(domainMessageKey(new AuthzError("NOT_ENTITLED", "reports"))).toBe("NOT_ENTITLED");
+    expect(domainMessageKey(new AuthzError("NOT_ENTITLED"))).toBe("NOT_ENTITLED");
   });
 });

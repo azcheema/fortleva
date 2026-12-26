@@ -12,7 +12,7 @@ import { DomainError, fail } from "@/lib/domain-error";
 import { errorTag } from "@/lib/error-tag";
 import { todayIn } from "@/lib/due-date";
 import { retryOnContention } from "@/lib/retry";
-import { isRecipientRefusal, send } from "@/mailer";
+import { ANSWER_WITHIN_MS, isRecipientRefusal, isUnanswered, send } from "@/mailer";
 import { resolveReplyAddress } from "@/notify/reply-address-resolve";
 import { resolvePortalModuleGates } from "@/portal";
 import { readPreferences } from "@/preferences/service";
@@ -59,7 +59,9 @@ import { textOrNull } from "./seller-fields";
  *      address's outcome, a thrown transport error too — never another
  *      address's success thrown away (the review's L2);
  *   6. nothing went → the reservation VOIDED (by its attempt id) and nothing
- *      else recorded, the member told why; something went → a further transaction (the gates again, the
+ *      else recorded, the member told why. A mail nobody ANSWERED may have
+ *      arrived (slice 146): then the reservation stands, and the member is told
+ *      to ask before sending again. Something went → a further transaction (the gates again, the
  *      invoice locked, bounded and retried on contention) records the send
  *      (`invoice_delivery`), the FIRST send's `sent_at` — the client's portal
  *      opens to it (C79 (b)) — ISSUED → SENT, and `invoice.sent`. A failure
@@ -90,8 +92,14 @@ export const INVOICE_MAIL_RECIPIENTS_MAX = 3;
  * a handful a week.
  */
 export const INVOICE_SEND_BUDGET = { memberPerHour: 30, workspacePerDay: 300 } as const;
-/** The same invoice emailed again to the same addresses within this is a double click (INVOICE_JUST_SENT). */
-export const INVOICE_RESEND_AFTER_SECONDS = 60;
+/**
+ * The same invoice emailed again to the same addresses this soon is a double
+ * click (INVOICE_JUST_SENT). It is counted from before the first mail goes, and
+ * each address may take all the time the mail service is given to answer: so most
+ * of a minute is left when the member reads that the mail may have arrived, also
+ * when an address was tried a second time first.
+ */
+const resendAfterSeconds = (addresses: number): number => 60 + (addresses * ANSWER_WITHIN_MS) / 1_000;
 /** An archived PDF larger than this is not a PDF we drew. */
 export const PDF_MAX_BYTES = 10 * 1024 * 1024;
 /** The record's lock wait (the second transaction runs after the mail went). */
@@ -195,9 +203,9 @@ const addressDigest = (addresses: readonly string[]): string =>
  * lock and each sees the others' reservations: the caps hold under
  * concurrency, and an attempt whose record later fails still left a trace.
  *
- *   - the same invoice to the SAME addresses within a minute is a double click
- *     (INVOICE_JUST_SENT) — keyed on a digest of the address list, so a member
- *     who fixes a blocked address may send again at once;
+ *   - the same invoice to the SAME addresses again at once is a double click
+ *     (INVOICE_JUST_SENT, `resendAfterSeconds`) — keyed on a digest of the address
+ *     list, so a member who fixes a blocked address may send again at once;
  *   - this member's addresses in the last hour, the workspace's in the last
  *     day (INVOICE_SEND_LIMIT).
  *
@@ -232,7 +240,7 @@ async function reserveSend(tx: TenantDb, ctx: InvoicingCtx, invoiceId: string, a
     SELECT
       EXISTS (SELECT 1 FROM live
                WHERE live.target_id = ${invoiceId} AND live.metadata->>'to' = ${digest}
-                 AND live.created_at > now() - make_interval(secs => ${INVOICE_RESEND_AFTER_SECONDS})) AS just,
+                 AND live.created_at > now() - make_interval(secs => ${resendAfterSeconds(addresses.length)})) AS just,
       (SELECT coalesce(sum((live.metadata->>'addresses')::int), 0)::int FROM live
         WHERE live.actor_type = 'MEMBER' AND live.actor_id = ${ctx.actor.memberId}
           AND live.created_at > now() - interval '1 hour') AS member,
@@ -266,9 +274,15 @@ export type InvoiceSendResult = {
   readonly blocked: readonly string[];
   /** The transport failed for these. */
   readonly failed: readonly string[];
+  /** Sent to these, and never answered: it may have arrived. */
+  readonly unanswered: readonly string[];
   /** This was its first send: it is in the client's portal now. */
   readonly firstSend: boolean;
-  /** Mail went but recording the send failed — sending again would mail twice. */
+  /**
+   * The send is on record. Not when nothing went; nor when nobody answered
+   * whether it did (`unanswered`), or when mail went and recording it failed: after
+   * either of those, sending again may mail twice.
+   */
   readonly recorded: boolean;
 };
 
@@ -379,6 +393,7 @@ export async function sendInvoice(ctx: InvoicingCtx, invoiceId: string, input: {
   const sent: string[] = [];
   const blocked: string[] = [];
   const failed: string[] = [];
+  const unanswered: string[] = [];
   for (const address of to) {
     try {
       const outcome = await send({
@@ -392,13 +407,16 @@ export async function sendInvoice(ctx: InvoicingCtx, invoiceId: string, input: {
     } catch (e) {
       if (isRecipientRefusal(e)) blocked.push(address);
       else {
-        failed.push(address);
+        (isUnanswered(e) ? unanswered : failed).push(address);
         // The name and code only: a transport's message can quote the address.
         console.error(`invoice send: the transport failed (invoice ${invoiceId}): ${errorTag(e)}`);
       }
     }
   }
-  const base = { kind, displayNumber: issued.print.displayNumber, sent, blocked, failed };
+  const base = { kind, displayNumber: issued.print.displayNumber, sent, blocked, failed, unanswered };
+  // It may have arrived: nothing is recorded, and the reservation stands, so that
+  // a second press at once is refused (INVOICE_JUST_SENT).
+  if (sent.length === 0 && unanswered.length > 0) return { ...base, firstSend: false, recorded: false };
   if (sent.length === 0) {
     // Nothing went: VOID the reservation, so a retry of the same addresses is
     // no "double click" and the budget is not spent (the code review's
@@ -450,7 +468,14 @@ export async function sendInvoice(ctx: InvoicingCtx, invoiceId: string, input: {
               targetType: "Invoice",
               targetId: invoiceId,
               // Counts, never an address: the addresses are on the record of the send.
-              metadata: { deliveryId: delivery.id, method: "email", sent: sent.length, notSent: blocked.length + failed.length, first },
+              metadata: {
+                deliveryId: delivery.id,
+                method: "email",
+                sent: sent.length,
+                notSent: blocked.length + failed.length,
+                ...(unanswered.length > 0 ? { unanswered: unanswered.length } : {}),
+                first,
+              },
             });
             return first;
           },

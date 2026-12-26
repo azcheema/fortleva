@@ -89,3 +89,12 @@ export function dueAt(
   const at = localHourInstant(day, hour, timeZone);
   return { at, isoYear: week.isoYear, isoWeek: week.isoWeek };
 }
+
+/**
+ * Is it still the week this reminder was written in, in its member's zone? Once a
+ * new one has begun its own is on the way, and would say the same.
+ */
+export function isThisWeeks(writtenAt: Date, now: Date, timeZone: string): boolean {
+  const mondayOf = (at: Date): string => weekContaining(localDateString(at, timeZone), "MONDAY").from;
+  return mondayOf(writtenAt) === mondayOf(now);
+}

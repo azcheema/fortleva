@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pushEndpointUrl } from "@/config";
 
-import { classifyPushStatus, webPushTransport } from "./send";
+import { classifyPushStatus, isOurs, webPushTransport } from "./send";
 
 describe("classifyPushStatus — what an answer means for the DEVICE", () => {
   it("delivered on 2xx; gone on 404 and 410", () => {
@@ -21,6 +21,14 @@ describe("classifyPushStatus — what an answer means for the DEVICE", () => {
     for (const s of [301, 302, 400, 413, 418, 422]) {
       expect(classifyPushStatus(s), String(s)).toEqual({ kind: "refused", status: s });
     }
+  });
+});
+
+describe("isOurs: a no to our signature, not to the phone or by the vendor's trouble (slice 146)", () => {
+  it("is 401 and 403, and nothing else", () => {
+    expect([401, 403].map((s) => isOurs(classifyPushStatus(s)))).toEqual([true, true]);
+    for (const s of [201, 301, 400, 404, 406, 410, 429, 500, 503]) expect(isOurs(classifyPushStatus(s)), String(s)).toBe(false);
+    expect(isOurs({ kind: "transient", status: null, error: "TimeoutError" })).toBe(false);
   });
 });
 

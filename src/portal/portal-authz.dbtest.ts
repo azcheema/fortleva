@@ -5,6 +5,7 @@ import { AuthzError, type DenialReason } from "@/authz/errors";
 /* eslint-disable no-restricted-imports -- dbtest setup/cleanup uses the raw layer */
 import { getPlatformClient } from "@/db/client";
 import { withTenant } from "@/db";
+import { moduleOpenForMember, moduleOpenForWorkspace, moduleOpenUnderSystem } from "@/entitlements/resolver";
 
 import { authorizePortal, withPortalRead, type PortalPrincipal } from "./authorize";
 import { PORTAL_MODULES } from "./capabilities";
@@ -185,6 +186,15 @@ describe("module gates resolve through their own seam", () => {
         }),
       );
       expect(blind).toEqual({ preferences: 0, tenants: 0, flags: 0 });
+      // So the workspace's own question about a module refuses them, where it
+      // would say "open"; the others hear that it is closed.
+      const asked = (principal: Parameters<typeof withTenant>[1], ask: typeof moduleOpenForWorkspace) =>
+        withTenant(T, principal, (tx) => ask(tx, T, "vault"));
+      for (const ask of [moduleOpenForWorkspace, moduleOpenForMember, moduleOpenUnderSystem]) {
+        await expect(asked({ type: "contact", id: ids.primary, clientId: acme }, ask)).rejects.toThrow(/may ask$/);
+      }
+      expect(await asked({ type: "system" }, moduleOpenForWorkspace)).toBe(false);
+      expect(await asked({ type: "member", id: randomUUID() }, moduleOpenForWorkspace)).toBe(false);
     } finally {
       await db.tenantPreference.deleteMany({ where: { tenantId: T } });
       await db.tenant.update({ where: { id: T }, data: { entitlements: {} } });

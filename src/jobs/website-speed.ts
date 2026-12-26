@@ -49,6 +49,8 @@ export type WebsiteSpeedJob = {
   readonly skipped: number;
   readonly outOfTime: boolean;
   readonly outOfQuota: boolean;
+  /** Google no longer takes the key: nothing is fetched until somebody mends it. */
+  readonly keyRefused: boolean;
 };
 
 export async function runWebsiteSpeed(now: Date = new Date(), opts: { readonly budgetMs?: number } = {}): Promise<WebsiteSpeedJob | { readonly off: true }> {
@@ -72,7 +74,7 @@ export async function runWebsiteSpeed(now: Date = new Date(), opts: { readonly b
     },
   );
 
-  const out = { tenants: tenantIds.length, projects: 0, weeks: 0, noData: 0, refused: 0, failed: 0, skipped: 0, outOfTime: false, outOfQuota: false };
+  const out = { tenants: tenantIds.length, projects: 0, weeks: 0, noData: 0, refused: 0, failed: 0, skipped: 0, outOfTime: false, outOfQuota: false, keyRefused: false };
   for (const tenantId of shuffled(tenantIds)) {
     if (Date.now() >= deadline) {
       out.outOfTime = true; // the rest go on the next run
@@ -88,10 +90,9 @@ export async function runWebsiteSpeed(now: Date = new Date(), opts: { readonly b
       out.failed += r.failed;
       if (r.outOfTime) out.outOfTime = true;
       // The quota and the key are per Google project: either ends the run.
-      if (r.outOfQuota || r.keyRefused) {
-        out.outOfQuota = true;
-        break;
-      }
+      out.outOfQuota = r.outOfQuota;
+      out.keyRefused = r.keyRefused;
+      if (r.outOfQuota || r.keyRefused) break;
     } catch (e) {
       out.failed += 1;
       const code = typeof e === "object" && e !== null && "code" in e ? ` (${String((e as { code: unknown }).code)})` : "";

@@ -1,4 +1,5 @@
 import { withPlatform, withTenant } from "@/db";
+import { errorTag } from "@/lib/error-tag";
 import {
   DEFAULT_HOUR,
   DEFAULT_WEEKDAY,
@@ -39,7 +40,7 @@ import { readPreferences } from "@/preferences/service";
 
 export async function runWeeklyReminders(
   now: Date = new Date(),
-): Promise<{ tenants: number; enqueued: number }> {
+): Promise<{ tenants: number; enqueued: number; failed: number }> {
   // Cross-tenant discovery under the one audited platform entry point.
   //
   // The SQL narrows to member preference rows and the opt-in test then
@@ -65,11 +66,16 @@ export async function runWeeklyReminders(
   const byTenant = new Map<string, string[]>();
   for (const o of optIns) byTenant.set(o.tenantId, [...(byTenant.get(o.tenantId) ?? []), o.memberId]);
 
-  let enqueued = 0;
+  const out = { tenants: byTenant.size, enqueued: 0, failed: 0 };
   for (const [tenantId, memberIds] of byTenant) {
-    enqueued += await enqueueForTenant(tenantId, memberIds, now);
+    try {
+      out.enqueued += await enqueueForTenant(tenantId, memberIds, now);
+    } catch (e) {
+      out.failed += 1;
+      console.error(`weekly-reminders: tenant ${tenantId} failed: ${errorTag(e)}`);
+    }
   }
-  return { tenants: byTenant.size, enqueued };
+  return out;
 }
 
 /**

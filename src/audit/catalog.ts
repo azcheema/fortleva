@@ -516,6 +516,12 @@ export const AUDIT_EVENTS = {
   "reply_address.request_cancelled": TENANT,
   "reply_address.confirmed": TENANT,
   "reply_address.removed": TENANT,
+  // Slice 146: mail the worker had given up, put back in the queue by hand from
+  // Settings (`src/notify/given-up.ts`). Metadata: how many went, and how many
+  // were taken off the list because their person no longer has access, because
+  // they are over, or because their contract has to be sent again itself; never
+  // whose or what about.
+  "email.sent_again": TENANT,
   "search.index_rebuilt": TENANT,
   // Time (Phase 2T — DATA_MODEL.md §6.15; metadata NEVER carries a cost
   // amount, SECURITY.md §9.7.4)
@@ -813,6 +819,10 @@ export const AUDIT_EVENTS = {
   "platform.sessions_revoked": PLATFORM,
   "platform.tenant_access": PLATFORM_MIRRORED,
   "platform.system_job": PLATFORM,
+  // Slice 146: the end of one hourly run of the timers' jobs, as SYSTEM. Its
+  // metadata names the parts that failed or found something, and those a mail went out about
+  // (`src/jobs/job-alarm.ts`); `/api/health` looks for it too.
+  "platform.jobs_finished": PLATFORM,
   // Test-only event (used by the isolation and audit suites)
   "test.event": TENANT,
 } as const satisfies Record<string, EventSpec>;

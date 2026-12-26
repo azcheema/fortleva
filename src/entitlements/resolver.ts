@@ -211,6 +211,25 @@ export async function moduleOpenForMember(
   return (await openModules(tx, tenantId, [module])).has(module);
 }
 
+/**
+ * GATES 1–3 FOR ONE MODULE, FOR A QUESTION BOTH OF THEM ASK (slice 146): can a
+ * client's person sign in to read the mail that waits for them? The worker asks
+ * it as the workspace, and a member who presses "Send again" as themselves
+ * (`src/notify/late-mail.ts`). Refusing a contact, for the reason above.
+ */
+export async function moduleOpenForWorkspace(
+  tx: TenantDb,
+  tenantId: string,
+  module: keyof Entitlements["modules"],
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ principal: string | null }[]>`
+    SELECT current_setting('app.principal', true) AS principal`;
+  if (rows[0]?.principal !== "system" && rows[0]?.principal !== "member") {
+    throw new Error("moduleOpenForWorkspace: only a system- or a member-principal transaction may ask");
+  }
+  return (await openModules(tx, tenantId, [module])).has(module);
+}
+
 const MODULE_BY_CODE = new Map(PERMISSIONS.map((p) => [p.code, p.module]));
 
 /**

@@ -54,7 +54,7 @@ describe("the fake Chrome UX Report", () => {
     expect(await fakeCrux.history("https://nodata.example.invalid", "PHONE", deadline)).toBeNull();
     await expect(fakeCrux.history("https://down.example.invalid", "PHONE", deadline)).rejects.toMatchObject({ kind: "unknown" });
     await expect(fakeCrux.history("https://refused.example.invalid", "PHONE", deadline)).rejects.toMatchObject({ kind: "refused", status: 400 });
-    await expect(fakeCrux.history("https://nokey.example.invalid", "PHONE", deadline)).rejects.toMatchObject({ kind: "refused", status: 403 });
+    await expect(fakeCrux.history("https://nokey.example.invalid", "PHONE", deadline)).rejects.toMatchObject({ kind: "key", status: 403 });
     expect((await fakeCrux.history("https://rate.example.invalid", "PHONE", deadline))?.periods).toHaveLength(40);
     await expect(fakeCrux.history("https://rate.example.invalid", "DESKTOP", deadline)).rejects.toMatchObject({ kind: "rate", status: 429 });
     expect((await fakeCrux.history("https://slow.example.invalid", "DESKTOP", deadline))?.periods).toHaveLength(40);

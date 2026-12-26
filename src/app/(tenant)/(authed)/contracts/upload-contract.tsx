@@ -139,7 +139,7 @@ export function UploadContract({
       const made = await reach(() => commitContractUploadAction({ fileObjectId, clientId, title, signedOn, startsOn, endsOn }));
       if (!made.ok) {
         // A second refusal of a re-used upload: the next try uploads afresh
-        // (its placeholder may be gone — the file was not a PDF, say). A commit
+        // (the file is no PDF, say, or the upload is over). A commit
         // nobody answered may have gone through, so the next try asks about the
         // same upload: a fresh one would put the contract in twice.
         if (!("unreached" in made) && (reused || made.uploadGone)) setUploaded(null);

@@ -5,8 +5,9 @@ import { isSeen, isWorkMail, reminderOvertaken, WORK_MAIL_SKIPPED, workMailVerdi
 
 /**
  * What the outbox drain decides about a work email at send (slice 105, C73):
- * still wanted, quiet now, seen while held, overtaken. Pure — the drain reads
- * once per claim and asks this per row.
+ * still wanted, quiet now, seen while it was delayed, overtaken. Pure — the
+ * drain reads once per claim and asks this per row. "Delayed" is held by quiet
+ * hours or tried before in vain (slice 146, `wasDelayed` in `src/jobs/outbox.ts`).
  */
 
 const STHLM = "Europe/Stockholm";
@@ -23,7 +24,7 @@ const receiver = (over: Partial<WorkMailReceiver> = {}): WorkMailReceiver => ({
 const row = (over: Partial<Parameters<typeof workMailVerdict>[0]> = {}): Parameters<typeof workMailVerdict>[0] => ({
   kind: "work_item.assigned",
   toEmail: "pat@example.test",
-  quietHeld: false,
+  delayed: false,
   notificationCount: 1,
   unseenCount: 1,
   overtaken: false,
@@ -63,23 +64,23 @@ describe("workMailVerdict", () => {
   });
 
   it("holds one inside quiet hours until they end — before asking whether it was seen", () => {
-    expect(workMailVerdict(row({ quietHeld: true, unseenCount: 0 }), receiver({ quiet: nights }), evening)).toEqual({
+    expect(workMailVerdict(row({ delayed: true, unseenCount: 0 }), receiver({ quiet: nights }), evening)).toEqual({
       action: "hold",
       until: new Date("2026-10-08T05:00:00Z"),
     });
   });
 
-  it("C73 (e), (h): a HELD mail whose notifications were all seen is not sent; an unheld one is", () => {
-    expect(workMailVerdict(row({ quietHeld: true, unseenCount: 0 }), receiver({ quiet: nights }), noon)).toEqual({
+  it("C73 (e), (h): a DELAYED mail whose notifications were all seen is not sent; one on its first try is", () => {
+    expect(workMailVerdict(row({ delayed: true, unseenCount: 0 }), receiver({ quiet: nights }), noon)).toEqual({
       action: "skip",
       why: WORK_MAIL_SKIPPED.seen,
     });
-    expect(workMailVerdict(row({ quietHeld: true, unseenCount: 1 }), receiver({ quiet: nights }), noon)).toEqual({ action: "send" });
-    expect(workMailVerdict(row({ quietHeld: false, unseenCount: 0 }), receiver(), noon)).toEqual({ action: "send" });
+    expect(workMailVerdict(row({ delayed: true, unseenCount: 1 }), receiver({ quiet: nights }), noon)).toEqual({ action: "send" });
+    expect(workMailVerdict(row({ delayed: false, unseenCount: 0 }), receiver(), noon)).toEqual({ action: "send" });
   });
 
-  it("a held reminder a newer one or a post overtook is not sent", () => {
-    expect(workMailVerdict(row({ kind: "project_update.due", quietHeld: true, overtaken: true }), receiver(), noon)).toEqual({
+  it("a delayed reminder a newer one or a post overtook is not sent", () => {
+    expect(workMailVerdict(row({ kind: "project_update.due", delayed: true, overtaken: true }), receiver(), noon)).toEqual({
       action: "skip",
       why: WORK_MAIL_SKIPPED.overtaken,
     });

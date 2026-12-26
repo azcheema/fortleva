@@ -166,6 +166,14 @@ export const allowDevMailOutbox =
   env.MAIL_DEV_OUTBOX === "1" && LOOPBACK_HOSTS.has(new URL(env.APP_URL).hostname);
 
 export const appUrl = new URL(env.APP_URL);
+/**
+ * Does somebody start the jobs here (slice 146)? `vercel.json` has them called
+ * on a deployment. A production build that serves itself on loopback is the
+ * browser tests', and nobody calls anything there. Nor does anybody on a PREVIEW
+ * (Vercel starts the production deployment's only), which this cannot tell
+ * apart: a preview's `/api/health` says `jobs`, and nobody is to watch one.
+ */
+export const runsOnTimers = isProduction && !LOOPBACK_HOSTS.has(appUrl.hostname);
 export const opsUrl = new URL(env.OPS_URL ?? env.APP_URL);
 
 /**

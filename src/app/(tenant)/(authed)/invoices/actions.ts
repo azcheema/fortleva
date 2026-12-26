@@ -389,7 +389,8 @@ export async function invoicePdfUrlAction(invoiceId: unknown): Promise<ActionRes
  * note emailed with its PDF to one to three addresses. The answer says exactly
  * which addresses took it: a send that reached none is a refusal (nothing was
  * recorded); one that reached some, or whose record failed after the mail
- * went, is a CAUTION — never a plain success, never a revert-looking error.
+ * went, is a CAUTION — never a plain success, never a revert-looking error. One
+ * the mail service never answered may have arrived, and says so (slice 146).
  */
 export async function sendInvoiceAction(invoiceId: unknown, to: unknown): Promise<FormResult> {
   if (typeof invoiceId !== "string" || !isUuid(invoiceId) || !Array.isArray(to)) return invalid();
@@ -397,7 +398,12 @@ export async function sendInvoiceAction(invoiceId: unknown, to: unknown): Promis
   const t = await getTranslations("invoices.send");
   const r = await runAction(pageOf(invoiceId), () => sendInvoice(ctx, invoiceId, { to }));
   if (!r.ok) return r;
-  const { sent, blocked, failed, recorded, kind, displayNumber } = r.value;
+  const { sent, blocked, failed, unanswered, recorded, kind, displayNumber } = r.value;
+  const missed = [...blocked, ...failed];
+  const unsure = unanswered.length > 0 ? t("noAnswer", { list: unanswered.join(", ") }) : null;
+  if (sent.length === 0 && unsure !== null) {
+    return { ok: false, message: missed.length > 0 ? `${unsure} ${t("notTo", { missed: missed.join(", ") })}` : unsure };
+  }
   if (sent.length === 0) {
     // Both causes named when both happened (the code review's nit): a retry
     // cures a transport failure, never a blocked address.
@@ -414,10 +420,13 @@ export async function sendInvoiceAction(invoiceId: unknown, to: unknown): Promis
   revalidatePath(pageOf(invoiceId));
   revalidatePath(LIST);
   const list = sent.join(", ");
-  if (!recorded) return { ok: true, caution: true, message: t("notRecorded", { list }) };
-  const missed = [...blocked, ...failed];
-  if (missed.length > 0) return { ok: true, caution: true, message: t("some", { list, missed: missed.join(", ") }) };
-  return { ok: true, message: t(kind === "CREDIT_NOTE" ? "sentCredit" : "sent", { number: displayNumber, list }) };
+  const said = !recorded
+    ? t("notRecorded", { list })
+    : missed.length > 0
+      ? t("some", { list, missed: missed.join(", ") })
+      : t(kind === "CREDIT_NOTE" ? "sentCredit" : "sent", { number: displayNumber, list });
+  if (recorded && missed.length === 0 && unsure === null) return { ok: true, message: said };
+  return { ok: true, caution: true, message: unsure === null ? said : `${said} ${unsure}` };
 }
 
 /** Mark as sent (C79 (a)): sent some other way — once; it is in the client's portal from now on. */

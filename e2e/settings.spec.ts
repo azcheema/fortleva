@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
-import { readReplyAddressMailLink, requireSeed, type E2ESeed } from "./fixtures/tenant";
+import { clearUnsentMail, plantUnsentMail, readReplyAddressMailLink, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
  * The 2T settings surfaces in a browser (PLAN.md 2T screens; UI.md §3.1
@@ -383,6 +383,52 @@ test.describe("reply address (owner without an authenticator)", () => {
     await card.getByRole("button", { name: "Send confirmation link" }).click();
     await page.waitForURL(/\/account\?notice=mfa_required/, { timeout: 15_000 * SLOW });
     expect(readReplyAddressMailLink(address)).toBeNull();
+  });
+});
+
+/**
+ * EMAILS THAT WERE GIVEN UP (slice 146; C117). Who may see the list, and what
+ * "Send again" does to a mail, is `src/notify/given-up.dbtest.ts`'s. The browser
+ * proves that the list opens the page while there is one, that a press says what
+ * happened and takes the row away, that focus goes to what stands in its place,
+ * and that the card leaves with the last row.
+ */
+test.describe("emails that were not sent (owner)", () => {
+  test.afterAll(async () => {
+    await clearUnsentMail(seed.tenantId);
+  });
+
+  test("open the Preferences page while there are any, and are sent again one by one or all at once", async ({ page }) => {
+    const card = page.locator("#unsent");
+    const rows = card.getByTestId("unsent-mail").getByRole("listitem");
+    await page.goto("/settings/preferences");
+    await expect(page.getByTestId("reply-address")).toBeVisible();
+    await expect(card).toHaveCount(0);
+
+    const former = await plantUnsentMail(seed.tenantId, seed.memberId, seed.contactEmail);
+    await page.reload();
+    await expect(card).toContainText("Emails that were not sent");
+    await expect(rows).toHaveCount(3);
+    // Newest first: to whom, what about, when it was written, and where it goes if their address is another by now.
+    await expect(rows.first()).toContainText(seed.contactEmail);
+    await expect(rows.first()).toContainText("“Your contract is signed” · written ");
+    await expect(rows.first()).not.toContainText("their address now");
+    await expect(rows.nth(1)).toContainText(former);
+    await expect(rows.nth(1)).toContainText(`Goes to ${seed.email}, their address now.`);
+
+    await card.getByRole("button", { name: `Send again to ${seed.contactEmail}` }).click();
+    await expect(page.getByText("1 email is back in the queue.")).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(rows).toHaveCount(2);
+    await expect(card).not.toContainText(seed.contactEmail);
+    await expect(rows.first().getByRole("button", { name: `Send again to ${seed.email}` })).toBeFocused();
+
+    await card.getByRole("button", { name: "Send all again" }).click();
+    await expect(page.getByText("2 emails are back in the queue.")).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(card).toHaveCount(0);
+    await expect(page.locator("main h1")).toBeFocused();
+    await page.reload();
+    await expect(page.getByTestId("reply-address")).toBeVisible();
+    await expect(card).toHaveCount(0);
   });
 });
 

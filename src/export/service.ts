@@ -11,6 +11,7 @@ import { fail } from "@/lib/domain-error";
 import { newId } from "@/lib/ids";
 import { getStorage } from "@/storage";
 import { softDeleteDocumentsInTx } from "@/documents/service";
+import { isRecordedAfterAll } from "@/documents/unrecorded";
 
 import {
   buildManifest,
@@ -286,9 +287,7 @@ export async function generateTenantExport(ctx: ExportCtx): Promise<ExportSummar
       });
     });
   } catch (e) {
-    // The rows are the source of truth; an orphaned blob is reclaimed.
-    await storage.delete(key).catch(() => undefined);
-    throw e;
+    if (!(await isRecordedAfterAll(ctx.tenantId, memberPrincipal(ctx), { id: fileObjectId, r2Key: key }))) throw e;
   }
 
   return { documentId, fileObjectId, name, sizeBytes: zip.byteLength, sha256, manifest };

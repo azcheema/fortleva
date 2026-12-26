@@ -4,6 +4,7 @@ import { record } from "@/audit/record";
 import { assertInScope } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
+import { removeBytes, standsAfterAll } from "@/documents/unrecorded";
 import { requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
 import { attachmentDisposition } from "@/lib/http-download";
@@ -180,10 +181,8 @@ async function makePdf(
   const base = contractPdfFileName(print.title, print.version);
   const fileName = kind === "signed" ? base.replace(/\.pdf$/, "-signed.pdf") : base;
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  let storage: ReturnType<typeof getStorage>;
   try {
-    storage = getStorage();
-    await storage.putObject(r2Key, bytes, "application/pdf");
+    await getStorage().putObject(r2Key, bytes, "application/pdf");
   } catch (e) {
     console.error(`contract pdf: upload failed (contract ${contractId}): ${errorTag(e)}`);
     return fail("CONTRACT_PDF_UNAVAILABLE");
@@ -230,12 +229,12 @@ async function makePdf(
     // the upload goes only when the contract is not ours.
     let recorded: ContractPdf | null = null;
     try {
-      recorded = await withTenant(tenantId, principal, (tx) => recordedPdf(tx, contractId, kind));
+      recorded = await standsAfterAll(() => withTenant(tenantId, principal, (tx) => recordedPdf(tx, contractId, kind)));
     } catch {
       throw e;
     }
     if (recorded?.fileObjectId === fileObjectId) return { ...recorded, created: true };
-    await storage.delete(r2Key).catch(() => undefined);
+    await removeBytes(r2Key);
     if (recorded) return recorded;
     if (e instanceof LostRace) return fail("CONTRACT_PDF_UNAVAILABLE");
     throw e;

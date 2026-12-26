@@ -17,6 +17,7 @@ import { contentFingerprint, MADE_REPORT_MAX_PROJECTS, namedIds, type MadeReport
 import { defaultReportMonth, parseReportMonth, reportMonthDate, reportMonthOf } from "./report-month";
 import { assertMayUploadReport, type ReportCtx } from "./reports";
 import { enforceStorageQuota, softDeleteDocumentsInTx } from "./service";
+import { isRecordedAfterAll } from "./unrecorded";
 
 /**
  * THE MONTHLY REPORT FORTLEVA MAKES (Phase 7 slice 119; founder decision
@@ -202,7 +203,7 @@ export type FileMadeReportInput = {
  * Slice 119's steps 3–5: the drawing (the renderer loaded HERE, never at
  * import — ESM-only), the upload, then ONE transaction — the caller's gates,
  * the quota, the four rows, the storage count, the caller's own writes, the
- * audit. The blob goes if the transaction fails.
+ * audit. The blob goes if nothing was recorded (`./unrecorded.ts`).
  */
 export async function fileMadeReport(input: FileMadeReportInput): Promise<{ documentId: string }> {
   const { tenantId, clientId, content, now } = input;
@@ -242,16 +243,14 @@ export async function fileMadeReport(input: FileMadeReportInput): Promise<{ docu
   const fileName = madeReportFileName(input.month, input.locale);
   const name = madeReportName(input.month, input.locale);
   const fileSha256 = createHash("sha256").update(bytes).digest("hex");
-  let storage: ReturnType<typeof getStorage>;
   try {
-    storage = getStorage();
-    await storage.putObject(r2Key, bytes, "application/pdf");
+    await getStorage().putObject(r2Key, bytes, "application/pdf");
   } catch (e) {
     console.error(`made report: upload failed (client ${clientId}): ${errorTag(e)}`);
     return fail("REPORT_PDF_UNAVAILABLE");
   }
 
-  // 5. The record — ONE transaction; the blob goes if it fails.
+  // 5. The record — ONE transaction; the blob goes if there is none.
   try {
     await withTenant(tenantId, input.principal, async (tx) => {
       // The gates again, in the transaction that writes (the quota too: a
@@ -340,8 +339,7 @@ export async function fileMadeReport(input: FileMadeReportInput): Promise<{ docu
       });
     });
   } catch (e) {
-    await storage.delete(r2Key).catch(() => undefined);
-    throw e;
+    if (!(await isRecordedAfterAll(tenantId, input.principal, { id: fileObjectId, r2Key }))) throw e;
   }
   return { documentId };
 }

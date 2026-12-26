@@ -22,7 +22,7 @@ import type { BounceCode } from "@/lib/bounce-code";
 import { DomainError } from "@/lib/domain-error";
 import type { DownloadAnswer } from "@/lib/download";
 import { safeNext } from "@/lib/safe-next";
-import { messageForError } from "@/lib/server-actions";
+import { domainMessageKey, messageForError } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
 
 /**
@@ -41,7 +41,6 @@ export type ActionResult<T = undefined> =
 const fileErrorKeyOf = (
   e: unknown,
 ):
-  | "quota"
   | "notEntitled"
   | "notFound"
   | "forbidden"
@@ -56,7 +55,8 @@ const fileErrorKeyOf = (
   if (e instanceof AuthzError) {
     switch (e.reason) {
       case "NOT_ENTITLED":
-        return e.detail?.startsWith("maxStorageBytes") ? "quota" : "notEntitled";
+        // A storage without room for it says so (`domainErrors.STORAGE_FULL`).
+        return domainMessageKey(e) === "STORAGE_FULL" ? null : "notEntitled";
       case "NOT_FOUND":
         return "notFound";
       case "FORBIDDEN":

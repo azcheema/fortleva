@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "./contract-mail-keys";
 import { DOOR_ALARM_CONTACT_MAIL, DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
-import { isEmailTemplate, renderEmail } from "./templates";
+import { isEmailTemplate, mailSubject, renderEmail } from "./templates";
 
 /**
  * THE DOOR'S ALARM MAILS (Phase 3V slice 99; founder decision C67 (c)) —
@@ -39,6 +39,17 @@ describe("the door's alarm mails", () => {
     const sv = renderEmail(DOOR_ALARM_CONTACT_MAIL, "sv", {});
     for (const mail of [en, sv]) expect(new URL(lastLine(mail.text)).pathname).toBe("/portal/reset-password");
     expect(en.subject).not.toBe(sv.subject);
+  });
+
+  it("the person's says so when their access is paused, in either language, with the same subject and link", () => {
+    for (const locale of ["en", "sv"]) {
+      const [open, paused] = [renderEmail(DOOR_ALARM_CONTACT_MAIL, locale, {}), renderEmail(DOOR_ALARM_CONTACT_MAIL, locale, { paused: "1" })];
+      expect(paused.subject).toBe(open.subject);
+      expect(lastLine(paused.text)).toBe(lastLine(open.text));
+      expect(paused.text).not.toBe(open.text);
+    }
+    // Nobody else's mail has such words: the owners' says the same.
+    expect(renderEmail(DOOR_ALARM_MEMBER_MAIL, "en", { paused: "1" }).text).toBe(renderEmail(DOOR_ALARM_MEMBER_MAIL, "en", {}).text);
   });
 
   it("name nothing: no client id in the person's mail, nothing but the link in the owners'", () => {
@@ -102,5 +113,27 @@ describe("the Fortnox stop's mails", () => {
     // The first notice and the reminder read differently, in both languages.
     expect(renderEmail("integration.fortnox_stopped", "en", null).subject).not.toBe(renderEmail("integration.fortnox_still_stopped", "en", null).subject);
     expect(renderEmail("integration.fortnox_stopped", "sv", null).subject).not.toBe(renderEmail("integration.fortnox_still_stopped", "sv", null).subject);
+  });
+});
+
+/**
+ * MAIL THAT WAS GIVEN UP (slice 146): Settings says what such a mail was about
+ * in its own subject's words, and the owners' notice leads to that list.
+ */
+describe("mail that was given up", () => {
+  it("what a mail was about is its subject, in the reader's language and not the mail's", () => {
+    expect(mailSubject(CONTRACT_SENT_MAIL, "en")).toBe(renderEmail(CONTRACT_SENT_MAIL, "en", null).subject);
+    expect(mailSubject(CONTRACT_SENT_MAIL, "sv")).toBe(renderEmail(CONTRACT_SENT_MAIL, "sv", null).subject);
+    expect(mailSubject(CONTRACT_SENT_MAIL, "sv")).not.toBe(mailSubject(CONTRACT_SENT_MAIL, "en"));
+  });
+
+  it("a kind this build does not know has none, and is nobody's prototype", () => {
+    for (const key of ["contract.unheard_of", "constructor", ""]) expect(mailSubject(key, "en")).toBeNull();
+  });
+
+  it("the notice opens the list in Settings", () => {
+    const { text } = renderEmail("mail.given_up", "en", null);
+    const link = new URL(text.trim().split("\n").at(-1) ?? "");
+    expect(link.pathname + link.hash).toBe("/settings/preferences#unsent");
   });
 });

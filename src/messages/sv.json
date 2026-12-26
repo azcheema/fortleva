@@ -370,7 +370,8 @@
       "reportDrafted": "En månadsrapport är utkast och väntar",
       "fortnoxStopped": "Överföringen till Fortnox behöver åtgärdas",
       "fortnoxStillStopped": "Överföringen till Fortnox behöver fortfarande åtgärdas",
-      "fortnoxRestored": "Överföringen till Fortnox fungerar igen"
+      "fortnoxRestored": "Överföringen till Fortnox fungerar igen",
+      "mailGivenUp": "Några mejl kunde inte skickas"
     },
     "reminder": {
       "assetDue": "Ska förnyas inom {days, plural, one {# dag} other {# dagar}}",
@@ -1170,6 +1171,26 @@
         "description": "Kom igång-listan på Hem, för dem som ställer in arbetsytan.",
         "checklist": "Visa kom igång-listan på Hem",
         "checklistHint": "Den försvinner av sig själv när alla steg är klara."
+      },
+      "unsent": {
+        "title": "Mejl som inte skickades",
+        "description": "De här mejlen har Fortleva slutat försöka skicka: varje försök misslyckades eller fick inget svar, eller så var kundportalen stängd. Om en kunds adress är fel, rätta den först på kundens flik Kontakter: Skicka igen använder den adress personen har nu.",
+        "facts": "”{about}” · skrevs {date}",
+        "factsUnknown": "Ett mejl · skrevs {date}",
+        "goesTo": "Skickas till {email}, personens adress nu.",
+        "again": "Skicka igen",
+        "againTo": "Skicka igen till {email}",
+        "allAgain": "Skicka alla igen",
+        "outcome": {
+          "again": "{count, plural, one {# mejl ligger i kön igen.} other {# mejl ligger i kön igen.}}",
+          "gone": "{count, plural, one {# var till någon som inte längre har tillgång och togs bort från listan.} other {# var till personer som inte längre har tillgång och togs bort från listan.}}",
+          "over": "{count, plural, one {# behövdes inte längre och togs bort från listan.} other {# behövdes inte längre och togs bort från listan.}}",
+          "readdressed": "{count, plural, one {# gällde ett kontrakt vars undertecknare har fått en ny adress och togs bort från listan. Skicka kontraktet igen från dess egen sida.} other {# gällde kontrakt vars undertecknare har fått nya adresser och togs bort från listan. Skicka de kontrakten igen från deras egna sidor.}}",
+          "away": "{count, plural, one {# ligger kvar: mottagaren kan inte logga in i kundportalen just nu. Skicka det igen när det går.} other {# ligger kvar: mottagarna kan inte logga in i kundportalen just nu. Skicka dem igen när det går.}}",
+          "blocked": "{count, plural, one {# ligger kvar: e-post till den adressen kommer inte fram.} other {# ligger kvar: e-post till de adresserna kommer inte fram.}}"
+        },
+        "none": "Det fanns inget kvar att skicka igen. Någon kan redan ha gjort det.",
+        "more": "{count, plural, one {# äldre mejl visas inte. Skicka alla igen skickar det också.} other {# äldre mejl visas inte. Skicka alla igen skickar dem också.}}"
       }
     },
     "export": {
@@ -1969,7 +1990,6 @@
       "deliverableHint": "Visas först på kundens filsida och på kundens tidslinje för varje version, när kunden kan se den."
     },
     "errors": {
-      "quota": "Lagringskvoten är full — ta bort filer eller uppgradera planen.",
       "notEntitled": "Ingår inte i din plan.",
       "notFound": "Filen hittades inte.",
       "forbidden": "Du har inte behörighet att göra det.",
@@ -2040,6 +2060,7 @@
     "NOT_FOUND": "Hittades inte.",
     "FORBIDDEN": "Du har inte behörighet att göra det.",
     "NOT_ENTITLED": "Ingår inte i din plan.",
+    "STORAGE_FULL": "Det här får inte plats i arbetsytans lagring. Planen avgör hur mycket som ryms.",
     "FEATURE_DISABLED": "Det här är tillfälligt otillgängligt. Försök igen senare.",
     "DISABLED_BY_TENANT": "Det här är avstängt för den här arbetsytan. Den som får slå på och av moduler kan slå på det under Inställningar → Preferenser.",
     "NOTICE_UNACKNOWLEDGED": "Läs och bekräfta informationen om tidsregistrering innan du registrerar tid eller stämplar in.",
@@ -2167,7 +2188,7 @@
     "INVOICE_PAY_LINK_REFUSED": "En betallänk måste vara en betallänk eller fakturasida från Stripe, eller en länk från PayPal.",
     "INVOICE_PAY_LINK_CODE": "Fakturan har en betallänk, så du behöver ange koden från din autentiseringsapp för att utfärda den.",
     "INVOICE_ALREADY_SENT": "Fakturan har redan skickats.",
-    "INVOICE_JUST_SENT": "Fakturan skickades till de här adresserna för mindre än en minut sedan. Vänta en stund innan du skickar den igen.",
+    "INVOICE_JUST_SENT": "Fakturan har nyss skickats till de här adresserna, eller kan ha skickats. Vänta ett par minuter innan du skickar den igen.",
     "INVOICE_SEND_LIMIT": "För många fakturamejl har skickats just nu. Försök igen senare.",
     "INVOICE_NOT_PAYABLE": "Fakturan kan inte markeras som betald.",
     "INVOICE_NOT_PAID": "Fakturan är inte markerad som betald.",
@@ -6344,6 +6365,8 @@
       "blocked": "Inget skickades: e-post till {list} kommer inte fram.",
       "failed": "Mejlet kunde inte skickas just nu. Försök igen om en liten stund.",
       "unanswered": "Vi fick inget svar, så mejlet kan redan ha skickats. Ladda om sidan och titta under Utskick innan du skickar igen.",
+      "noAnswer": "E-posttjänsten svarade inte, så mejlet till {list} kan ha kommit fram ändå. Fråga kunden innan du skickar igen.",
+      "notTo": "Det skickades inte till {missed}.",
       "marked": "Markerad som skickad.",
       "creditUnsent": "Kunden har fakturan som den här kreditfakturan rättar, men inte kreditfakturan. Skicka den till dem.",
       "historyTitle": "Utskick",

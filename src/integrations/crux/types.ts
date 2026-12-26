@@ -44,13 +44,16 @@ export interface CruxTransport {
 
 /**
  * Why a call failed — the design's §3:
- *  - `refused` — 400 (a bad origin) or 403 (the key refused, restricted, or
- *    over its daily budget): nothing to retry until someone changes something;
+ *  - `key` — the server's key: none set, one Google does not accept (400, told
+ *    from a bad origin by the reason in its answer) or one restricted or over
+ *    its daily budget (403). Every site's trouble, not this one's;
+ *  - `refused` — any other 400, a bad origin: nothing to retry until someone
+ *    changes it;
  *  - `rate` — 429, the per-minute quota: the run stops for every workspace;
  *  - `unknown` — 5xx, a timeout, the network;
  *  - `shape` — an answer out of the shape we read.
  */
-export type CruxErrorKind = "refused" | "rate" | "unknown" | "shape";
+export type CruxErrorKind = "key" | "refused" | "rate" | "unknown" | "shape";
 
 /**
  * A failed call. NEVER carries the URL (it holds the key), a header or a

@@ -163,6 +163,18 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
       body: "Fortleva skickar till Fortnox igen, och det som har väntat följer efter.",
     },
   },
+  // Slice 146: never mailed (COALESCED, no `email`): a mail about mails that
+  // cannot be sent would be one more of them. Every kind still carries its copy.
+  "mail.given_up": {
+    en: {
+      subject: "Some emails could not be sent",
+      body: "Fortleva has given up trying to send some of your workspace's emails. See which, and send them again, in Fortleva under Settings, Preferences.",
+    },
+    sv: {
+      subject: "Några mejl kunde inte skickas",
+      body: "Fortleva har slutat försöka skicka några av er arbetsytas mejl. Se vilka, och skicka dem igen, i Fortleva under Inställningar, Preferenser.",
+    },
+  },
   // Phase 3V slice 89 — the renewal reminders. LINKS, NOT DATA, as every
   // mail here: no asset, agreement, client or login is named, and the
   // count and the days stay in the inbox, which renders them under the
@@ -292,22 +304,22 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
   },
   [SEALED_MEMBER_MAIL.confirmed]: {
     en: {
-      subject: "A client's sealed logins open in 48 hours",
-      body: "Nobody answered a client's request to open the logins your agency keeps sealed for them, and the client has now confirmed it. They open in 48 hours unless someone denies the request before then.",
+      subject: "A client's sealed logins open within 48 hours",
+      body: "Nobody answered a client's request to open the logins your agency keeps sealed for them, and the client has now confirmed it. They open 48 hours after the confirmation unless someone denies the request before then.",
     },
     sv: {
-      subject: "En kunds förseglade inloggningar öppnas om 48 timmar",
-      body: "Ingen svarade på en kunds begäran om att öppna de inloggningar som ni håller förseglade åt dem, och nu har kunden bekräftat den. De öppnas om 48 timmar om ingen avslår begäran innan dess.",
+      subject: "En kunds förseglade inloggningar öppnas inom 48 timmar",
+      body: "Ingen svarade på en kunds begäran om att öppna de inloggningar som ni håller förseglade åt dem, och nu har kunden bekräftat den. De öppnas 48 timmar efter bekräftelsen om ingen avslår begäran innan dess.",
     },
   },
   [SEALED_MEMBER_MAIL.opened]: {
     en: {
-      subject: "A client's sealed logins are open",
-      body: "A client can now open the logins your agency keeps sealed for them, for 7 days. Every look is logged. Once they have locked again, change those passwords.",
+      subject: "A client's sealed logins were opened",
+      body: "The logins your agency keeps sealed for a client were opened to the client, for 7 days. Every look is logged. Once they have locked again, change those passwords.",
     },
     sv: {
-      subject: "En kunds förseglade inloggningar är öppna",
-      body: "En kund kan nu öppna de inloggningar som ni håller förseglade åt dem, i 7 dagar. Varje visning loggas. Byt lösenorden när de har låsts igen.",
+      subject: "En kunds förseglade inloggningar har öppnats",
+      body: "De inloggningar som ni håller förseglade åt en kund har öppnats för kunden, i 7 dagar. Varje visning loggas. Byt lösenorden när de har låsts igen.",
     },
   },
   [SEALED_CONTACT_MAIL]: {
@@ -601,6 +613,22 @@ const UPDATE_LATE_COPY: Record<"en" | "sv", Copy> = {
   },
 };
 
+/**
+ * "Was this you?" to a person whose access has been paused meanwhile, or
+ * everybody's with it when the portal was closed (slice 146): the link brings them
+ * nothing until it is open again. `params.paused` is the worker's own flag.
+ */
+const DOOR_ALARM_PAUSED_COPY: Record<"en" | "sv", Copy> = {
+  en: {
+    subject: COPY[DOOR_ALARM_CONTACT_MAIL].en.subject,
+    body: "Someone signed in to your client portal account kept getting the password or the emailed code wrong when opening the logins your agency keeps for you. If this wasn't you, tell your agency. Your access is paused just now: once it is open again, set a new password with the link below.",
+  },
+  sv: {
+    subject: COPY[DOOR_ALARM_CONTACT_MAIL].sv.subject,
+    body: "Någon som är inloggad på ditt konto i kundportalen har upprepade gånger angett fel lösenord eller fel kod från e-posten när de försökte öppna de inloggningar som din byrå har åt dig. Om det inte var du, säg till din byrå. Din tillgång är pausad just nu: välj ett nytt lösenord via länken nedan när den har öppnats igen.",
+  },
+};
+
 export const isEmailTemplate = (key: string): key is EmailTemplateKey =>
   isNotificationKind(key) || (EXTRA_TEMPLATES as readonly string[]).includes(key);
 
@@ -629,6 +657,7 @@ const linkFor = (
   if (key === "integration.fortnox_stopped" || key === "integration.fortnox_still_stopped" || key === "integration.fortnox_restored") {
     return new URL("/invoices/bookkeeping", appUrl);
   }
+  if (key === "mail.given_up") return new URL("/settings/preferences#unsent", appUrl);
   // An invoice issued with a Pay now link (slice 109): that invoice's page —
   // the id the issue put in `params`, else the list.
   if (key === INVOICE_PAY_LINK_ISSUED_MAIL) {
@@ -765,6 +794,15 @@ const linkFor = (
     : new URL("/home", appUrl);
 };
 
+/**
+ * What a mail was about, in its own subject's words: what Settings shows of a
+ * mail that was given up (`src/notify/given-up.ts`). It names nothing, as no
+ * subject does. A key this build does not know (a deploy taken back) is null.
+ */
+export function mailSubject(key: string, locale: string): string | null {
+  return isEmailTemplate(key) ? COPY[key][locale === "sv" ? "sv" : "en"].subject : null;
+}
+
 export function renderEmail(
   key: EmailTemplateKey,
   locale: string,
@@ -784,7 +822,12 @@ export function renderEmail(
     return renderReportMail(locale, params?.["month"], linkFor(key, params).toString());
   }
   const lang = locale === "sv" ? "sv" : "en";
-  const late = key === "project_update.due" && params?.["late"] === "1";
-  const copy = late ? UPDATE_LATE_COPY[lang] : COPY[key][lang];
+  const says = (flag: string): boolean => params?.[flag] === "1";
+  const copy =
+    key === "project_update.due" && says("late")
+      ? UPDATE_LATE_COPY[lang]
+      : key === DOOR_ALARM_CONTACT_MAIL && says("paused")
+        ? DOOR_ALARM_PAUSED_COPY[lang]
+        : COPY[key][lang];
   return { subject: copy.subject, text: `${copy.body}\n\n${linkFor(key, params).toString()}` };
 }

@@ -1,4 +1,5 @@
 import { resolveScope, type MemberActor } from "@/authz/authorize";
+import { AuthzError } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { accessibleCodes, moduleOpenUnderSystem } from "@/entitlements/resolver";
 import { DomainError, isUniqueViolation } from "@/lib/domain-error";
@@ -13,8 +14,16 @@ import { readPreferences } from "@/preferences/service";
 import { audienceContact, deriveAsAudience } from "./made-report-check";
 import { MADE_REPORT_MAX_PROJECTS, type MadeReportContent } from "./made-report-content";
 import { fileMadeReport } from "./made-reports";
-import { DRAFT_CLIENT_CAP, DRAFT_MAX_ATTEMPTS, isEmptyContent, type DraftOutcome } from "./report-drafts-rules";
+import {
+  DRAFT_AGAIN_AFTER_MS,
+  DRAFT_CLIENT_CAP,
+  DRAFT_MAX_ATTEMPTS,
+  DRAFT_NEEDS_ROOM_BYTES,
+  isEmptyContent,
+  type DraftOutcome,
+} from "./report-drafts-rules";
 import { defaultReportMonth, reportMonthDate } from "./report-month";
+import { storageRoom } from "./service";
 
 /**
  * REPORTS DRAFTED BY THEMSELVES ON THE 1ST (Phase 7 slice 120; founder
@@ -36,7 +45,8 @@ import { defaultReportMonth, reportMonthDate } from "./report-month";
  *                NULL (`fileMadeReport`, madeBy null), audited as SYSTEM,
  *                and ONE inbox notice `report.drafted` (C96 (c));
  *   FAILED       the drawing, the upload or the write threw — tried again on
- *                later kicks up to `DRAFT_MAX_ATTEMPTS`, then left.
+ *                the next kicks up to `DRAFT_MAX_ATTEMPTS`, then every six
+ *                hours (`DRAFT_AGAIN_AFTER_MS`).
  *
  * THE LEDGER (`monthly_report_draft`, class A, design R4): one row per
  * client and month, so nothing is derived twice — deciding EMPTY costs a
@@ -53,6 +63,12 @@ import { defaultReportMonth, reportMonthDate } from "./report-month";
  * invoice language, every project the client sees in their portal, by
  * name. No summary, no "Coming next": those are the team's words, added by
  * making the month again (C96 (d), `makeReport`).
+ *
+ * A WORKSPACE AT ITS STORAGE LIMIT gets no report until there is room (slice
+ * 146), and none is drawn meanwhile: the first client with something to show
+ * ends its kick, with no row, and the next kick asks again. That its reports
+ * wait is said to nobody in the workspace, so whoever runs Fortleva is told
+ * (`DraftRun.full`; `storageFull`, `src/jobs/report-drafts.ts`).
  *
  * THE WRITE TRANSACTION RE-ASKS THE WORKSPACE'S GATES (there is no member
  * to ask): the reports module open, the switch on, the client ACTIVE — and
@@ -90,6 +106,8 @@ export type DraftRun = {
   readonly closed: boolean;
   /** The switch is off: nothing looked at, nothing recorded. */
   readonly off: boolean;
+  /** A client's report was due and the workspace's storage has no room for one: that client and those after it are asked about again next kick. */
+  readonly full: boolean;
   /** The deadline cut the loop; the rest are considered next kick. */
   readonly outOfTime: boolean;
 };
@@ -168,7 +186,7 @@ export async function draftMonthlyReports(
   const deadline = opts.deadline ?? Number.POSITIVE_INFINITY;
   const clientCap = opts.clientCap ?? DRAFT_CLIENT_CAP;
   const byOutcome: Record<DraftOutcome, number> = { DRAFTED: 0, EXISTS: 0, NO_AUDIENCE: 0, EMPTY: 0, TOO_LARGE: 0, FAILED: 0 };
-  const out = { month: null as string | null, considered: 0, drafted: 0, byOutcome, decidedElsewhere: 0, closed: false, off: false, outOfTime: false };
+  const out = { month: null as string | null, considered: 0, drafted: 0, byOutcome, decidedElsewhere: 0, closed: false, off: false, full: false, outOfTime: false };
 
   // 1. The workspace's gates and the list — one system transaction, in sequence.
   const prep = await withTenant(tenantId, SYSTEM, async (tx) => {
@@ -179,13 +197,19 @@ export async function draftMonthlyReports(
     const month = defaultReportMonth(today);
     const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { name: true } });
     // Clients not yet DECIDED for the month: no ledger row, or a FAILED one
-    // with tries left. `none` over "a row that settles it".
+    // whose next try has come. `none` over "a row that settles it, or waits".
     const clients = await tx.client.findMany({
       where: {
         status: "ACTIVE",
         archivedAt: null,
         monthlyReportDrafts: {
-          none: { month: reportMonthDate(month), OR: [{ outcome: { not: "FAILED" } }, { attempts: { gte: DRAFT_MAX_ATTEMPTS } }] },
+          none: {
+            month: reportMonthDate(month),
+            OR: [
+              { outcome: { not: "FAILED" } },
+              { attempts: { gte: DRAFT_MAX_ATTEMPTS }, decidedAt: { gt: new Date(now.getTime() - DRAFT_AGAIN_AFTER_MS) } },
+            ],
+          },
         },
       },
       select: {
@@ -241,6 +265,11 @@ export async function draftMonthlyReports(
     out.considered += 1;
     try {
       const outcome = await draftOne(tenantId, client, { month, today, timezone, agencyName, now, receiversOf });
+      if (outcome === "FULL") {
+        // Nothing to record: once there is room, the next kick begins here again.
+        out.full = true;
+        break;
+      }
       if (outcome === "DRAFTED") {
         byOutcome.DRAFTED += 1;
         out.drafted += 1;
@@ -299,8 +328,10 @@ const createVerdict = (tx: TenantDb, tenantId: string, clientId: string, month: 
 /**
  * The retry's verdict onto its FAILED row — a COMPARE-AND-SET on the outcome
  * and the attempts it set out from, so two kicks over one FAILED row cannot
- * both write (the reviews' low). Zero rows taken = another kick got there:
+ * both draft it (the reviews' low). Zero rows taken = another kick got there:
  * false for a verdict, a throw for a draft (its transaction must roll back).
+ * At three the count stands still, and a failure may then be written over
+ * another's; a draft is written over nothing.
  */
 async function writeRetryVerdict(
   tx: TenantDb,
@@ -326,7 +357,7 @@ async function reportsOpen(tx: TenantDb, tenantId: string): Promise<boolean> {
   return moduleOpenUnderSystem(tx, tenantId, "documentation");
 }
 
-/** One client: the facts, the derivation as the contact, the draft — or a named outcome. */
+/** One client: the facts, the derivation as the contact, the draft — or a named outcome; `FULL` when the draft would find no room. */
 async function draftOne(
   tenantId: string,
   client: Candidate,
@@ -338,7 +369,7 @@ async function draftOne(
     readonly now: Date;
     readonly receiversOf: (clientId: string) => Promise<Map<string, NotificationReason>>;
   },
-): Promise<DraftOutcome | null> {
+): Promise<DraftOutcome | "FULL" | null> {
   const { month, now } = run;
   // The facts — one system transaction, in sequence.
   const facts = await withTenant(tenantId, SYSTEM, async (tx) => {
@@ -367,6 +398,9 @@ async function draftOne(
     throw e;
   }
   if (isEmptyContent(content)) return "EMPTY";
+  // Asked before anything is drawn: it would be stored, refused and deleted again, hour after hour.
+  const room = await withTenant(tenantId, SYSTEM, (tx) => storageRoom(tx, tenantId));
+  if (room !== null && room < DRAFT_NEEDS_ROOM_BYTES) return "FULL";
 
   // The draft — the button's filing, made by nobody.
   const receivers = await run.receiversOf(client.id);
@@ -422,6 +456,8 @@ async function draftOne(
   } catch (e) {
     if (e instanceof ReportExistsNow) return "EXISTS";
     if (e instanceof GateClosed) return null;
+    // It was filled meanwhile, or had room for a smaller one.
+    if (e instanceof AuthzError && e.reason === "NOT_ENTITLED") return "FULL";
     throw e;
   }
   return "DRAFTED";

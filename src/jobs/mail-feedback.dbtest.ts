@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { isAddressSuppressed, withPlatform } from "@/db";
 import { send, setTransport, type MailTransport } from "@/mailer";
-import { RecipientRefusedError } from "@/mailer/amazon-ses";
-import { setupTenant } from "@/members/dbtest-fixture";
+import { MailRefusedError, RecipientRefusedError } from "@/mailer/amazon-ses";
+import { setupTenant, type Seat } from "@/members/dbtest-fixture";
+import { REPLY_ADDRESS_CHANGED_MAIL } from "@/notify/reply-address-mail-key";
 
 import { liftMailBlock } from "./lift-mail-block";
 import { recordMailFeedback } from "./mail-feedback";
@@ -139,12 +140,9 @@ describe("liftMailBlock — support's audited step (C71 (f))", () => {
 });
 
 /**
- * The outbox's NEW branch: an address blocked between the claim's check and
- * the send. The claim compares the row's `to_email` EXACTLY while `send()`
- * lower-cases, so a mixed-case row against a lower-case block reaches the send
- * — deterministically, no race (the design review's test idea). With it, the
- * pass's own limits: three transport failures in a row, a refusal of one
- * recipient that is not one, and the caller's deadline. On its own throwaway
+ * The outbox at the moment of sending: an address that is blocked, which `send()`
+ * finds for itself; a transport that is down, which ends the pass; a pass that ran
+ * out of its time; and a row that is another pass's by then. On its own throwaway
  * tenant (`mailfb-`, in DBTEST_PREFIXES), drained alone.
  */
 describe("the outbox at send: a row blocked meanwhile, a transport that is down, the caller's deadline", () => {
@@ -166,33 +164,36 @@ describe("the outbox at send: a row blocked meanwhile, a transport that is down,
   }, 60_000);
 
   /**
-   * Five due weekly-reminder rows of this tenant, returned OLDEST FIRST — the
-   * order the claim must send them in. Created NEWEST first (falling
-   * `send_after`), so a claim that came back in creation, id or heap order
-   * would attempt the wrong rows and fail these tests (the final check's nit).
+   * Due rows of this tenant, returned OLDEST FIRST — the order the claim must
+   * send them in. Created NEWEST first (falling `send_after`), so a claim that came
+   * back in creation, id or heap order would attempt the wrong rows and fail these
+   * tests (the final check's nit). Of a kind that is true whatever happens
+   * (`mailsNow`), so that each of them reaches the transport.
    */
-  const fiveRows = async (tag: string) => {
+  const dueRows = async (count: number, tag: string, receiverOf: (place: number) => Seat = () => f.seats.employee) => {
     await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId } });
-    const employee = f.seats.employee.memberId;
     const ids: string[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let place = count - 1; place >= 0; place -= 1) {
+      const receiver = receiverOf(place).memberId;
       const row = await f.platform.emailOutbox.create({
         data: {
           tenantId: f.tenantId,
-          idempotencyKey: `weekly-reminder:${employee}:${tag}:${i}`,
+          idempotencyKey: `mailfb:${receiver}:${tag}:${place}`,
           receiverType: "MEMBER",
-          receiverId: employee,
-          toEmail: `${tag}-${i}-${run}@mailfb-dbtest.example.org`,
-          kind: "time.weekly_reminder",
+          receiverId: receiver,
+          toEmail: `${tag}-${place}-${run}@mailfb-dbtest.example.org`,
+          kind: REPLY_ADDRESS_CHANGED_MAIL,
           locale: "en",
+          params: {},
           notificationIds: [],
-          sendAfter: new Date(Date.now() - 60_000 + (4 - i) * 1_000),
+          sendAfter: new Date(Date.now() - 60_000 + place * 1_000),
         },
       });
       ids.push(row.id);
     }
     return ids.reverse();
   };
+  const fiveRows = (tag: string, receiverOf?: (place: number) => Seat) => dueRows(5, tag, receiverOf);
   /** A transport that answers each send in turn from `script` ("ok" sends). */
   const scripted = (script: ("down" | "refused" | "ok")[]) => {
     let n = 0;
@@ -203,61 +204,145 @@ describe("the outbox at send: a row blocked meanwhile, a transport that is down,
     };
   };
   const statusOf = async (ids: string[]) =>
-    (await f.platform.emailOutbox.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, lockedAt: true, attempts: true } }))
-      .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    (
+      await f.platform.emailOutbox.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, status: true, lockedAt: true, attempts: true, lastError: true, sendAfter: true },
+      })
+    ).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const NOT_TRIED = "mailer: not tried, the three before it had failed";
+  const down = () => Promise.reject(new Error("transport down"));
+  /** Another pass takes the row, as it may once this one has stood still for longer than its lease. */
+  const takenOver = (id: string) => f.platform.$executeRaw`UPDATE email_outbox SET locked_at = now() WHERE id = ${id}`;
 
-  it("THREE TRANSPORT FAILURES IN A ROW END THE PASS, and the rows not attempted go straight back to the queue", async () => {
+  it("THREE TRANSPORT FAILURES IN A ROW END THE PASS, and the rest of it counts as tried in vain", async () => {
     const ids = await fiveRows("down");
-    const swapped = setTransport(async () => {
-      throw new Error("transport down");
+    let tried = 0;
+    const swapped = setTransport(() => {
+      tried += 1;
+      return down();
     });
     try {
-      const out = await drainOutbox(50, { tenantId: f.tenantId });
-      expect(out).toMatchObject({ sent: 0, failed: 3 });
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 0, failed: 5 });
     } finally {
       setTransport(swapped);
     }
-    const rows = await statusOf(ids);
-    expect(rows.map((r) => r.status)).toEqual(["FAILED", "FAILED", "FAILED", "QUEUED", "QUEUED"]);
-    // Not leased for ten minutes, and no attempt counted for the two.
-    expect(rows.slice(3).every((r) => r.lockedAt === null && r.attempts === 0)).toBe(true);
+    expect(tried).toBe(3);
+    // None is leased for ten minutes, and the two are a try nearer to being given
+    // up: handed back uncounted, mail that piles up would never get there.
+    expect((await statusOf(ids)).map((r) => [r.status, r.attempts, r.lockedAt, r.lastError])).toEqual([
+      ["FAILED", 1, null, "transport down"],
+      ["FAILED", 1, null, "transport down"],
+      ["FAILED", 1, null, "transport down"],
+      ["FAILED", 1, null, NOT_TRIED],
+      ["FAILED", 1, null, NOT_TRIED],
+    ]);
   });
 
-  it("THE RELEASE TAKES BACK ONLY THIS DRAIN'S LEASE — never a row another drain has leased since", async () => {
+  it("THREE MAILS THAT CAN NEVER GO HOLD UP NOBODY: the ones not tried come before them the next time", async () => {
+    const { email: stuck } = await f.platform.user.findUniqueOrThrow({ where: { id: f.seats.employee.userId }, select: { email: true } });
+    // The three oldest are the employee's, and it is theirs that never go.
+    const ids = await fiveRows("stuck", (place) => (place < 3 ? f.seats.employee : f.seats.manager));
+    const swapped = setTransport((msg) => (msg.to === stuck ? down() : Promise.resolve()));
+    try {
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 0, failed: 5 });
+      // The minute they wait for is over.
+      await f.platform.$executeRaw`UPDATE email_outbox SET send_after = send_after - interval '1 hour' WHERE tenant_id = ${f.tenantId}`;
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 2, failed: 3 });
+    } finally {
+      setTransport(swapped);
+    }
+    expect((await statusOf(ids)).map((r) => r.status)).toEqual(["FAILED", "FAILED", "FAILED", "SENT", "SENT"]);
+  });
+
+  it("NOR DO SEVEN: every pass begins with the ones that have not had their turn, in the order they stood in", async () => {
+    const { email: stuck } = await f.platform.user.findUniqueOrThrow({ where: { id: f.seats.employee.userId }, select: { email: true } });
+    await dueRows(9, "seven", (place) => (place < 7 ? f.seats.employee : f.seats.manager));
+    const swapped = setTransport((msg) => (msg.to === stuck ? down() : Promise.resolve()));
+    const sent: number[] = [];
+    try {
+      for (let pass = 0; pass < 3; pass += 1) {
+        sent.push((await drainOutbox(50, { tenantId: f.tenantId })).sent);
+        await f.platform.$executeRaw`UPDATE email_outbox SET send_after = send_after - interval '1 hour' WHERE tenant_id = ${f.tenantId}`;
+      }
+    } finally {
+      setTransport(swapped);
+    }
+    // One, two and three; four, five and six; then seven, and behind it the two that can.
+    expect(sent).toEqual([0, 0, 2]);
+  });
+
+  it("ONLY WHAT IS STILL ON THIS PASS'S LEASE is counted, never a row another has taken since", async () => {
     const ids = await fiveRows("lease");
-    // On the first send, a stand-in for drain B re-leases the LAST row (a fresh
-    // `now()`, outside this drain's transactions) — as a reclaim would after
-    // this drain stalled past its lease. Then the transport is down.
     let first = true;
     const swapped = setTransport(async () => {
-      if (first) {
-        first = false;
-        await f.platform.$executeRaw`UPDATE email_outbox SET locked_at = now() WHERE id = ${ids[4]!}`;
-      }
-      throw new Error("transport down");
+      if (first) await takenOver(ids[4]!);
+      first = false;
+      return down();
     });
     try {
-      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ failed: 3 });
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ failed: 4 });
     } finally {
       setTransport(swapped);
     }
     const rows = await statusOf(ids);
-    expect(rows[3]).toMatchObject({ status: "QUEUED", lockedAt: null });
-    // B's row keeps B's lease: releasing it would let a third drain send it again.
-    expect(rows[4]!.status).toBe("SENDING");
+    expect(rows[3]).toMatchObject({ status: "FAILED", attempts: 1, lockedAt: null });
+    // The other pass may be sending it this moment: written over, it would go twice.
+    expect(rows[4]).toMatchObject({ status: "SENDING", attempts: 0, lastError: null });
     expect(rows[4]!.lockedAt).not.toBeNull();
   });
 
-  it("the streak: a refusal leaves it alone, a SENT mail resets it", async () => {
-    // down, down, refused, down → three transport failures: the fifth goes back.
-    let ids = await fiveRows("streak-a");
-    let swapped = setTransport(scripted(["down", "down", "refused", "down", "ok"]));
+  it("A PASS THAT RAN OUT OF TIME hands back what it did not try: as it was, and again only what is on its own lease", async () => {
+    const ids = await fiveRows("slow");
+    const due = (await statusOf(ids)).map((r) => r.sendAfter);
+    const clock = vi.spyOn(Date, "now");
+    const swapped = setTransport(async () => {
+      await takenOver(ids[4]!);
+      // One send that took nine minutes: past this pass's time, and not its lease's.
+      clock.mockReturnValue(performance.timeOrigin + performance.now() + 9 * 60_000);
+    });
     try {
-      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 0, failed: 4 });
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 1, failed: 0 });
+    } finally {
+      clock.mockRestore();
+      setTransport(swapped);
+    }
+    const rows = await statusOf(ids);
+    expect(rows.map((r) => [r.status, r.attempts])).toEqual([["SENT", 1], ["QUEUED", 0], ["QUEUED", 0], ["QUEUED", 0], ["SENDING", 0]]);
+    expect(rows.slice(1, 4).map((r) => [r.lockedAt, r.sendAfter])).toEqual(due.slice(1, 4).map((at) => [null, at]));
+  });
+
+  it("A SEND THAT OUTLASTED ITS LEASE: failed, it leaves the row to whoever has it now; gone, it is written down as gone", async () => {
+    const [id] = await fiveRows("outlasted");
+    await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId, id: { not: id! } } });
+    let gone = false;
+    const swapped = setTransport(async () => {
+      await takenOver(id!);
+      if (!gone) throw new Error("transport down");
+    });
+    try {
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 0, failed: 1 });
+      expect((await statusOf([id!]))[0]).toMatchObject({ status: "SENDING", attempts: 0, lastError: null });
+
+      gone = true;
+      await f.platform.emailOutbox.update({ where: { id: id! }, data: { status: "QUEUED", lockedAt: null }, select: { id: true } });
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 1, failed: 0 });
+      expect((await statusOf([id!]))[0]).toMatchObject({ status: "SENT", attempts: 1, lockedAt: null });
     } finally {
       setTransport(swapped);
     }
-    expect((await statusOf(ids))[4]).toMatchObject({ status: "QUEUED", lockedAt: null });
+  });
+
+  it("the streak: a refusal leaves it alone, a SENT mail resets it", async () => {
+    // down, down, refused, down → three transport failures: the fifth is not tried.
+    let ids = await fiveRows("streak-a");
+    let swapped = setTransport(scripted(["down", "down", "refused", "down", "ok"]));
+    try {
+      expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ sent: 0, failed: 5 });
+    } finally {
+      setTransport(swapped);
+    }
+    expect((await statusOf(ids))[4]).toMatchObject({ status: "FAILED", lockedAt: null, lastError: NOT_TRIED });
     // down, down, ok, down, down → never three in a row: all five attempted.
     ids = await fiveRows("streak-b");
     swapped = setTransport(scripted(["down", "down", "ok", "down", "down"]));
@@ -266,19 +351,27 @@ describe("the outbox at send: a row blocked meanwhile, a transport that is down,
     } finally {
       setTransport(swapped);
     }
-    expect((await statusOf(ids)).map((r) => r.status)).toEqual(["FAILED", "FAILED", "SENT", "FAILED", "FAILED"]);
+    const rows = await statusOf(ids);
+    expect(rows.map((r) => r.status)).toEqual(["FAILED", "FAILED", "SENT", "FAILED", "FAILED"]);
+    expect(rows.map((r) => r.lastError)).not.toContain(NOT_TRIED);
   });
 
-  it("a refusal of ONE recipient is not 'the transport is down' — the pass goes on", async () => {
-    const ids = await fiveRows("refused");
+  it.each([
+    ["its address", () => new RecipientRefusedError("ReservedRecipientDomain")],
+    ["itself", () => new MailRefusedError("BadRequestException (400)")],
+  ])("a NO to one mail, for %s, is not 'the transport is down' — the pass goes on", async (what, no) => {
+    const ids = await fiveRows(`refused for ${what}`);
+    let tried = 0;
     const swapped = setTransport(async () => {
-      throw new RecipientRefusedError("ReservedRecipientDomain");
+      tried += 1;
+      throw no();
     });
     try {
       expect(await drainOutbox(50, { tenantId: f.tenantId })).toMatchObject({ failed: 5 });
     } finally {
       setTransport(swapped);
     }
+    expect(tried).toBe(5);
     expect((await statusOf(ids)).every((r) => r.status === "FAILED")).toBe(true);
   });
 
@@ -295,34 +388,21 @@ describe("the outbox at send: a row blocked meanwhile, a transport that is down,
   });
 
   it("SUPPRESSED, no attempt counted, nothing handed to the transport", async () => {
-    // Alone in the outbox: the rows the tests above handed back are due.
-    await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId } });
-    const a = address("outbox");
+    // Since slice 146 a mail goes to the address its receiver has NOW, so that is
+    // the one that is blocked here, and the row was made with their former one.
+    // Nothing asks about it before `send()` does.
+    const { email: a } = await f.platform.user.findUniqueOrThrow({ where: { id: f.seats.employee.userId }, select: { email: true } });
     await recordMailFeedback({ reason: "HARD_BOUNCE", addresses: [a] });
-    const employee = f.seats.employee.memberId;
-    const row = await f.platform.emailOutbox.create({
-      data: {
-        tenantId: f.tenantId,
-        idempotencyKey: `weekly-reminder:${employee}:mailfb`,
-        receiverType: "MEMBER",
-        receiverId: employee,
-        toEmail: a.toUpperCase(),
-        kind: "time.weekly_reminder",
-        locale: "en",
-        notificationIds: [],
-        sendAfter: new Date(Date.now() - 60_000),
-      },
-    });
-    // THE PREMISE, asserted (the code review's nit): the claim's exact-case
-    // lookup misses this row, so only `send()` can be what suppresses it. If
-    // the claim is ever made case-blind, this fails first — move the test to a
-    // seam then, or it would quietly test the claim instead.
-    expect(await f.platform.emailSuppression.findUnique({ where: { email: row.toEmail } })).toBeNull();
+    const [id] = await fiveRows("former");
+    await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId, id: { not: id! } } });
     const out = await drainOutbox(50, { tenantId: f.tenantId });
+    await f.platform.emailSuppression.deleteMany({ where: { email: a } });
     expect(out).toMatchObject({ sent: 0, suppressed: 1 });
     expect(handed).toEqual([]);
-    expect(await f.platform.emailOutbox.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+    expect(await f.platform.emailOutbox.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({
       status: "SUPPRESSED",
+      // Which address it was, for whoever asks why nothing came.
+      toEmail: a,
       attempts: 0,
       sentAt: null,
       lockedAt: null,

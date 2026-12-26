@@ -72,6 +72,9 @@ const CHECKS: ReadonlySet<string> = new Set([
   // One call for many codes, but it reads the module gates, which fail
   // OPEN on a lost race — so unlike `authorizedCodes` it is never a leg.
   "openModules",
+  "moduleOpenUnderSystem",
+  "moduleOpenForMember",
+  "moduleOpenForWorkspace",
   "accessibleCodes",
   "heldAndAccessibleCodes",
   // `authorize` under a name (src/clients/service.ts, C48).

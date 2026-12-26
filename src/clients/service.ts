@@ -881,6 +881,12 @@ export async function deleteContact(ctx: ClientCtx, contactId: string): Promise<
     await tx.notificationPreference.deleteMany({
       where: { tenantId: ctx.tenantId, receiverType: "CONTACT", receiverId: contactId },
     });
+    // And the mails written TO them (slice 146), sent or not: each row has their
+    // address and what it was about, and one that was given up would stand in the
+    // workspace's list for a person nobody can find any more.
+    await tx.emailOutbox.deleteMany({
+      where: { tenantId: ctx.tenantId, receiverType: "CONTACT", receiverId: contactId },
+    });
     await tx.contact.delete({ where: { id: contactId } });
     await record(tx, {
       action: "contact.deleted",

@@ -329,6 +329,11 @@ export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
     ["1 note that sending to Fortnox works again", "# notes that sending to Fortnox works again"],
     ["1 meddelande om att överföringen till Fortnox fungerar igen", "# meddelanden om att överföringen till Fortnox fungerar igen"],
   ),
+  // One row while unread, however many mails it stands for: the line says no number of them.
+  "mail.given_up": line(
+    ["1 notice that emails could not be sent", "# notices that emails could not be sent"],
+    ["1 meddelande om att mejl inte kunde skickas", "# meddelanden om att mejl inte kunde skickas"],
+  ),
 };
 
 const OTHER: Line = line(["1 other update", "# other updates"], ["1 annan uppdatering", "# andra uppdateringar"]);

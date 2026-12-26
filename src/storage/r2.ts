@@ -46,6 +46,10 @@ export class R2Transport implements StorageTransport {
       // Content-Length + Content-Type and the HEAD after the upload.
       requestChecksumCalculation: "WHEN_REQUIRED",
       responseChecksumValidation: "WHEN_REQUIRED",
+      // A storage that has gone quiet must not hold a job, or a page, for good:
+      // half a minute without a byte ends the request. Not `requestTimeout`,
+      // which counts a large file's whole way.
+      requestHandler: { connectionTimeout: 5_000, socketTimeout: 30_000 },
     });
   }
 

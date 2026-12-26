@@ -1,6 +1,8 @@
 import type { TenantDb } from "@/db";
 import { CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "@/notify/contract-mail-keys";
 
+import { sentToFormerAddress } from "./signer-address";
+
 /**
  * THE ONE OUTBOX WRITER FOR A CONTRACT'S CLIENT MAILS (Phase 4 slice 112b2;
  * C85 (b)) — `src/notify/contract-mail-keys.ts` says what each mail is. Called
@@ -73,4 +75,23 @@ export async function enqueueContractMail(
     skipDuplicates: true,
   });
   return "queued";
+}
+
+/**
+ * Of these contracts, the ones still out for their client's signature, so that a
+ * mail asking for it is still true (slice 146, `src/notify/late-mail.ts`): not one
+ * signed, declined or taken back since. `readdressed`: it names an address its
+ * signer no longer has, so that nobody can sign it and the agency has to send it
+ * again (`./signer-address`).
+ */
+export async function contractsStillOut(
+  tx: TenantDb,
+  tenantId: string,
+  contractIds: readonly string[],
+): Promise<ReadonlyMap<string, "waits" | "readdressed">> {
+  if (contractIds.length === 0) return new Map();
+  const sent = await tx.contract.findMany({ where: { tenantId, id: { in: [...contractIds] }, status: "SENT" }, select: { id: true } });
+  const ids = sent.map((c) => c.id);
+  const former = await sentToFormerAddress(tx, tenantId, ids);
+  return new Map(ids.map((id) => [id, former.has(id) ? "readdressed" : "waits"]));
 }

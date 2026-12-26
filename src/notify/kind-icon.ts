@@ -13,6 +13,7 @@ import {
   InboxIcon,
   KeyRoundIcon,
   KeySquareIcon,
+  MailWarningIcon,
   MegaphoneIcon,
   MegaphoneOffIcon,
   MessageSquareIcon,
@@ -65,4 +66,6 @@ export const KIND_ICON: Record<NotificationKind, React.ComponentType<LucideProps
   "integration.fortnox_stopped": BookAlertIcon,
   "integration.fortnox_still_stopped": BookAlertIcon,
   "integration.fortnox_restored": BookCheckIcon,
+  // Mail that was given up (slice 146).
+  "mail.given_up": MailWarningIcon,
 };

@@ -9,7 +9,7 @@ import { fail, isDeadlock, isUniqueViolation } from "@/lib/domain-error";
 import { retryOnDeadlock } from "@/lib/retry";
 import { portalInviteUrl } from "@/auth";
 import { afterResponse } from "@/auth/after-response";
-import { send, type DeliveryOutcome } from "@/mailer";
+import { isUnanswered, send, type DeliveryOutcome } from "@/mailer";
 import { assertInviteBudget, holdInvitations } from "@/members/invite-budget";
 import { revokeShareLinksTo } from "@/modules/vault";
 import { releaseContactAssignments } from "@/modules/work";
@@ -270,6 +270,7 @@ export async function inviteContact(
   //
   // Raised by this slice's review.
   let mailed: DeliveryOutcome;
+  let mayHaveArrived = false;
   try {
     // NO `Reply-To`, deliberately (founder decision C68 (j)): this mail carries a
     // live invitation link (it sets the password), and a reply quoting it would put it in the agency's mailbox
@@ -291,18 +292,19 @@ export async function inviteContact(
       `[contact-invite] invitation ${inviteId} recorded but not sent: ${error instanceof Error ? error.name : typeof error}`,
     );
     mailed = "failed";
+    mayHaveArrived = isUnanswered(error);
   }
 
-  if (mailed !== "sent") await withdrawUnsent(ctx, { inviteId, contactId, clientId });
+  if (mailed !== "sent" && !mayHaveArrived) await withdrawUnsent(ctx, { inviteId, contactId, clientId });
   return { inviteId, mailed };
 }
 
 /**
  * NOBODY HOLDS A LINK THAT WAS NEVER SENT, so its invitation is withdrawn: the
  * Contacts tab then says that they cannot come in yet, not until when a link
- * works that nobody has. Of a failed send we cannot always know that nothing
- * went; a link that arrives after all asks for a new one, which the member was
- * told to send.
+ * works that nobody has. One that was sent and never answered for may have
+ * arrived (`isUnanswered`): it stands, and works if it has. The member is told
+ * that it was not sent, and to send it again, which replaces it.
  */
 async function withdrawUnsent(
   ctx: ClientCtx,
