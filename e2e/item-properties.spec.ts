@@ -1,4 +1,4 @@
-import { devices, expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { devices, expect, test, type Locator, type Page, type Request } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
 import {

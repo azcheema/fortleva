@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "./fixtures/test";
 
 import { actionAnswered, isActionPost } from "./fixtures/actions";
 import { SLOW, createOwnTask, deleteOwnTasks, openOwnTaskPeek, picker, pressUntil, rail } from "./fixtures/keys";

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 /**
  * Decision 15 / ARC-25 Stage A in a browser: the member app is installable

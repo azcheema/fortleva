@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "./fixtures/test";
 
 import { auditPage } from "./audit";
 import { VIEWPORTS } from "./fixtures/stops";

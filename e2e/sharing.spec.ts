@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page, type Request } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Request } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
 

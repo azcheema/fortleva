@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./fixtures/test";
 
 import { SLOW, createOwnTask, deleteOwnTasks, picker, pressUntil } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";

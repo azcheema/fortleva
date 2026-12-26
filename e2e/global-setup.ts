@@ -15,6 +15,7 @@ import {
   sweepStaleE2ETenants,
   teardownE2ETenant,
 } from "./fixtures/tenant";
+import { waitForReactOn } from "./fixtures/test";
 
 /**
  * Provision the throwaway tenant, then sign its owner in through the
@@ -58,6 +59,7 @@ export default async function globalSetup(): Promise<void> {
     try {
       const context = await browser.newContext({ baseURL, locale: "en-US" });
       const page = await context.newPage();
+      waitForReactOn(page);
       const seed = requireSeed();
       await page.goto("/login");
       await page.locator("#email").fill(seed.email);

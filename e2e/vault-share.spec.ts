@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "./fixtures/test";
 
 import { readShareCode, requireSeed, type E2ESeed } from "./fixtures/tenant";
 import { signInVaultManager, totpNow } from "./fixtures/vault-session";

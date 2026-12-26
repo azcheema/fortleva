@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "./fixtures/test";
 
 import { STORAGE_STATE, forgetFortnox, readyInvoicing, requireSeed, resetInvoiceDetails, type E2ESeed } from "./fixtures/tenant";
 import { signInVaultOwner, totpNow } from "./fixtures/vault-session";

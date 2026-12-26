@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { actionAnswered } from "./fixtures/actions";
 import {
@@ -7,7 +7,6 @@ import {
   createOwnTask,
   focusedBacklogRow,
   keyLink,
-  pageHears,
   picker,
   pressUntil,
   rail,
@@ -48,7 +47,6 @@ test.afterEach(async ({ page }) => {
   // backlog's archived view open — every task this file made is
   // reachable there whatever state the test left it in.
   await page.goto(`/projects/${seed.projectKey}/backlog?archived=1`);
-  await pageHears(page);
   for (const title of titles) {
     const row = page.locator('[data-slot="table-row"]', { hasText: title });
     if ((await row.count()) === 0) continue;
@@ -74,7 +72,6 @@ const cardIn = (scope: Locator | Page, title: string): Locator =>
 test.describe("project board (owner)", () => {
   test("create in a column, drag across columns, move by keyboard, the backlog agrees, group by assignee", async ({ page }) => {
     await page.goto(`/projects/${seed.projectKey}/board`);
-    await pageHears(page);
     await expect(page.getByTestId("board")).toBeVisible();
     const todo = column(page, "TODO");
     const inProgress = column(page, "IN_PROGRESS");

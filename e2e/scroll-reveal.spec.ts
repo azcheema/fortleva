@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { REVEAL_FADE_PX, REVEAL_RING_PX } from "@/lib/scroll-reveal";
 

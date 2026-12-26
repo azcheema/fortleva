@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { expect, test, type Download, type Locator, type Page, type Request } from "@playwright/test";
+import { expect, test, type Download, type Locator, type Page, type Request } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
 import { createOwnTask, deleteOwnTasks, keyLink, overlaySection, pressUntil } from "./fixtures/keys";

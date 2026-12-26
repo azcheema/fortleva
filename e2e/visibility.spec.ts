@@ -4,7 +4,7 @@ import {
   type Locator,
   type Page,
   type TestInfo,
-} from "@playwright/test";
+} from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
 import {

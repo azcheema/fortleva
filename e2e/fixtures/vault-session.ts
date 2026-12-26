@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "./test";
 
 import type { E2ESeed } from "./tenant";
 

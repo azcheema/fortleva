@@ -224,6 +224,26 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // A spec's page can be used when it has loaded: its `test` waits until
+    // React has it (e2e/fixtures/test.ts), which Playwright's own does not.
+    files: ["e2e/**"],
+    ignores: ["e2e/fixtures/test.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test", "default"],
+              message: "Import `test` from ./fixtures/test: its pages wait until React has them. What is done before that is lost, now and then.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;

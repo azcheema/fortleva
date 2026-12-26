@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { auditPage } from "./audit";
 import { VIEWPORTS } from "./fixtures/stops";
-import { pageHears } from "./fixtures/keys";
 import { STORAGE_STATE, readyInvoicing, requireSeed, resetInvoiceDetails, setInvoiceSeries, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -358,7 +357,6 @@ test.describe.serial("issuing an invoice", () => {
     const paid = first + 2;
     // The copy, not marked as paid, credited with a copy of its own.
     await page.goto(secondCopyUrl);
-    await pageHears(page);
     await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
     await page.getByTestId("credit-open").click();
     const credit = page.getByTestId("credit-dialog");
@@ -402,7 +400,6 @@ test.describe.serial("issuing an invoice", () => {
     await expect(free).toHaveCount(0);
     // Back on the newest copy, as it said: nothing stands behind it now, and the day it starts from is today's.
     await page.goto(thirdCopyUrl);
-    await pageHears(page);
     await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
     await expect(waits).toHaveCount(0);
     await page.getByTestId("paid-open").click();

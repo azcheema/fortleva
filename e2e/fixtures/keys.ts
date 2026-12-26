@@ -82,25 +82,6 @@ export async function pressUntil(
 }
 
 /**
- * Wait until the page's script is running: the `?` overlay opens, and is
- * closed again. `goto` and `reload` return at the load event and the script
- * starts a moment after it (some 60 ms on CI, run 51792833888): a key, a
- * click or a change that comes in between is lost, and nothing says so.
- *
- * Where the key itself opens something, `pressUntil` on that says more, and
- * a key the PAGE registers (`useScopeKeys`: the backlog's `J`, the board's
- * `C`) needs it: `?` is the shell's, and React may reach the page beneath a
- * moment later. For a member's pages in English: the portal has no `?`, and
- * in Swedish the overlay has another name.
- */
-export async function pageHears(page: Page): Promise<void> {
-  const overlay = page.getByRole("dialog", { name: /shortcut/i });
-  await pressUntil(page, "?", overlay);
-  await page.keyboard.press("Escape");
-  await expect(overlay).toHaveCount(0);
-}
-
-/**
  * A day typed into the open date control, as a person types it. Which part
  * stands first is the COMPUTER's region, whatever the page's language: the
  * month on CI, the year on a Swedish machine. So a wrong guess is typed over.
@@ -151,7 +132,6 @@ export async function createOwnTask(
   const title = `${prefix} ${Date.now()}`;
   created.push(title);
   await page.goto(`/projects/${seed.projectKey}/backlog`);
-  await pageHears(page);
   // The backlog's create row: at rest a button, then a field (work.spec).
   await page.locator("#new-task").getByRole("button").click();
   const createInput = page.locator("#new-task input");
@@ -190,7 +170,6 @@ export async function deleteOwnTasks(page: Page, seed: E2ESeed, titles: readonly
     await page.goto(`/projects/${seed.projectKey}/backlog?archived=1`);
     const row = page.locator('[data-slot="table-row"]', { hasText: title });
     if ((await row.count()) === 0) continue;
-    await pageHears(page);
     await row.first().getByRole("button", { name: /Actions for/ }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("button", { name: "Yes" }).click();

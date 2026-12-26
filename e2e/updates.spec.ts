@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "./fixtures/test";
 
 import { CONTACT_STORAGE_STATE, STORAGE_STATE, requireSeed, resetUpdateSchedule } from "./fixtures/tenant";
 import { SLOW } from "./fixtures/keys";

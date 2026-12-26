@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { picker, rail } from "./fixtures/keys";
 import { importWorkspace, repeatDue, requireSeed, runRepeats, type E2ESeed } from "./fixtures/tenant";

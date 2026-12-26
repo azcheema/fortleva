@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type Request } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
 import { SLOW, createOwnTask, deleteOwnTasks, openOwnTaskPeek, shareOpenTask } from "./fixtures/keys";

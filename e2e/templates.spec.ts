@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { SLOW } from "./fixtures/keys";
 import { clearTemplates, requireSeed, templateSource, type E2ESeed } from "./fixtures/tenant";

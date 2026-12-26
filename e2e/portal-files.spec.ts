@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { CONTACT_STORAGE_STATE, requireSeed } from "./fixtures/tenant";
 

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { CONTACT_STORAGE_STATE, clearLoginAsks, clearPortalSubmissions, requireSeed } from "./fixtures/tenant";
 import { signInVaultOwner } from "./fixtures/vault-session";

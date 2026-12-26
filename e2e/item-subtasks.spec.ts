@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { SLOW, createOwnTask, deleteOwnTasks, picker, rail } from "./fixtures/keys";
 import { readItemVisibility, requireSeed, type E2ESeed } from "./fixtures/tenant";

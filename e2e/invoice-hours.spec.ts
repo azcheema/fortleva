@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { acknowledgeNoticeIfShown } from "./fixtures/timer";
 import { STORAGE_STATE, plantHours, requireSeed, type E2ESeed } from "./fixtures/tenant";

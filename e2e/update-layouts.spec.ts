@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
-import { SLOW, pageHears } from "./fixtures/keys";
+import { SLOW } from "./fixtures/keys";
 import { STORAGE_STATE, requireSeed, resetUpdateLayouts } from "./fixtures/tenant";
 
 /**
@@ -52,7 +52,6 @@ test.describe("update layouts", () => {
   test("a layout made the default lays out the next new update: its headings, its order, its numbers", async ({ page }) => {
     const name = `Weekly check-in ${Date.now()}`;
     await page.goto("/settings/updates");
-    await pageHears(page);
     await expect(page.getByRole("heading", { name: "Progress updates", level: 1 })).toBeVisible();
     await page.getByTestId("new-layout").click();
     const dialog = page.getByRole("dialog", { name: "New layout" });
@@ -98,9 +97,7 @@ test.describe("update layouts", () => {
       .toBe(1);
 
     // Only passed through, the list goes on saying which layout it is — it fell
-    // back to its first choice, a default the workspace does not have. The
-    // page was loaded again just now: a Tab it did not hear would prove nothing.
-    await pageHears(page);
+    // back to its first choice, a default the workspace does not have.
     const chosen = page.getByTestId("default-layout");
     await chosen.focus();
     await chosen.press("Tab");
