@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { HIDE_FROM } from "@/components/ui/table-rungs";
 import { withTenant } from "@/db";
 import { rolesStillGiven } from "@/members/invites";
 import { requireTenantContext } from "@/members/tenant-context";
@@ -370,6 +371,7 @@ export default async function MembersPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("columns.email")}</TableHead>
+                    <TableHead priority="lower">{t("columns.roles")}</TableHead>
                     <TableHead>{t("columns.status")}</TableHead>
                     <TableHead priority="low">{t("pending.expires")}</TableHead>
                     <TableHead pinned className="w-0 text-right">
@@ -388,7 +390,13 @@ export default async function MembersPage() {
                           />
                           <span className="min-w-0">
                             <span className="block truncate">{i.email}</span>
-                            {i.as ? <span className="block truncate text-xs text-muted-foreground">{i.as}</span> : null}
+                            {/* Its own column (`lower`) says it where there is
+                                room: a row is one line tall (UI.md §10.12). */}
+                            {i.as ? (
+                              <span className={cn("block truncate text-xs text-muted-foreground", HIDE_FROM.lower)} title={i.as}>
+                                {i.as}
+                              </span>
+                            ) : null}
                             {i.dead ? <UndeliverableNote slot="invite-dead" text={t("pending.dead")} /> : null}
                             {/* The invitation itself never arrived (C71 (d)):
                                 revoke it and invite the right address. */}
@@ -397,6 +405,9 @@ export default async function MembersPage() {
                             ) : null}
                           </span>
                         </span>
+                      </TableCell>
+                      <TableCell priority="lower" className="max-w-64 truncate text-muted-foreground" title={i.as ?? undefined}>
+                        {i.as ?? t("roles.none")}
                       </TableCell>
                       <TableCell>
                         <StatusBadge domain="inviteStatus" value="PENDING" />
