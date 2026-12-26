@@ -271,12 +271,13 @@ describe("the live widget", () => {
     const { live, reports } = await readPortalHours(principal(carol), pOn, CLOCK);
     expect(live).not.toBeNull();
     expect(live!.mode).toBe("HOURS");
-    expect(live!.currency).toBe("SEK");
     // August: 3 h + 1 h billable, 30 min not; July: 2 h.
-    expect(live!.thisMonth).toEqual({ month: "2026-08", seconds: 4.5 * 3600, billableSeconds: 4 * 3600, amount: null });
-    expect(live!.toDate).toEqual({ seconds: 6.5 * 3600, billableSeconds: 6 * 3600, amount: null });
+    expect(live!.thisMonth).toEqual({ month: "2026-08", seconds: 4.5 * 3600, billableSeconds: 4 * 3600, amount: null, currency: null });
+    expect(live!.toDate).toEqual({ seconds: 6.5 * 3600, billableSeconds: 6 * 3600, amount: null, currency: null });
+    // Hours alone are shared: no figure is missing, so nothing says one is.
+    expect(live!.amountsWithheld).toBe(false);
     expect(live!.months.map((m) => m.month)).toEqual(["2026-08", "2026-07"]);
-    expect(live!.months[1]).toEqual({ month: "2026-07", seconds: 2 * 3600, billableSeconds: 2 * 3600, amount: null });
+    expect(live!.months[1]).toEqual({ month: "2026-07", seconds: 2 * 3600, billableSeconds: 2 * 3600, amount: null, currency: null });
     expect(live!.budgetSeconds).toBeNull();
     expect(live!.budgetAmount).toBeNull();
     expect(live!.truncated).toBe(false);
@@ -286,14 +287,14 @@ describe("the live widget", () => {
     // The contract, pinned: a key added to any of these shapes is a
     // decision a reviewer meets here.
     expect(Object.keys(live!).sort()).toEqual(
-      ["budgetAmount", "budgetSeconds", "currency", "mode", "months", "thisMonth", "toDate", "truncated"],
+      ["amountsWithheld", "budgetAmount", "budgetCurrency", "budgetSeconds", "mode", "months", "thisMonth", "toDate", "truncated"],
     );
-    expect(Object.keys(live!.thisMonth).sort()).toEqual(["amount", "billableSeconds", "month", "seconds"]);
+    expect(Object.keys(live!.thisMonth).sort()).toEqual(["amount", "billableSeconds", "currency", "month", "seconds"]);
   });
 
   it("reads 'this month' off the reader's clock, and answers zeros for a month nobody logged", async () => {
     const { live } = await readPortalHours(principal(carol), pOn, { now: new Date("2026-09-03T12:00:00Z"), timeZone: "UTC" });
-    expect(live!.thisMonth).toEqual({ month: "2026-09", seconds: 0, billableSeconds: 0, amount: null });
+    expect(live!.thisMonth).toEqual({ month: "2026-09", seconds: 0, billableSeconds: 0, amount: null, currency: null });
     // The zone moves the month at the boundary: 23:30 UTC on 31 July is
     // already August in Stockholm.
     const stockholm = await readPortalHours(principal(carol), pOn, { now: new Date("2026-07-31T23:30:00Z"), timeZone: "Europe/Stockholm" });
@@ -316,27 +317,28 @@ describe("the live widget", () => {
     ({ live } = await readPortalHours(principal(carol), pOn, CLOCK));
     expect(live!.mode).toBe("BILLABLE_AMOUNT");
     // 4 billable hours × 1000 SEK this month; 6 to date; 2 in July.
-    expect(live!.thisMonth.amount).toBe("4000.00");
-    expect(live!.toDate.amount).toBe("6000.00");
-    expect(live!.months.find((m) => m.month === "2026-07")?.amount).toBe("2000.00");
+    expect(live!.thisMonth).toMatchObject({ amount: "4000.00", currency: "SEK" });
+    expect(live!.toDate).toMatchObject({ amount: "6000.00", currency: "SEK" });
+    expect(live!.months.find((m) => m.month === "2026-07")).toMatchObject({ amount: "2000.00", currency: "SEK" });
+    expect(live!.amountsWithheld).toBe(false);
     expect(live!.budgetSeconds).toBe(40 * 3600);
-    expect(live!.budgetAmount).toBeNull(); // an HOURS budget has no money figure
+    expect([live!.budgetAmount, live!.budgetCurrency]).toEqual([null, null]); // an HOURS budget has no money figure
 
     // A MONEY budget replaces it (one ACTIVE per project): the money
     // figure is shared, the hours figure is gone with the budget.
     const moneyBudget = await createBudget(owner, { projectId: pOn, kind: "MONEY", amount: "50000", currency: "SEK" });
     ({ live } = await readPortalHours(principal(carol), pOn, CLOCK));
     expect(live!.budgetSeconds).toBeNull();
-    expect(live!.budgetAmount).toBe("50000.00");
+    expect([live!.budgetAmount, live!.budgetCurrency]).toEqual(["50000.00", "SEK"]);
 
     // Back to HOURS: the money budget is nulled AT THE DATABASE, the
     // amounts with it — and the projection says so without an if of
     // its own being the only thing in the way.
     await setHoursSharingMode(owner, pOn, "HOURS");
     ({ live } = await readPortalHours(principal(carol), pOn, CLOCK));
-    expect(live!.budgetAmount).toBeNull();
-    expect(live!.thisMonth.amount).toBeNull();
-    expect(live!.toDate.amount).toBeNull();
+    expect([live!.budgetAmount, live!.budgetCurrency]).toEqual([null, null]);
+    expect([live!.thisMonth.amount, live!.thisMonth.currency]).toEqual([null, null]);
+    expect([live!.toDate.amount, live!.toDate.currency]).toEqual([null, null]);
     await archiveBudget(owner, moneyBudget.id);
     void hoursBudget;
   });

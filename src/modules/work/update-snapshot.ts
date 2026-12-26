@@ -23,8 +23,17 @@ export type MetricsWindow = { readonly from: Date; readonly to: Date };
 export type HoursFigure = {
   readonly seconds: number;
   readonly billableSeconds: number;
-  /** Σ billable hours × the bill-rate snapshot, 2 dp — BILLABLE_AMOUNT only. */
+  /**
+   * Σ billable hours × the bill-rate snapshot, 2 dp — BILLABLE_AMOUNT only,
+   * and null too when the hours are priced in more than one currency.
+   */
   readonly amount: string | null;
+  /**
+   * What `amount` is in: the currency the hours were PRICED in (slice 141).
+   * Absent on a post frozen before that, whose amounts read as the block's
+   * own `currency`.
+   */
+  readonly currency?: string | null;
 };
 
 export type PortalSnapshot = {
@@ -51,6 +60,7 @@ export type PortalSnapshot = {
     readonly toDate: HoursFigure;
     readonly budgetSeconds: number | null;
     readonly budgetAmount: string | null;
+    /** The money budget's currency, or the project's when there is no such budget. */
     readonly currency: string | null;
   };
 };
@@ -127,13 +137,15 @@ export type HoursAccess = {
  * and the Money page all refuse an Employee these numbers, and a frozen
  * post must never widen what a member could read live (AUTHZ.md §3.1).
  * Without `time:view_team` the block is gone; without `budget:view` the
- * budget figures are null; without `rate:view_bill` every amount is.
+ * budget figures are null; without `rate:view_bill` every amount is, and
+ * what it was in with it (the block's own currency too): a currency beside
+ * no amount says there is a price.
  */
 export function redactHoursFor(snapshot: PortalSnapshot, access: HoursAccess): PortalSnapshot {
   if (!snapshot.hours) return snapshot;
   if (!access.team) return withoutHours(snapshot);
   const h = snapshot.hours;
-  const figure = (f: HoursFigure): HoursFigure => (access.bill ? f : { ...f, amount: null });
+  const figure = (f: HoursFigure): HoursFigure => (access.bill ? f : { ...f, amount: null, currency: null });
   return {
     ...snapshot,
     hours: {
@@ -142,6 +154,7 @@ export function redactHoursFor(snapshot: PortalSnapshot, access: HoursAccess): P
       toDate: figure(h.toDate),
       budgetSeconds: access.budget ? h.budgetSeconds : null,
       budgetAmount: access.budget && access.bill ? h.budgetAmount : null,
+      currency: access.bill ? h.currency : null,
     },
   };
 }
@@ -185,6 +198,13 @@ export type InternalSnapshot = {
     /** MONEY budgets, and only when the publisher could see bill amounts. */
     readonly usedAmount: string | null;
     readonly usedPercent: number;
+    /**
+     * MONEY budgets: billable seconds priced in another currency than the
+     * budget's, which the amount and the percentage leave out (`BudgetBurn`).
+     * Absent on a post frozen before slice 141, whose figures counted them as
+     * if they were in the budget's.
+     */
+    readonly otherCurrencySeconds?: number;
   } | null;
 };
 

@@ -10,12 +10,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
 import { localDateString } from "@/lib/duration";
-import { formatDurationSeconds, formatMoney } from "@/lib/format";
+import { formatAmounts, formatDurationSeconds, formatMoney } from "@/lib/format";
 import { isIsoDate, monthContaining } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
-import { getProjectBudget, projectRollup, type RollupLine } from "@/modules/time";
+import { getProjectBudget, projectRollup, type Amounts, type RollupLine } from "@/modules/time";
 import { readPreferences } from "@/preferences/service";
 
+import { CurrencyNotice } from "../currency-notice";
 import { loadProject } from "../data";
 import { BudgetCard } from "./budget-card";
 
@@ -24,7 +25,9 @@ import { BudgetCard } from "./budget-card";
  * the totals strip (logged / billable / value / estimate), the budget
  * burn, and the flat rollups — by member (× ISO week), by task/epic, by
  * agreement, by work type. time:view_team + scope; money columns only
- * with rate:view_bill; cost never here (the finance page is separate).
+ * with rate:view_bill, one amount per currency the hours were priced in
+ * (never the project's by assumption — slice 141); cost never here (the
+ * finance page is separate).
  * Reports (D3) live in the sub-view.
  */
 export default async function ProjectTimePage({
@@ -84,8 +87,10 @@ export default async function ProjectTimePage({
   }
 
   const fmt = (seconds: number) => formatDurationSeconds(locale, seconds, prefs.durationStyle);
-  const money = (amount: string | null) =>
-    amount !== null && rollup.currency ? formatMoney(locale, Number(amount), rollup.currency) : null;
+  const worth = (amounts: Amounts | null) => formatAmounts(locale, amounts ?? [], rollup.billingCurrency);
+  // A money budget is in the currency it was SET in, whatever the project is billed in today.
+  const budgetMoney = (amount: string | null) =>
+    amount !== null && budget?.budget.currency ? formatMoney(locale, Number(amount), budget.budget.currency) : null;
   const weeks = [...new Set(rollup.byMember.flatMap((m) => Object.keys(m.weeks)))].sort();
   const prevMonth = monthContaining(shiftMonth(range.from, -1));
   const nextMonth = monthContaining(shiftMonth(range.from, 1));
@@ -105,7 +110,7 @@ export default async function ProjectTimePage({
                 <TableHead>{labelHeader}</TableHead>
                 <TableHead className="w-[10ch] text-right">{t("columns.hours")}</TableHead>
                 <TableHead priority="medium" className="w-[10ch] text-right">{t("columns.billable")}</TableHead>
-                {rollup.totals.amount !== null ? <TableHead priority="low" className="w-[14ch] text-right">{t("columns.value")}</TableHead> : null}
+                {rollup.totals.amounts !== null ? <TableHead priority="low" className="w-[14ch] text-right">{t("columns.value")}</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -114,8 +119,9 @@ export default async function ProjectTimePage({
                   <TableCell>{l.label || t("unassigned")}</TableCell>
                   <TableCell className="num text-right">{fmt(l.seconds)}</TableCell>
                   <TableCell priority="medium" className="num text-right text-muted-foreground">{fmt(l.billableSeconds)}</TableCell>
-                  {rollup.totals.amount !== null ? (
-                    <TableCell priority="low" className="num text-right text-muted-foreground">{money(l.amount) ?? "—"}</TableCell>
+                  {rollup.totals.amounts !== null ? (
+                    // `whitespace-normal`: two currencies take a line each instead of widening the column.
+                    <TableCell priority="low" className="num text-right whitespace-normal text-muted-foreground">{worth(l.amounts)}</TableCell>
                   ) : null}
                 </TableRow>
               ))}
@@ -152,7 +158,7 @@ export default async function ProjectTimePage({
             </Link>
           </Button>
           {/* The finance sub-view (UI.md §3.1): value for rate:view_bill holders — exactly when amounts are non-null here. */}
-          {rollup.totals.amount !== null ? (
+          {rollup.totals.amounts !== null ? (
             <Button asChild variant="outline" size="sm" data-testid="time-money-link">
               <Link href={`/projects/${project.key}/money?from=${range.from}&to=${range.to}`}>
                 <CoinsIcon aria-hidden="true" />
@@ -175,13 +181,19 @@ export default async function ProjectTimePage({
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <MetricTile label={t("tiles.logged")} value={fmt(rollup.totals.seconds)} />
         <MetricTile label={t("tiles.billable")} value={fmt(rollup.totals.billableSeconds)} />
-        {rollup.totals.amount !== null ? (
-          <MetricTile label={t("tiles.value")} value={money(rollup.totals.amount) ?? "—"} />
+        {rollup.totals.amounts !== null ? (
+          <MetricTile label={t("tiles.value")} value={worth(rollup.totals.amounts)} />
         ) : (
           <MetricTile label={t("tiles.nonBillable")} value={fmt(rollup.totals.seconds - rollup.totals.billableSeconds)} />
         )}
         <MetricTile label={t("tiles.estimateRemaining")} value={remaining !== null ? fmt(remaining) : "—"} />
       </div>
+
+      <CurrencyNotice
+        amounts={rollup.totals.amounts}
+        billingCurrency={rollup.billingCurrency}
+        clientSeesAmounts={project.hoursSharingMode === "BILLABLE_AMOUNT"}
+      />
 
       {budget ? (
         <SectionCard
@@ -195,18 +207,29 @@ export default async function ProjectTimePage({
               used:
                 budget.budget.kind === "HOURS"
                   ? fmt(budget.burn.seconds)
-                  : (money(budget.burn.amount) ?? "—"),
+                  : (budgetMoney(budget.burn.amount) ?? "—"),
               total:
                 budget.budget.kind === "HOURS"
                   ? fmt(Number(budget.budget.amount) * 3600)
-                  : (money(budget.budget.amount) ?? budget.budget.amount),
+                  : (budgetMoney(budget.budget.amount) ?? budget.budget.amount),
               percent: String(budget.burn.percent),
             })}
           />
+          {budget.burn.otherCurrencySeconds > 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="budget-other-currency">
+              {t("budget.otherCurrency", { hours: fmt(budget.burn.otherCurrencySeconds) })}
+            </p>
+          ) : null}
         </SectionCard>
       ) : null}
       {canManageBudget ? (
-        <BudgetCard projectId={project.id} projectKey={project.key} budget={budget?.budget ?? null} currency={rollup.currency} />
+        <BudgetCard
+          projectId={project.id}
+          projectKey={project.key}
+          budget={budget?.budget ?? null}
+          // The budget being edited says its own currency (an hours budget has none); a new one is set in the project's.
+          currency={budget ? budget.budget.currency : rollup.billingCurrency}
+        />
       ) : null}
 
       <SectionCard title={t("byMember.title")} contentClassName="p-0">
@@ -224,7 +247,7 @@ export default async function ProjectTimePage({
                     </TableHead>
                   ))}
                   <TableHead className="w-[10ch] text-right">{t("columns.hours")}</TableHead>
-                  {rollup.totals.amount !== null ? <TableHead priority="medium" className="w-[14ch] text-right">{t("columns.value")}</TableHead> : null}
+                  {rollup.totals.amounts !== null ? <TableHead priority="medium" className="w-[14ch] text-right">{t("columns.value")}</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -237,8 +260,8 @@ export default async function ProjectTimePage({
                       </TableCell>
                     ))}
                     <TableCell className="num text-right font-semibold">{fmt(m.seconds)}</TableCell>
-                    {rollup.totals.amount !== null ? (
-                      <TableCell priority="medium" className="num text-right text-muted-foreground">{money(m.amount) ?? "—"}</TableCell>
+                    {rollup.totals.amounts !== null ? (
+                      <TableCell priority="medium" className="num text-right whitespace-normal text-muted-foreground">{worth(m.amounts)}</TableCell>
                     ) : null}
                   </TableRow>
                 ))}

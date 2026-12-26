@@ -13,7 +13,9 @@ import {
   getNoticeStatus,
   projectMoney,
   resetTimeDefaultsMemo,
+  type Amounts,
 } from "./index";
+import { mergeAmounts } from "./amounts";
 
 /**
  * The project money page's service against the real database and the
@@ -60,6 +62,7 @@ const VALUE = 3 * BILL; // 3600.00 — billable hours only
 const COST = 3 * COST_OWNER; // 1837.02 — the owner's 3 h (billable AND non-billable); the manager's hour is uncosted
 const MARGIN = VALUE - COST; // 1762.98
 const MARGIN_PCT = Math.round((MARGIN / VALUE) * 1000) / 10; // 49.0
+const sek = (n: number) => [{ currency: "SEK", amount: n.toFixed(2) }];
 
 beforeAll(async () => {
   resetTimeDefaultsMemo();
@@ -119,10 +122,10 @@ afterAll(async () => {
 describe("project money — the ladder: value (rate:view_bill) → cost + margin (rate:view_cost ✦, audited)", () => {
   it("value reconciles with the hand calculation for a manager; cost is never offered or computed without rate:view_cost", async () => {
     const m = await projectMoney(managerCtx(), project, AUGUST);
-    expect(m.currency).toBe("SEK");
+    expect([m.currency, m.billingCurrency]).toEqual(["SEK", "SEK"]);
     expect(m.totals.seconds).toBe(4 * 3600);
     expect(m.totals.billableSeconds).toBe(3 * 3600);
-    expect(m.totals.value).toBe(VALUE.toFixed(2));
+    expect(m.totals.value).toEqual(sek(VALUE));
     expect(m.totals.effectiveRate).toBe(BILL.toFixed(2));
     expect(m.canRevealCost).toBe(false);
     expect(m.costRevealed).toBe(false);
@@ -132,10 +135,10 @@ describe("project money — the ladder: value (rate:view_bill) → cost + margin
     // Per member: the owner's 2 h billable + 1 h non-billable, the manager's 1 h.
     const owner = m.byMember.find((l) => l.key === f.seats.owner.memberId)!;
     const manager = m.byMember.find((l) => l.key === f.seats.manager.memberId)!;
-    expect([owner.seconds, owner.billableSeconds, owner.value]).toEqual([3 * 3600, 2 * 3600, (2 * BILL).toFixed(2)]);
-    expect([manager.seconds, manager.billableSeconds, manager.value]).toEqual([3600, 3600, BILL.toFixed(2)]);
-    expect(m.byItem.find((l) => l.label === "ACME-1 Build the thing")?.value).toBe((2 * BILL).toFixed(2));
-    expect(m.byItem.find((l) => l.key === "__project")?.value).toBe(BILL.toFixed(2));
+    expect([owner.seconds, owner.billableSeconds, owner.value]).toEqual([3 * 3600, 2 * 3600, sek(2 * BILL)]);
+    expect([manager.seconds, manager.billableSeconds, manager.value]).toEqual([3600, 3600, sek(BILL)]);
+    expect(m.byItem.find((l) => l.label === "ACME-1 Build the thing")?.value).toEqual(sek(2 * BILL));
+    expect(m.byItem.find((l) => l.key === "__project")?.value).toEqual(sek(BILL));
     // Asking for the ✦ half without the permission is ignored — nothing leaks, nothing errors, nothing is audited.
     const asked = await projectMoney(managerCtx(), project, AUGUST, { revealCost: true });
     expect(asked.costRevealed).toBe(false);
@@ -166,7 +169,7 @@ describe("project money — the ladder: value (rate:view_bill) → cost + margin
     const m = await projectMoney(ownerCtx(), project, AUGUST, { revealCost: true });
     expect(m.costRevealed).toBe(true);
     expect(m.currencyMismatch).toBe(false);
-    expect(m.totals.value).toBe(VALUE.toFixed(2));
+    expect(m.totals.value).toEqual(sek(VALUE));
     expect(m.totals.cost).toBe(COST.toFixed(2));
     expect(m.totals.margin).toBe(MARGIN.toFixed(2));
     expect(m.totals.marginPercent).toBe(MARGIN_PCT);
@@ -181,8 +184,8 @@ describe("project money — the ladder: value (rate:view_bill) → cost + margin
     expect(manager.margin).toBe(BILL.toFixed(2));
     expect(manager.marginPercent).toBe(100);
     // Σ lines == totals on every axis (the rollup-equality property, in money).
-    const sum = (lines: { value: string; cost: string | null }[]) => ({
-      value: lines.reduce((s, l) => s + Number(l.value), 0).toFixed(2),
+    const sum = (lines: { value: Amounts; cost: string | null }[]) => ({
+      value: mergeAmounts(lines.map((l) => l.value)),
       cost: lines.reduce((s, l) => s + Number(l.cost ?? 0), 0).toFixed(2),
     });
     for (const axis of [m.byMember, m.byEpic, m.byItem, m.byAgreement]) {
@@ -198,13 +201,13 @@ describe("project money — the ladder: value (rate:view_bill) → cost + margin
     const stale = { tenantId: f.tenantId, actor: { memberId: f.seats.owner.memberId, mfa: { enrolled: true, verifiedAt: hoursAgo(2) } } };
     expect(await authzReason(projectMoney(stale, project, AUGUST, { revealCost: true }))).toBe("MFA_REQUIRED");
     const bill = await projectMoney(stale, project, AUGUST);
-    expect(bill.totals.value).toBe(VALUE.toFixed(2));
+    expect(bill.totals.value).toEqual(sek(VALUE));
     expect(bill.canRevealCost).toBe(true);
     expect(bill.costRevealed).toBe(false);
     expect(await f.audits("rate_card.cost_revealed")).toHaveLength(1);
   });
 
-  it("a COST card in another currency than the project withholds cost and margin instead of summing two currencies", async () => {
+  it("a COST card in another currency than the hours withholds cost and margin instead of summing two currencies", async () => {
     await createRateCard(ownerCtx(), {
       kind: "COST",
       scope: "MEMBER",
@@ -219,7 +222,7 @@ describe("project money — the ladder: value (rate:view_bill) → cost + margin
     const m = await projectMoney(ownerCtx(), project, JULY, { revealCost: true });
     expect(m.costRevealed).toBe(true);
     expect(m.currencyMismatch).toBe(true);
-    expect(m.totals.value).toBe(BILL.toFixed(2));
+    expect(m.totals.value).toEqual(sek(BILL));
     expect(m.totals.cost).toBeNull();
     expect(m.totals.margin).toBeNull();
     expect(m.byMember.every((l) => l.cost === null && l.margin === null)).toBe(true);

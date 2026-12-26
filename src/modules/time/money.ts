@@ -4,7 +4,8 @@ import { requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
 import { readPreferences } from "@/preferences/service";
 
-import { billAmountOf, money, principalOf, type TimeCtx } from "./ctx";
+import { money, sumByCurrency, toAmounts, type Amounts } from "./amounts";
+import { principalOf, type TimeCtx } from "./ctx";
 import { PROJECT_MONEY_CODES } from "./money-codes";
 import { revealCostRates } from "./rates";
 import { loadProjectEntries, type EntryRow, type Range } from "./rollup";
@@ -40,9 +41,12 @@ async function revealCostRatesChunked(ctx: TimeCtx, cardIds: readonly string[]):
  * Cost counts EVERY hour (non-billable time costs money too); value
  * counts billable hours only. Entries with no COST card behind them are
  * counted in `uncostedSeconds` so an understated cost is never silent.
- * A COST card in a currency other than the project's withholds cost and
- * margin (the flag explains why) — two currencies never sum; there is no
- * FX in time money (plan §3.3).
+ * TWO CURRENCIES NEVER SUM; there is no FX in time money (plan §3.3).
+ * An hour is worth what it was priced at IN THE CURRENCY IT WAS PRICED IN
+ * (`amounts.ts`), whatever the project is billed in, so a value is one
+ * amount per currency; and cost and margin, which need one, are withheld
+ * unless every priced hour AND every COST card behind these hours is in a
+ * single currency (the flag explains why).
  */
 
 export type MoneyLine = {
@@ -50,9 +54,9 @@ export type MoneyLine = {
   label: string;
   seconds: number;
   billableSeconds: number;
-  /** Σ billable seconds / 3600 × billRate snapshot, 2 dp. */
-  value: string;
-  /** Σ seconds / 3600 × the member's COST card amount, 2 dp; null unless revealed. */
+  /** Σ billable seconds / 3600 × billRate snapshot, 2 dp, per currency; empty when nothing is priced. */
+  value: Amounts;
+  /** Σ seconds / 3600 × the member's COST card amount, 2 dp, in `ProjectMoney.currency`; null unless revealed. */
   cost: string | null;
   /** value − cost, 2 dp; null unless revealed. */
   margin: string | null;
@@ -63,20 +67,26 @@ export type MoneyLine = {
 };
 
 export type MoneyTotals = Omit<MoneyLine, "key" | "label"> & {
-  /** value / billable hours, 2 dp; null when nothing billable was logged. */
+  /** value / billable hours, 2 dp, in `ProjectMoney.currency`; null when nothing billable was logged or the value is in several currencies. */
   effectiveRate: string | null;
 };
 
 export type ProjectMoney = {
   projectId: string;
   range: Range;
-  /** Project.billingCurrency, else the currency the entries carry. */
+  /** What the project is billed in — which need not be what its hours are priced in. */
+  billingCurrency: string | null;
+  /**
+   * The ONE currency of cost, margin and the effective rate, and of a zero:
+   * what the hours (and the revealed COST cards) are in, or the project's
+   * when nothing is priced. Null when the hours are priced in several.
+   */
   currency: string | null;
   /** The actor holds rate:view_cost AND the tenant's cost layer is on — the UI may offer the reveal. */
   canRevealCost: boolean;
   /** The reveal was requested and the ✦ gate passed — cost/margin are filled. */
   costRevealed: boolean;
-  /** A revealed COST card is in another currency than the project — cost and margin withheld. */
+  /** The priced hours and the revealed COST cards are in more than one currency between them — cost and margin withheld. */
   currencyMismatch: boolean;
   totals: MoneyTotals;
   byMember: MoneyLine[];
@@ -90,15 +100,17 @@ const hours = (seconds: number): number => seconds / 3600;
 type CostTable = Readonly<Record<string, string>> | null;
 
 function sumLine(rows: EntryRow[], costOf: CostTable): Omit<MoneyLine, "key" | "label"> {
+  const worth = sumByCurrency(rows);
+  // The unrounded value, for the margin: `costOf` is only handed in when
+  // there is one currency at most, so this is never a sum of two.
+  const value = [...worth.values()][0] ?? 0;
   let seconds = 0;
   let billableSeconds = 0;
-  let value = 0;
   let cost = 0;
   let uncosted = 0;
   for (const r of rows) {
     seconds += r.durationSeconds;
     if (r.billable) billableSeconds += r.durationSeconds;
-    value += billAmountOf(r);
     if (costOf) {
       const rate = r.costRateCardId ? costOf[r.costRateCardId] : undefined;
       if (rate !== undefined) cost += hours(r.durationSeconds) * Number(rate);
@@ -109,13 +121,20 @@ function sumLine(rows: EntryRow[], costOf: CostTable): Omit<MoneyLine, "key" | "
   return {
     seconds,
     billableSeconds,
-    value: money(value),
+    value: toAmounts(worth),
     cost: costOf ? money(cost) : null,
     margin: margin === null ? null : money(margin),
     marginPercent: margin !== null && value > 0 ? Math.round((margin / value) * 1000) / 10 : null,
     uncostedSeconds: costOf ? uncosted : 0,
   };
 }
+
+/** Biggest first — by value while there is one currency to compare in, else by hours. */
+const biggestFirst =
+  (comparable: boolean) =>
+  (a: { line: MoneyLine }, b: { line: MoneyLine }): number =>
+    (comparable ? Number(b.line.value[0]?.amount ?? 0) - Number(a.line.value[0]?.amount ?? 0) : 0) ||
+    b.line.seconds - a.line.seconds;
 
 function groupLines(
   rows: EntryRow[],
@@ -124,6 +143,7 @@ function groupLines(
   costOf: CostTable,
   fallbackKey: string,
 ): { line: MoneyLine; rows: EntryRow[] }[] {
+  const comparable = sumByCurrency(rows).size <= 1;
   const buckets = new Map<string, { label: string; rows: EntryRow[] }>();
   for (const r of rows) {
     const k = keyOf(r);
@@ -134,7 +154,7 @@ function groupLines(
   }
   return [...buckets.entries()]
     .map(([key, b]) => ({ line: { key, label: b.label, ...sumLine(b.rows, costOf) }, rows: b.rows }))
-    .sort((a, b) => Number(b.line.value) - Number(a.line.value) || b.line.seconds - a.line.seconds);
+    .sort(biggestFirst(comparable));
 }
 
 const lineOf = (g: { line: MoneyLine }): MoneyLine => g.line;
@@ -174,8 +194,7 @@ export async function projectMoney(
       });
       for (const c of cards) cardCurrency.set(c.id, c.currency);
     }
-    const currency = project!.billingCurrency ?? rows.find((r) => r.currency)?.currency ?? null;
-    return { currency, canRevealCost, rows, cardIds, cardCurrency };
+    return { billingCurrency: project!.billingCurrency, canRevealCost, rows, cardIds, cardCurrency };
   });
 
   // The ✦ half runs as its own audited transaction (rate:view_cost + fresh factor; ids only in the audit row).
@@ -184,21 +203,26 @@ export async function projectMoney(
   // reveals — each audited — never to an error.
   const costOf: CostTable = opts.revealCost && loaded.canRevealCost ? await revealCostRatesChunked(ctx, loaded.cardIds) : null;
   const costRevealed = costOf !== null;
-  const currencyMismatch =
-    costRevealed && loaded.currency !== null
-      ? Object.keys(costOf).some((id) => (loaded.cardCurrency.get(id) ?? loaded.currency) !== loaded.currency)
-      : false;
-  // Two currencies never sum: on a mismatch the numbers are withheld and the flag says why.
-  const usable: CostTable = currencyMismatch ? null : costOf;
   const rows = loaded.rows;
+  const priced = [...sumByCurrency(rows).keys()];
+  const carded = costRevealed ? Object.keys(costOf).flatMap((id) => loaded.cardCurrency.get(id) ?? []) : [];
+  // Two currencies never sum: on a mismatch the numbers are withheld and the flag says why.
+  const between = new Set([...priced, ...carded]);
+  const currencyMismatch = costRevealed && between.size > 1;
+  const usable: CostTable = currencyMismatch ? null : costOf;
+  const currency = priced.length > 1 ? null : (priced[0] ?? (usable ? carded[0] : undefined) ?? loaded.billingCurrency);
 
   const totals = sumLine(rows, usable);
-  const effectiveRate = totals.billableSeconds > 0 ? money(Number(totals.value) / hours(totals.billableSeconds)) : null;
+  const effectiveRate =
+    totals.billableSeconds > 0 && priced.length <= 1
+      ? money(Number(totals.value[0]?.amount ?? 0) / hours(totals.billableSeconds))
+      : null;
 
   return {
     projectId,
     range,
-    currency: loaded.currency,
+    billingCurrency: loaded.billingCurrency,
+    currency,
     canRevealCost: loaded.canRevealCost,
     costRevealed,
     currencyMismatch,

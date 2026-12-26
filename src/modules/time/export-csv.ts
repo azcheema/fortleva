@@ -84,24 +84,50 @@ const ROLLUP_COLUMNS = ["dimension", "key", "label", "seconds", "hours", "billab
 const AMOUNT_COLUMNS = ["amount", "currency"] as const;
 const COST_COLUMNS = ["cost", "margin", "margin_percent"] as const;
 
-/** The rollup CSV: amount columns with rate:view_bill, cost columns only when the ✦ reveal happened. */
+/**
+ * The rollup CSV: amount columns with rate:view_bill, cost columns only when the ✦ reveal happened.
+ *
+ * ONE CURRENCY PER ROW (slice 141): a line whose hours were priced in two gets
+ * a second row for the second amount, with its hours left empty — so adding up
+ * a column never counts an hour twice, and adding up `amount` per `currency`
+ * is always right.
+ */
 export function rollupCsv(e: RollupExport): string {
   const header = [
     ...ROLLUP_COLUMNS,
     ...(e.includesAmounts ? AMOUNT_COLUMNS : []),
     ...(e.includesCost ? COST_COLUMNS : []),
   ];
-  const rows = e.lines.map((l): CsvCell[] => [
-    l.dimension,
-    l.key,
-    l.label,
-    l.seconds,
-    hours2(l.seconds),
-    l.billableSeconds,
-    hours2(l.billableSeconds),
-    ...(e.includesAmounts ? [l.amount, e.currency] : []),
-    ...(e.includesCost ? [l.cost, l.margin, l.marginPercent] : []),
-  ]);
+  const rows = e.lines.flatMap((l): CsvCell[][] => {
+    const [first, ...more] = l.amounts ?? [];
+    return [
+      [
+        l.dimension,
+        l.key,
+        l.label,
+        l.seconds,
+        hours2(l.seconds),
+        l.billableSeconds,
+        hours2(l.billableSeconds),
+        ...(e.includesAmounts ? [first?.amount ?? "0.00", first?.currency ?? e.currency] : []),
+        ...(e.includesCost ? [l.cost, l.margin, l.marginPercent] : []),
+      ],
+      ...(e.includesAmounts
+        ? more.map((a): CsvCell[] => [
+            l.dimension,
+            l.key,
+            l.label,
+            null,
+            null,
+            null,
+            null,
+            a.amount,
+            a.currency,
+            ...(e.includesCost ? [null, null, null] : []),
+          ])
+        : []),
+    ];
+  });
   return toCsv(header, rows);
 }
 

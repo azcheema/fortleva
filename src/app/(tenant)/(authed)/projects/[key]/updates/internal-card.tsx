@@ -15,17 +15,16 @@ import type { InternalView } from "@/modules/work/updates";
  */
 export function InternalCard({
   internal,
-  currency,
   durationStyle,
 }: {
   internal: InternalView;
-  currency: string | null;
   durationStyle: DurationStyle;
 }) {
   const t = useTranslations("projects.updates.detail");
   const locale = useLocale();
   const hours = (seconds: number) => formatDurationSeconds(locale, seconds, durationStyle);
-  const money = (amount: string, cur: string | null) => (cur ? formatMoney(locale, Number(amount), cur) : amount);
+  // Never a number without what it is in (slice 141).
+  const money = (amount: string, cur: string | null) => (cur ? formatMoney(locale, Number(amount), cur) : "—");
   const empty = internal.byMember === null && internal.cost === null && internal.budget === null;
 
   return (
@@ -57,16 +56,16 @@ export function InternalCard({
               <dl className="grid grid-cols-3 gap-2">
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("costValue")}</dt>
-                  <dd className="num">{money(internal.cost.value, internal.cost.currency ?? currency)}</dd>
+                  <dd className="num">{money(internal.cost.value, internal.cost.currency)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("costCost")}</dt>
-                  <dd className="num">{money(internal.cost.cost, internal.cost.currency ?? currency)}</dd>
+                  <dd className="num">{money(internal.cost.cost, internal.cost.currency)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("costMargin")}</dt>
                   <dd className="num">
-                    {money(internal.cost.margin, internal.cost.currency ?? currency)}
+                    {money(internal.cost.margin, internal.cost.currency)}
                     {internal.cost.marginPercent !== null
                       ? ` (${formatPercent(locale, internal.cost.marginPercent / 100)})`
                       : ""}
@@ -89,15 +88,20 @@ export function InternalCard({
                     internal.budget.kind === "HOURS"
                       ? hours(internal.budget.usedSeconds)
                       : internal.budget.usedAmount
-                        ? money(internal.budget.usedAmount, internal.budget.currency ?? currency)
-                        : hours(internal.budget.usedSeconds),
+                        ? money(internal.budget.usedAmount, internal.budget.currency)
+                        : "—",
                   amount:
                     internal.budget.kind === "HOURS"
                       ? hours(Math.round(Number(internal.budget.amount) * 3600))
-                      : money(internal.budget.amount, internal.budget.currency ?? currency),
+                      : money(internal.budget.amount, internal.budget.currency),
                   percent: formatPercent(locale, internal.budget.usedPercent / 100),
                 })}
               </p>
+              {(internal.budget.otherCurrencySeconds ?? 0) > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("budgetOtherCurrency", { hours: hours(internal.budget.otherCurrencySeconds ?? 0) })}
+                </p>
+              ) : null}
               <p className="text-xs text-muted-foreground">{t("budgetPeriod", { key: internal.budget.periodKey })}</p>
             </div>
           ) : null}

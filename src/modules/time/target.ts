@@ -37,8 +37,6 @@ export type ResolvedTarget = {
   workTypeId: string | null;
   billable: boolean;
   description: string | null;
-  /** Project billing currency (or the tenant default) — the entry's currency when billable. */
-  currency: string;
 };
 
 export async function resolveTarget(
@@ -75,7 +73,6 @@ export async function resolveTarget(
       workTypeId,
       billable: false,
       description,
-      currency: prefs.currencyDefault,
     };
   }
 
@@ -85,7 +82,6 @@ export async function resolveTarget(
     select: {
       clientId: true,
       defaultBillable: true,
-      billingCurrency: true,
       defaultServiceId: true,
       archivedAt: true,
     },
@@ -121,7 +117,6 @@ export async function resolveTarget(
     workTypeId,
     billable,
     description,
-    currency: project!.billingCurrency ?? prefs.currencyDefault,
   };
 }
 

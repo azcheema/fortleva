@@ -6,7 +6,8 @@ import { dateColumn, isoDateOf, secondsBetween } from "@/lib/duration";
 import { fail } from "@/lib/domain-error";
 import { MAX_YEAR, MIN_YEAR, daysBetween, isIsoDate, monthContaining, spanDays } from "@/lib/week";
 
-import { billAmountOf, idsOnly, money, principalOf, type TimeCtx } from "./ctx";
+import { billAmountOf, money, type Amounts } from "./amounts";
+import { idsOnly, principalOf, type TimeCtx } from "./ctx";
 import { projectMoney, type MoneyLine } from "./money";
 import { projectRollup, type Range, type RollupLine } from "./rollup";
 import { settleMemberOnce } from "./settle";
@@ -218,8 +219,8 @@ export type RollupExportLine = {
   label: string;
   seconds: number;
   billableSeconds: number;
-  /** rate:view_bill only. */
-  amount: string | null;
+  /** rate:view_bill only: one amount per currency the hours were priced in. */
+  amounts: Amounts | null;
   /** ✦ only (includesCost). */
   cost: string | null;
   margin: string | null;
@@ -229,6 +230,7 @@ export type RollupExportLine = {
 export type RollupExport = {
   projectId: string;
   range: ExportRange;
+  /** What a line with nothing priced is written in (and, with cost, what the cost is in). */
   currency: string | null;
   includesAmounts: boolean;
   includesCost: boolean;
@@ -251,10 +253,10 @@ export async function exportProjectRollup(
   assertRange(range);
   await withTenant(ctx.tenantId, principalOf(ctx), (tx) => requireAccess(tx, ctx.tenantId, ctx.actor, "time:export"));
   const rollup = await projectRollup(ctx, projectId, range);
-  const includesAmounts = rollup.totals.amount !== null;
+  const includesAmounts = rollup.totals.amounts !== null;
   // projectMoney needs rate:view_bill itself — exactly the holders who see amounts here.
   const cost = opts.includeCost && includesAmounts ? await projectMoney(ctx, projectId, range, { revealCost: true }) : null;
-  // Revealed AND usable: on a COST-card currency mismatch projectMoney withholds every cost figure
+  // Revealed AND usable: with hours or COST cards in several currencies projectMoney withholds every cost figure
   // (two currencies never sum), so the file must not claim cost columns it cannot fill.
   const includesCost = cost?.costRevealed === true && !cost.currencyMismatch;
 
@@ -274,7 +276,7 @@ export async function exportProjectRollup(
       label: l.label,
       seconds: l.seconds,
       billableSeconds: l.billableSeconds,
-      amount: l.amount,
+      amounts: l.amounts,
       cost: c?.cost ?? null,
       margin: c?.margin ?? null,
       marginPercent: c?.marginPercent ?? null,
@@ -292,7 +294,7 @@ export async function exportProjectRollup(
       label: "",
       seconds: rollup.totals.seconds,
       billableSeconds: rollup.totals.billableSeconds,
-      amount: rollup.totals.amount,
+      amounts: rollup.totals.amounts,
       cost: includesCost ? (cost?.totals.cost ?? null) : null,
       margin: includesCost ? (cost?.totals.margin ?? null) : null,
       marginPercent: includesCost ? (cost?.totals.marginPercent ?? null) : null,
@@ -314,7 +316,14 @@ export async function exportProjectRollup(
       }),
     }),
   );
-  return { projectId, range, currency: rollup.currency, includesAmounts, includesCost, lines };
+  return {
+    projectId,
+    range,
+    currency: includesCost ? (cost?.currency ?? null) : rollup.billingCurrency,
+    includesAmounts,
+    includesCost,
+    lines,
+  };
 }
 
 // ── Working-time statement (D1: the ATL §11 journal, per member, per month)

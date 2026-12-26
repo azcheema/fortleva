@@ -4,13 +4,16 @@ import { requireAccess } from "@/entitlements/resolver";
 import { dateColumn, isoDateOf } from "@/lib/duration";
 import { fail } from "@/lib/domain-error";
 
-import { billAmountOf, money, principalOf, sumBillAmount, type TimeCtx } from "./ctx";
+import { amountsOf, type Amounts, type PricedHour } from "./amounts";
+import { principalOf, type TimeCtx } from "./ctx";
 
 /**
  * Rollups (DATA_MODEL.md §6.15; plan §3.3): flat SUMs over time_entry by
  * project / item / epic / client / agreement / work type × member / total
  * × date range. No RollupCache — a few hundred rows per project-month
- * sum instantly. Money: bill amounts are Σ seconds/3600 × bill_rate and
+ * sum instantly. Money: bill amounts are Σ seconds/3600 × bill_rate, one
+ * amount PER CURRENCY the hours were priced in (`amounts.ts`: never the
+ * project's currency by assumption, never two added together), and
  * appear only with rate:view_bill; COST is never summed here — the cost
  * aggregation is SUM(seconds) GROUP BY cost_rate_card_id → rates.ts
  * revealCostRates (✦ + fresh factor), kept out of every CSV by default.
@@ -26,15 +29,16 @@ export type RollupLine = {
   label: string;
   seconds: number;
   billableSeconds: number;
-  /** Only with rate:view_bill; null otherwise. */
-  amount: string | null;
+  /** What the hours are worth, per currency. Only with rate:view_bill; null otherwise. */
+  amounts: Amounts | null;
 };
 
 export type ProjectRollup = {
   projectId: string;
   range: Range;
-  currency: string | null;
-  totals: { seconds: number; billableSeconds: number; amount: string | null; estimateMinutes: number | null };
+  /** What the project is BILLED in — not what these hours are priced in, which each amount says for itself. */
+  billingCurrency: string | null;
+  totals: { seconds: number; billableSeconds: number; amounts: Amounts | null; estimateMinutes: number | null };
   byMember: (RollupLine & { weeks: Record<string, number> })[];
   byItem: (RollupLine & { epicKey: string | null })[];
   byEpic: RollupLine[];
@@ -127,8 +131,6 @@ export async function loadProjectEntries(tx: TenantDb, tenantId: string, project
   });
 }
 
-const amountOf = (rows: EntryRow[]): number => sumBillAmount(rows);
-
 function group<K extends string | null>(
   rows: EntryRow[],
   keyOf: (r: EntryRow) => K,
@@ -150,7 +152,7 @@ function group<K extends string | null>(
       label: b.label,
       seconds: b.rows.reduce((s, r) => s + r.durationSeconds, 0),
       billableSeconds: b.rows.filter((r) => r.billable).reduce((s, r) => s + r.durationSeconds, 0),
-      amount: withAmounts ? money(amountOf(b.rows)) : null,
+      amounts: withAmounts ? amountsOf(b.rows) : null,
       _rows: b.rows,
     }))
     .sort((a, b) => b.seconds - a.seconds);
@@ -189,7 +191,7 @@ export async function projectRollup(ctx: TimeCtx, projectId: string, range: Rang
       label: l.label,
       seconds: l.seconds,
       billableSeconds: l.billableSeconds,
-      amount: l.amount,
+      amounts: l.amounts,
     });
     const byMember = group(rows, (r) => r.memberId, (r) => r.memberName, canSeeMoney).map((l) => ({
       ...strip(l),
@@ -205,11 +207,11 @@ export async function projectRollup(ctx: TimeCtx, projectId: string, range: Rang
     return {
       projectId,
       range,
-      currency: project!.billingCurrency,
+      billingCurrency: project!.billingCurrency,
       totals: {
         seconds: rows.reduce((s, r) => s + r.durationSeconds, 0),
         billableSeconds: rows.filter((r) => r.billable).reduce((s, r) => s + r.durationSeconds, 0),
-        amount: canSeeMoney ? money(amountOf(rows)) : null,
+        amounts: canSeeMoney ? amountsOf(rows) : null,
         estimateMinutes: estimate._sum.estimateMinutes ?? null,
       },
       byMember,
@@ -233,9 +235,10 @@ export type TeamRollupLine = {
   projectName: string | null;
   seconds: number;
   billableSeconds: number;
-  amount: string | null;
-  /** The project's billing currency (ad-hoc rows: null) — amounts are never summed across currencies. */
-  currency: string | null;
+  /** What the hours are worth, per currency they were priced in. Only with rate:view_bill; null otherwise. */
+  amounts: Amounts | null;
+  /** What the project is BILLED in, for a line with nothing priced: null on no project, or when it has none set. */
+  billingCurrency: string | null;
   /** Σ hours vs the member's hoursPerDay × working days in range — display only. */
   hoursPerDay: number | null;
 };
@@ -260,35 +263,34 @@ export async function teamRollup(ctx: TimeCtx, range: Range): Promise<TeamRollup
         durationSeconds: true,
         billable: true,
         billRate: true,
+        currency: true,
         member: { select: { hoursPerDay: true, user: { select: { name: true } } } },
         project: { select: { key: true, name: true, billingCurrency: true } },
       },
     });
-    const buckets = new Map<string, TeamRollupLine & { _amount: number }>();
+    type Bucket = Omit<TeamRollupLine, "amounts"> & { priced: PricedHour[] };
+    const buckets = new Map<string, Bucket>();
     for (const r of rows) {
       const k = `${r.memberId}:${r.projectId ?? "adhoc"}`;
-      const b =
-        buckets.get(k) ??
-        ({
-          memberId: r.memberId,
-          memberName: r.member.user.name,
-          projectId: r.projectId,
-          projectKey: r.project?.key ?? null,
-          projectName: r.project?.name ?? null,
-          seconds: 0,
-          billableSeconds: 0,
-          amount: null,
-          currency: r.project?.billingCurrency ?? null,
-          hoursPerDay: r.member.hoursPerDay ? Number(r.member.hoursPerDay.toString()) : null,
-          _amount: 0,
-        } as TeamRollupLine & { _amount: number });
+      const b: Bucket = buckets.get(k) ?? {
+        memberId: r.memberId,
+        memberName: r.member.user.name,
+        projectId: r.projectId,
+        projectKey: r.project?.key ?? null,
+        projectName: r.project?.name ?? null,
+        seconds: 0,
+        billableSeconds: 0,
+        billingCurrency: r.project?.billingCurrency ?? null,
+        hoursPerDay: r.member.hoursPerDay ? Number(r.member.hoursPerDay.toString()) : null,
+        priced: [],
+      };
       b.seconds += r.durationSeconds ?? 0;
       if (r.billable) b.billableSeconds += r.durationSeconds ?? 0;
-      b._amount += billAmountOf(r);
+      b.priced.push(r);
       buckets.set(k, b);
     }
     return [...buckets.values()]
-      .map(({ _amount, ...line }) => ({ ...line, amount: canSeeMoney ? money(_amount) : null }))
+      .map(({ priced, ...line }) => ({ ...line, amounts: canSeeMoney ? amountsOf(priced) : null }))
       .sort((a, b) => a.memberName.localeCompare(b.memberName) || (a.projectKey ?? "").localeCompare(b.projectKey ?? ""));
   });
 }
@@ -298,7 +300,7 @@ export async function agreementConsumption(
   ctx: TimeCtx,
   serviceId: string,
   range: Range,
-): Promise<{ serviceId: string; seconds: number; billableSeconds: number; amount: string | null; hours: number }> {
+): Promise<{ serviceId: string; seconds: number; billableSeconds: number; amounts: Amounts | null; hours: number }> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "service:view");
     const service = await tx.service.findFirst({
@@ -311,12 +313,11 @@ export async function agreementConsumption(
     const canSeeMoney = await isAuthorized(tx, ctx.actor, "rate:view_bill");
     const rows = await tx.timeEntry.findMany({
       where: { tenantId: ctx.tenantId, serviceId, deletedAt: null, stoppedAt: { not: null }, localDate: rangeWhere(range) },
-      select: { durationSeconds: true, billable: true, billRate: true },
+      select: { durationSeconds: true, billable: true, billRate: true, currency: true },
     });
     const seconds = rows.reduce((s, r) => s + (r.durationSeconds ?? 0), 0);
     const billableSeconds = rows.filter((r) => r.billable).reduce((s, r) => s + (r.durationSeconds ?? 0), 0);
-    const amount = sumBillAmount(rows);
-    return { serviceId, seconds, billableSeconds, amount: canSeeMoney ? money(amount) : null, hours: hours2(seconds) };
+    return { serviceId, seconds, billableSeconds, amounts: canSeeMoney ? amountsOf(rows) : null, hours: hours2(seconds) };
   });
 }
 

@@ -1,7 +1,7 @@
 import type { TenantDb } from "@/db";
 import { localDateString } from "@/lib/duration";
 import { budgetBurn } from "@/modules/time/budgets";
-import { billAmountOf, money } from "@/modules/time/ctx";
+import { money, sumByCurrency } from "@/modules/time/amounts";
 import type { EntryRow } from "@/modules/time/rollup";
 
 import type { UpdateMetricsInclude } from "./update-body";
@@ -59,35 +59,42 @@ const localDays = (w: MetricsWindow, timeZone: string) => ({
   to: localDateString(new Date(w.to.getTime() - 1), timeZone),
 });
 
-type HoursRow = { seconds: number | null; billable_seconds: number | null; amount: string | null };
+type HoursRow = { seconds: number | null; billable_seconds: number | null; amount: string | null; currency: string | null };
 
 /**
  * Σ over closed entries of one project, NO member column, optionally
  * bounded by local days — the same aggregate shape `project_time_summary`
  * freezes monthly (`src/modules/time/summary.ts`), so the two portal
- * hours surfaces cannot disagree about what a "billable second" is.
+ * hours surfaces cannot disagree about what a "billable second" is — nor
+ * about what the hours are worth and in which currency: both ask
+ * `project_billed_amount()`, whose NULL amount means the hours are priced
+ * in more than one (slice 141).
  */
 async function sumHours(
   tx: TenantDb,
   tenantId: string,
-  projectId: string,
+  project: ProjectForMetrics,
   days: { from: string; to: string } | null,
-): Promise<{ seconds: number; billableSeconds: number; amount: string }> {
+): Promise<HoursFigure> {
   const from = days?.from ?? null;
   const to = days?.to ?? null;
   const rows = await tx.$queryRaw<HoursRow[]>`
-    SELECT coalesce(sum(duration_seconds), 0)::int AS seconds,
-           coalesce(sum(CASE WHEN billable THEN duration_seconds END), 0)::int AS billable_seconds,
-           round(coalesce(sum(CASE WHEN billable THEN duration_seconds::numeric / 3600 * bill_rate END), 0), 2)::text AS amount
-      FROM time_entry
-     WHERE tenant_id = ${tenantId} AND project_id = ${projectId}
-       AND deleted_at IS NULL AND stopped_at IS NOT NULL
-       AND (${from}::date IS NULL OR local_date >= ${from}::date)
-       AND (${to}::date IS NULL OR local_date <= ${to}::date)`;
+    SELECT worked.seconds, worked.billable_seconds, billed.amount::text AS amount, billed.currency::text AS currency
+      FROM (SELECT coalesce(sum(duration_seconds), 0)::int AS seconds,
+                   coalesce(sum(CASE WHEN billable THEN duration_seconds END), 0)::int AS billable_seconds
+              FROM time_entry
+             WHERE tenant_id = ${tenantId} AND project_id = ${project.id}
+               AND deleted_at IS NULL AND stopped_at IS NOT NULL
+               AND (${from}::date IS NULL OR local_date >= ${from}::date)
+               AND (${to}::date IS NULL OR local_date <= ${to}::date)) worked
+     CROSS JOIN project_billed_amount(
+             ${tenantId}, ${project.id}, ${from}::date, ${to}::date + 1, ${project.billingCurrency}::text) billed`;
+  const amount = rows[0]?.amount ?? null;
   return {
     seconds: rows[0]?.seconds ?? 0,
     billableSeconds: rows[0]?.billable_seconds ?? 0,
-    amount: rows[0]?.amount ?? "0.00",
+    amount: amount === null ? null : money(Number(amount)),
+    currency: rows[0]?.currency ?? null,
   };
 }
 
@@ -169,29 +176,25 @@ export async function computePortalSnapshot(
 
   if (include.hours && project.hoursSharingMode !== "NONE") {
     const mode = project.hoursSharingMode;
-    const inPeriod = await sumHours(tx, tenantId, projectId, localDays(window, timeZone));
-    const toDate = await sumHours(tx, tenantId, projectId, null);
+    const inPeriod = await sumHours(tx, tenantId, project, localDays(window, timeZone));
+    const toDate = await sumHours(tx, tenantId, project, null);
     // The ACTIVE budgets, shared on the same rule as the monthly summary
     // row: an HOURS budget whenever hours are shared, a MONEY budget only
     // when amounts are.
     const budgets = await tx.projectBudget.findMany({
       where: { tenantId, projectId, status: "ACTIVE" },
-      select: { kind: true, amount: true },
+      select: { kind: true, amount: true, currency: true },
     });
     const hoursBudget = budgets.find((b) => b.kind === "HOURS") ?? null;
     const moneyBudget = mode === "BILLABLE_AMOUNT" ? (budgets.find((b) => b.kind === "MONEY") ?? null) : null;
-    const figure = (f: { seconds: number; billableSeconds: number; amount: string }): HoursFigure => ({
-      seconds: f.seconds,
-      billableSeconds: f.billableSeconds,
-      amount: mode === "BILLABLE_AMOUNT" ? f.amount : null,
-    });
+    const figure = (f: HoursFigure): HoursFigure => (mode === "BILLABLE_AMOUNT" ? f : { ...f, amount: null, currency: null });
     out.hours = {
       mode,
       inPeriod: figure(inPeriod),
       toDate: figure(toDate),
       budgetSeconds: hoursBudget ? Math.round(Number(hoursBudget.amount.toString()) * 3600) : null,
       budgetAmount: moneyBudget ? money(Number(moneyBudget.amount.toString())) : null,
-      currency: project.billingCurrency,
+      currency: moneyBudget?.currency ?? project.billingCurrency,
     };
   }
 
@@ -203,11 +206,14 @@ export type InternalSnapshotInputs = {
   readonly entries: readonly EntryRow[] | null;
   /** Revealed COST rates by card id — null unless the publisher held rate:view_cost ✦ and the reveal ran. */
   readonly costOf: Readonly<Record<string, string>> | null;
+  /** Those cards' currencies. */
+  readonly costCurrencyOf: ReadonlyMap<string, string>;
   /** The ACTIVE budget row, or null when there is none or the publisher may not see budgets. */
   readonly budget: Parameters<typeof budgetBurn>[2] | null;
   /** Whether bill amounts may be written (rate:view_bill). */
   readonly withAmounts: boolean;
-  readonly currency: string | null;
+  /** The project's own currency: what a zero is in when nothing is priced. */
+  readonly billingCurrency: string | null;
 };
 
 /**
@@ -236,13 +242,20 @@ export async function computeInternalSnapshot(
       .sort((a, b) => b.seconds - a.seconds || a.memberId.localeCompare(b.memberId));
   }
 
+  // The money page's rule (`projectMoney`): value, cost and margin are one
+  // sum, so they are written only when every priced hour and every COST
+  // card behind these hours is in ONE currency.
   let cost: InternalSnapshot["cost"] = null;
-  if (inputs.entries && inputs.costOf) {
-    let value = 0;
+  const worth = sumByCurrency(inputs.entries ?? []);
+  const currencies = new Set([
+    ...worth.keys(),
+    ...Object.keys(inputs.costOf ?? {}).flatMap((id) => inputs.costCurrencyOf.get(id) ?? []),
+  ]);
+  if (inputs.entries && inputs.costOf && currencies.size <= 1) {
+    const value = [...worth.values()][0] ?? 0;
     let costSum = 0;
     let uncosted = 0;
     for (const r of inputs.entries) {
-      value += billAmountOf(r);
       const rate = r.costRateCardId ? inputs.costOf[r.costRateCardId] : undefined;
       if (rate !== undefined) costSum += (r.durationSeconds / 3600) * Number(rate);
       else uncosted += r.durationSeconds;
@@ -253,7 +266,7 @@ export async function computeInternalSnapshot(
       value: money(value),
       margin: money(margin),
       marginPercent: value > 0 ? Math.round((margin / value) * 1000) / 10 : null,
-      currency: inputs.currency,
+      currency: [...currencies][0] ?? inputs.billingCurrency,
       uncostedSeconds: uncosted,
     };
   }
@@ -269,6 +282,7 @@ export async function computeInternalSnapshot(
       usedSeconds: burn.seconds,
       usedAmount: inputs.budget.kind === "MONEY" && inputs.withAmounts ? burn.amount : null,
       usedPercent: burn.percent,
+      otherCurrencySeconds: burn.otherCurrencySeconds,
     };
   }
 

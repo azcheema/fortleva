@@ -13,6 +13,14 @@ import { isoDateOf, monthStartOf } from "@/lib/duration";
  * and billable_amount nulling are stamped by trigger from the project's
  * hoursSharingMode; budget columns are copied from the ACTIVE budget
  * only when the mode shares them (fail-closed).
+ *
+ * THE AMOUNT AND ITS CURRENCY ARE ONE ANSWER, `project_billed_amount()`'s
+ * (slice 141): a month's hours are worth what they were priced at, in the
+ * currency they were PRICED in, which need not be the project's. Nothing
+ * priced is a zero in the project's currency; several currencies are BOTH
+ * COLUMNS NULL — no figure, never a sum of two. The sharing fan-out
+ * (`project_hours_sharing_fanout`) and an update's frozen hours
+ * (`sumHours`, update-metrics.ts) ask the same function.
  */
 
 export type SummaryTouch = { projectId: string | null; localDate: Date };
@@ -29,14 +37,12 @@ export async function recomputeProjectMonth(
     INSERT INTO project_time_summary
       (id, tenant_id, client_id, project_id, period_month,
        billable_seconds, non_billable_seconds, billable_amount, currency,
-       budget_seconds, budget_amount, computed_at)
+       budget_seconds, budget_amount, budget_currency, computed_at)
     SELECT ${id}, p.tenant_id, p.client_id, p.id, ${monthStart}::date,
            coalesce(sum(CASE WHEN e.billable THEN e.duration_seconds END), 0)::int,
            coalesce(sum(CASE WHEN NOT e.billable THEN e.duration_seconds END), 0)::int,
-           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT'
-                THEN round(sum(CASE WHEN e.billable THEN e.duration_seconds::numeric / 3600 * e.bill_rate END), 2)
-                ELSE NULL END,
-           p.billing_currency,
+           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT' THEN billed.amount ELSE NULL END,
+           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT' THEN billed.currency ELSE p.billing_currency END,
            CASE WHEN p.hours_sharing_mode <> 'NONE'
                 THEN (SELECT round(b.amount * 3600)::int FROM project_budget b
                        WHERE b.tenant_id = p.tenant_id AND b.project_id = p.id
@@ -47,15 +53,22 @@ export async function recomputeProjectMonth(
                        WHERE b.tenant_id = p.tenant_id AND b.project_id = p.id
                          AND b.status = 'ACTIVE' AND b.kind = 'MONEY')
                 ELSE NULL END,
+           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT'
+                THEN (SELECT b.currency FROM project_budget b
+                       WHERE b.tenant_id = p.tenant_id AND b.project_id = p.id
+                         AND b.status = 'ACTIVE' AND b.kind = 'MONEY')
+                ELSE NULL END,
            now()
       FROM project p
+      CROSS JOIN LATERAL project_billed_amount(
+             p.tenant_id, p.id, ${monthStart}::date, (${monthStart}::date + interval '1 month')::date, p.billing_currency) billed
       LEFT JOIN time_entry e
         ON e.tenant_id = p.tenant_id AND e.project_id = p.id
        AND e.deleted_at IS NULL AND e.stopped_at IS NOT NULL
        AND e.local_date >= ${monthStart}::date
        AND e.local_date <  (${monthStart}::date + interval '1 month')
      WHERE p.tenant_id = ${tenantId} AND p.id = ${projectId}
-     GROUP BY p.tenant_id, p.client_id, p.id, p.hours_sharing_mode, p.billing_currency
+     GROUP BY p.tenant_id, p.client_id, p.id, p.hours_sharing_mode, p.billing_currency, billed.amount, billed.currency
     ON CONFLICT (tenant_id, project_id, period_month) DO UPDATE SET
       billable_seconds     = EXCLUDED.billable_seconds,
       non_billable_seconds = EXCLUDED.non_billable_seconds,
@@ -63,6 +76,7 @@ export async function recomputeProjectMonth(
       currency             = EXCLUDED.currency,
       budget_seconds       = EXCLUDED.budget_seconds,
       budget_amount        = EXCLUDED.budget_amount,
+      budget_currency      = EXCLUDED.budget_currency,
       computed_at          = EXCLUDED.computed_at`;
 }
 

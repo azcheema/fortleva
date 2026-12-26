@@ -7,7 +7,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { DataTable, EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDurationSeconds, formatMoney, type DurationStyle } from "@/lib/format";
+import { formatAmounts, formatDurationSeconds, type DurationStyle } from "@/lib/format";
+import { mergeAmounts, type Amounts } from "@/modules/time/amounts";
 
 export type TeamLine = {
   memberId: string;
@@ -17,8 +18,10 @@ export type TeamLine = {
   projectName: string | null;
   seconds: number;
   billableSeconds: number;
-  amount: string | null;
-  currency: string | null;
+  /** One amount per currency the hours were priced in; null for a member who may not see amounts. */
+  amounts: Amounts | null;
+  /** What a line with nothing priced writes its zero in: the project's currency, else the workspace's. */
+  zeroIn: string;
   hoursPerDay: number | null;
 };
 
@@ -42,7 +45,6 @@ export function TeamTable({
   lines,
   shifts,
   durationStyle,
-  currencyDefault,
   canExport,
   statementMonth,
   statementMonthLabel,
@@ -52,8 +54,6 @@ export function TeamTable({
   lines: TeamLine[];
   shifts: TeamShiftDay[];
   durationStyle: DurationStyle;
-  /** The tenant's finance.currencyDefault — the fallback for ad-hoc lines; never a literal. */
-  currencyDefault: string;
   /** time:export held — the per-member working-time statement CSV shows in the shifts table. */
   canExport: boolean;
   /** "YYYY-MM" of the viewed week's first day, and its server-formatted label ("August 2026"). */
@@ -66,22 +66,20 @@ export function TeamTable({
   const t = useTranslations("time.team");
   const locale = useLocale();
   const fmt = (seconds: number) => formatDurationSeconds(locale, seconds, durationStyle);
-  const hasAmounts = lines.some((l) => l.amount !== null);
+  const hasAmounts = lines.some((l) => l.amounts !== null);
 
-  // Per-member totals for the footer-ish rows. Money sums only within
-  // ONE currency: a member billed in SEK on one project and EUR on
-  // another gets no total (shown as —), never a blended number.
-  const currencyOf = (l: TeamLine) => l.currency ?? currencyDefault;
-  const byMember = new Map<string, { name: string; seconds: number; billable: number; amount: number; currency: string | null; mixed: boolean }>();
+  // Per-member totals for the footer-ish rows. Money adds up only within
+  // ONE currency: a member priced in SEK on one project and in EUR on
+  // another gets both amounts, never a blended number. Nothing priced at
+  // all is a zero in the one currency the lines would have it in, a dash
+  // when they differ.
+  const byMember = new Map<string, { name: string; seconds: number; billable: number; amounts: Amounts[]; zeroIn: string | null }>();
   for (const l of lines) {
-    const m = byMember.get(l.memberId) ?? { name: l.memberName, seconds: 0, billable: 0, amount: 0, currency: null, mixed: false };
+    const m = byMember.get(l.memberId) ?? { name: l.memberName, seconds: 0, billable: 0, amounts: [], zeroIn: l.zeroIn };
     m.seconds += l.seconds;
     m.billable += l.billableSeconds;
-    if (l.amount) {
-      m.amount += Number(l.amount);
-      if (m.currency === null) m.currency = currencyOf(l);
-      else if (m.currency !== currencyOf(l)) m.mixed = true;
-    }
+    m.amounts.push(l.amounts ?? []);
+    if (m.zeroIn !== l.zeroIn) m.zeroIn = null;
     byMember.set(l.memberId, m);
   }
 
@@ -180,8 +178,8 @@ export function TeamTable({
                     <TableCell className="num text-right">{fmt(l.seconds)}</TableCell>
                     <TableCell priority="medium" className="num text-right text-muted-foreground">{fmt(l.billableSeconds)}</TableCell>
                     {hasAmounts ? (
-                      <TableCell priority="low" className="num text-right text-muted-foreground">
-                        {l.amount ? formatMoney(locale, Number(l.amount), currencyOf(l)) : "—"}
+                      <TableCell priority="low" className="num text-right whitespace-normal text-muted-foreground">
+                        {formatAmounts(locale, l.amounts ?? [], l.zeroIn)}
                       </TableCell>
                     ) : null}
                   </TableRow>
@@ -201,8 +199,8 @@ export function TeamTable({
                     <TableCell className="num text-right font-semibold">{fmt(m.seconds)}</TableCell>
                     <TableCell priority="medium" className="num text-right">{fmt(m.billable)}</TableCell>
                     {hasAmounts ? (
-                      <TableCell priority="low" className="num text-right">
-                        {m.currency !== null && !m.mixed ? formatMoney(locale, m.amount, m.currency) : "—"}
+                      <TableCell priority="low" className="num text-right whitespace-normal">
+                        {formatAmounts(locale, mergeAmounts(m.amounts), m.zeroIn)}
                       </TableCell>
                     ) : null}
                   </TableRow>

@@ -83,6 +83,8 @@ export type ProjectListRow = {
   milestoneTotal: number;
   milestoneDone: number;
   portalEnabled: boolean;
+  /** What it is billed in; null: the workspace's currency (the rate form starts on it). */
+  billingCurrency: string | null;
   updatedAt: Date;
 };
 
@@ -111,6 +113,7 @@ export async function listProjects(
         clientId: true,
         leadMemberId: true,
         portalEnabled: true,
+        billingCurrency: true,
         updatedAt: true,
         client: { select: { name: true } },
         milestones: { select: { status: true } },
@@ -143,6 +146,7 @@ export async function listProjects(
         milestoneTotal: r.milestones.filter((m) => m.status !== "CANCELLED").length,
         milestoneDone: r.milestones.filter((m) => m.status === "DONE").length,
         portalEnabled: r.portalEnabled,
+        billingCurrency: r.billingCurrency,
         updatedAt: r.updatedAt,
       });
       groups.set(r.clientId, g);

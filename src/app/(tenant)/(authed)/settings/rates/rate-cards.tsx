@@ -273,7 +273,8 @@ export function RateCardTable({
 
 export type ScopeOptions = {
   members: { id: string; name: string }[];
-  projects: { id: string; label: string }[];
+  /** `currency`: what the project is billed in — the currency its rate starts on. */
+  projects: { id: string; label: string; currency: string | null }[];
   services: { id: string; label: string }[];
 };
 
@@ -311,6 +312,12 @@ export function CreateRateCardForm({
   const needsMember = scope === "MEMBER" || scope === "PROJECT_MEMBER";
   const needsProject = scope === "PROJECT" || scope === "PROJECT_MEMBER";
   const needsService = scope === "SERVICE";
+  // A PROJECT'S RATE STARTS ON THE PROJECT'S CURRENCY (slice 141): the form
+  // offered the workspace's, so a project billed in EUR got its rate in SEK
+  // unless somebody looked. What it is billed in is said under the amount,
+  // and the select stays free.
+  const [projectId, setProjectId] = useState("");
+  const billedIn = needsProject ? (options.projects.find((p) => p.id === projectId)?.currency ?? null) : null;
   const prefix = `rate-${kind.toLowerCase()}`;
 
   return (
@@ -318,7 +325,10 @@ export function CreateRateCardForm({
       action={action}
       answer={state}
       saved="clear"
-      onReset={() => setScope(scopes[0]!)}
+      onReset={() => {
+        setScope(scopes[0]!);
+        setProjectId("");
+      }}
       className="flex flex-col gap-4"
       data-testid={`${prefix}-form`}
     >
@@ -358,7 +368,14 @@ export function CreateRateCardForm({
         ) : null}
         {needsProject ? (
           <Field htmlFor={`${prefix}-project`} label={t("form.project")} required>
-            <NativeSelect id={`${prefix}-project`} name="projectId" required defaultValue="" disabled={pending}>
+            <NativeSelect
+              id={`${prefix}-project`}
+              name="projectId"
+              required
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              disabled={pending}
+            >
               <option value="" disabled>
                 {"—"}
               </option>
@@ -390,7 +407,12 @@ export function CreateRateCardForm({
             </NativeSelect>
           </Field>
         ) : null}
-        <Field htmlFor={`${prefix}-amount`} label={t("form.amount")} required>
+        <Field
+          htmlFor={`${prefix}-amount`}
+          label={t("form.amount")}
+          hint={billedIn ? t("form.projectCurrency", { currency: billedIn }) : undefined}
+          required
+        >
           <div className="flex gap-2">
             <Input
               id={`${prefix}-amount`}
@@ -405,8 +427,10 @@ export function CreateRateCardForm({
             />
             {/* Fixed, not auto: as a flex item the select shrank below "SEK". */}
             <NativeSelect
+              // Another project, another currency to start on.
+              key={billedIn ?? "workspace"}
               name="currency"
-              defaultValue={defaultCurrency}
+              defaultValue={billedIn && currencies.includes(billedIn) ? billedIn : defaultCurrency}
               disabled={pending}
               aria-label={t("form.currency")}
               className="w-24 shrink-0"

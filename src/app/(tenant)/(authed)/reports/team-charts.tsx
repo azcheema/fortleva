@@ -238,10 +238,17 @@ export async function TeamChartsSection({ charts, period }: { charts: TeamCharts
                           style={{ inlineSize: `${Math.min(100, b.percent)}%` }}
                         />
                       </span>
-                      <span className="flex w-20 shrink-0 items-center justify-end gap-1 text-sm">
+                      <span
+                        className="flex w-20 shrink-0 items-center justify-end gap-1 text-sm"
+                        title={b.partial ? t("budget.partial") : undefined}
+                      >
                         {over ? <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-(--tone-danger-fg)" /> : null}
-                        <span className="num">{format.number(Math.floor(b.percent) / 100, { style: "percent" })}</span>
+                        <span className="num whitespace-nowrap">
+                          {b.partial ? "≥ " : null}
+                          {format.number(Math.floor(b.percent) / 100, { style: "percent" })}
+                        </span>
                         {over ? <span className="sr-only">{t("budget.over")}</span> : null}
+                        {b.partial ? <span className="sr-only">{t("budget.partial")}</span> : null}
                       </span>
                     </li>
                   );

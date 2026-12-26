@@ -1224,6 +1224,7 @@
         "agreement": "Agreement",
         "amount": "Rate per hour",
         "currency": "Currency",
+        "projectCurrency": "This project is billed in {currency}.",
         "from": "Applies from",
         "replace": "Close the current card for the same scope on this date (a rate change)",
         "pinned": "Applies from this date; past entries are unchanged — use Reprice to correct history.",
@@ -2032,6 +2033,8 @@
     "RATE_CARD_IMMUTABLE": "Rate cards cannot be edited — close this one and add a new card.",
     "REPORT_IMMUTABLE": "A published time report cannot be changed or deleted — archive it and generate a new one.",
     "REPORT_NAMES_PRIVATE_TASK": "This report names a task that is private to your team now. Generate a new report before you publish it.",
+    "REPORT_MIXED_CURRENCY": "These hours are priced in more than one currency, so a report cannot show one amount. Leave the amounts out, or reprice the hours first.",
+    "REPORT_AMOUNTS_OUTDATED": "This report was made before Fortleva checked which currency its hours are priced in, so its amounts may be wrong. Generate a new report, and publish that one.",
     "REPORT_CHANGED": "This report changed while you were publishing it, so nothing was published. Look at it again, then publish.",
     "BREAK_OUT_OF_BOUNDS": "A break must lie inside its shift.",
     "SHIFT_SHRINK": "That change would leave a break outside the shift.",
@@ -3276,6 +3279,12 @@
       "exportCsv": "Export CSV",
       "exportCsvTitle": "Download this range's entries as CSV",
       "noRows": "No time in this range.",
+      "currency": {
+        "other": "These hours are priced in {priced}, but the project is billed in {billing}. Nothing is converted: the amounts are in {priced}.",
+        "several": "These hours are priced in more than one currency ({priced}). Nothing is converted, so each currency has its own amount.",
+        "client": "Your client sees the hours without an amount until they are all in one currency.",
+        "fix": "To change this, set the project's currency on Overview. Or add a rate for this project and then reprice the hours, under Settings → Rates."
+      },
       "unassigned": "Project level",
       "tiles": {
         "logged": "Logged",
@@ -3313,6 +3322,7 @@
         "title": "Budget",
         "description": "{kind} budget · {period}",
         "burn": "{used} of {total} ({percent} %)",
+        "otherCurrency": "Not counted: {hours} priced in another currency than the budget's.",
         "kinds": {
           "HOURS": "Hours",
           "MONEY": "Money"
@@ -3422,7 +3432,7 @@
       "hide": "Hide cost",
       "revealed": "Internal cost and margin are shown in this view. The reveal has been audited.",
       "uncosted": "{hours} of the logged time has no cost rate behind it — cost and margin are understated.",
-      "currencyMismatch": "Some cost rates are in another currency than the project; cost and margin are not computed.",
+      "currencyMismatch": "The hours and the cost rates are not all in one currency, so cost and margin are not worked out.",
       "columns": {
         "value": "Value",
         "cost": "Internal cost",
@@ -3962,6 +3972,7 @@
         "uncosted": "{hours} without a cost rate at the time",
         "budget": "Budget",
         "budgetUsed": "{used} of {amount} · {percent}",
+        "budgetOtherCurrency": "Not counted: {hours} priced in another currency than the budget's.",
         "budgetPeriod": "Period {key}",
         "noInternal": "Nothing here for you to see — team hours, margin and budget are shown to those who hold them.",
         "retractUntil": "Can be retracted until {time}",
@@ -4394,6 +4405,7 @@
       "hours": "Hours",
       "amount": "Billable",
       "truncated": "Showing the last {count} months. The total to date counts every month.",
+      "amountsWithheld": "An amount is left out where the hours are priced in more than one currency.",
       "reports": "Time reports",
       "reportsTruncated": "Showing the newest {count} reports. Ask your agency for an older one.",
       "period": "{from} – {to}",
@@ -7153,6 +7165,7 @@
       "due": "Due today",
       "noTasks": "None",
       "noBudget": "No budget",
+      "budgetPartial": "At least this much: some hours are priced in another currency and are not counted.",
       "empty": "No running projects",
       "emptyBody": "Planned, active and paused projects show here.",
       "emptyFinished": "No projects",
@@ -7222,7 +7235,8 @@
         "title": "Budget used",
         "description": "Each running project's active budget, in its current budget period.",
         "empty": "No active budgets.",
-        "over": "Over budget"
+        "over": "Over budget",
+        "partial": "At least this much: some hours are priced in another currency and are not counted."
       }
     }
   },

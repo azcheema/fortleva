@@ -48,10 +48,17 @@ export type BudgetBurn = {
   periodEnd: string | null;
   /** Seconds counted (billable only unless includeNonBillable). */
   seconds: number;
-  /** Money budgets: Σ seconds/3600 × billRate of the counted entries. */
+  /** Money budgets: Σ seconds/3600 × billRate of the counted entries priced in the BUDGET'S currency. */
   amount: string | null;
   /** 0–∞ as a percentage of the budget amount. */
   percent: number;
+  /**
+   * Money budgets: billable seconds priced in ANOTHER currency than the
+   * budget's (slice 141). They are in neither `amount` nor `percent` — two
+   * currencies never add up — so a screen that shows either says when this
+   * is not 0: the burn is then at least that much. 0 for an hours budget.
+   */
+  otherCurrencySeconds: number;
 };
 
 const select = {
@@ -184,16 +191,20 @@ export async function budgetBurns(
     const start = [p.start, anchor].filter((x): x is string => x !== null).sort().at(-1) ?? null;
     return { budget, p, start };
   });
-  const rows = await tx.$queryRaw<{ id: string; seconds: number | null; amount: string | null }[]>`
+  const rows = await tx.$queryRaw<{ id: string; seconds: number | null; amount: string | null; other: number | null }[]>`
     SELECT b.id,
            coalesce(sum(t.duration_seconds), 0)::int AS seconds,
-           round(coalesce(sum(CASE WHEN t.billable THEN t.duration_seconds::numeric / 3600 * t.bill_rate END), 0), 2)::text AS amount
+           round(coalesce(sum(CASE WHEN t.billable AND t.currency = b.currency
+                                   THEN t.duration_seconds::numeric / 3600 * t.bill_rate END), 0), 2)::text AS amount,
+           coalesce(sum(CASE WHEN b.currency <> '' AND t.billable AND t.bill_rate > 0 AND t.currency <> b.currency
+                             THEN t.duration_seconds END), 0)::int AS other
       FROM unnest(${windows.map((w) => w.budget.id)}::text[],
                   ${windows.map((w) => w.budget.projectId)}::text[],
                   ${windows.map((w) => w.budget.includeNonBillable)}::boolean[],
+                  ${windows.map((w) => (w.budget.kind === "MONEY" ? (w.budget.currency ?? "") : ""))}::text[],
                   ${windows.map((w) => w.start ?? "-infinity")}::date[],
                   ${windows.map((w) => w.p.end ?? "infinity")}::date[])
-           AS b(id, project_id, include_non_billable, start_on, end_on)
+           AS b(id, project_id, include_non_billable, currency, start_on, end_on)
       LEFT JOIN time_entry t
         ON t.tenant_id = ${tenantId} AND t.project_id = b.project_id
        AND t.deleted_at IS NULL AND t.stopped_at IS NOT NULL
@@ -215,6 +226,7 @@ export async function budgetBurns(
         seconds,
         amount: budget.kind === "MONEY" ? amount : null,
         percent,
+        otherCurrencySeconds: byId.get(budget.id)?.other ?? 0,
       };
       return [budget.id, burn];
     }),

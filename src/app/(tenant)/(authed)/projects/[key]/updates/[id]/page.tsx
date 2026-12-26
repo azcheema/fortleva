@@ -180,7 +180,7 @@ export default async function UpdatePage({ params }: { params: Promise<{ key: st
         </SectionCard>
         <div className="xl:col-span-2">
           {update.internal ? (
-            <InternalCard internal={update.internal} currency={project.billingCurrency} durationStyle={prefs.durationStyle} />
+            <InternalCard internal={update.internal} durationStyle={prefs.durationStyle} />
           ) : null}
         </div>
       </div>

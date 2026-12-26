@@ -3,7 +3,7 @@ import { isoDateOf, localDateString } from "@/lib/duration";
 import { AuthzError } from "@/authz/errors";
 import { authorizePortal, withPortalRead, type PortalPrincipal } from "@/portal";
 
-import { money } from "./ctx";
+import { mergeAmounts, money, oneAmount } from "./amounts";
 import type { ReportGroupBy, ReportSnapshot } from "./reports";
 
 /**
@@ -46,6 +46,15 @@ import type { ReportGroupBy, ReportSnapshot } from "./reports";
  * (`retainerIncludedSeconds/UsedSeconds`) on this table in Phase 4; the
  * meter lands with them.
  *
+ * AN AMOUNT IS IN THE CURRENCY ITS HOURS WERE PRICED IN, not in the
+ * project's (slice 141, C116 (b)). The two can differ — the workspace's
+ * rate in SEK behind a project billed in EUR — and this page once wrote
+ * the project's beside the sum, so 900 kronor read as 900 euros. Each
+ * figure carries its own currency; hours priced in several have NO figure
+ * (null) and `amountsWithheld` says so: a client is never shown a sum of
+ * two currencies. The agency's Time and Money tabs say it of the days they
+ * are showing.
+ *
  * "THIS MONTH" IS THE READER'S. The month is chosen by the reader's
  * clock and zone — the request's (`getTimeZone()`), pinned to the
  * product default on `/view-as` — while the rows' months come from the
@@ -64,26 +73,36 @@ import type { ReportGroupBy, ReportSnapshot } from "./reports";
  * generation), which is what makes it selectable here.
  */
 
-/** One month of the widget: "YYYY-MM", total seconds, of which billable, and the billed amount when shared. */
-export type PortalHoursMonth = {
-  readonly month: string;
+/** Hours and, when the project shares amounts, what they are worth. */
+type PortalHoursFigure = {
   readonly seconds: number;
   readonly billableSeconds: number;
-  /** `"1234.50"` when the project shares amounts and the month has billable time; null otherwise. */
+  /**
+   * `"1234.50"`, in `currency` — `"0.00"` when nothing is priced. Null when
+   * the project shares hours only, or when these hours are priced in more
+   * than one currency (`amountsWithheld`).
+   */
   readonly amount: string | null;
+  /** What `amount` is in. */
+  readonly currency: string | null;
 };
+
+/** One month of the widget: "YYYY-MM", total seconds, of which billable, and the billed amount when shared. */
+export type PortalHoursMonth = PortalHoursFigure & { readonly month: string };
 
 export type PortalHoursLive = {
   readonly mode: "HOURS" | "BILLABLE_AMOUNT";
-  readonly currency: string | null;
   /** The reader's current month — zeros when nothing was logged in it yet. */
   readonly thisMonth: PortalHoursMonth;
   /** Everything ever logged on the project, all months summed. */
-  readonly toDate: { readonly seconds: number; readonly billableSeconds: number; readonly amount: string | null };
+  readonly toDate: PortalHoursFigure;
   /** The ACTIVE hours budget, in seconds, when shared (any mode but NONE). */
   readonly budgetSeconds: number | null;
-  /** The ACTIVE money budget, when shared (BILLABLE_AMOUNT only). */
+  /** The ACTIVE money budget, when shared (BILLABLE_AMOUNT only), in the currency it was set in. */
   readonly budgetAmount: string | null;
+  readonly budgetCurrency: string | null;
+  /** True when an amount is left out above because its hours are priced in more than one currency. */
+  readonly amountsWithheld: boolean;
   /** Months with time logged, newest first, cut at `PORTAL_HOURS_MONTHS`. */
   readonly months: readonly PortalHoursMonth[];
   /** True when older months exist beyond the cut; `toDate` still counts them. */
@@ -122,8 +141,21 @@ export const PORTAL_HOURS_MONTHS = 12;
 /** The most reports one project's list will show. */
 export const PORTAL_REPORT_LIMIT = 24;
 
-const sum = (a: string | null, b: string | null): string | null =>
-  a === null && b === null ? null : money(Number(a ?? "0") + Number(b ?? "0"));
+/**
+ * One month row's amount. BOTH COLUMNS NULL IS THE DATABASE'S WORD for
+ * "priced in more than one currency" (`project_billed_amount`): no figure.
+ * An amount of nothing is a zero in the project's own currency, read off
+ * the project and not the row, which was computed before any later change
+ * of it.
+ */
+function monthAmount(
+  row: { readonly billableAmount: { toString(): string } | null; readonly currency: string | null },
+  billingCurrency: string | null,
+): Pick<PortalHoursFigure, "amount" | "currency"> {
+  if (row.billableAmount === null && row.currency === null) return { amount: null, currency: null };
+  const amount = Number(row.billableAmount?.toString() ?? "0");
+  return amount === 0 ? oneAmount([], billingCurrency) : { amount: money(amount), currency: row.currency };
+}
 
 export async function readPortalHours(
   principal: PortalPrincipal,
@@ -156,10 +188,10 @@ export async function readPortalHours(
     }
 
     // THE MODE, read off the project row the ref just proved readable.
-    // Needed because a BILLABLE_AMOUNT month with no billable time has a
-    // NULL amount (a SUM over no rows), which is indistinguishable from
-    // HOURS mode on the row alone — and the widget must say "0 kr" in
-    // one case and nothing about money in the other. The archive term
+    // Needed because a month whose hours are priced in several currencies has
+    // a NULL amount (slice 141), as every month has in HOURS mode — and the
+    // widget must say why there is no amount in one case and nothing about
+    // money in the other. The archive term
     // is the projection's, as everywhere on this plane: an archived
     // project publishes nothing (founder decision, 2026-09-21).
     const project = await tx.project.findFirst({
@@ -188,36 +220,50 @@ export async function readPortalHours(
           billableSeconds: true,
           nonBillableSeconds: true,
           billableAmount: true,
+          currency: true,
           budgetSeconds: true,
           budgetAmount: true,
+          budgetCurrency: true,
         },
         orderBy: [{ periodMonth: "desc" }],
       });
+      const shares = mode === "BILLABLE_AMOUNT";
+      const none = { amount: null, currency: null } as const;
       const all: PortalHoursMonth[] = rows.map((r) => ({
         month: isoDateOf(r.periodMonth).slice(0, 7),
         seconds: r.billableSeconds + r.nonBillableSeconds,
         billableSeconds: r.billableSeconds,
         // The column is nulled at the database outside BILLABLE_AMOUNT;
         // the mode check here is the same rule said twice.
-        amount: mode === "BILLABLE_AMOUNT" && r.billableAmount !== null ? money(Number(r.billableAmount.toString())) : null,
+        ...(shares ? monthAmount(r, project.billingCurrency) : none),
       }));
       // A zero row exists for the month a budget was set in before any
       // entry (`createBudget` upserts it so the budget has a row to ride);
       // it carries the budget, not a month worth listing.
       const months = all.filter((m) => m.seconds > 0);
-      const toDate = months.reduce(
-        (acc, m) => ({
-          seconds: acc.seconds + m.seconds,
-          billableSeconds: acc.billableSeconds + m.billableSeconds,
-          amount: sum(acc.amount, m.amount),
-        }),
-        { seconds: 0, billableSeconds: 0, amount: null as string | null },
-      );
+      // "To date" is one figure over every month: none when a month has
+      // none, and none when two months are in two currencies.
+      const monthWithheld = shares && months.some((m) => m.amount === null);
+      const total = monthWithheld
+        ? none
+        : oneAmount(
+            mergeAmounts(
+              months.map((m) =>
+                m.amount !== null && m.currency !== null && Number(m.amount) !== 0 ? [{ currency: m.currency, amount: m.amount }] : [],
+              ),
+            ),
+            project.billingCurrency,
+          );
+      const toDate: PortalHoursFigure = {
+        seconds: months.reduce((s, m) => s + m.seconds, 0),
+        billableSeconds: months.reduce((s, m) => s + m.billableSeconds, 0),
+        ...(shares ? total : none),
+      };
       const empty: PortalHoursMonth = {
         month: currentMonth,
         seconds: 0,
         billableSeconds: 0,
-        amount: mode === "BILLABLE_AMOUNT" ? money(0) : null,
+        ...(shares ? oneAmount([], project.billingCurrency) : none),
       };
       // The budget columns are restamped on EVERY row by the fan-out
       // triggers (`project_hours_sharing_fanout`,
@@ -227,15 +273,12 @@ export async function readPortalHours(
       const newest = rows[0] ?? null;
       live = {
         mode,
-        currency: project.billingCurrency,
         thisMonth: months.find((m) => m.month === currentMonth) ?? empty,
-        toDate: {
-          ...toDate,
-          amount: mode === "BILLABLE_AMOUNT" ? (toDate.amount ?? money(0)) : null,
-        },
+        toDate,
         budgetSeconds: newest?.budgetSeconds ?? null,
-        budgetAmount:
-          mode === "BILLABLE_AMOUNT" && newest?.budgetAmount != null ? money(Number(newest.budgetAmount.toString())) : null,
+        budgetAmount: shares && newest?.budgetAmount != null ? money(Number(newest.budgetAmount.toString())) : null,
+        budgetCurrency: shares && newest?.budgetAmount != null ? newest.budgetCurrency : null,
+        amountsWithheld: shares && toDate.amount === null,
         months: months.slice(0, PORTAL_HOURS_MONTHS),
         truncated: months.length > PORTAL_HOURS_MONTHS,
       };

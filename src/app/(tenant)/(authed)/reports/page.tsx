@@ -331,13 +331,21 @@ async function PortfolioTable({ rows, show }: { rows: readonly PortfolioRow[]; s
                         {"—"}
                         <span className="sr-only">{t("noBudget")}</span>
                       </span>
-                    ) : r.budget.percent >= 100 ? (
-                      <Badge variant="caution" className="num">
-                        {format.number(Math.floor(r.budget.percent) / 100, { style: "percent" })}
-                      </Badge>
                     ) : (
-                      <span className="num text-sm">
-                        {format.number(Math.floor(r.budget.percent) / 100, { style: "percent" })}
+                      // "≥": some hours are priced in another currency than the budget's, and are not counted.
+                      <span title={r.budget.partial ? t("budgetPartial") : undefined}>
+                        {r.budget.percent >= 100 ? (
+                          <Badge variant="caution" className="num">
+                            {r.budget.partial ? "≥ " : null}
+                            {format.number(Math.floor(r.budget.percent) / 100, { style: "percent" })}
+                          </Badge>
+                        ) : (
+                          <span className="num text-sm">
+                            {r.budget.partial ? "≥ " : null}
+                            {format.number(Math.floor(r.budget.percent) / 100, { style: "percent" })}
+                          </span>
+                        )}
+                        {r.budget.partial ? <span className="sr-only">{t("budgetPartial")}</span> : null}
                       </span>
                     )}
                   </TableCell>

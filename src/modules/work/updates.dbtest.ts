@@ -320,8 +320,8 @@ describe("draft → publish", () => {
     expect(portal.versions?.shippedInPeriod).toEqual([{ version: S.version, title: null }]);
     expect(portal.requests).toEqual({ open: 1, acceptedInPeriod: 0 });
     expect(portal.hours).toMatchObject({ mode: "BILLABLE_AMOUNT", currency: "SEK", budgetSeconds: null, budgetAmount: "50000.00" });
-    expect(portal.hours?.inPeriod).toEqual({ seconds: 3600, billableSeconds: 3600, amount: "1000.00" });
-    expect(portal.hours?.toDate).toEqual({ seconds: 3600, billableSeconds: 3600, amount: "1000.00" });
+    expect(portal.hours?.inPeriod).toEqual({ seconds: 3600, billableSeconds: 3600, amount: "1000.00", currency: "SEK" });
+    expect(portal.hours?.toDate).toEqual({ seconds: 3600, billableSeconds: 3600, amount: "1000.00", currency: "SEK" });
     expect(foreignPortalSnapshotKeys(portal)).toEqual([]);
     const serialised = JSON.stringify(portal);
     for (const sentinel of [S.internalTask, S.internalMilestone, ownerName, f.seats.owner.memberId]) {

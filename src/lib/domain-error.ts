@@ -221,6 +221,13 @@ export type DomainErrorCode =
   // (Phase 3 slice 72): the snapshot is frozen, so the only honest answer
   // is a fresh one.
   | "REPORT_NAMES_PRIVATE_TASK"
+  // A client time report with amounts over hours priced in more than one currency (slice 141).
+  | "REPORT_MIXED_CURRENCY"
+  // ...and one with amounts made before slice 141, when every priced hour was
+  // added up and the project's currency written beside the sum. The snapshot is
+  // frozen and its hours may have changed since: refused at publish and
+  // republish, right or wrong.
+  | "REPORT_AMOUNTS_OUTDATED"
   // The report was regenerated, deleted, archived — or published by a
   // colleague first — while it was being published (the check it passed
   // was of another version, or the verb no longer applies). Nothing was

@@ -1069,8 +1069,10 @@ enum ProjectStatus {
 ///   timeline always). Tasks hidden keeps the client's own `kind =
 ///   REQUEST` rows, filtered in the `where`, never selected (C47c).
 ///   Written by `setPortalSection` under project:manage_portal.
-/// - billingCurrency / defaultBillable: one billing currency per project
-///   (no FX in time reports); defaultBillable seeds TimeEntry.billable.
+/// - billingCurrency / defaultBillable: what the project is billed in. Its
+///   hours keep the currency of the rate they were written with, which may
+///   be another, and nothing is converted in time money (§6.15 "AS BUILT —
+///   slice 141"); defaultBillable seeds TimeEntry.billable.
 /// - leadMemberId: the accountable member (shown to staff, not portal).
 /// - updateCadence {NONE, WEEKLY, BIWEEKLY, MONTHLY}: intent only in
 ///   Phase 3; ProjectUpdateSchedule (Phase 5) enforces reminders.
@@ -1116,7 +1118,7 @@ model Project {
   portalShowUpdates    Boolean @default(true)
   portalShowMilestones Boolean @default(true)
   portalShowFiles      Boolean @default(true)
-  billingCurrency    String?          @db.Char(3)       // one currency per project for time money
+  billingCurrency    String?          @db.Char(3)       // what the project is billed in; its hours may be priced in another (§6.15, slice 141)
   defaultBillable    Boolean          @default(true)    // seeds TimeEntry.billable
   leadMemberId       String?                            // accountable member (staff-only projection)
   updateCadence      UpdateCadence    @default(NONE)    // intent; enforced by ProjectUpdateSchedule (Phase 5)
@@ -1140,7 +1142,7 @@ model Project {
 enum HoursSharingMode {
   NONE               // default: the client sees no hours
   HOURS              // billable / non-billable hours per month
-  BILLABLE_AMOUNT    // hours + billable amount in billingCurrency
+  BILLABLE_AMOUNT    // hours + billable amount, in the currency the hours were priced in
 }
 
 /// ADDED 2026-08-16. Progress-update cadence intent (§6.16).
@@ -3983,7 +3985,7 @@ model TimeEntry {
   billable         Boolean                        // seeded from Project.defaultBillable
   // Rate snapshot (resolved at WRITE — rates.ts):
   billRate         Decimal?         @db.Decimal(12, 2)  // plaintext snapshot; NULL when non-billable
-  currency         String?          @db.Char(3)         // = Project.billingCurrency at write
+  currency         String?          @db.Char(3)         // the bill card's, at write — NOT the project's (slice 141)
   rateSource       RateSource       @default(NONE)
   billRateCardId   String?                        // → RateCard (tenantId, id), kind BILL
   costRateCardId   String?                        // → RateCard (tenantId, id), kind COST — id ONLY, never the amount
@@ -4124,7 +4126,7 @@ model ProjectBudget {
   kind               BudgetKind
   billingModel       BillingModel @default(T_AND_M)
   amount             Decimal      @db.Decimal(12, 2)   // hours (as decimal hours) or money
-  currency           String?      @db.Char(3)          // MONEY: = Project.billingCurrency
+  currency           String?      @db.Char(3)          // MONEY: always set (CHECK), the project's unless another is chosen; hours priced in another are left out and said (slice 141)
   period             BudgetPeriod @default(NONE)
   periodAnchor       DateTime?    @db.Date
   includeNonBillable Boolean      @default(false)
@@ -4175,10 +4177,11 @@ model BudgetAlert {
 /// BILLABLE_AMOUNT; budget columns copied from the ACTIVE budget when the
 /// mode allows — and FAIL-CLOSED AT THE DATABASE (review 2026-08-21):
 /// the per-row stamp nulls budget_amount unless BILLABLE_AMOUNT and
-/// budget_seconds when NONE; the hours-sharing fan-out re-derives all
-/// four shared columns (same expressions as recomputeProjectMonth) the
-/// moment the mode changes; a budget insert/archive/amount change
-/// restamps the budget columns (project_budget_summary_fanout). Portal
+/// budget_seconds when NONE (and, slice 141, keeps currency the project's
+/// unless BILLABLE_AMOUNT); the hours-sharing fan-out re-derives every
+/// shared column (same answers as recomputeProjectMonth) the moment the
+/// mode changes; a budget insert/archive/amount/currency change restamps
+/// the budget columns (project_budget_summary_fanout). Portal
 /// reads it under the contact principal via RLS — no system-principal
 /// bypass in any portal read path.
 /// "The moment the mode changes" covers the rows the fan-out can see:
@@ -4201,7 +4204,8 @@ model ProjectTimeSummary {
   billableAmount     Decimal?   @db.Decimal(12, 2)  // only when hoursSharingMode = BILLABLE_AMOUNT
   budgetSeconds      Int?                            // from the ACTIVE HOURS budget, when shared
   budgetAmount       Decimal?   @db.Decimal(12, 2)  // from the ACTIVE MONEY budget, when shared
-  currency           String?    @db.Char(3)
+  budgetCurrency     String?    @db.Char(3)         // ADDED slice 141 — what budgetAmount is in; NULL with it
+  currency           String?    @db.Char(3)         // what billableAmount is in: the currency the month's hours were PRICED in; the project's when nothing is priced; NULL with several (slice 141)
   visibility         Visibility @default(INTERNAL)  // derived from Project.hoursSharingMode
   portalEnabled      Boolean    @default(false)     // ADDED 2026-08-20 (doc fix) — trigger-derived like every projectScoped row; the rls=B annotation below always required it
   computedAt         DateTime   @default(now()) @db.Timestamptz(6)
@@ -4222,13 +4226,66 @@ model ProjectTimeSummary {
 /// retainer columns sketched below (Phase 4). The project's
 /// hoursSharingMode is read off the project row (gated by client + the
 /// portal switch) to tell a BILLABLE_AMOUNT month with no billable time
-/// (a NULL sum) from HOURS mode. Published TimeReport rows (D3, below)
+/// (a NULL sum; since slice 141 a zero, and NULL is a month priced in
+/// several currencies) from HOURS mode. Published TimeReport rows (D3, below)
 /// are read in the same transaction under their four-term gate and
 /// drawn beside the widget, lines and all. No new column, no migration.
 /// One write joined it after review: createBudget upserts the current
 /// month's summary row (recomputeProjectMonth) so a budget set before
 /// the first entry has a row to carry it to the portal; the projection
 /// lists only months with time, so that zero row is never a table row.
+///
+/// ── AS BUILT — slice 141 (founder decision C116 (b); migration
+/// `20261225180000_hours_in_their_own_currency`): AN AMOUNT IS NEVER SHOWN
+/// WITHOUT THE CURRENCY ITS HOURS WERE PRICED IN ───────────────────────
+/// An hour keeps its rate's currency (`time_entry.currency`), and that need
+/// not be the project's: a project billed in EUR with no rate of its own
+/// falls under the workspace's in SEK. Every total used to leave the hour's
+/// currency out and print the project's, so 900 kronor stood as 900 euros,
+/// on this table's rows too. The rules since:
+///  - NOTHING IS CONVERTED, and two currencies are NEVER added together. The
+///    rate tiers (`rates.ts`) and the invoices are untouched: an invoice
+///    line always took the hours of its own currency.
+///  - `src/modules/time/amounts.ts` is the one fold: `amountsOf` gives one
+///    amount PER currency, which is what staff see (Time and Money tabs,
+///    `/time/team`, the CSV: a row for each further currency, its hours
+///    left empty so that they add up once). `oneAmount` is for a
+///    place with room for one figure: the amount when there is one currency,
+///    a zero in the project's when nothing is priced, NO figure with several.
+///  - WHAT A CLIENT READS HAS ROOM FOR ONE. The month's `billable_amount` and
+///    `currency` are one answer, `project_billed_amount()`'s, asked by
+///    `recomputeProjectMonth`, by the sharing fan-out and by the hours an
+///    update freezes. Several currencies: both NULL, the hours stay, and the
+///    page says why there is no amount. `readPortalHours`' "to date" adds
+///    months only when they are in one currency. A time report with amounts
+///    over several is refused (`REPORT_MIXED_CURRENCY`).
+///  - A TIME REPORT MADE BEFORE THIS SLICE (`snapshot.version` 1; 2 since) says
+///    the project's currency beside whatever its hours added up to. It is
+///    frozen, and its hours may have been repriced, moved or deleted since, so
+///    nothing can tell a right one from a wrong one: with amounts, none of them
+///    is published or brought back (`REPORT_AMOUNTS_OUTDATED`: generate a new
+///    one). One that IS published keeps what it says, because a published
+///    report never changes: unpublish it and publish a new one. So does an
+///    update published before this slice, the hours frozen in it included. No
+///    such report or update exists: the dev database held none when this
+///    shipped, and production was not live.
+///  - The function runs with its CALLER'S rights: a contact, who reads no
+///    `time_entry`, gets a zero from it. EXECUTE is for both of the app's
+///    roles, because the platform's changes projects too and the fan-out runs
+///    as whoever does.
+///  - A MONEY BUDGET counts the hours priced in its own currency and says how
+///    many billable hours it left out (`otherCurrencySeconds`): in words on the
+///    Time tab and on a published update's staff card, as "≥" before the
+///    percent on the Money tab and on `/reports`. On a client's row it keeps
+///    its own currency (`budget_currency`).
+///  - COST AND MARGIN are worked out only when hours and cost rates are all in
+///    one currency (`currencyMismatch`).
+///  - Changing `Project.billingCurrency` relabels nothing that is priced: only
+///    a zero follows it. An update published before this slice has one
+///    currency for its whole block and is still read that way.
+///  - WHERE NO AMOUNT MAY BE SEEN, NEITHER MAY WHAT IT IS IN: a reader without
+///    `rate:view_bill` gets no currency with a report or an update's hours, and
+///    the stamp keeps a row that shares hours alone in the project's.
 /// StaffNotice — the information the tenant gives its staff before time
 /// tracking starts (Art. 13 GDPR; MBL 19 §; NY/CT/DE notice statutes by
 /// jurisdictionTags). Versioned & immutable; sv/en draft text ships in
@@ -4458,7 +4515,7 @@ model TimeReport {
   totalSeconds        Int               @default(0)
   billableSeconds     Int               @default(0)
   billableAmount      Decimal?          @db.Decimal(12, 2)  // only when includeAmounts
-  currency            String?           @db.Char(3)         // = Project.billingCurrency at generation
+  currency            String?           @db.Char(3)         // what its hours are priced in; the project's when nothing is, or without amounts; several are refused (slice 141)
   status              TimeReportStatus  @default(DRAFT)
   visibility          Visibility        @default(INTERNAL)  // publish flips to CLIENT_VISIBLE; app-written
   portalEnabled       Boolean           @default(false)     // trigger-derived, never app-written
@@ -5583,7 +5640,7 @@ The decisive argument: **the security-relevant dimensions of a file are tenant, 
 | **Multi-assignee** | skip | Single assignee xor contact + `WorkItemCollaborator`. Accountability is one name; every tool that added multi-assignee regretted the rollup semantics. |
 | **4+ hierarchy levels / "Feature" level / custom typed properties (v1) / process templates, area & iteration paths, WIQL, delivery plans, dashboard builders, per-team board settings, silent 183-day archive** | never (ADO's configuration surface) | We copy ADO's data model, not its configuration surface. `CHECK depth <= 2` is the fence. |
 | **Timesheet submit/approve workflow, utilisation reports** | later, if a tenant asks | `TimeLockReason.APPROVED` is reserved; no approval tables. |
-| **FX inside time reports** | skip | One `Project.billingCurrency`; FX snapshot exists only on invoices (Phase 4). |
+| **FX inside time reports** | skip | An hour's amount stays in the currency it was priced in, and two are never added together (§6.15, slice 141); an exchange rate exists only on invoices (Phase 4). |
 | **Offline timer queue, SSE realtime, WebSockets/sync engine** | v1.5 / never | `clientEventId` columns reserved; freshness = poll + focus refresh (ARC-18). *(2026-08-20, decision 15)* The PWA shell (ARC-25) is installable, not offline — it caches no tenant-scoped response; the offline queue stays v1.5 behind its own security pass. |
 | **External search engines, pgvector, GIN under FORCE RLS** | never / measure first | §6.19. |
 | **Public/no-login project links, magic links, client push** | never in v1 | Portal is invite-only; credential share links are the one hardened exception. |

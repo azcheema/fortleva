@@ -27,6 +27,12 @@ import type { PortalHours, PortalHoursLive, PortalTimeReport } from "@/modules/t
  * first, so a client can see the shape of the work rather than one
  * number.
  *
+ * EVERY AMOUNT IS PRINTED IN THE CURRENCY IT CARRIES — the one its hours
+ * were priced in, never the project's by assumption (slice 141). Hours
+ * priced in more than one have no amount (`amountsWithheld`): the tile
+ * says the hours alone, the month a dash, and one line under the table
+ * says why.
+ *
  * DURATIONS ARE "hm" HERE, fixed — the portal has no preference to
  * read, and `UpdateView` draws the frozen block the same way on this
  * plane. Money is `formatMoney`, which prints the currency CODE in
@@ -69,40 +75,44 @@ export async function ProjectHours({ hours }: { hours: PortalHours }) {
 
 async function LiveHours({ live, fmt, locale }: { live: PortalHoursLive; fmt: (s: number) => string; locale: string }) {
   const t = await getTranslations("portal.hours");
-  const currency = live.currency;
-  // A missing figure is a zero, never a blank: a BILLABLE_AMOUNT month
-  // with no billable time has a NULL column (a SUM over no rows), and
-  // the client reads "0" for it. Only ever called when `showAmounts`.
-  const amount = (value: string | null): string => (currency ? formatMoney(locale, Number(value ?? "0"), currency) : "");
+  // Null when there is no figure to print: hours priced in more than one
+  // currency, or a zero on a project with no currency of its own.
+  const amount = (figure: { readonly amount: string | null; readonly currency: string | null }): string | null =>
+    figure.amount !== null && figure.currency !== null ? formatMoney(locale, Number(figure.amount), figure.currency) : null;
   const monthName = (month: string): string =>
     dateFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
-  const showAmounts = live.mode === "BILLABLE_AMOUNT" && currency !== null;
+  const billed = (figure: Parameters<typeof amount>[0]): string | null => {
+    const text = amount(figure);
+    return text === null ? null : t("billed", { amount: text });
+  };
+  const budgetText = amount({ amount: live.budgetAmount, currency: live.budgetCurrency });
+  const showAmounts =
+    live.mode === "BILLABLE_AMOUNT" && (live.amountsWithheld || live.months.some((m) => amount(m) !== null));
 
   const tiles: MetricTileSpec[] = [
     {
       key: "thisMonth",
       label: t("thisMonth"),
       value: fmt(live.thisMonth.seconds),
-      detail: showAmounts ? t("billed", { amount: amount(live.thisMonth.amount) }) : null,
+      detail: billed(live.thisMonth),
     },
     {
       key: "toDate",
       label: t("toDate"),
       value: fmt(live.toDate.seconds),
-      detail: showAmounts ? t("billed", { amount: amount(live.toDate.amount) }) : null,
+      detail: billed(live.toDate),
     },
   ];
-  if (live.budgetSeconds !== null || (showAmounts && live.budgetAmount !== null)) {
+  if (live.budgetSeconds !== null || budgetText !== null) {
     // One budget tile: hours when the agency set an hours budget, money
     // when it set a money one and shares amounts — both when both, as
     // the number and its detail.
     const hoursText = live.budgetSeconds !== null ? fmt(live.budgetSeconds) : null;
-    const moneyText = showAmounts && live.budgetAmount !== null ? amount(live.budgetAmount) : null;
     tiles.push({
       key: "budget",
       label: t("budget"),
-      value: hoursText ?? moneyText ?? "",
-      detail: hoursText && moneyText ? moneyText : null,
+      value: hoursText ?? budgetText ?? "",
+      detail: hoursText && budgetText ? budgetText : null,
     });
   }
 
@@ -137,7 +147,7 @@ async function LiveHours({ live, fmt, locale }: { live: PortalHoursLive; fmt: (s
                     <TableCell className="num text-right">{fmt(m.seconds)}</TableCell>
                     {showAmounts ? (
                       <TableCell className="num text-right">
-                        {amount(m.amount)}
+                        {amount(m) ?? "—"}
                       </TableCell>
                     ) : null}
                   </TableRow>
@@ -149,6 +159,9 @@ async function LiveHours({ live, fmt, locale }: { live: PortalHoursLive; fmt: (s
       ) : null}
       {live.truncated ? (
         <p className="px-4 py-3 text-xs text-muted-foreground">{t("truncated", { count: live.months.length })}</p>
+      ) : null}
+      {live.amountsWithheld ? (
+        <p data-slot="portal-hours-withheld" className="px-4 py-3 text-xs text-muted-foreground">{t("amountsWithheld")}</p>
       ) : null}
     </div>
   );

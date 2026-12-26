@@ -11,12 +11,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
 import { localDateString } from "@/lib/duration";
-import { formatDurationSeconds, formatMoney, formatPercent } from "@/lib/format";
+import { formatAmounts, formatDurationSeconds, formatMoney, formatPercent } from "@/lib/format";
 import { isIsoDate, monthContaining } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
-import { getProjectBudget, projectMoney, type MoneyLine } from "@/modules/time";
+import { getProjectBudget, projectMoney, type Amounts, type MoneyLine } from "@/modules/time";
 import { readPreferences } from "@/preferences/service";
 
+import { CurrencyNotice } from "../currency-notice";
 import { loadProject } from "../data";
 
 /**
@@ -27,6 +28,8 @@ import { loadProject } from "../data";
  * cost layer is on, revealed only with `?cost=1`, which the service
  * answers with MFA_REQUIRED for a stale factor → step-up → back here
  * with the same URL. Every reveal is audited (rate_card.cost_revealed).
+ * A value is one amount per currency its hours were priced in; cost and
+ * margin are in ONE currency or withheld (slice 141).
  * Cost never reaches a CSV, the portal or a cache from this page.
  */
 export default async function ProjectMoneyPage({
@@ -86,8 +89,13 @@ export default async function ProjectMoneyPage({
   }
 
   const fmt = (seconds: number) => formatDurationSeconds(locale, seconds, prefs.durationStyle);
+  // Cost, margin and the effective rate: one currency, `money.currency`. Without one they are withheld
+  // already (hours priced in several) or can only be a zero (nothing priced, and the project names no
+  // currency), and a zero in no currency is not written.
   const amount = (value: string | null) =>
-    value !== null && money.currency ? formatMoney(locale, Number(value), money.currency) : value;
+    value !== null && money.currency ? formatMoney(locale, Number(value), money.currency) : null;
+  const effectiveRate = amount(money.totals.effectiveRate);
+  const worth = (amounts: Amounts) => formatAmounts(locale, amounts, money.currency ?? money.billingCurrency);
   const pct = (p: number | null) => (p === null ? null : formatPercent(locale, p / 100, 1));
   const prevMonth = monthContaining(shiftMonth(range.from, -1));
   const nextMonth = monthContaining(shiftMonth(range.from, 1));
@@ -174,14 +182,15 @@ export default async function ProjectMoneyPage({
                     </TableCell>
                     <TableCell priority="medium" className="num text-right text-muted-foreground">{fmt(l.seconds)}</TableCell>
                     <TableCell priority="low" className="num text-right text-muted-foreground">{fmt(l.billableSeconds)}</TableCell>
-                    <TableCell className="num text-right font-semibold">{amount(l.value)}</TableCell>
+                    {/* `whitespace-normal`: two currencies take a line each instead of widening the column. */}
+                    <TableCell className="num text-right font-semibold whitespace-normal">{worth(l.value)}</TableCell>
                     {showCostColumns ? (
                       <>
                         <TableCell className="num text-right">{amount(l.cost) ?? "—"}</TableCell>
                         <TableCell className="num text-right">
                           {l.margin !== null ? (
                             <span className="inline-flex items-baseline gap-1.5">
-                              <span>{amount(l.margin)}</span>
+                              <span>{amount(l.margin) ?? "—"}</span>
                               {l.marginPercent !== null ? (
                                 <span className="text-xs text-muted-foreground">{pct(l.marginPercent)}</span>
                               ) : null}
@@ -277,9 +286,9 @@ export default async function ProjectMoneyPage({
         <MetricTile
           label={t("tiles.billableHours")}
           value={fmt(money.totals.billableSeconds)}
-          unit={money.totals.effectiveRate !== null ? t("tiles.effectiveRate", { rate: amount(money.totals.effectiveRate) ?? "" }) : undefined}
+          unit={effectiveRate !== null ? t("tiles.effectiveRate", { rate: effectiveRate }) : undefined}
         />
-        <MetricTile label={t("tiles.value")} value={amount(money.totals.value) ?? money.totals.value} />
+        <MetricTile label={t("tiles.value")} value={worth(money.totals.value)} />
         {money.canRevealCost ? (
           <>
             <MetricTile
@@ -296,12 +305,24 @@ export default async function ProjectMoneyPage({
         ) : moneyBudget ? (
           <MetricTile
             label={t("tiles.budget")}
-            value={amount(moneyBudget.budget.amount) ?? moneyBudget.budget.amount}
-            unit={t("tiles.budgetUsed", { percent: String(moneyBudget.burn.percent) })}
+            // In the budget's own currency; "≥" when some hours are priced in another one and are not counted.
+            value={
+              moneyBudget.budget.currency
+                ? formatMoney(locale, Number(moneyBudget.budget.amount), moneyBudget.budget.currency)
+                : "—"
+            }
+            unit={t("tiles.budgetUsed", {
+              percent: `${moneyBudget.burn.otherCurrencySeconds > 0 ? "≥ " : ""}${moneyBudget.burn.percent}`,
+            })}
           />
         ) : null}
       </div>
 
+      <CurrencyNotice
+        amounts={money.totals.value}
+        billingCurrency={money.billingCurrency}
+        clientSeesAmounts={project.hoursSharingMode === "BILLABLE_AMOUNT"}
+      />
       {revealed ? (
         <Callout tone="info" role="status">
           <span className="inline-flex items-center gap-1.5">

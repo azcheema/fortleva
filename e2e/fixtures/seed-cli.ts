@@ -196,6 +196,9 @@ const DBTEST_PREFIXES = [
   // `setupTenant("fnxp")`.
   "fnxp-",
   "gate-",
+  // Slice 141, hours in their own currency — `src/modules/time/currencies.dbtest.ts`,
+  // `setupTenant("hourcur")`.
+  "hourcur-",
   "inbox-",
   // Phase 5 slice 104, the inbox's reasons and housekeeping —
   // `src/notify/inbox-polish.dbtest.ts`, `setupTenant("inbx")` twice.
@@ -3999,6 +4002,8 @@ async function dropProject(projectId: string): Promise<void> {
     // The project id came back from big-project, but nothing stops a spec
     // from passing another: the tenant is checked before the deletes.
     await assertE2ETenant(db, project.tenantId);
+    // Hours a spec planted on it (`plant-hours`): a project with hours is not deleted.
+    await db.timeEntry.deleteMany({ where: { projectId } });
     await db.workItemActivity.deleteMany({ where: { projectId } });
     await db.workItem.deleteMany({ where: { projectId } });
     await db.workflowState.deleteMany({ where: { projectId } });

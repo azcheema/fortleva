@@ -79,6 +79,7 @@ const lastExportAudit = async () => {
 const AUGUST = { from: "2026-08-01", to: "2026-08-31" };
 const BILL = 1000; // SEK/h, ACME PROJECT card
 const COST_OWNER = 500; // SEK/h, the owner's COST card (the employee has none ⇒ uncosted)
+const sek = (n: number) => [{ currency: "SEK", amount: n.toFixed(2) }];
 const ZONE = "Europe/Stockholm";
 
 beforeAll(async () => {
@@ -282,7 +283,7 @@ describe("project rollup export — amounts with rate:view_bill, cost ONLY throu
     const e = await exportProjectRollup(managerCtx(), acmeProject, AUGUST);
     expect([e.includesAmounts, e.includesCost, e.currency]).toEqual([true, false, "SEK"]);
     const total = e.lines.find((l) => l.dimension === "total")!;
-    expect([total.seconds, total.billableSeconds, total.amount, total.cost, total.margin]).toEqual([3 * 3600, 3 * 3600, `${3 * BILL}.00`, null, null]);
+    expect([total.seconds, total.billableSeconds, total.amounts, total.cost, total.margin]).toEqual([3 * 3600, 3 * 3600, sek(3 * BILL), null, null]);
     expect(e.lines.filter((l) => l.dimension === "member")).toHaveLength(2);
     expect(e.lines.some((l) => l.dimension === "task" && l.label === "ACME-1 Build the thing")).toBe(true);
     const csv = rollupCsv(e);
@@ -306,9 +307,9 @@ describe("project rollup export — amounts with rate:view_bill, cost ONLY throu
     const on = await exportProjectRollup(ownerCtx(), acmeProject, AUGUST, { includeCost: true });
     expect(on.includesCost).toBe(true);
     const owner = on.lines.find((l) => l.dimension === "member" && l.key === f.seats.owner.memberId)!;
-    expect([owner.amount, owner.cost, owner.margin]).toEqual([`${2 * BILL}.00`, `${2 * COST_OWNER}.00`, `${2 * BILL - 2 * COST_OWNER}.00`]);
+    expect([owner.amounts, owner.cost, owner.margin]).toEqual([sek(2 * BILL), `${2 * COST_OWNER}.00`, `${2 * BILL - 2 * COST_OWNER}.00`]);
     const total = on.lines.find((l) => l.dimension === "total")!;
-    expect([total.amount, total.cost, total.margin]).toEqual([`${3 * BILL}.00`, `${2 * COST_OWNER}.00`, `${3 * BILL - 2 * COST_OWNER}.00`]);
+    expect([total.amounts, total.cost, total.margin]).toEqual([sek(3 * BILL), `${2 * COST_OWNER}.00`, `${3 * BILL - 2 * COST_OWNER}.00`]);
     const csv = rollupCsv(on);
     expect(header(csv)).toBe("dimension,key,label,seconds,hours,billable_seconds,billable_hours,amount,currency,cost,margin,margin_percent");
     expect(await f.audits("rate_card.cost_revealed")).toHaveLength(1);

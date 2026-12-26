@@ -4,6 +4,7 @@ import {
   PORTAL_SNAPSHOT_KEYS,
   foreignPortalSnapshotKeys,
   metricsWindowFor,
+  redactHoursFor,
   type PortalSnapshot,
 } from "./update-snapshot";
 
@@ -105,8 +106,8 @@ describe("the portal snapshot's allow-list", () => {
       requests: { open: 1, acceptedInPeriod: 0 },
       hours: {
         mode: "BILLABLE_AMOUNT",
-        inPeriod: { seconds: 7200, billableSeconds: 3600, amount: "950.00" },
-        toDate: { seconds: 36_000, billableSeconds: 30_000, amount: "7916.67" },
+        inPeriod: { seconds: 7200, billableSeconds: 3600, amount: "950.00", currency: "SEK" },
+        toDate: { seconds: 36_000, billableSeconds: 30_000, amount: null, currency: null },
         budgetSeconds: 144_000,
         budgetAmount: "40000.00",
         currency: "SEK",
@@ -116,6 +117,32 @@ describe("the portal snapshot's allow-list", () => {
     expect(
       foreignPortalSnapshotKeys({ ...snapshot, byMember: [{ memberId: "m1", seconds: 1 }], cost: { margin: "1" } }).sort(),
     ).toEqual(["byMember", "cost", "margin", "memberId"]);
+  });
+});
+
+describe("redactHoursFor", () => {
+  const priced: PortalSnapshot = {
+    version: 1,
+    computedAt: "2026-12-25T10:00:00.000Z",
+    window: { from: "2026-12-01T00:00:00.000Z", to: "2026-12-25T00:00:00.000Z" },
+    hours: {
+      mode: "BILLABLE_AMOUNT",
+      inPeriod: { seconds: 3600, billableSeconds: 3600, amount: "900.00", currency: "SEK" },
+      toDate: { seconds: 7200, billableSeconds: 7200, amount: null, currency: null },
+      budgetSeconds: null,
+      budgetAmount: "5000.00",
+      currency: "EUR",
+    },
+  };
+
+  it("without the right to see prices, neither an amount nor what it was in is left", () => {
+    const seen = redactHoursFor(priced, { team: true, budget: true, bill: false }).hours!;
+    expect(seen.inPeriod).toEqual({ seconds: 3600, billableSeconds: 3600, amount: null, currency: null });
+    expect([seen.budgetAmount, seen.currency]).toEqual([null, null]);
+  });
+
+  it("with it, each amount keeps its own currency", () => {
+    expect(redactHoursFor(priced, { team: true, budget: true, bill: true })).toEqual(priced);
   });
 });
 

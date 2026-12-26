@@ -7,7 +7,8 @@ import { fail, isDeadlock } from "@/lib/domain-error";
 import { lockProjectRanks } from "@/modules/work";
 import { retryOnDeadlock } from "@/lib/retry";
 
-import { billAmountOf, guarded, idsOnly, money, principalOf, sumBillAmount, type TimeCtx } from "./ctx";
+import { amountsOf, billAmountOf, money, oneAmount } from "./amounts";
+import { guarded, idsOnly, principalOf, type TimeCtx } from "./ctx";
 
 /**
  * TimeReport (D3; DATA_MODEL.md §6.15): an EXPLICITLY published, IMMUTABLE
@@ -26,6 +27,13 @@ import { billAmountOf, guarded, idsOnly, money, principalOf, sumBillAmount, type
  * visibility + publishedAt in ONE audited tx; unpublish = visibility →
  * INTERNAL; published rows are immutable and archive-only (triggers).
  * Internal readers without rate:view_bill get amount keys stripped.
+ *
+ * ONE REPORT, ONE CURRENCY (slice 141): with amounts, the report is in the
+ * currency its hours were PRICED in — not the project's by assumption — and
+ * hours priced in several refuse REPORT_MIXED_CURRENCY: a client is never
+ * handed a sum of two currencies. A snapshot made before that (version 1) says
+ * the project's currency whatever its hours were priced in, and it is frozen:
+ * with amounts, it is never published again (REPORT_AMOUNTS_OUTDATED).
  */
 
 export type ReportGroupBy = "DAY" | "WORK_ITEM" | "EPIC" | "SERVICE";
@@ -39,8 +47,11 @@ export type ReportLine =
   | { kind: "service"; label: string; seconds: number; billableSeconds: number; amount?: string }
   | { kind: "other"; seconds: number; billableSeconds: number; amount?: string };
 
+/** What `buildSnapshot` writes. Version 1, until slice 141, wrote the project's currency beside the sum of every priced hour. */
+const SNAPSHOT_VERSION = 2;
+
 export type ReportSnapshot = {
-  version: 1;
+  version: 1 | typeof SNAPSHOT_VERSION;
   groupBy: ReportGroupBy;
   period: { start: string; end: string };
   currency: string | null;
@@ -93,9 +104,10 @@ const select = {
 } as const;
 
 
-/** Strip every amount key (internal reader without rate:view_bill). */
+/** Strip every amount key, and what they are in (internal reader without rate:view_bill). */
 const stripAmounts = (s: ReportSnapshot): ReportSnapshot => ({
   ...s,
+  currency: null,
   lines: s.lines.map((l) => {
     const copy = { ...l } as ReportLine & { amount?: string };
     delete copy.amount;
@@ -143,7 +155,7 @@ const toView = (
     totalSeconds: r.totalSeconds,
     billableSeconds: r.billableSeconds,
     billableAmount: canSeeMoney && r.billableAmount ? money(Number(r.billableAmount.toString())) : null,
-    currency: r.currency,
+    currency: canSeeMoney ? r.currency : null,
     generatedAt: r.generatedAt,
     publishedAt: r.publishedAt,
     snapshot: canSeeMoney ? snapshot : stripAmounts(snapshot),
@@ -165,7 +177,8 @@ async function buildSnapshot(
     groupBy: ReportGroupBy;
     includeAmounts: boolean;
     includeNonBillable: boolean;
-    currency: string | null;
+    /** What the project is billed in: the currency of a report with nothing priced, or without amounts. */
+    billingCurrency: string | null;
   },
 ): Promise<ReportSnapshot> {
   const rows = await tx.timeEntry.findMany({
@@ -183,6 +196,7 @@ async function buildSnapshot(
       durationSeconds: true,
       billable: true,
       billRate: true,
+      currency: true,
       workItem: {
         select: {
           id: true,
@@ -293,18 +307,17 @@ async function buildSnapshot(
     .map(([, acc]) => (args.includeAmounts ? { ...acc.line, amount: money(acc.amount) } : acc.line));
   const totalSeconds = rows.reduce((s, r) => s + (r.durationSeconds ?? 0), 0);
   const billableSeconds = rows.filter((r) => r.billable).reduce((s, r) => s + (r.durationSeconds ?? 0), 0);
-  const totalAmount = sumBillAmount(rows);
+  const total = args.includeAmounts ? oneAmount(amountsOf(rows), args.billingCurrency) : null;
+  if (total && total.amount === null) fail("REPORT_MIXED_CURRENCY");
   return {
-    version: 1,
+    version: SNAPSHOT_VERSION,
     groupBy: args.groupBy,
     period: { start: args.periodStart, end: args.periodEnd },
-    currency: args.currency,
+    currency: total ? total.currency : args.billingCurrency,
     includeAmounts: args.includeAmounts,
     includeNonBillable: args.includeNonBillable,
     lines,
-    totals: args.includeAmounts
-      ? { seconds: totalSeconds, billableSeconds, amount: money(totalAmount) }
-      : { seconds: totalSeconds, billableSeconds },
+    totals: total?.amount != null ? { seconds: totalSeconds, billableSeconds, amount: total.amount } : { seconds: totalSeconds, billableSeconds },
   };
 }
 
@@ -353,7 +366,7 @@ export async function generateReport(
         groupBy,
         includeAmounts,
         includeNonBillable,
-        currency: project!.billingCurrency,
+        billingCurrency: project!.billingCurrency,
       });
       const row = await tx.timeReport.create({
         data: {
@@ -370,7 +383,7 @@ export async function generateReport(
           totalSeconds: snapshot.totals.seconds,
           billableSeconds: snapshot.totals.billableSeconds,
           billableAmount: includeAmounts ? (snapshot.totals.amount ?? null) : null,
-          currency: project!.billingCurrency,
+          currency: snapshot.currency,
           createdByMemberId: ctx.actor.memberId,
         },
         select,
@@ -404,6 +417,10 @@ export async function regenerateReport(
       if (!DATE_RE.test(periodStart) || !DATE_RE.test(periodEnd) || periodEnd < periodStart) fail("INVALID_INPUT", "period");
       const title = (patch?.title ?? existing!.title).trim();
       if (title === "") fail("NAME_REQUIRED");
+      const project = await tx.project.findFirst({
+        where: { tenantId: ctx.tenantId, id: existing!.projectId },
+        select: { billingCurrency: true },
+      });
       const snapshot = await buildSnapshot(tx, ctx.tenantId, {
         projectId: existing!.projectId,
         periodStart,
@@ -411,7 +428,7 @@ export async function regenerateReport(
         groupBy: patch?.groupBy ?? existing!.groupBy,
         includeAmounts,
         includeNonBillable: patch?.includeNonBillable ?? existing!.includeNonBillable,
-        currency: existing!.currency,
+        billingCurrency: project?.billingCurrency ?? null,
       });
       const row = await tx.timeReport.update({
         where: { id },
@@ -426,6 +443,7 @@ export async function regenerateReport(
           totalSeconds: snapshot.totals.seconds,
           billableSeconds: snapshot.totals.billableSeconds,
           billableAmount: includeAmounts ? (snapshot.totals.amount ?? null) : null,
+          currency: snapshot.currency,
           generatedAt: new Date(),
         },
         select,
@@ -589,7 +607,12 @@ async function publishReportOnce(ctx: TimeCtx, id: string): Promise<ReportView> 
       if (!existing) fail("INVALID_INPUT", "unknown report");
       await assertInScope(tx, ctx.actor, { projectId: existing!.projectId });
       if (existing!.status === "ARCHIVED") fail("REPORT_IMMUTABLE", "archived");
-      await assertNamesStillShared(tx, ctx.tenantId, existing!.projectId, existing!.snapshot as ReportSnapshot);
+      const snapshot = existing!.snapshot as ReportSnapshot;
+      // Amounts from before slice 141 may be kronor said to be euros, and
+      // nothing can tell: the hours behind them may have been repriced, moved
+      // or deleted since. None is published or brought back; a new report is.
+      if (existing!.includeAmounts && snapshot.version !== SNAPSHOT_VERSION) fail("REPORT_AMOUNTS_OUTDATED", "made before slice 141");
+      await assertNamesStillShared(tx, ctx.tenantId, existing!.projectId, snapshot);
       // THE WRITE IS CONDITIONAL ON THE SNAPSHOT THAT WAS CHECKED (slice 72,
       // the fourth review): the report was read unlocked, and the check
       // waits on the project's queue — behind, possibly, the very

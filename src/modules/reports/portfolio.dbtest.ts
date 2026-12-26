@@ -479,10 +479,10 @@ describe("% done (C92 (b)) and the budget", () => {
 
   it("shows each ACTIVE budget's burn in its own window: the whole project, a month, from an anchor, with non-billable hours or without", async () => {
     const p = await readPortfolio(ctxOf("owner"));
-    expect(byName(p.rows, "Delta").budget).toEqual({ percent: 20 });
-    expect(byName(p.rows, "Bravo").budget).toEqual({ percent: 150 });
-    expect(byName(p.rows, "Foxtrot").budget).toEqual({ percent: 25 });
-    expect(byName(p.rows, "Echo").budget).toEqual({ percent: 20 });
+    expect(byName(p.rows, "Delta").budget).toEqual({ percent: 20, partial: false });
+    expect(byName(p.rows, "Bravo").budget).toEqual({ percent: 150, partial: false });
+    expect(byName(p.rows, "Foxtrot").budget).toEqual({ percent: 25, partial: false });
+    expect(byName(p.rows, "Echo").budget).toEqual({ percent: 20, partial: false });
     expect(byName(p.rows, "Alpha").budget).toBeNull();
   });
 });

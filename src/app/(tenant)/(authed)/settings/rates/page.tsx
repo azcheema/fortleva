@@ -168,7 +168,9 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
 
   const options: ScopeOptions = {
     members: members.filter((m) => m.status === "ACTIVE").map((m) => ({ id: m.id, name: m.user.name })),
-    projects: projects.filter((p) => p.status !== "ARCHIVED").map((p) => ({ id: p.id, label: projectLabel.get(p.id)! })),
+    projects: projects
+      .filter((p) => p.status !== "ARCHIVED")
+      .map((p) => ({ id: p.id, label: projectLabel.get(p.id)!, currency: p.billingCurrency })),
     services: services.filter((s) => s.status !== "ENDED").map((s) => ({ id: s.id, label: serviceLabel.get(s.id)! })),
   };
 

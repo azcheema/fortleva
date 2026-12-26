@@ -56,6 +56,23 @@ export function formatMoney(locale: string, amount: number, currency: string): s
   }).format(amount);
 }
 
+/**
+ * One amount per currency — "EUR 80.00 · SEK 1,350.00", never added together
+ * (slice 141). Nothing priced is a zero in `zeroIn`, or a dash where there is
+ * no currency to write it in. The spaces inside an amount do not break, so a
+ * narrow cell wraps between two amounts and nowhere else.
+ */
+export const formatAmounts = (
+  locale: string,
+  amounts: readonly { readonly currency: string; readonly amount: string }[],
+  zeroIn: string | null,
+): string =>
+  amounts.length > 0
+    ? amounts.map((a) => formatMoney(locale, Number(a.amount), a.currency)).join(" · ")
+    : zeroIn
+      ? formatMoney(locale, 0, zeroIn)
+      : "—";
+
 export const formatPercent = (locale: string, ratio: number, fractionDigits = 0): string =>
   numberFormat(locale, {
     style: "percent",

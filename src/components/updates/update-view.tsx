@@ -187,10 +187,18 @@ function Metrics({ metrics }: { metrics: PortalSnapshot }) {
     const hours = (seconds: number) => formatDurationSeconds(locale, seconds, "hm");
     const details: string[] = [t("hoursToDate", { hours: hours(h.toDate.seconds) })];
     if (h.budgetSeconds !== null) details.push(t("budgetHours", { hours: hours(h.budgetSeconds) }));
-    if (h.mode === "BILLABLE_AMOUNT" && h.currency) {
-      if (h.inPeriod.amount) details.push(t("amountInPeriod", { amount: formatMoney(locale, Number(h.inPeriod.amount), h.currency) }));
-      if (h.toDate.amount) details.push(t("amountToDate", { amount: formatMoney(locale, Number(h.toDate.amount), h.currency) }));
-      if (h.budgetAmount) details.push(t("budgetAmount", { amount: formatMoney(locale, Number(h.budgetAmount), h.currency) }));
+    if (h.mode === "BILLABLE_AMOUNT") {
+      // Each amount in the currency its hours were priced in (slice 141); a post
+      // frozen before that has one currency for the block. No amount, no line:
+      // hours priced in more than one currency have none.
+      const amount = (value: string | null, currency: string | null): string | null =>
+        value && currency ? formatMoney(locale, Number(value), currency) : null;
+      const inPeriod = amount(h.inPeriod.amount, h.inPeriod.currency ?? h.currency);
+      const toDate = amount(h.toDate.amount, h.toDate.currency ?? h.currency);
+      const budget = amount(h.budgetAmount, h.currency);
+      if (inPeriod) details.push(t("amountInPeriod", { amount: inPeriod }));
+      if (toDate) details.push(t("amountToDate", { amount: toDate }));
+      if (budget) details.push(t("budgetAmount", { amount: budget }));
     }
     tiles.push({ key: "hours", label: t("hours"), value: hours(h.inPeriod.seconds), detail: details.join(" · ") });
   }

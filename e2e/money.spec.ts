@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
-import { requireSeed, type E2ESeed } from "./fixtures/tenant";
+import { isActionPost } from "./fixtures/actions";
+import { createBigProject, dropProject, plantHours, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
  * /projects/[key]/money in a browser (PLAN.md 2T screens; UI.md §3.1 —
@@ -9,8 +10,11 @@ import { requireSeed, type E2ESeed } from "./fixtures/tenant";
  * value tiles, and while the tenant's cost layer
  * (finance.costRates.enabled, off by default) is off there is no cost
  * control anywhere on the page, not even for the owner; the employee
- * gets neither the Time tab nor the page. Everything happens inside the
- * throwaway e2e tenant (fixtures/tenant.ts) and is removed by teardown.
+ * gets neither the Time tab nor the page. And hours priced in kronor on a
+ * project billed in euro stand in kronor, on both tabs, with one notice
+ * that says why (slice 141, C116 (b); the sums, the client's rows and the
+ * database's half are `currencies.dbtest.ts`'s). Everything happens inside
+ * the throwaway e2e tenant (fixtures/tenant.ts) and is removed by teardown.
  */
 
 let seed!: E2ESeed;
@@ -44,6 +48,44 @@ test.describe("project money (owner)", () => {
     await page.getByRole("link", { name: "Previous month" }).click();
     await page.waitForURL(/\/money\?from=\d{4}-\d{2}-01&to=/);
     await expect(page.getByTestId("money-tiles")).toBeVisible();
+  });
+});
+
+test.describe("hours priced in another currency than the project is billed in (owner)", () => {
+  let big: { projectId: string; key: string } | undefined;
+
+  test.afterAll(async () => {
+    if (big) await dropProject(big.projectId);
+  });
+
+  test("the Time and Money tabs show kronor as kronor, never as euros, and say what the project is billed in", async ({ page }) => {
+    big = await createBigProject(seed.tenantId, 1);
+    // One hour and one and a half, at 1 000 SEK an hour, on one day.
+    const { day } = await plantHours(seed.tenantId, big.projectId, seed.memberId, 2);
+
+    // The owner bills the project in euro, on its Overview.
+    await page.goto(`/projects/${big.key}`);
+    await page.getByText("Add details", { exact: true }).click();
+    await page.getByRole("button", { name: "Edit Billing currency, currently empty" }).click();
+    const answered = page.waitForResponse((r) => isActionPost(r.request()));
+    await page.keyboard.type("eur");
+    await page.keyboard.press("Enter");
+    await answered;
+    await expect(page.getByRole("button", { name: "Edit Billing currency, currently EUR" })).toBeVisible();
+
+    const main = page.locator("main");
+    const notice = page.getByTestId("currency-notice");
+    const said = "These hours are priced in SEK, but the project is billed in EUR. Nothing is converted: the amounts are in SEK.";
+    await page.goto(`/projects/${big.key}/time?from=${day}&to=${day}`);
+    await expect(notice).toContainText(said);
+    await expect(main.getByText(/^SEK\s2,500\.00$/).first()).toBeVisible();
+    await expect(main).not.toContainText(/EUR\s\d/);
+
+    await page.getByTestId("time-money-link").click();
+    await page.waitForURL(/\/money\?from=/);
+    await expect(page.getByTestId("money-tiles")).toContainText(/SEK\s2,500\.00/);
+    await expect(notice).toContainText(said);
+    await expect(main).not.toContainText(/EUR\s\d/);
   });
 });
 

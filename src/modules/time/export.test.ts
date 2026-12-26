@@ -73,7 +73,7 @@ describe("rollupCsv", () => {
     label: "Åsa",
     seconds: 5400,
     billableSeconds: 3600,
-    amount: "1000.00",
+    amounts: [{ currency: "SEK", amount: "1000.00" }],
     cost: null,
     margin: null,
     marginPercent: null,
@@ -92,6 +92,22 @@ describe("rollupCsv", () => {
     expect(lines(withCost)[0]).toBe("dimension,key,label,seconds,hours,billable_seconds,billable_hours,amount,currency,cost,margin,margin_percent");
     expect(lines(withCost)[1]).toBe("member,m1,Åsa,5400,1.5,3600,1,1000.00,SEK,1500.00,-500.00,-50");
     expect(lines(withCost)[2]).toBe("total,total,,5400,1.5,3600,1,1000.00,SEK,1500.00,-500.00,-50");
+  });
+
+  it("two currencies: a row each, the hours on the first alone; nothing priced is a zero in the project's currency (slice 141)", () => {
+    const csv = rollupCsv({
+      ...base,
+      currency: "EUR",
+      lines: [
+        line({ amounts: [{ currency: "EUR", amount: "80.00" }, { currency: "SEK", amount: "1000.00" }] }),
+        line({ key: "m2", label: "Bo", amounts: [] }),
+      ],
+    });
+    expect(lines(csv).slice(1)).toEqual([
+      "member,m1,Åsa,5400,1.5,3600,1,80.00,EUR",
+      "member,m1,Åsa,,,,,1000.00,SEK",
+      "member,m2,Bo,5400,1.5,3600,1,0.00,EUR",
+    ]);
   });
 });
 

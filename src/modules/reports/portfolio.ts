@@ -54,8 +54,12 @@ export type PortfolioRow = {
   readonly schedule: { readonly state: UpdateScheduleState; readonly dueOn: string } | null;
   /** Null without `work_item:view`. */
   readonly tasks: { readonly done: number; readonly total: number } | null;
-  /** Null without `budget:view`, and for a project with no ACTIVE budget. */
-  readonly budget: { readonly percent: number } | null;
+  /**
+   * Null without `budget:view`, and for a project with no ACTIVE budget.
+   * `partial`: some hours are priced in another currency than the budget's and
+   * are not in the percent (slice 141) — it is then at least that much.
+   */
+  readonly budget: { readonly percent: number; readonly partial: boolean } | null;
 };
 
 export type Portfolio = {
@@ -234,7 +238,7 @@ export async function readPortfolio(
         lastUpdateAt: show.updates ? (post?.published_at ?? null) : null,
         schedule: schedule ? { state: schedule.state, dueOn: schedule.dueOn } : null,
         tasks: show.tasks ? (tasksBy.get(p.id) ?? { done: 0, total: 0 }) : null,
-        budget: budget ? { percent: budget.burn.percent } : null,
+        budget: budget ? { percent: budget.burn.percent, partial: budget.burn.otherCurrencySeconds > 0 } : null,
       };
     });
     return { rows: portfolioOrder(rows), clients, capped, show };

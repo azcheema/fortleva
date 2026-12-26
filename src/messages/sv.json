@@ -1224,6 +1224,7 @@
         "agreement": "Avtal",
         "amount": "Pris per timme",
         "currency": "Valuta",
+        "projectCurrency": "Projektet faktureras i {currency}.",
         "from": "Gäller från",
         "replace": "Stäng det nuvarande kortet på samma nivå detta datum (en prisändring)",
         "pinned": "Gäller från detta datum; tidigare poster påverkas inte — använd Omprissätt för att rätta historiken.",
@@ -2032,6 +2033,8 @@
     "RATE_CARD_IMMUTABLE": "Priskort kan inte redigeras — stäng det här och lägg till ett nytt.",
     "REPORT_IMMUTABLE": "En publicerad tidrapport kan inte ändras eller tas bort — arkivera den och skapa en ny.",
     "REPORT_NAMES_PRIVATE_TASK": "Rapporten nämner en uppgift som nu är privat för teamet. Skapa en ny rapport innan du publicerar den.",
+    "REPORT_MIXED_CURRENCY": "Timmarna är prissatta i mer än en valuta, så en rapport kan inte visa ett belopp. Ta inte med beloppen, eller omprissätt timmarna först.",
+    "REPORT_AMOUNTS_OUTDATED": "Rapporten skapades innan Fortleva kontrollerade vilken valuta timmarna är prissatta i, så beloppen kan vara fel. Skapa en ny rapport och publicera den i stället.",
     "REPORT_CHANGED": "Rapporten ändrades medan du publicerade den, så ingenting publicerades. Titta på den igen och publicera sedan.",
     "BREAK_OUT_OF_BOUNDS": "En rast måste ligga inom sitt arbetspass.",
     "SHIFT_SHRINK": "Ändringen skulle lämna en rast utanför passet.",
@@ -3276,6 +3279,12 @@
       "exportCsv": "Exportera CSV",
       "exportCsvTitle": "Ladda ner periodens poster som CSV",
       "noRows": "Ingen tid i perioden.",
+      "currency": {
+        "other": "Timmarna är prissatta i {priced}, men projektet faktureras i {billing}. Inget räknas om: beloppen är i {priced}.",
+        "several": "Timmarna är prissatta i mer än en valuta ({priced}). Inget räknas om, så varje valuta har sitt eget belopp.",
+        "client": "Kunden ser timmarna utan belopp tills alla är i samma valuta.",
+        "fix": "Vill du ändra det? Byt projektets valuta under Översikt. Eller lägg till ett pris för projektet och omprissätt sedan timmarna, under Inställningar → Timpriser."
+      },
       "unassigned": "Projektnivå",
       "tiles": {
         "logged": "Loggat",
@@ -3313,6 +3322,7 @@
         "title": "Budget",
         "description": "{kind}-budget · {period}",
         "burn": "{used} av {total} ({percent} %)",
+        "otherCurrency": "Räknas inte med: {hours} som är prissatta i en annan valuta än budgetens.",
         "kinds": {
           "HOURS": "Timmar",
           "MONEY": "Pengar"
@@ -3422,7 +3432,7 @@
       "hide": "Dölj kostnad",
       "revealed": "Intern kostnad och marginal visas i den här vyn. Visningen har loggats.",
       "uncosted": "{hours} av den loggade tiden saknar kostnadssats — kostnad och marginal är underskattade.",
-      "currencyMismatch": "Vissa kostnadssatser är i en annan valuta än projektet; kostnad och marginal beräknas inte.",
+      "currencyMismatch": "Timmarna och kostnadssatserna är inte i samma valuta, så kostnad och marginal räknas inte ut.",
       "columns": {
         "value": "Värde",
         "cost": "Intern kostnad",
@@ -3962,6 +3972,7 @@
         "uncosted": "{hours} utan kostnadstaxa vid tillfället",
         "budget": "Budget",
         "budgetUsed": "{used} av {amount} · {percent}",
+        "budgetOtherCurrency": "Räknas inte med: {hours} som är prissatta i en annan valuta än budgetens.",
         "budgetPeriod": "Period {key}",
         "noInternal": "Inget här för dig att se – teamets timmar, marginal och budget visas för dem som har behörigheten.",
         "retractUntil": "Kan dras tillbaka till {time}",
@@ -4394,6 +4405,7 @@
       "hours": "Timmar",
       "amount": "Fakturerbart",
       "truncated": "Visar de senaste {count} månaderna. Summan hittills räknar alla månader.",
+      "amountsWithheld": "Beloppet visas inte där timmarna är prissatta i mer än en valuta.",
       "reports": "Tidrapporter",
       "reportsTruncated": "Visar de {count} senaste rapporterna. Fråga din byrå efter en äldre.",
       "period": "{from} – {to}",
@@ -7153,6 +7165,7 @@
       "due": "I dag",
       "noTasks": "Inga",
       "noBudget": "Ingen budget",
+      "budgetPartial": "Minst så mycket: vissa timmar är prissatta i en annan valuta och räknas inte med.",
       "empty": "Inga pågående projekt",
       "emptyBody": "Planerade, aktiva och pausade projekt visas här.",
       "emptyFinished": "Inga projekt",
@@ -7222,7 +7235,8 @@
         "title": "Använd budget",
         "description": "Varje pågående projekts aktiva budget, i dess nuvarande budgetperiod.",
         "empty": "Inga aktiva budgetar.",
-        "over": "Över budget"
+        "over": "Över budget",
+        "partial": "Minst så mycket: vissa timmar är prissatta i en annan valuta och räknas inte med."
       }
     }
   },

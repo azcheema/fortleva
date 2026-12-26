@@ -835,6 +835,7 @@ describe("review 2026-08-21 — the summary's shared budget columns are fail-clo
     const rowOf = () =>
       f.platform.projectTimeSummary.findFirstOrThrow({ where: { tenantId: f.tenantId, projectId: acmeProject, periodMonth: month } });
     expect(Number((await rowOf()).budgetAmount)).toBe(50000);
+    expect((await rowOf()).budgetCurrency).toBe("SEK");
 
     // The owner switches to HOURS precisely to stop sharing money: the
     // trigger nulls the amount in the same statement — the contact sees
@@ -843,6 +844,7 @@ describe("review 2026-08-21 — the summary's shared budget columns are fail-clo
     const hours = await rowOf();
     expect(hours.visibility).toBe("CLIENT_VISIBLE");
     expect(hours.budgetAmount).toBeNull();
+    expect(hours.budgetCurrency).toBeNull();
     expect(hours.billableAmount).toBeNull();
     await withTenant(f.tenantId, { type: "contact", id: contact.id, clientId: acme }, async (tx) => {
       const seen = await tx.projectTimeSummary.findFirst({ where: { projectId: acmeProject, periodMonth: month } });
@@ -853,10 +855,12 @@ describe("review 2026-08-21 — the summary's shared budget columns are fail-clo
     // Back to BILLABLE_AMOUNT: the budget reappears without an entry write.
     await setHoursSharingMode(projectCtx, acmeProject, "BILLABLE_AMOUNT");
     expect(Number((await rowOf()).budgetAmount)).toBe(50000);
+    expect((await rowOf()).budgetCurrency).toBe("SEK");
 
     // A budget change restamps too (no entry write in between).
     await archiveBudget(ownerCtx(), budget.id);
     expect((await rowOf()).budgetAmount).toBeNull();
+    expect((await rowOf()).budgetCurrency).toBeNull();
 
     // NONE hides the row and clears the hours budget as well.
     await setHoursSharingMode(projectCtx, acmeProject, "NONE");

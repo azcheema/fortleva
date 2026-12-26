@@ -3835,7 +3835,8 @@ model ProjectTimeSummary {
   billableAmount     Decimal?   @map("billable_amount") @db.Decimal(12, 2) // only when hoursSharingMode = BILLABLE_AMOUNT
   budgetSeconds      Int?       @map("budget_seconds") // from the ACTIVE HOURS budget, when shared
   budgetAmount       Decimal?   @map("budget_amount") @db.Decimal(12, 2) // from the ACTIVE MONEY budget, when shared
-  currency           String?    @db.Char(3)
+  budgetCurrency     String?    @map("budget_currency") @db.Char(3) // that budget's own currency (slice 141)
+  currency           String?    @db.Char(3) // what billableAmount is IN: the currency the hours were priced in; NULL beside a NULL amount = priced in several (slice 141)
   visibility         Visibility @default(INTERNAL) // trigger-derived from Project.hoursSharingMode
   portalEnabled      Boolean    @default(false) @map("portal_enabled") // trigger-maintained
   computedAt         DateTime   @default(now()) @map("computed_at") @db.Timestamptz(6)
@@ -3982,7 +3983,7 @@ model TimeReport {
   totalSeconds        Int               @default(0) @map("total_seconds")
   billableSeconds     Int               @default(0) @map("billable_seconds")
   billableAmount      Decimal?          @map("billable_amount") @db.Decimal(12, 2) // only when includeAmounts
-  currency            String?           @db.Char(3) // = Project.billingCurrency at generation
+  currency            String?           @db.Char(3) // what its hours are priced in; the project's when nothing is, or without amounts (slice 141)
   status              TimeReportStatus  @default(DRAFT)
   visibility          Visibility        @default(INTERNAL) // publish flips to CLIENT_VISIBLE; app-written
   portalEnabled       Boolean           @default(false) @map("portal_enabled") // trigger-maintained

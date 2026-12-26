@@ -82,8 +82,10 @@ export type TeamCharts = {
     /** Most hours first; `id` null is the hours on no project. */
     readonly byProject: readonly ProjectBar<HourParts>[];
   } | null;
-  /** Running projects with an ACTIVE budget, the most used first. */
-  readonly budgets: readonly { readonly id: string; readonly key: string; readonly name: string; readonly percent: number }[] | null;
+  /** Running projects with an ACTIVE budget, the most used first; `partial` as on the table above it (`PortfolioRow.budget`). */
+  readonly budgets:
+    | readonly { readonly id: string; readonly key: string; readonly name: string; readonly percent: number; readonly partial: boolean }[]
+    | null;
 };
 
 const total = (p: HourParts) => p.billable + p.nonBillable;
@@ -235,7 +237,7 @@ export async function readTeamCharts(
       budgets = [...burns.entries()]
         .map(([projectId, { burn }]) => {
           const p = projectOf.get(projectId)!;
-          return { id: p.id, key: p.key, name: p.name, percent: burn.percent };
+          return { id: p.id, key: p.key, name: p.name, percent: burn.percent, partial: burn.otherCurrencySeconds > 0 };
         })
         .sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name));
     }

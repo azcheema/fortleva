@@ -105,10 +105,9 @@ export default async function TimeTeamPage({ searchParams }: { searchParams: Pro
       />
       <div className="mt-6 flex flex-col gap-4">
         <TeamTable
-          lines={data.lines.map((l) => ({ ...l }))}
+          lines={data.lines.map(({ billingCurrency, ...l }) => ({ ...l, zeroIn: billingCurrency ?? prefs.currencyDefault }))}
           shifts={data.shifts.map((s) => ({ ...s, localDate: s.localDate.toISOString().slice(0, 10) }))}
           durationStyle={prefs.durationStyle}
-          currencyDefault={prefs.currencyDefault}
           canExport={canExport}
           statementMonth={statementMonth}
           statementMonthLabel={statementMonthLabel}

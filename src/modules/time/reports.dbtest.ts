@@ -274,6 +274,7 @@ describe("budgets + alerts", () => {
     const burn = (await getProjectBudget(ownerCtx(), project))?.burn;
     expect(burn?.amount).toBe("5000.00");
     expect(burn?.percent).toBe(125);
+    expect(burn?.otherCurrencySeconds).toBe(0);
     expect((await checkBudgetAlerts(f.tenantId)).alerts).toBe(2); // 50 and 100 for the new budget
     expect(await authzReason(createBudget(employeeCtx(), { projectId: project, kind: "HOURS", amount: "1" }))).toBe("FORBIDDEN");
   });
@@ -284,7 +285,7 @@ describe("rollups", () => {
     const r = await projectRollup(ownerCtx(), project, { from: "2026-08-01", to: "2026-08-31" });
     expect(r.totals.seconds).toBe(21600);
     expect(r.totals.billableSeconds).toBe(18000);
-    expect(r.totals.amount).toBe("5000.00");
+    expect([r.billingCurrency, r.totals.amounts]).toEqual(["SEK", [{ currency: "SEK", amount: "5000.00" }]]);
     expect(r.byMember).toHaveLength(2);
     expect(r.byMember.reduce((s, l) => s + l.seconds, 0)).toBe(21600);
     expect(r.byAgreement.find((l) => l.label === "Maintenance")?.seconds).toBe(5400);
@@ -300,7 +301,7 @@ describe("rollups", () => {
     const c = await agreementConsumption(ownerCtx(), maintenance, { from: "2026-08-01", to: "2026-08-31" });
     expect(c.seconds).toBe(5400);
     expect(c.hours).toBe(1.5);
-    expect(c.amount).toBe("1500.00");
+    expect(c.amounts).toEqual([{ currency: "SEK", amount: "1500.00" }]);
   });
 });
 

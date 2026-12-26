@@ -891,6 +891,8 @@ export type PublishPrep = {
   readonly seesCost: boolean;
   readonly entries: EntryRow[] | null;
   readonly cardIds: string[];
+  /** Those COST cards' currencies — metadata (the amounts stay sealed), read only for a publisher who may see cost. */
+  readonly cardCurrency: ReadonlyMap<string, string>;
   readonly body: UpdateBody;
   readonly seenUpdatedAt: Date;
 };
@@ -943,6 +945,13 @@ export async function preparePublish(
   const cardIds = entries
     ? [...new Set(entries.map((r) => r.costRateCardId).filter((c): c is string => c !== null))]
     : [];
+  const cards =
+    seesCost && cardIds.length > 0
+      ? await tx.rateCard.findMany({
+          where: { tenantId, kind: "COST", id: { in: cardIds } },
+          select: { id: true, currency: true },
+        })
+      : [];
   return {
     project,
     window,
@@ -952,6 +961,7 @@ export async function preparePublish(
     seesCost,
     entries,
     cardIds,
+    cardCurrency: new Map(cards.map((c) => [c.id, c.currency])),
     body: readUpdateBody(draft.body),
     seenUpdatedAt,
   };
@@ -1005,9 +1015,10 @@ export async function freezePublish(
     {
       entries: prep.entries,
       costOf,
+      costCurrencyOf: prep.cardCurrency,
       budget: budgetRow,
       withAmounts: prep.seesBill,
-      currency: project.billingCurrency,
+      billingCurrency: project.billingCurrency,
     },
     localDateString(now, prefs.timezone),
   );
