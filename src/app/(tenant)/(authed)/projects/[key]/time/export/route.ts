@@ -17,7 +17,7 @@ import { loadProject } from "../../data";
  *   ?from&to&kind=rollup     the Time-tab rollup lines (member / task / epic / agreement / work type + total)
  *   …&cost=1                 the ✦ ask: cost + margin columns ONLY when the audited reveal passes
  *                            (rate:view_cost + the tenant's cost layer + a fresh factor — a stale
- *                            factor is step-up and back to this URL; no permission = no cost, silently)
+ *                            factor is step-up and back to the Money tab; no permission = no cost, silently)
  *
  * The project resolves through the same loader as its pages (out of
  * scope ⇒ not found); the service audits `time.exported` with

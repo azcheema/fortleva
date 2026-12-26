@@ -13,7 +13,9 @@ import { runtimeClient } from "@/db/client";
 import { afterResponse } from "./after-response";
 import { auditPlugin, memberAuditSink, memberDatabaseHooks, onPasswordResetHook } from "./audit-hooks";
 import { refuseClosedEndpoint } from "./closed-endpoints";
+import { factorEnrolledPlugin } from "./factor-enrolled";
 import { guardFactorEndpoints } from "./factor-guard";
+import { lastingCookiePlugin } from "./lasting-cookie";
 import {
   afterMemberPasswordReset,
   deliverMemberConfirmation,
@@ -249,8 +251,10 @@ export const auth = betterAuth({
     },
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 7, // 7 days
-    updateAge: 60 * 60 * 24, // rolling refresh daily
+    // Seven days WITHOUT USE: the row moves on with every visit, at most once a
+    // day. The cookie outlives it on purpose (./lasting-cookie).
+    expiresIn: 60 * 60 * 24 * 7,
+    updateAge: 60 * 60 * 24,
     additionalFields: SESSION_ADDITIONAL_FIELDS,
   },
   databaseHooks: memberDatabaseHooks,
@@ -304,6 +308,7 @@ export const auth = betterAuth({
     // (better-auth api/dispatch.mjs `getHooks`).
     replacedSessionPlugin(),
     passwordChangePlugin(),
+    factorEnrolledPlugin(),
     twoFactor({
       issuer: "Fortleva",
       totpOptions: { digits: 6, period: 30 },
@@ -335,6 +340,7 @@ export const auth = betterAuth({
     auditPlugin(memberAuditSink),
     // passkey: a package of its own; the Passkey table is ready — wire
     // @better-auth/passkey when enabled.
+    lastingCookiePlugin(), // after everything that writes a session cookie
     nextCookiesPlugin(), // must be last (Better Auth docs)
   ],
   onAPIError: {

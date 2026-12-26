@@ -145,6 +145,18 @@ describe("proxy: the portal plane (Phase 3)", () => {
     );
   });
 
+  it("carries the whole address into the sign-in form: a task's mail opens the backlog WITH the task", async () => {
+    const proxy = await proxyWith({ APP_URL: `https://${APP}` });
+    const sentTo = (path: string) => new URL(proxy(req(APP, path)).headers.get("location")!, `https://${APP}`);
+    const task = sentTo("/projects/WEB/backlog?item=WEB-12");
+    expect(task.pathname).toBe("/login");
+    // In `next` and nowhere else on the form's address.
+    expect([...task.searchParams]).toEqual([["next", "/projects/WEB/backlog?item=WEB-12"]]);
+    expect([...sentTo("/portal/send-login?ask=1").searchParams]).toEqual([["next", "/portal/send-login?ask=1"]]);
+    // One no page of ours would make comes without its query.
+    expect([...sentTo(`/tasks?q=${"a".repeat(3_000)}`).searchParams]).toEqual([["next", "/tasks"]]);
+  });
+
   it("sends a cookieless portal request to the PORTAL login, not the member one", async () => {
     // Before the portal arm existed this landed on /login: a form that
     // cannot authenticate a contact, on a plane they have no account in,
@@ -417,23 +429,43 @@ describe("the view-as request header", () => {
     expect(forwarded(proxy(memberApi)).get("x-flv-view-as")).toBeNull();
   });
 
-  it("adds no header override at all to ordinary traffic", async () => {
+  it("adds no header override at all to a request that is owed neither header", async () => {
     const proxy = await proxyWith({ APP_URL: `https://${APP}` });
-    // The feature matters on one prefix; cloning and re-emitting every
-    // inbound header on every request turns each middleware response
-    // into an `x-middleware-request-*` per header, cookies included,
-    // which Next's own docs warn can reach 431 (code review).
-    const res = proxy(reqWith("/home", {}));
-    expect(res.headers.get("x-middleware-override-headers")).toBeNull();
+    // Cloning and re-emitting every inbound header turns each middleware
+    // response into an `x-middleware-request-*` per header, cookies included,
+    // which Next's own docs warn can reach 431 (code review). So only where
+    // something is owed: not a public page, not an API route.
+    const overridden = (path: string, headers: Record<string, string> = {}) =>
+      proxy(reqWith(path, headers)).headers.get("x-middleware-override-headers");
+    expect(overridden("/login")).toBeNull();
+    expect(overridden("/portal/invite/abc")).toBeNull();
+    expect(overridden("/api/version")).toBeNull();
     // …but a request that DOES need correcting still gets it.
-    expect(
-      proxy(reqWith("/view-as", {})).headers.get("x-middleware-override-headers"),
-    ).not.toBeNull();
-    expect(
-      proxy(reqWith("/home", { "x-flv-view-as": "1" })).headers.get(
-        "x-middleware-override-headers",
-      ),
-    ).not.toBeNull();
+    expect(overridden("/view-as")).not.toBeNull();
+    expect(overridden("/login", { "x-flv-view-as": "1" })).not.toBeNull();
+    expect(overridden("/login", { "x-flv-asked-for": "/home" })).not.toBeNull();
+  });
+
+  it("tells the page's guard what was asked for: the cookie may have no session behind it any more", async () => {
+    const proxy = await proxyWith({ APP_URL: `https://${APP}`, OPS_URL: `https://${OPS}` });
+    const askedFor = (request: NextRequest) => forwarded(proxy(request)).get("x-flv-asked-for");
+    const both = `${MEMBER_COOKIE}=x; __Host-flv.portal=x`;
+    const page = (path: string, headers: Record<string, string> = {}) => reqWith(path, { cookie: both, ...headers });
+
+    expect(askedFor(page("/portal/contracts/abc"))).toBe("/portal/contracts/abc");
+    expect(askedFor(page("/projects/WEB/backlog?item=WEB-12"))).toBe("/projects/WEB/backlog?item=WEB-12");
+    expect(askedFor(page(`/tasks?q=${"a".repeat(3_000)}`))).toBe("/tasks");
+    // This layer's word, whatever arrived under the name.
+    expect(askedFor(page("/home", { "x-flv-asked-for": "/elsewhere" }))).toBe("/home");
+    // Nowhere else, and a copy sent along goes there too.
+    for (const path of ["/login", "/portal/login", "/api/version", "/ops/x"]) {
+      expect(askedFor(page(path, { "x-flv-asked-for": "/elsewhere" })), path).toBeNull();
+    }
+    const action = new NextRequest(`https://${APP}/portal/requests/new`, {
+      method: "POST",
+      headers: new Headers({ host: APP, cookie: both, "next-action": "0123abcd", "x-flv-asked-for": "/elsewhere" }),
+    });
+    expect(askedFor(action)).toBeNull();
   });
 
   it("does not mistake a lookalike path for the mode", async () => {
@@ -490,5 +522,48 @@ describe("proxy: a server action with no session is answered, not redirected", (
     // A page that needs no session keeps its action.
     expect(dest(proxy(post("/portal/share/abc")))).toBe("next");
     expect(proxy(post("/portal/share/abc")).status).toBe(200);
+  });
+});
+
+/**
+ * A redirect is followed by the page's own script, which then keeps the sign-in
+ * form as the page asked for (`e2e/portal-invite.spec.ts` and
+ * `e2e/devices.spec.ts` sign in again after it, in a browser).
+ */
+describe("proxy: a page a script asks for with no session is refused, not redirected", () => {
+  const ask = (host: string, path: string, headers: Record<string, string>) =>
+    new NextRequest(`https://${host}${path}`, { headers: new Headers({ host, ...headers }) });
+  const script = { "sec-fetch-dest": "empty", "sec-fetch-mode": "cors" };
+
+  it("on every plane, so that the browser loads the address itself", async () => {
+    const proxy = await proxyWith({ APP_URL: `https://${APP}`, OPS_URL: `https://${OPS}` });
+    for (const [host, path] of [
+      [APP, "/tasks"],
+      [APP, "/portal/files?from=mail"],
+      [OPS, "/ops"],
+    ] as const) {
+      const res = proxy(ask(host, path, script));
+      expect(res.status, path).toBe(401);
+      expect(dest(res), path).toBe("next");
+      // What makes Next's router leave it to the browser: not its own content type.
+      expect(res.headers.get("content-type"), path).toBe("text/plain");
+      // …whose own request is brought to the form.
+      expect(proxy(ask(host, path, { "sec-fetch-dest": "document" })).status, path).toBe(307);
+    }
+  });
+
+  it("and nothing else changes: with a cookie, without one, or for an API address", async () => {
+    const proxy = await proxyWith({ APP_URL: `https://${APP}`, OPS_URL: `https://${OPS}` });
+    const { sessionCookieName } = await import("@/config");
+    // The page's own guard says whether that cookie still stands for anybody.
+    expect(proxy(ask(APP, "/tasks", { ...script, cookie: `${sessionCookieName("member")}=x` })).status).toBe(200);
+    // A browser that does not say who asks.
+    expect(dest(proxy(ask(APP, "/tasks", {})))).toBe("redirect:/login");
+    // "Signed out" to the scripts that ask these is that they were sent elsewhere.
+    expect(dest(proxy(ask(APP, "/api/version", script)))).toBe("redirect:/login");
+    expect(dest(proxy(ask(APP, "/api/vault/x/reveal", script)))).toBe("redirect:/login");
+    // Public pages are drawn for a script as they are for a browser.
+    expect(proxy(ask(APP, "/login", script)).status).toBe(200);
+    expect(proxy(ask(APP, "/portal/reset-password", script)).status).toBe(200);
   });
 });

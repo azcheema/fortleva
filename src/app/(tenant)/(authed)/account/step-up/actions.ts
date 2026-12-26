@@ -5,7 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
-import { requireMemberSession } from "@/auth/session";
+import { requireMemberSession, signedOut } from "@/auth/session";
 import { verifyStepUpWithHeaders } from "@/auth/step-up";
 import { enrolUrl, safeNextPath } from "@/authz/redirects";
 
@@ -39,7 +39,7 @@ export async function verifyStepUpAction(
 
   const result = await verifyStepUpWithHeaders(parsed.data.code, await headers());
   if (!result.ok) {
-    if (result.reason === "no_session") redirect("/login");
+    if (result.reason === "no_session") return signedOut("/login");
     if (result.reason === "not_enrolled") redirect(enrolUrl(next));
     // A 429 from the per-IP limiter is not a wrong code. Reporting it as
     // one tells a member on a shared egress IP that a CORRECT code was

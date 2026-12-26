@@ -61,7 +61,7 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
     takeAccess: portal,
   };
 
-  // "Last signed in …" is for the people who manage this client's portal
+  // "Last visit …" is for the people who manage this client's portal
   // access (OPEN_QUESTIONS C46) — `null` for anyone else, and then no row
   // draws the line at all. After `loadClient`, which 404s first.
   // `portal` is the same four gates (minus the scope, which `loadClient`
@@ -93,9 +93,10 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
     const state = signIns?.get(c.id);
     if (state === undefined) return null;
     switch (state.kind) {
+      case "visit":
       case "at":
         return {
-          text: t("signIn.at", {
+          text: t(`signIn.${state.kind}`, {
             // No-break spaces inside the date: on a phone the sentence may
             // take two lines, and it must break before the date, not in it.
             date: formatDate(locale, state.at, { year: "numeric", month: "short", day: "numeric", timeZone }).replace(

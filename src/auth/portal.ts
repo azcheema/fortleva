@@ -11,6 +11,7 @@ import { absoluteUrl, appUrl, portalAuthSecret, sessionCookieName } from "@/conf
 import { portalAuthClient, withTenant } from "@/db";
 import { send, type SendOutcome } from "@/mailer";
 
+import { lastingCookiePlugin } from "./lasting-cookie";
 import { nextCookiesPlugin } from "./next-cookies";
 import { enforceAuthRateLimit } from "./rate-limit-hook";
 
@@ -615,8 +616,9 @@ export const portalAuth = betterAuth({
     // what separates the planes; this is just its column name.
     fields: { userId: "contactId" },
     // Shorter than the member plane's 7 days: a contact's device is
-    // outside the tenant's control entirely.
-    expiresIn: 60 * 60 * 24 * 2, // 2 days
+    // outside the tenant's control entirely. Two days WITHOUT USE, like the
+    // member's seven (./lasting-cookie).
+    expiresIn: 60 * 60 * 24 * 2,
     updateAge: 60 * 60 * 12,
   },
   databaseHooks: {
@@ -699,6 +701,7 @@ export const portalAuth = betterAuth({
     // No twoFactor (v2), no admin(), no passkey. Enable nothing unused
     // — and on the plane whose users are strangers to the tenant, the
     // bar for adding one is higher, not lower.
+    lastingCookiePlugin(), // after everything that writes a session cookie
     nextCookiesPlugin(), // must be last (Better Auth docs)
   ],
   onAPIError: {

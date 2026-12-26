@@ -68,8 +68,9 @@ export const badRequest = (what: string): Response =>
   new Response(`invalid ${what}`, { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8", ...NO_STORE } });
 
 /**
- * The failure side of a download route: MFA_REQUIRED → step-up and back
- * to this exact URL (the browser then downloads); a scoping denial → 404
+ * The failure side of a download route: MFA_REQUIRED → step-up and back to
+ * the page the link stands on, never to the file itself (`safeNext`), which
+ * would leave the code page standing; a scoping denial → 404
  * and a permission denial → 403, both bodiless (the boundary is
  * indistinguishable from a missing resource, UI.md §7.3); a domain error
  * (bad range…) → 400; anything else is a real failure and propagates.

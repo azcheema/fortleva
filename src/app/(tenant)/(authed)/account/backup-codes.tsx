@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { ActionForm } from "@/components/action-form";
+import { AppCodeInput } from "@/components/factor-code-input";
 import { Callout, Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,17 +68,7 @@ export function BackupCodes({ enabled }: { enabled: boolean }) {
         {t("replaceHint")}
       </Callout>
       <Field label={t("codeLabel")} htmlFor="reissue-code" hint={t("codeHint")}>
-        <Input
-          ref={code}
-          id="reissue-code"
-          name="code"
-          inputMode="numeric"
-          maxLength={6}
-          pattern="[0-9]{6}"
-          required
-          autoComplete="one-time-code"
-          className="otp-field w-40"
-        />
+        <AppCodeInput ref={code} id="reissue-code" name="code" required className="otp-field w-40" />
       </Field>
       <Field label={t("passwordLabel")} htmlFor="reissue-password">
         <Input

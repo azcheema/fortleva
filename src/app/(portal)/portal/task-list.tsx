@@ -154,7 +154,7 @@ export function ProjectTasks({
             href={`/portal/projects/${project.projectKey}`}
             // No prefetch: on the member plane (the Portal tab, View-as)
             // a prefetch of a portal-gated route carries a member cookie
-            // and is answered with a redirect to the client sign-in page.
+            // and is refused.
             prefetch={false}
             className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
@@ -211,8 +211,7 @@ export function TaskRow({ task }: { task: PortalTask }) {
           there it is a link that cannot be followed, which is what
           look-don't-touch means — so the byte comparison is unaffected.
           No prefetch: on the member plane a prefetch of a portal-gated
-          route carries a member cookie and is answered with a redirect
-          to the client sign-in page. */}
+          route carries a member cookie and is refused. */}
       <Link
         href={`/portal/tasks/${task.id}`}
         prefetch={false}

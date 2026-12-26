@@ -216,8 +216,8 @@ export async function PortalHome({
                   {canRequest ? (
                     <Button asChild size="sm">
                       {/* No prefetch: on `/view-as` a prefetch of a portal-gated
-                          route carries a member cookie and is answered with a
-                          redirect to the client sign-in page on every render. */}
+                          route carries a member cookie and is refused, on every
+                          render. */}
                       <Link href="/portal/requests/new" prefetch={false}>
                         {t("requests.cta")}
                       </Link>

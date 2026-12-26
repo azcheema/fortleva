@@ -27,6 +27,9 @@
  *   • no `..` segment — `/portal/../home` normalises OUT of the prefix a
  *     caller asked to be confined to, which makes the prefix check a lie
  *     rather than a guard;
+ *   • and it is judged AS A BROWSER READS IT, not only as it is spelt: `.` is
+ *     a step too, and `%2e` is a dot, so `/.//evil.example` is the path
+ *     `//evil.example` and `/portal/%2e%2e/home` is `/home`;
  *   • no control characters or whitespace, which is how a value gets
  *     smuggled past a naive check;
  *   • and, when the caller passes one, it must sit inside `prefix` on a
@@ -34,6 +37,25 @@
  *     anchoring `src/proxy.ts` applies to its own prefixes.
  */
 const CONTROL_OR_SPACE = /[\x00-\x20\x7f]/;
+
+/**
+ * AN ADDRESS THAT ANSWERS WITH A FILE IS NO PLACE TO ARRIVE: the browser saves
+ * the file and stays on the form that sent it there. Whoever pressed such a link
+ * is brought to the page it stands on, and the file is a press away. Every route
+ * outside `/api/` that hands one over is here (`safe-next.test.ts` looks).
+ */
+function pageOfFile({ pathname, search, searchParams }: URL): string | null {
+  const [, project] = /^(\/projects\/[^/]+)\/time\/export$/.exec(pathname) ?? [];
+  // A project's Time and Money tabs keep their dates in the address, by the same names.
+  if (project) return `${project}/${searchParams.get("kind") === "rollup" ? "money" : "time"}${search}`;
+  const [, contract] = /^(\/contracts\/[^/]+)\/preview$/.exec(pathname) ?? [];
+  if (contract) return contract;
+  if (pathname === "/time/export") return "/time";
+  return pathname.startsWith("/invoices/bookkeeping/") ? "/invoices/bookkeeping" : null;
+}
+
+/** Any origin does: only what the address says beside it is looked at. */
+const HERE = "http://here.invalid";
 
 export function safeNext(
   requested: string | null | undefined,
@@ -47,9 +69,10 @@ export function safeNext(
   // Segment-wise, so `/a..b` and `/..foo` are ordinary paths while
   // `/a/../b` is not.
   if (value.split(/[?#]/)[0]!.split("/").includes("..")) return fallback;
-  if (prefix !== undefined) {
-    const path = value.split(/[?#]/)[0]!;
-    if (path !== prefix && !path.startsWith(`${prefix}/`)) return fallback;
-  }
-  return value;
+  // One `/` and no control character: this always parses.
+  const url = new URL(value, HERE);
+  const { origin, pathname } = url;
+  if (origin !== HERE || pathname.startsWith("//")) return fallback;
+  if (prefix !== undefined && pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return fallback;
+  return pageOfFile(url) ?? value;
 }

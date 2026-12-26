@@ -3,9 +3,9 @@
 import { useTranslations } from "next-intl";
 
 import { ActionForm } from "@/components/action-form";
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useFormAction } from "@/components/use-reach";
 import { useRefusedCode } from "@/components/use-refused-code";
 
@@ -20,13 +20,10 @@ export function StepUpForm({ next }: { next: string }) {
     <ActionForm action={action} answer={state} saved="keep" className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
       <Field label={t("label")} htmlFor="step-up-code" hint={t("codeHint")}>
-        <Input
+        <FactorCodeInput
           ref={code}
           id="step-up-code"
           name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={32}
           required
           autoFocus
           className="otp-field h-10 text-lg"

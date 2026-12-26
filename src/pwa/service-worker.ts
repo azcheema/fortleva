@@ -66,8 +66,8 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Clear-Site-Data is sent by the sign-out path where the browser honours
-// it; a page can also ask the worker to drop its static cache.
+// A sign-out empties the static cache itself (clearPwaCaches, in the page);
+// a page can also ask the worker to.
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "flv:clear-cache") {
     event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))));

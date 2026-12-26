@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 
 import { ActionForm } from "@/components/action-form";
+import { AppCodeInput, FactorCodeInput } from "@/components/factor-code-input";
 import { Callout, Disclosure, Field, FormMessage, Timeline, TimelineItem } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,11 +52,18 @@ const CARRY_MS = 15 * 60_000;
 const carriedFor = (account: string): Replaced | null =>
   carried && carried.account === account && Date.now() - carried.at < CARRY_MS ? carried : null;
 
-export function ReplaceFactor({ accountId }: { accountId: string }) {
+export function ReplaceFactor({
+  accountId,
+  startOpen,
+}: {
+  accountId: string;
+  /** Sent here to do this: a sign-in with a backup code, because the phone is gone. */
+  startOpen: boolean;
+}) {
   const t = useTranslations("account.replace");
   const tTotp = useTranslations("account.totp");
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [state, formAction, pending] = useFormAction(replaceFactorAction);
   const [confirm, confirmAction, confirming] = useFormAction(confirmNewFactorAction);
   // The old app stops working before the new codes are on their way, so "try
@@ -172,15 +180,11 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
               <ActionForm action={confirmAction} answer={confirm} saved="keep" className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-end gap-3">
                   <Field label={t("newCodeLabel")} htmlFor="replace-new-code">
-                    <Input
+                    <AppCodeInput
                       ref={newCode}
                       id="replace-new-code"
                       name="code"
-                      inputMode="numeric"
-                      maxLength={6}
-                      pattern="[0-9]{6}"
                       required
-                      autoComplete="one-time-code"
                       className="otp-field w-32"
                     />
                   </Field>
@@ -221,14 +225,11 @@ export function ReplaceFactor({ accountId }: { accountId: string }) {
         {t("warnHint")}
       </Callout>
       <Field label={t("codeLabel")} htmlFor="replace-code" hint={t("codeHint")}>
-        <Input
+        <FactorCodeInput
           ref={code}
           id="replace-code"
           name="code"
           required
-          maxLength={64}
-          autoComplete="one-time-code"
-          spellCheck={false}
           className="otp-field w-48"
         />
       </Field>

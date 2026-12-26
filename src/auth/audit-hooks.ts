@@ -106,15 +106,21 @@ export const onMfaChanged = (userId: string, enabled: boolean) =>
  * password and is attempting the factor — so the actor is SYSTEM, exactly
  * as for `auth.login_failed`. At STEP-UP the session is already
  * authenticated and the member is the actor; what failed was a
- * re-verification.
+ * re-verification. `sessionEnded` is on the row of the wrong code that was one
+ * too many for the sign-in it was typed in (`./step-up.ts`).
  */
 export const onMfaVerificationFailed = (
   userId: string,
-  opts: { method: LoginMethod; reason: string; stage: "sign_in" | "step_up" },
+  opts: { method: LoginMethod; reason: string; stage: "sign_in" | "step_up"; sessionEnded?: true },
 ) =>
   recordForUserMemberships(userId, "auth.mfa_verification_failed", {
     actor: opts.stage === "sign_in" ? "system" : "member",
-    metadata: { method: opts.method, reason: opts.reason, stage: opts.stage },
+    metadata: {
+      method: opts.method,
+      reason: opts.reason,
+      stage: opts.stage,
+      ...(opts.sessionEnded ? { sessionEnded: true } : {}),
+    },
   });
 
 /**

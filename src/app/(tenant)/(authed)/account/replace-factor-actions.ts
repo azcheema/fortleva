@@ -6,7 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 import { replaceOwnFactor } from "@/auth/factor-replace";
-import { requireMemberSession } from "@/auth/session";
+import { requireMemberSession, signedOut } from "@/auth/session";
 import { verifyStepUpWithHeaders } from "@/auth/step-up";
 import { enrolUrl } from "@/authz/redirects";
 
@@ -43,7 +43,7 @@ export async function replaceFactorAction(_prev: ReplaceState, formData: FormDat
   if (outcome.ok) return { ok: true, totpUri: outcome.totpUri, backupCodes: outcome.backupCodes };
   switch (outcome.reason) {
     case "no_session":
-      redirect("/login");
+      return signedOut("/login");
     case "not_enrolled":
       redirect(enrolUrl("/account"));
     case "wrong_password":
@@ -78,7 +78,7 @@ export async function confirmNewFactorAction(_prev: ConfirmState, formData: Form
   await requireMemberSession();
   const verified = await verifyStepUpWithHeaders(parsed.data.code, await headers());
   if (verified.ok) return { ok: true, message: t("done") };
-  if (verified.reason === "no_session") redirect("/login");
+  if (verified.reason === "no_session") return signedOut("/login");
   if (verified.reason === "rate_limited") return { ok: false, message: t("tooManyAttempts") };
   return { ok: false, message: t("newMismatch") };
 }

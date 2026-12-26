@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
+import { ASKED_FOR_HEADER } from "@/config";
 import { SERVER_ACTION_HEADER, SIGNED_OUT } from "@/lib/action-failure";
 
 import { auth } from "./index";
@@ -17,18 +18,32 @@ import { portalAuth } from "./portal";
  */
 
 /**
- * NOBODY IS SIGNED IN HERE. A page goes to its plane's sign-in form; a server
- * action ANSWERS it, as the proxy does for a request with no cookie at all —
- * a redirect would carry the member off the page they are typing on, words and
- * all. The mark travels as the error's `digest`, which Next sends to the
- * browser as it is, and `actionFailure` reads it there. Refused either way:
- * nothing after this line runs.
+ * NOBODY IS SIGNED IN HERE. A page goes to its plane's sign-in form, which
+ * brings them back to it (`ASKED_FOR_HEADER`, the proxy's; the form checks the
+ * address with `safeNext`; the console's opens its front page always). A server
+ * action ANSWERS it, as the proxy does for a request with no cookie at all — a
+ * redirect would carry the member off the page they are typing on, words and
+ * all. The mark travels as the error's `digest`, which Next sends to the browser
+ * as it is, and `actionFailure` reads it there. Refused either way: nothing
+ * after this line runs.
+ *
+ * An action that checks a code says it too when the check answers `no_session`:
+ * a day's last wrong code ends the sign-in (`./step-up.ts`), with a dialog open
+ * and its words typed. Never `redirect("/login")` in one
+ * (`session.test.ts` looks).
+ *
+ * And a link that IS a download (`<a download>`) is refused: sent to the form,
+ * the browser would save the form, under the file's name. Refused, it says that
+ * the download failed. No other request comes with both of these headers.
  */
-async function signedOut(login: string): Promise<never> {
-  if ((await headers()).has(SERVER_ACTION_HEADER)) {
+export async function signedOut(login: string): Promise<never> {
+  const request = await headers();
+  if (request.has(SERVER_ACTION_HEADER)) {
     throw Object.assign(new Error("A server action was called by nobody signed in."), { digest: SIGNED_OUT });
   }
-  redirect(login);
+  if (request.get("sec-fetch-dest") === "empty" && request.get("sec-fetch-mode") === "navigate") notFound();
+  const askedFor = request.get(ASKED_FOR_HEADER);
+  redirect(askedFor === null ? login : `${login}?${new URLSearchParams({ next: askedFor })}`);
 }
 
 export const getMemberSession = cache(async () => {

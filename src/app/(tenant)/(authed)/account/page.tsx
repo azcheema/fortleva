@@ -42,6 +42,12 @@ export async function generateMetadata(): Promise<Metadata> {
  * two-factor is on: moved, it would be a new card, and the backup codes that
  * the last one had just handed out would be gone from the screen.
  *
+ * Somebody who has just signed in with a backup code, because their phone is
+ * gone, comes the same way (`?notice=lost_phone`, `/login`): to the same card
+ * first, with the form that replaces the authenticator already open. If that
+ * code was their last, the form has nothing to take, and the card says who can
+ * help instead.
+ *
  * Language and time zone are one "Regional" card: each was a card whose
  * only control repeated its own heading.
  */
@@ -56,7 +62,8 @@ export default async function AccountPage({
     (session.user as { twoFactorEnabled?: boolean }).twoFactorEnabled ?? false;
   const userLocale = (session.user as { locale?: string | null }).locale;
   const notice = (await searchParams).notice;
-  const sentHere = notice === "mfa_required";
+  const lostPhone = notice === "lost_phone" && twoFactorEnabled;
+  const sentHere = notice === "mfa_required" || lostPhone;
   const steppedUp = sentHere && !twoFactorEnabled;
   // Personal time zone lives on the active membership (Member.timezone);
   // the workspace default is the tenant's `ui.timezone` preference.
@@ -76,6 +83,8 @@ export default async function AccountPage({
   const devices = await listOwnDevices(session.user.id, session.session.id);
   const codesLeft = twoFactorEnabled ? await backupCodesLeft(session.user.id) : null;
   const codesLow = codesLeft !== null && codesLeft <= LOW_BACKUP_CODES;
+  // In on the last code, and the phone is gone: the form below takes neither.
+  const stranded = lostPhone && codesLeft === 0;
 
   const totpCard = (
     <SectionCard
@@ -107,11 +116,11 @@ export default async function AccountPage({
       <TotpEnrollment enabled={twoFactorEnabled} />
       {codesLow ? (
         <Callout tone="caution" title={t("backupCodes.lowTitle", { count: codesLeft })}>
-          {t("backupCodes.lowHint")}
+          {stranded ? t("backupCodes.noneLeftHint") : t("backupCodes.lowHint")}
         </Callout>
       ) : null}
       <BackupCodes enabled={twoFactorEnabled} />
-      {twoFactorEnabled ? <ReplaceFactor accountId={session.user.id} /> : null}
+      {twoFactorEnabled ? <ReplaceFactor accountId={session.user.id} startOpen={lostPhone && !stranded} /> : null}
     </SectionCard>
   );
 

@@ -9,7 +9,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { onBackupCodesReissued } from "@/auth/audit-hooks";
 import { runWithReissueIntent } from "@/auth/reissue-intent";
-import { requireMemberSession } from "@/auth/session";
+import { requireMemberSession, signedOut } from "@/auth/session";
 import { verifyStepUpWithHeaders } from "@/auth/step-up";
 import { enrolUrl } from "@/authz/redirects";
 
@@ -92,7 +92,7 @@ export async function reissueBackupCodesAction(
   //    session and thereby unlocks the guard for the call below.
   const verified = await verifyStepUpWithHeaders(parsed.data.code, requestHeaders);
   if (!verified.ok) {
-    if (verified.reason === "no_session") redirect("/login");
+    if (verified.reason === "no_session") return signedOut("/login");
     if (verified.reason === "not_enrolled") redirect(enrolUrl("/account"));
     if (verified.reason === "rate_limited") return { ok: false, message: t("tooManyAttempts") };
     return { ok: false, message: t("mismatch") };

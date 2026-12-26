@@ -91,6 +91,15 @@ const POLICIES = {
    */
   "auth.step_up": { limit: 6, window: "10 m" },
   /**
+   * WRONG codes in one sign-in (slice 143). Six per ten minutes is 864 a day,
+   * and a sign-in goes on for as long as it is used, so somebody holding a
+   * stolen one had every day of the year to guess in. Past this the sign-in
+   * itself ends (src/auth/step-up.ts). Counted per SESSION and never per
+   * member: a daily limit on the member would let the same thief shut them out
+   * of their own account every day.
+   */
+  "auth.step_up_wrong": { limit: 20, window: "24 h" },
+  /**
    * Confirmations of a FIRST second-factor enrolment per user (slice 83).
    * A confirmation is a code checked against a live session, which Better
    * Auth counts nowhere, and a pending factor can sit for months after an

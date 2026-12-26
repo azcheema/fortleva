@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
+import { stepUpUrl } from "@/authz/redirects";
 import { DomainError } from "@/lib/domain-error";
 
 import { attachmentDisposition, badRequest, crossSiteRefusal, csvResponse, downloadFailure } from "./http-download";
@@ -58,6 +59,10 @@ describe("http-download — the CSV route plumbing", () => {
     expect([bad.status, await bad.text()]).toEqual([400, "invalid invalid_input"]);
     // Next's redirect() signals navigation by throwing — the route lets it propagate.
     expect(() => downloadFailure(new AuthzError("MFA_REQUIRED", "step_up"), "/projects/ACME/time/export?kind=rollup&cost=1")).toThrow(/NEXT_REDIRECT/);
+    // And from there to the page the link stands on, not to a file nobody can arrive at.
+    expect(stepUpUrl("/projects/ACME/time/export?kind=rollup&cost=1")).toBe(
+      `/account/step-up?next=${encodeURIComponent("/projects/ACME/money?kind=rollup&cost=1")}`,
+    );
     expect(() => downloadFailure(new Error("db down"), "/time/export")).toThrow("db down");
   });
 });

@@ -11,6 +11,7 @@ import { runtimeClient } from "@/db/client";
 import { auditPlugin, auditRowHooks, isFreshFactorPath, passwordResetHookFor } from "./audit-hooks";
 import { platformAuditSink } from "./platform-audit-hooks";
 import { refuseClosedEndpoint } from "./closed-endpoints";
+import { factorEnrolledPlugin } from "./factor-enrolled";
 import { guardFactorEndpoints } from "./factor-guard";
 import { SESSION_ADDITIONAL_FIELDS, USER_ADDITIONAL_FIELDS } from "./index";
 import { nextCookiesPlugin } from "./next-cookies";
@@ -215,8 +216,10 @@ export const platformAuth = betterAuth({
   // completed. Listed before nextCookiesPlugin, which only writes cookies.
   plugins: [
     passwordChangePlugin(),
+    factorEnrolledPlugin(),
     twoFactor({ issuer: "Fortleva Ops" }),
     auditPlugin(platformAuditSink),
+    // No lastingCookiePlugin, unlike the other two planes (./lasting-cookie).
     nextCookiesPlugin(),
   ],
   trustedOrigins: [opsUrl.origin],

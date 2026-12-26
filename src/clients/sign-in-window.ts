@@ -1,6 +1,6 @@
 /**
- * The pure half of the Contacts tab's "Last signed in …" line — no
- * database, so the rule that turns a read into one of four states is
+ * The pure half of the Contacts tab's "Last visit …" line — no
+ * database, so the rule that turns a read into one of five states is
  * unit-tested on its own (`sign-in-window.test.ts`). The read is
  * `contact-sign-ins.ts`.
  *
@@ -27,11 +27,21 @@ export const signInWindowStart = (now: Date): Date => {
 };
 
 export type SignInState =
+  /** They came by then, still signed in from before. */
+  | { readonly kind: "visit"; readonly at: Date }
+  /** They signed in then, and nothing later is known. */
   | { readonly kind: "at"; readonly at: Date }
   | { readonly kind: "never" }
   | { readonly kind: "notWithin" }
   /** Never given access: the status chip already says so. */
   | { readonly kind: "none" };
+
+/**
+ * A sign-in writes its session and its audit row a moment apart, by two clocks.
+ * A session is not moved on again until half a day after that (`updateAge`,
+ * `src/auth/portal.ts`), so a difference of minutes is one sign-in, not a visit.
+ */
+const SAME_MOMENT_MS = 60 * 60_000;
 
 /**
  * With no sign-in inside the window, "Never" needs evidence, and there
@@ -58,11 +68,15 @@ export type SignInState =
  */
 export function signInState(
   contact: { readonly createdAt: Date; readonly activatedAt: Date | null; readonly portalStatus: string },
-  last: Date | undefined,
+  last: { readonly signIn?: Date | undefined; readonly visit?: Date | undefined },
   since: Date,
 ): SignInState {
-  // A row wins over every status: what the log holds is what happened.
-  if (last !== undefined) return { kind: "at", at: last };
+  // A row wins over every status: what was written is what happened.
+  const { signIn, visit } = last;
+  if (visit !== undefined && (signIn === undefined || visit.getTime() - signIn.getTime() > SAME_MOMENT_MS)) {
+    return { kind: "visit", at: visit };
+  }
+  if (signIn !== undefined) return { kind: "at", at: signIn };
   if (contact.portalStatus === "NO_ACCESS") return { kind: "none" };
   if (contact.activatedAt === null || contact.createdAt >= since) return { kind: "never" };
   return { kind: "notWithin" };

@@ -34,7 +34,7 @@ import { CONTACT_GRID } from "./grid";
 const PROFILES = ["CONTACT_PRIMARY", "CONTACT_COLLABORATOR"] as const;
 
 /**
- * The "Last signed in …" line under the address, a whole sentence
+ * The "Last visit …" line under the address, a whole sentence
  * formatted on the server in the member's locale and zone, its date
  * unbreakable (a phone's narrow address track wraps it as "Last signed
  * in / Sep 29, 2026", never mid-date). `text: null` for a contact who

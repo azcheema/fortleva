@@ -10,12 +10,14 @@ import { contractsShown } from "./contracts-shown";
 import { invoicesShown } from "./invoices-shown";
 import { loginsShown } from "./logins-shown";
 import { reportsShown } from "./reports-shown";
+import { PortalSignOut } from "./sign-out";
 
 /**
  * THE PORTAL'S CHROME, and UI.md §11 makes it a short list: tenant
  * name/logo, project switcher, profile menu — "no ⌘K, no keymap, no
- * timer". This ships the product's mark, the "signed in as" line and,
- * since the files-and-services slice, a three-entry nav — the portal
+ * timer". This ships the product's mark, the "signed in as" line with
+ * the way out beside it (slice 143) and, since the files-and-services
+ * slice, a three-entry nav — the portal
  * has three top-level pages now (`/portal`, `/portal/files`,
  * `/portal/company`) and a page a client cannot reach from another is
  * a page that does not exist for them.
@@ -53,8 +55,7 @@ import { reportsShown } from "./reports-shown";
  * on the member plane they sit under `inert` and go nowhere, which is
  * what look-don't-touch means. No prefetch, for the reason every portal
  * link gives: on the member plane a prefetch of a portal-gated route
- * carries a member cookie and is answered with a redirect to the client
- * sign-in page on every render.
+ * carries a member cookie and is refused, on every render.
  */
 export type PortalNav = "home" | "files" | "reports" | "company" | "logins" | "invoices" | "contracts";
 
@@ -131,22 +132,24 @@ export async function PortalFrame({
     <div data-portal-surface="" className="flex min-h-svh flex-col bg-background">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex w-full max-w-(--content-default) flex-col gap-2 px-4 pt-3 md:px-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
+          {/* The line WRAPS for one thing only, a sign-out that did not go
+              through; a long name gives way before that. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex shrink-0 items-center gap-2">
               <span
                 aria-hidden="true"
                 className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
               >
                 <GlobeIcon className="size-3.5" />
               </span>
-              <span className="truncate text-sm font-semibold text-foreground">{tCommon("appName")}</span>
+              <span className="text-sm font-semibold text-foreground">{tCommon("appName")}</span>
             </div>
-            {/* A profile MENU needs a sign-out action, which needs the
-                portal's own auth client on a client component — the invite
-                slice's work. The identity itself is worth showing now: a
-                contact who is looking at the wrong client's portal should
+            {/* A contact who is looking at the wrong client's portal should
                 be able to tell at a glance. */}
-            <span className="truncate text-xs text-muted-foreground">{t("signedInAs", { name })}</span>
+            <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">
+              {t("signedInAs", { name })}
+            </span>
+            <PortalSignOut />
           </div>
           {/* No overflow scroller: four short entries fit a phone, and
               a scroll region needs a name and a tab stop the craft audit

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { ActionForm } from "@/components/action-form";
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Field, FormMessage, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
 import { useFormAction } from "@/components/use-reach";
@@ -143,14 +143,11 @@ function AnswerForm({
       <input type="hidden" name="requestId" value={requestId} />
       {kind === "approve" ? (
         <Field label={t("code")} htmlFor="sealed-approve-code" hint={t("codeHint")} required>
-          <Input
+          <FactorCodeInput
             ref={code}
             id="sealed-approve-code"
             name="code"
             required
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={32}
             className="font-mono"
             disabled={pending}
           />

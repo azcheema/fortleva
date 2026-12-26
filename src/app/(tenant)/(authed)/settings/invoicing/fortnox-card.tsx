@@ -7,9 +7,9 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Callout, Field } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useFailureText } from "@/components/use-reach";
 import type { ActionResult, FormResult } from "@/lib/server-actions";
 import { TONE_LINE } from "@/lib/tones";
@@ -218,14 +218,11 @@ export function FortnoxCard({
     <form onSubmit={submit} className="flex flex-col gap-3" aria-label={label}>
       <p className="text-sm text-muted-foreground">{intro}</p>
       <Field label={t("codeLabel")} htmlFor="fortnox-code" hint={t("codeHint")}>
-        <Input
+        <FactorCodeInput
           id="fortnox-code"
           ref={codeRef}
           value={code}
           onChange={(ev) => setCode(ev.target.value)}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={32}
           className="num-id w-40 font-mono"
         />
       </Field>

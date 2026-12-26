@@ -6,8 +6,8 @@ import type { ClientCtx } from "./service";
 import { signInState, signInWindowStart, type SignInState } from "./sign-in-window";
 
 /**
- * WHEN EACH OF A CLIENT'S CONTACTS LAST SIGNED IN TO THE PORTAL — the
- * Contacts tab's "Last signed in …" line under each address (PLAN
+ * WHEN EACH OF A CLIENT'S CONTACTS WAS LAST IN THE PORTAL — the
+ * Contacts tab's "Last visit …" line under each address (PLAN
  * Phase 3's Portal-tab line, slice 77).
  *
  * **WHO MAY READ IT IS A FOUNDER DECISION** (OPEN_QUESTIONS C46,
@@ -21,15 +21,22 @@ import { signInState, signInWindowStart, type SignInState } from "./sign-in-wind
  * (the same four gates, since 2026-09-29); the read checks for itself
  * all the same, because a service never trusts a page's flag.
  *
- * **THE SOURCE IS THE AUDIT TRAIL, NOT THE SESSION TABLE.** Every
- * successful portal sign-in writes `auth.login_succeeded` with
- * `actorType = CONTACT` and `actorId = <contactId>` (`src/auth/portal-
- * audit.ts`), and `audit_event`'s `(actor_type, actor_id, created_at
- * DESC)` index answers "newest per contact" directly. `contact_session`
- * forgets: sign-out and expiry delete its rows. A member's View-as never
- * passes the portal's Better Auth instance, so it writes no such row and
- * cannot fake a sign-in; a failed sign-in is `auth.login_failed` with a
- * SYSTEM actor and is not counted either.
+ * **TWO SOURCES, AND THE LATER ONE ANSWERS.** Every successful portal
+ * sign-in writes `auth.login_succeeded` with `actorType = CONTACT` and
+ * `actorId = <contactId>` (`src/auth/portal-audit.ts`), and
+ * `audit_event`'s `(actor_type, actor_id, created_at DESC)` index answers
+ * "newest per contact" directly. A member's View-as never passes the
+ * portal's Better Auth instance, so it writes no such row and cannot fake
+ * a sign-in; a failed sign-in is `auth.login_failed` with a SYSTEM actor
+ * and is not counted either.
+ *
+ * But a sign-in lasts for as long as its person comes by (slice 143,
+ * `src/auth/lasting-cookie.ts`), so somebody who is there every day may
+ * have signed in once, last spring. Their session's own row says when they
+ * were there: the library moves it on as they come, at most every twelve
+ * hours. That row forgets — a sign-out, a new password and a pause delete
+ * it — and then the sign-in is what is left, and is what the line says.
+ * So it can name too early a day, never too late a one.
  *
  * **THE ANSWER COVERS A WINDOW** — twelve months, SECURITY.md §7's
  * retention for auth events — for the reason `sign-in-window.ts` gives.
@@ -77,10 +84,17 @@ export async function readContactSignIns(
       },
       _max: { createdAt: true },
     });
-    const last = new Map<string, Date>();
-    for (const r of rows) {
-      if (r.actorId !== null && r._max.createdAt !== null) last.set(r.actorId, r._max.createdAt);
-    }
-    return new Map(contacts.map((c) => [c.id, signInState(c, last.get(c.id), since)]));
+    const signIns = new Map(rows.map((r) => [r.actorId, r._max.createdAt ?? undefined]));
+
+    const sessions = await tx.contactSession.groupBy({
+      by: ["contactId"],
+      where: { contactId: { in: contacts.map((c) => c.id) }, updatedAt: { gte: since } },
+      _max: { updatedAt: true },
+    });
+    const visits = new Map(sessions.map((s) => [s.contactId, s._max.updatedAt ?? undefined]));
+
+    return new Map(
+      contacts.map((c) => [c.id, signInState(c, { signIn: signIns.get(c.id), visit: visits.get(c.id) }, since)]),
+    );
   });
 }

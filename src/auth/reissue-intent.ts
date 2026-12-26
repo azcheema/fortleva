@@ -9,8 +9,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * verified a live second factor AND the password in this very request,
  * and an HTTP request from anyone else. The first attempt keyed that on a
  * fresh `Session.mfaVerifiedAt`, and it was too loose — EVERY member-plane
- * step-up writes that stamp, so a stolen member cookie (7 days, sameSite
- * lax) plus the password, landing within the window of an unrelated
+ * step-up writes that stamp, so a stolen member cookie (good for as long as
+ * it is used, sameSite lax) plus the password, landing within the window of an unrelated
  * step-up, could POST `/two-factor/generate-backup-codes` directly and
  * walk away with codes that redeem at the ops console. That is the weak
  * plane minting the strong plane's second factors, which is the pattern

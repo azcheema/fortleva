@@ -7,7 +7,8 @@ import { DomainError } from "@/lib/domain-error";
 import { assertActorHoldsAll, roleEffectiveCodes, runGuarded } from "@/members/guards";
 import { listMembershipsForUser } from "@/members/service";
 
-import { endSessions, mailSignedOutByOwner, mailTwoFactorResetByOwner } from "./account-security";
+import { mailSignedOutByOwner, mailTwoFactorResetByOwner } from "./account-security";
+import { endSessions } from "./end-sessions";
 import { isConsolePrincipal } from "./member-recovery";
 
 /**
@@ -21,7 +22,7 @@ import { isConsolePrincipal } from "./member-recovery";
  * transaction with its audit row: the factor row, the user's
  * `two_factor_enabled` flag (without it the account is locked for good —
  * `./factor-guard` says why), every session, every trusted-device mark and
- * every sign-in waiting for a code (`./account-security`'s purge). The
+ * every sign-in waiting for a code (`./end-sessions`). The
  * teammate is mailed and re-enrols at their next sign-in, from the
  * first-enrolment ramp. It is the answer for a member who lost the phone
  * AND every backup code — and it is only as safe as the owner's check of

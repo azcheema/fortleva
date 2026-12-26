@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
+import { signedOut } from "@/auth/session";
 import { verifyStepUpWithHeaders } from "@/auth/step-up";
 import type { MemberActor } from "@/authz/authorize";
 import { enrolUrl } from "@/authz/redirects";
@@ -79,7 +80,7 @@ async function withCode(
   const { membership, actor } = await requireTenantContext();
   const verified = await verifyStepUpWithHeaders(code, await headers());
   if (!verified.ok) {
-    if (verified.reason === "no_session") redirect("/login");
+    if (verified.reason === "no_session") return signedOut("/login");
     if (verified.reason === "not_enrolled") redirect(enrolUrl(returnTo));
     const tStep = await getTranslations("account.stepUp");
     return { ok: false, message: verified.reason === "rate_limited" ? tStep("tooManyAttempts") : tStep("mismatch") };

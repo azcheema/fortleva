@@ -9,8 +9,9 @@ import { actorFor, setupTenant } from "@/members/dbtest-fixture";
 import { readContactSignIns } from "./contact-sign-ins";
 
 /**
- * A CONTACT'S LAST SIGN-IN (Phase 3 slice 77), against the real
- * `audit_event` table, its RLS and the real portal audit sink.
+ * A CONTACT'S LAST VISIT (Phase 3 slice 77), against the real
+ * `audit_event` and `contact_session` tables, their RLS and the real
+ * portal audit sink.
  *
  * The sign-ins are written by `portalAuditSink` — the writer Better
  * Auth's portal instance calls — not by hand, so a change to the actor
@@ -139,6 +140,32 @@ describe("a contact's last sign-in", () => {
     const states = await readContactSignIns(ctxOf("owner"), acme);
     expect(states!.get(carl)).toEqual({ kind: "never" });
     expect(states!.get(dora)).toEqual({ kind: "none" });
+  });
+
+  it("is the day they came back, when they were still signed in from before; the sign-in, once that has ended", async () => {
+    const signedIn = await newestSuccess(anna);
+    const later = new Date(signedIn.getTime() + 26 * 60 * 60_000);
+    const make = (contactId: string, updatedAt: Date) =>
+      f.platform.contactSession.create({
+        data: { contactId, token: randomUUID(), expiresAt: new Date(later.getTime() + 60 * 60_000), createdAt: signedIn, updatedAt },
+        select: { id: true, updatedAt: true },
+      });
+    const phone = await make(anna, later);
+    await make(anna, signedIn);
+    await make(bo, new Date(later.getTime() + 60_000));
+    // The time asked for is the time kept, not the moment of the write.
+    expect(phone.updatedAt).toEqual(later);
+    try {
+      const now = new Date(later.getTime() + 60 * 60_000);
+      const states = await readContactSignIns(ctxOf("manager"), acme, now);
+      expect(states!.get(anna)).toEqual({ kind: "visit", at: later });
+      expect(states!.get(carl)).toEqual({ kind: "never" });
+
+      await f.platform.contactSession.delete({ where: { id: phone.id } });
+      expect((await readContactSignIns(ctxOf("manager"), acme, now))!.get(anna)).toEqual({ kind: "at", at: signedIn });
+    } finally {
+      await f.platform.contactSession.deleteMany({ where: { contactId: { in: [anna, bo] } } });
+    }
   });
 
   it("covers exactly this client's contacts, never another's", async () => {

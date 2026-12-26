@@ -266,6 +266,19 @@ describe("the member's own door: replacing the authenticator, and \"Your devices
     expect(await backupCodesLeft(userId)).toBe(10);
   });
 
+  it("a backup code opens whatever asks for a code, however it was copied — once", async () => {
+    await platform.session.update({
+      where: { id: await currentSessionId() },
+      data: { mfaVerifiedAt: new Date(Date.now() - 60 * 60_000) },
+    });
+    const saved = enrolCodes[3]!;
+    // A space where the hyphen was and one at each end.
+    const typed = ` ${saved.split("-").join(" ")} `;
+    expect(await verifyStepUpWithHeaders(typed, withCookie(cookie))).toMatchObject({ ok: true, method: "backup_code" });
+    expect(await backupCodesLeft(userId)).toBe(9);
+    expect(await verifyStepUpWithHeaders(saved, withCookie(cookie))).toEqual({ ok: false, reason: "invalid_code" });
+  });
+
   it("with a backup code: the old factor dies, fresh codes, every other session and mark ends, this one stays — audited and mailed", async () => {
     const before = await factorRow();
     const oldCodes = (await auth.api.viewBackupCodes({ body: { userId } })).backupCodes;

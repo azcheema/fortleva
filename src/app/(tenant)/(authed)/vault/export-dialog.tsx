@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +19,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useReach } from "@/components/use-reach";
 import { NAMES_A_LOGIN } from "@/components/vault/vault-lock-timer";
@@ -141,14 +141,11 @@ function ExportForm({
         </NativeSelect>
       </Field>
       <Field label={t("code")} htmlFor="vault-export-code" hint={t("codeHint")} required>
-        <Input
+        <FactorCodeInput
           ref={codeRef}
           id="vault-export-code"
           name="code"
           required
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={32}
           className="font-mono"
           disabled={pending}
         />

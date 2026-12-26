@@ -9,11 +9,13 @@ import { after } from "next/server";
  * given (`runInBackgroundOrAwait` with no `advanced.backgroundTasks`), so a
  * send inside one puts a mail-transport round trip on the response exactly
  * when the address belongs to somebody — a stopwatch that answers "is this
- * a user?" through a constant body. Three callers today: the portal's reset
+ * a user?" through a constant body. The callers it was made for: the portal's reset
  * mail (`deliverPortalReset`, slice 57), the member plane's confirmation
  * mail (slice 58; sign-up's branch for a new address was the one that
  * waited, and since C30 an unconfirmed sign-in sends it too) and the member
- * plane's reset mail (`deliverMemberReset`, C30).
+ * plane's reset mail (`deliverMemberReset`, C30). A fourth gives nothing away
+ * and only spares the wait: the mail that says two-factor was turned on
+ * (`./factor-enrolled`, slice 143).
  *
  * **NOT A BARE `void promise`**, which is what the first cut of slice 57 did
  * and what a fresh review caught: ARC-21 rejects "fire-and-forget from the

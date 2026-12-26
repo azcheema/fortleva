@@ -465,8 +465,20 @@ const isRecoveryAddress = (email: string): boolean =>
  *   - `ops-reset-`  src/jobs/reset-ops-password.dbtest.ts (C30)
  *   - `auth-`       src/auth/auth.dbtest.ts (a sign-up)
  *   - `e2e-member-` src/auth/portal.dbtest.ts (a sign-up; no browser fixture uses it)
+ *   - `replaced-`   src/auth/replaced-session.dbtest.ts (slice 106)
+ *   - `lasting-`    src/auth/lasting-cookie.dbtest.ts (slice 143)
+ *   - `enrolled-`   src/auth/factor-enrolled.dbtest.ts (slice 143)
  */
-export const DBTEST_USER_PREFIXES = ["plane-ep-", "member-rec-", "ops-reset-", "auth-", "e2e-member-"] as const;
+export const DBTEST_USER_PREFIXES = [
+  "plane-ep-",
+  "member-rec-",
+  "ops-reset-",
+  "auth-",
+  "e2e-member-",
+  "replaced-",
+  "lasting-",
+  "enrolled-",
+] as const;
 /** Single-line, machine-readable result channel (stdout also carries logs). */
 const MARKER = "__E2E_RESULT__";
 

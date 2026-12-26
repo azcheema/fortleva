@@ -7,6 +7,7 @@ import { useCallback, useEffect, useEffectEvent, useState, useTransition } from 
 import { toast } from "sonner";
 
 import { ActionForm } from "@/components/action-form";
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -266,14 +267,11 @@ function ShareBody({
             </Label>
           ) : null}
           <Field label={t("code")} htmlFor={`sh-${item.id}-code`} hint={t("codeHint")} required>
-            <Input
+            <FactorCodeInput
               ref={code}
               id={`sh-${item.id}-code`}
               name="code"
               required
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={32}
               className="font-mono"
               disabled={pending}
             />

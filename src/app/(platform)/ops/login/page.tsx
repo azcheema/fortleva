@@ -3,13 +3,16 @@
 import QRCode from "qrcode";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Suspense, useState } from "react";
+import { startTransition, Suspense, useState } from "react";
 
 import { AUTH_CONTROL, AuthShell } from "@/app/(tenant)/login/auth-shell";
+import { SecondStep, type CodeFrom } from "@/app/(tenant)/login/second-step";
 import { platformAuthClient } from "@/auth/client";
+import { AppCodeInput } from "@/components/factor-code-input";
 import { Callout, Disclosure, Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { othersStillIn } from "@/lib/second-step";
 
 /**
  * The platform plane's entry — and, since 2026-09-09, its ONLY entry.
@@ -43,10 +46,11 @@ import { Input } from "@/components/ui/input";
 
 type Stage =
   | { step: "credentials" }
-  | { step: "totp" }
+  | { step: "code"; from: CodeFrom }
+  | { step: "usedBackup" }
   | { step: "enrolPassword" }
   | { step: "enrolScan"; qrDataUrl: string; totpUri: string; backupCodes: string[] }
-  | { step: "enrolled"; backupCodes: string[] };
+  | { step: "enrolled"; backupCodes: string[]; othersIn: boolean };
 
 function OpsLoginInner() {
   const t = useTranslations("auth");
@@ -58,7 +62,6 @@ function OpsLoginInner() {
   const reason = params.get("reason");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [totp, setTotp] = useState("");
   const [code, setCode] = useState("");
   // DERIVED from `reason`, not seeded from it. Seeding a useState with
   // a search param looked equivalent and was not: the gate's redirect is
@@ -113,41 +116,33 @@ function OpsLoginInner() {
       return;
     }
     if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
-      setStage({ step: "totp" });
+      // Taken, and not needed again.
+      setPassword("");
+      setStage({ step: "code", from: "app" });
       return;
     }
-    // Hand the stage back to the URL before navigating. The override is
-    // tagged with the reason it was chosen under, which yields to a
-    // DIFFERENT verdict but not to the SAME one — so after startOver()
-    // from the ramp, signing in again on a still-unenrolled account
-    // returns to the identical `?reason=enrol`, and without this the
-    // stage would stay on `credentials` with no notice and no ramp.
-    setChosen(null);
     // No factor was demanded. That USUALLY means this account has none
     // and needs the enrolment ramp — but inferring it here would also
     // catch the trusted-device branch, walking an operator who already
     // holds a working factor into replacing it. So do not infer:
     // navigate, and let requirePlatformAdmin() say which remedy applies.
     // The gate is the authority; this page only renders its verdict.
-    router.push("/ops");
+    openConsole();
   }
 
-  async function submitTotp(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    const answer = await answered(platformAuthClient.twoFactor.verifyTotp({ code: totp }));
-    if (answer === null) return;
-    const { error: err } = answer;
-    setBusy(false);
-    if (err) {
-      setError(err.message ?? t("login.invalidCode"));
-      return;
-    }
-    // Same reason as in submitCredentials: let the gate's next verdict
-    // choose the stage rather than a stale override.
-    setChosen(null);
-    router.push("/ops");
+  function openConsole() {
+    // Hand the stage back to the URL. The override is tagged with the
+    // reason it was chosen under, which yields to a DIFFERENT verdict
+    // but not to the SAME one — so after startOver() from the ramp,
+    // signing in again on a still-unenrolled account returns to the
+    // identical `?reason=enrol`, and without this the stage would stay
+    // on `credentials` with no notice and no ramp. In ONE transition
+    // with the navigation: on its own it put the empty password form
+    // back on the screen until the console had been drawn.
+    startTransition(() => {
+      setChosen(null);
+      router.push("/ops");
+    });
   }
 
   async function beginEnrol(e: React.FormEvent) {
@@ -188,7 +183,7 @@ function OpsLoginInner() {
     setError(null);
     const answer = await answered(platformAuthClient.twoFactor.verifyTotp({ code }));
     if (answer === null) return;
-    const { error: err } = answer;
+    const { data, error: err } = answer;
     if (err) {
       setBusy(false);
       setError(err.message ?? t("ops.mismatch"));
@@ -215,11 +210,11 @@ function OpsLoginInner() {
       // which is no help to someone who never wrote these down and then
       // loses the authenticator. Dropping them here would also make the
       // higher-privilege plane less forgiving than the member one.
-      setStage({ step: "enrolled", backupCodes: stage.backupCodes });
+      setStage({ step: "enrolled", backupCodes: stage.backupCodes, othersIn: othersStillIn(data) });
     }
   }
 
-  async function startOver() {
+  async function startOver(why: string | null = null) {
     setBusy(true);
     try {
       await platformAuthClient.signOut();
@@ -227,9 +222,8 @@ function OpsLoginInner() {
       // Ignored: signing in again replaces whatever session survives.
     } finally {
       setBusy(false);
-      setError(null);
+      setError(why);
       setPassword("");
-      setTotp("");
       setCode("");
       setStage({ step: "credentials" });
     }
@@ -247,18 +241,24 @@ function OpsLoginInner() {
       ? t("ops.enrolTitle")
       : stage.step === "enrolled"
         ? t("ops.enrolledTitle")
-        : t("ops.loginTitle");
+        : stage.step === "usedBackup"
+          ? t("login.usedTitle")
+          : t("ops.loginTitle");
 
   const description =
     stage.step === "credentials"
       ? t("ops.loginSubtitle")
-      : stage.step === "totp"
-        ? t("login.totpHint")
-        : stage.step === "enrolPassword"
-          ? t("ops.enrolSubtitle")
-          : stage.step === "enrolScan"
-            ? t("ops.scanSubtitle")
-            : t("ops.enrolledSubtitle");
+      : stage.step === "code"
+        ? stage.from === "app"
+          ? t("login.totpHint")
+          : t("login.backupHint")
+        : stage.step === "usedBackup"
+          ? undefined
+          : stage.step === "enrolPassword"
+            ? t("ops.enrolSubtitle")
+            : stage.step === "enrolScan"
+              ? t("ops.scanSubtitle")
+              : t("ops.enrolledSubtitle");
 
   return (
     <AuthShell plane="platform" eyebrow={t("ops.eyebrow")} title={title} description={description}>
@@ -289,6 +289,8 @@ function OpsLoginInner() {
               type="password"
               required
               autoComplete="current-password"
+              // Sent back here by the code step: the address is still there.
+              autoFocus={email !== ""}
               className={AUTH_CONTROL}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -300,41 +302,25 @@ function OpsLoginInner() {
         </form>
       ) : null}
 
-      {stage.step === "totp" ? (
-        <form onSubmit={submitTotp} className="flex flex-col gap-4">
-          <Field label={t("login.totpLabel")} htmlFor="totp">
-            <Input
-              id="totp"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              autoFocus
-              autoComplete="one-time-code"
-              placeholder={t("ops.codePlaceholder")}
-              value={totp}
-              onChange={(e) => setTotp(e.target.value)}
-              className="otp-field h-10 text-lg"
-            />
-          </Field>
-          <Button type="submit" size="lg" className="mt-2 w-full" disabled={busy}>
-            {busy ? t("login.verifying") : t("login.verify")}
+      {stage.step === "code" ? (
+        <SecondStep
+          client={platformAuthClient}
+          from={stage.from}
+          onFrom={(from) => setStage({ step: "code", from })}
+          onSignedIn={(spentBackupCode) => (spentBackupCode ? setStage({ step: "usedBackup" }) : openConsole())}
+          onStartOver={startOver}
+        />
+      ) : null}
+
+      {stage.step === "usedBackup" ? (
+        <div className="flex flex-col gap-4">
+          <p id="used-backup" className="text-sm text-foreground">
+            {t("login.usedHint")} {t("ops.usedBody")}
+          </p>
+          <Button size="lg" className="mt-2 w-full" autoFocus aria-describedby="used-backup" onClick={openConsole}>
+            {t("login.usedContinue")}
           </Button>
-          {/* Better Auth expires the 2FA challenge after a few attempts,
-              and this stage cannot re-enter sign-in on its own — without
-              this control the operator is stranded on a code form whose
-              challenge cookie is gone, recoverable only by knowing to
-              reload. Same escape hatch the enrol stage carries. */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            className="w-full"
-            onClick={startOver}
-            disabled={busy}
-          >
-            {t("ops.signInAgain")}
-          </Button>
-        </form>
+        </div>
       ) : null}
 
       {stage.step === "enrolPassword" ? (
@@ -364,7 +350,7 @@ function OpsLoginInner() {
             variant="ghost"
             size="lg"
             className="w-full"
-            onClick={startOver}
+            onClick={() => startOver()}
             disabled={busy}
           >
             {t("ops.signInAgain")}
@@ -395,12 +381,9 @@ function OpsLoginInner() {
           </Callout>
           <form onSubmit={activate} className="flex flex-col gap-4">
             <Field label={t("ops.codePlaceholder")} htmlFor="enrol-code">
-              <Input
+              <AppCodeInput
                 id="enrol-code"
-                inputMode="numeric"
-                maxLength={6}
                 required
-                autoComplete="one-time-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 className="otp-field h-10 text-lg"
@@ -416,7 +399,7 @@ function OpsLoginInner() {
               variant="ghost"
               size="lg"
               className="w-full"
-              onClick={startOver}
+              onClick={() => startOver()}
               disabled={busy}
             >
               {t("ops.signInAgain")}
@@ -427,7 +410,7 @@ function OpsLoginInner() {
 
       {stage.step === "enrolled" ? (
         <div className="flex flex-col gap-4">
-          <FormMessage state={{ ok: true, message: t("ops.enrolledBody") }} />
+          <FormMessage state={{ ok: true, message: stage.othersIn ? t("ops.enrolledOthersIn") : t("ops.enrolledBody") }} />
           <Callout tone="info" title={t("ops.backupTitle")}>
             <p className="text-sm">{t("ops.backupLastChance")}</p>
             <ul className="num-id mt-2 grid grid-cols-2 gap-x-6 font-mono text-xs">
@@ -436,7 +419,7 @@ function OpsLoginInner() {
               ))}
             </ul>
           </Callout>
-          <Button size="lg" className="w-full" onClick={startOver} disabled={busy}>
+          <Button size="lg" className="w-full" onClick={() => startOver()} disabled={busy}>
             {t("ops.signInAgain")}
           </Button>
         </div>

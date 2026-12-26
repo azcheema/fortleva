@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { safeNext } from "@/lib/safe-next";
 
 import { AUTH_CONTROL, AuthShell, authLinkClass } from "./auth-shell";
+import { SecondStep, type CodeFrom } from "./second-step";
 
 /**
  * The member plane's sign-in form. `page.tsx` beside it holds why the
@@ -53,7 +54,10 @@ import { AUTH_CONTROL, AuthShell, authLinkClass } from "./auth-shell";
  *    without `catchAllError` — so both calls are wrapped; unwrapped, a
  *    dropped request left the button disabled on "Signing in…" for good
  *    (the portal's sign-in says the same, having been caught the same way).
- *  - **a second factor** swaps in the code stage, as before.
+ *  - **a second factor** swaps in the code step (`./second-step.tsx`, which the
+ *    console's page shares): a code from the app, or a backup code. After a
+ *    backup code the page says, before it goes on, that the code is used up and
+ *    where to set up a new phone.
  *
  * **IT NEVER SHOWS `err.message`.** That is the library's English, on a
  * page that may be Swedish, and its wording is the library's to change;
@@ -77,6 +81,7 @@ import { AUTH_CONTROL, AuthShell, authLinkClass } from "./auth-shell";
  * **THE FOOTER HAS THE PAGE'S TWO OTHER DOORS** — a forgotten password
  * (C30 (a)) and a new account — as links, never buttons: an auth page is
  * allowed exactly one --primary element, and that is the submit button.
+ * Beside the password only: neither is a way on for somebody asked for a code.
  * The reset link carries no `next`, because the way back in from a reset
  * is a mailed link, not this form.
  *
@@ -97,8 +102,8 @@ export function LoginForm({ cap, minutes }: { cap: number; minutes: number }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [totp, setTotp] = useState("");
-  const [stage, setStage] = useState<"credentials" | "totp">("credentials");
+  const [stage, setStage] = useState<"credentials" | "code" | "usedBackup">("credentials");
+  const [from, setFrom] = useState<CodeFrom>("app");
   const [error, setError] = useState<string | null>(null);
   // The address the last sign-in named, when the answer was "not confirmed
   // yet" — kept apart from `error` because it is not one.
@@ -129,30 +134,19 @@ export function LoginForm({ cap, minutes }: { cap: number; minutes: number }) {
       return;
     }
     if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
-      setStage("totp");
+      // Taken, and not needed again.
+      setPassword("");
+      setStage("code");
       return;
     }
     router.push(next);
   }
 
-  async function submitTotp(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    let err: { status: number } | null;
-    try {
-      ({ error: err } = await authClient.twoFactor.verifyTotp({ code: totp }));
-    } catch {
-      setBusy(false);
-      setError(t("login.unreachable"));
-      return;
-    }
-    setBusy(false);
-    if (err) {
-      setError(err.status === 429 ? t("login.tooMany") : t("login.invalidCode"));
-      return;
-    }
-    router.push(next);
+  function startOver(why: string | null) {
+    setPassword("");
+    setFrom("app");
+    setError(why);
+    setStage("credentials");
   }
 
   const unconfirmedMessage =
@@ -161,23 +155,41 @@ export function LoginForm({ cap, minutes }: { cap: number; minutes: number }) {
   return (
     <>
       <AuthShell
-        title={stage === "credentials" ? t("login.title") : t("login.totpTitle")}
-        description={stage === "credentials" ? t("login.subtitle") : t("login.totpHint")}
+        title={
+          stage === "credentials"
+            ? t("login.title")
+            : stage === "usedBackup"
+              ? t("login.usedTitle")
+              : from === "app"
+                ? t("login.totpTitle")
+                : t("login.backupTitle")
+        }
+        description={
+          stage === "credentials"
+            ? t("login.subtitle")
+            : stage === "usedBackup"
+              ? undefined
+              : from === "app"
+                ? t("login.totpHint")
+                : t("login.backupHint")
+        }
         footer={
-          <div className="flex flex-col gap-2">
-            <p>
-              {t("login.forgot")}{" "}
-              <Link className={authLinkClass} href="/reset-password">
-                {t("login.reset")}
-              </Link>
-            </p>
-            <p>
-              {t("login.noAccount")}{" "}
-              <Link className={authLinkClass} href={`/signup?next=${encodeURIComponent(next)}`}>
-                {t("login.signUp")}
-              </Link>
-            </p>
-          </div>
+          stage === "credentials" ? (
+            <div className="flex flex-col gap-2">
+              <p>
+                {t("login.forgot")}{" "}
+                <Link className={authLinkClass} href="/reset-password">
+                  {t("login.reset")}
+                </Link>
+              </p>
+              <p>
+                {t("login.noAccount")}{" "}
+                <Link className={authLinkClass} href={`/signup?next=${encodeURIComponent(next)}`}>
+                  {t("login.signUp")}
+                </Link>
+              </p>
+            </div>
+          ) : null
         }
       >
         {stage === "credentials" ? (
@@ -199,6 +211,8 @@ export function LoginForm({ cap, minutes }: { cap: number; minutes: number }) {
                 type="password"
                 required
                 autoComplete="current-password"
+                // Sent back here by the code step: the address is still there.
+                autoFocus={email !== ""}
                 className={AUTH_CONTROL}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -208,31 +222,34 @@ export function LoginForm({ cap, minutes }: { cap: number; minutes: number }) {
               {busy ? t("login.submitting") : t("login.submit")}
             </Button>
           </form>
+        ) : stage === "code" ? (
+          <SecondStep
+            client={authClient}
+            from={from}
+            onFrom={setFrom}
+            onSignedIn={(spentBackupCode) => (spentBackupCode ? setStage("usedBackup") : router.push(next))}
+            onStartOver={startOver}
+          />
         ) : (
-          <form onSubmit={submitTotp} className="flex flex-col gap-4">
-            {/* `autoFocus` kept from before the split, deliberately: the
-                credentials form has just unmounted from under the button
-                the member pressed, and the code box is the one place they
-                are going next. No focus-returning dialog is rendered in
-                this file, which is the keymap test's concern. */}
-            <Field label={t("login.totpLabel")} htmlFor="totp">
-              <Input
-                id="totp"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                autoFocus
-                autoComplete="one-time-code"
-                value={totp}
-                onChange={(e) => setTotp(e.target.value)}
-                className="otp-field h-10 text-lg"
-              />
-            </Field>
-            <Button type="submit" size="lg" className="mt-2 w-full" disabled={busy}>
-              {busy ? t("login.verifying") : t("login.verify")}
+          <div className="flex flex-col gap-4">
+            <p id="used-backup" className="text-sm text-foreground">
+              {t("login.usedHint")} {t("login.usedBody")}
+            </p>
+            {/* `autoFocus`: the form went away with the field that had it, and
+                all that is said above is read out with the button. */}
+            <Button
+              size="lg"
+              className="mt-2 w-full"
+              autoFocus
+              aria-describedby="used-backup"
+              onClick={() => router.push(next)}
+            >
+              {t("login.usedContinue")}
             </Button>
-          </form>
+            <Button asChild variant="outline" size="lg" className="w-full">
+              <Link href="/account?notice=lost_phone">{t("login.usedSetUp")}</Link>
+            </Button>
+          </div>
         )}
         {/* `wrap-anywhere`: it opens with the typed address, which has no break
             opportunity at "." or "@" (AuthShell's description says the same). */}

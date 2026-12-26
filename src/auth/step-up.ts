@@ -1,8 +1,10 @@
 /* eslint-disable no-restricted-imports -- sanctioned auth-layer consumer
    of the raw client (TENANCY.md §6.3): Session is an AUTH-class row. */
 import { APIError } from "better-auth/api";
+import { TWO_FACTOR_ERROR_CODES } from "better-auth/plugins";
 
 import { runtimeClient } from "@/db/client";
+import { asBackupCode } from "@/lib/backup-code";
 import { allowStrict } from "@/ratelimit";
 
 import { onMfaVerificationFailed } from "./audit-hooks";
@@ -27,6 +29,11 @@ import { runWithStepUpIntent } from "./step-up-intent";
  * budget is spent HERE, before either call, not left to each caller; and
  * this is the marker's only opener (./factor-intent.test.ts pins it), so
  * every marked check has been budgeted.
+ *
+ * AND TOO MANY WRONG CODES IN A DAY END THE SIGN-IN THEY CAME FROM
+ * (`auth.step_up_wrong` says why that one and not the member): nobody signed in
+ * is what the caller is then told, its member signs in again, and the wrong
+ * code's own audit row says that it did (`sessionEnded`).
  */
 
 export type StepUpResult =
@@ -34,6 +41,22 @@ export type StepUpResult =
   | { ok: false; reason: "no_session" | "not_enrolled" | "invalid_code" | "rate_limited" };
 
 const isTotpShape = (code: string): boolean => /^\d{6}$/.test(code);
+
+/** The library's two answers to a wrong code; its others say nothing about who typed it. */
+const WRONG_CODE: ReadonlySet<string> = new Set([
+  TWO_FACTOR_ERROR_CODES.INVALID_CODE.code,
+  TWO_FACTOR_ERROR_CODES.INVALID_BACKUP_CODE.code,
+]);
+
+/** Whether it is over now. One that could not be ended is a wrong code like the others, and the next one tries again. */
+const endSignIn = (id: string): Promise<boolean> =>
+  runtimeClient.session.deleteMany({ where: { id } }).then(
+    () => true,
+    (e: unknown) => {
+      console.error("[step-up] a sign-in with too many wrong codes could not be ended:", e instanceof Error ? e.name : e);
+      return false;
+    },
+  );
 
 export async function verifyStepUpWithHeaders(
   code: string,
@@ -61,7 +84,7 @@ export async function verifyStepUpWithHeaders(
       if (method === "totp") {
         await auth.api.verifyTOTP({ body: { code: trimmed }, headers });
       } else {
-        await auth.api.verifyBackupCode({ body: { code: trimmed }, headers });
+        await auth.api.verifyBackupCode({ body: { code: asBackupCode(code) }, headers });
       }
     });
   } catch (e) {
@@ -90,16 +113,20 @@ export async function verifyStepUpWithHeaders(
       // Filing that as code guessing sends a reader hunting an attacker
       // when the fact is a broken enrolment.
       const code = (e as { body?: { code?: string } }).body?.code;
+      const { id } = session.session;
+      const ended =
+        WRONG_CODE.has(code ?? "") && !(await allowStrict("auth.step_up_wrong", id)) && (await endSignIn(id));
       try {
         await onMfaVerificationFailed(session.user.id, {
           method,
           reason: (code ?? "invalid_code").toLowerCase(),
           stage: "step_up",
+          ...(ended ? { sessionEnded: true } : {}),
         });
       } catch (auditError) {
         console.error("[auth-audit] step_up_failed failed", auditError);
       }
-      return { ok: false, reason: "invalid_code" };
+      return { ok: false, reason: ended ? "no_session" : "invalid_code" };
     }
     throw e;
   }

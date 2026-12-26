@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APIError } from "better-auth/api";
 import { symmetricDecrypt } from "better-auth/crypto";
 
@@ -7,10 +7,11 @@ import { symmetricDecrypt } from "better-auth/crypto";
 import { getPlatformClient, runtimeClient } from "@/db/client";
 import { withRequestContext } from "@/lib/request-context";
 import { provisionTenant } from "@/members/provisioning";
-import { resetLocalLimiter } from "@/ratelimit";
+import { allowStrict, RATE_LIMIT_POLICIES, resetLocalLimiter } from "@/ratelimit";
 
 import { onLoginSucceeded, onMfaChanged, recordForUserMemberships } from "./audit-hooks";
 import { auth } from "./index";
+import { platformAuth } from "./platform";
 import { runWithReissueIntent } from "./reissue-intent";
 import { verifyStepUpWithHeaders } from "./step-up";
 
@@ -172,6 +173,7 @@ describe("hook bodies: fan-out per ACTIVE membership, request context on the row
 
 describe("wired hooks on the real Better Auth paths", () => {
   let cookie = "";
+  let backupCodes: string[] = [];
 
   it("password-only sign-in → login_succeeded(password); mfaVerifiedAt stays NULL", async () => {
     const before = (await auditRows("auth.login_succeeded")).length;
@@ -213,9 +215,19 @@ describe("wired hooks on the real Better Auth paths", () => {
   });
 
   it("enrol TOTP: enable + verify → mfa_enabled once, session refreshed with mfaVerifiedAt", async () => {
-    await auth.api.enableTwoFactor({ body: { password }, headers: withCookie(cookie) });
+    const enrolling = await auth.api.enableTwoFactor({ body: { password }, headers: withCookie(cookie) });
+    backupCodes = "backupCodes" in enrolling ? enrolling.backupCodes : [];
     const pending = await platform.twoFactor.findUniqueOrThrow({ where: { userId } });
     expect(pending.verified).toBe(false); // enrolment is pending until the first verify
+
+    // Somebody else with the password, in on it alone, and a mark that would
+    // let the password in without a code from here on.
+    const { headers: theirs } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
+    const elsewhere = withCookie(cookieJar(theirs));
+    expect(await auth.api.getSession({ headers: elsewhere })).not.toBeNull();
+    const mark = { identifier: `trust-device-${run}-enrol`, value: userId };
+    await platform.verification.create({ data: { ...mark, expiresAt: new Date(Date.now() + 60 * 60_000) } });
+    const loginsBefore = (await auditRows("auth.login_succeeded")).length;
 
     const code = await currentTotp();
     const { headers } = await auth.api.verifyTOTP({
@@ -237,13 +249,52 @@ describe("wired hooks on the real Better Auth paths", () => {
     const row = await sessionRowFor(cookie);
     expect(row.mfaVerifiedAt).not.toBeNull();
     // … but it is NOT a login: the count did not move on this path.
+    expect(await auditRows("auth.login_succeeded")).toHaveLength(loginsBefore);
+
+    // What was opened on the password alone is over; this browser stays in.
+    expect(await auth.api.getSession({ headers: elsewhere })).toBeNull();
+    expect(await platform.session.findMany({ where: { userId }, select: { id: true } })).toEqual([{ id: row.id }]);
+    expect(await platform.verification.count({ where: mark })).toBe(0);
+    // The console turns two-factor on for the same account, by the same plugin,
+    // which has to speak before the library's own hook (`./factor-enrolled.ts`).
+    const plugins = (platformAuth.options.plugins ?? []).map((p): string => p.id);
+    expect(plugins).toContain("fortleva-factor-enrolled");
+    expect(plugins.indexOf("fortleva-factor-enrolled")).toBeLessThan(plugins.indexOf("two-factor"));
+  });
+
+  it("a lost phone: a backup code finishes a sign-in as the app's code does, and is used up by it", async () => {
+    /** The password step alone: what the browser holds while it is asked for a code. */
+    const asked = async () => {
+      const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
+      return withCookie(cookieJar(headers));
+    };
+    const [code] = backupCodes;
+    const before = (await auditRows("auth.login_succeeded")).length;
+
+    const { headers } = await auth.api.verifyBackupCode({
+      body: { code: code! },
+      headers: await asked(),
+      returnHeaders: true,
+    });
+    // As good as the app's: whoever is in on one can replace the lost phone.
+    expect((await sessionRowFor(cookieJar(headers))).mfaVerifiedAt).not.toBeNull();
     const logins = await auditRows("auth.login_succeeded");
-    expect(logins.at(-1)!.metadata).toEqual({ method: "password" });
-    expect(logins).toHaveLength(2);
+    expect(logins).toHaveLength(before + 1);
+    expect(logins.at(-1)!.metadata).toEqual({ method: "backup_code" });
+
+    const again = await auth.api.verifyBackupCode({ body: { code: code! }, headers: await asked() }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(again).toBeInstanceOf(APIError);
+    // The name the sign-in page reads (`src/lib/second-step.ts`).
+    expect((again as APIError).body?.code).toBe("INVALID_BACKUP_CODE");
+    expect(await auditRows("auth.login_succeeded")).toHaveLength(before + 1);
   });
 
   it("2FA sign-in: challenge (no session, no event) → verify-totp → login_succeeded(totp) + fresh mfaVerifiedAt", async () => {
     const before = (await auditRows("auth.login_succeeded")).length;
+    const others = await platform.session.findMany({ where: { userId }, select: { id: true } });
     const first = await auth.api.signInEmail({
       body: { email, password },
       returnHeaders: true,
@@ -267,13 +318,21 @@ describe("wired hooks on the real Better Auth paths", () => {
 
     const row = await sessionRowFor(cookie);
     expect(row.mfaVerifiedAt).not.toBeNull();
+    // The endpoint that turns two-factor on finishes a sign-in as well, and
+    // that ends nobody else's.
+    expect(others.length).toBeGreaterThan(0);
+    expect(await platform.session.count({ where: { userId } })).toBe(others.length + 1);
   });
 
   it("verifyStepUp: wrong code → invalid_code and no stamp change; right code → stamps now", async () => {
     // Age the stamp so the update is observable.
     const s = await auth.api.getSession({ headers: withCookie(cookie) });
     const stale = new Date(Date.now() - 60 * 60_000);
-    await platform.session.update({ where: { id: s!.session.id }, data: { mfaVerifiedAt: stale } });
+    // Due for renewal as well, which the library calls a new session.
+    const due = new Date(Date.now() + 5 * 24 * 60 * 60_000);
+    await platform.session.update({ where: { id: s!.session.id }, data: { mfaVerifiedAt: stale, expiresAt: due } });
+    const signedIn = await platform.session.count({ where: { userId } });
+    expect(signedIn).toBeGreaterThan(1);
 
     const bad = await verifyStepUpWithHeaders("000000", withCookie(cookie));
     expect(bad).toEqual({ ok: false, reason: "invalid_code" });
@@ -284,6 +343,9 @@ describe("wired hooks on the real Better Auth paths", () => {
     const after = (await sessionRowFor(cookie)).mfaVerifiedAt!;
     expect(after.getTime()).toBeGreaterThan(stale.getTime());
     expect(Date.now() - after.getTime()).toBeLessThan(30_000);
+    expect((await sessionRowFor(cookie)).expiresAt.getTime()).toBeGreaterThan(due.getTime());
+    // Nobody else's sign-in ends with it.
+    expect(await platform.session.count({ where: { userId } })).toBe(signedIn);
     // Step-up is not a login.
     expect((await auditRows("auth.login_succeeded")).at(-1)!.metadata).toEqual({ method: "totp" });
     // Session round-trips the stamp through Better Auth (additionalField).
@@ -329,6 +391,62 @@ describe("wired hooks on the real Better Auth paths", () => {
     expect(await verifyStepUpWithHeaders("123456", new Headers())).toEqual({
       ok: false,
       reason: "no_session",
+    });
+  });
+
+  it("too many wrong codes in a day end the sign-in they came from, and no other", async () => {
+    const asked = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
+    const { headers } = await auth.api.verifyTOTP({
+      body: { code: await currentTotp() },
+      headers: withCookie(cookieJar(asked.headers)),
+      returnHeaders: true,
+    });
+    const stolen = withCookie(cookieJar(headers));
+    const { id } = await sessionRowFor(cookieJar(headers));
+    const signedIn = await platform.session.count({ where: { userId } });
+
+    // A day's worth, all but one, over as many ten minutes as they took.
+    const { limit } = RATE_LIMIT_POLICIES["auth.step_up_wrong"];
+    for (let n = 1; n < limit; n++) expect(await allowStrict("auth.step_up_wrong", id)).toBe(true);
+    expect(await verifyStepUpWithHeaders("000000", stolen)).toEqual({ ok: false, reason: "invalid_code" });
+    // A right one is not counted, and does not wipe out the wrong ones either.
+    expect((await verifyStepUpWithHeaders(await currentTotp(), stolen)).ok).toBe(true);
+    // Nor is a refusal that no code could have changed: a reset done by halves,
+    // the factor's row gone and the account still marked as having one.
+    const factor = await platform.twoFactor.findUniqueOrThrow({ where: { userId } });
+    await platform.twoFactor.delete({ where: { userId } });
+    try {
+      for (const code of ["000000", "abcde-fghij"]) {
+        expect(await verifyStepUpWithHeaders(code, stolen)).toEqual({ ok: false, reason: "invalid_code" });
+      }
+    } finally {
+      await platform.twoFactor.create({ data: factor });
+    }
+    const refused = (await auditRows("auth.mfa_verification_failed")).slice(-3).map((row) => row.metadata);
+    expect(refused).toEqual([
+      { method: "totp", reason: "invalid_code", stage: "step_up" },
+      { method: "totp", reason: "totp_not_enabled", stage: "step_up" },
+      { method: "backup_code", reason: "backup_codes_not_enabled", stage: "step_up" },
+    ]);
+
+    // One too many, and the database would not end it: a wrong code like the
+    // others, and the log claims nothing that did not happen.
+    const broken = vi.spyOn(runtimeClient.session, "deleteMany").mockRejectedValueOnce(new Error("no connection"));
+    try {
+      expect(await verifyStepUpWithHeaders("000000", stolen)).toEqual({ ok: false, reason: "invalid_code" });
+      expect(broken).toHaveBeenCalledOnce();
+    } finally {
+      broken.mockRestore();
+    }
+    expect((await auditRows("auth.mfa_verification_failed")).at(-1)!.metadata).not.toHaveProperty("sessionEnded");
+
+    expect(await verifyStepUpWithHeaders("000000", stolen)).toEqual({ ok: false, reason: "no_session" });
+    expect(await auth.api.getSession({ headers: stolen })).toBeNull();
+    expect(await platform.session.count({ where: { userId } })).toBe(signedIn - 1);
+    // Who was signed out by it, and why, stands in the workspace's own log.
+    expect((await auditRows("auth.mfa_verification_failed")).at(-1)).toMatchObject({
+      actorId: memberId,
+      metadata: { method: "totp", reason: "invalid_code", stage: "step_up", sessionEnded: true },
     });
   });
 

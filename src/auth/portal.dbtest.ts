@@ -11,6 +11,7 @@ import { setTransport } from "@/mailer";
 import { RATE_LIMIT_POLICIES, setLimiter, type Limiter } from "@/ratelimit";
 
 import { auth } from "./index";
+import { COOKIE_KEPT_SECONDS } from "./lasting-cookie";
 import {
   deliverPortalReset,
   portalAuth,
@@ -146,6 +147,27 @@ describe("portal sign-in", () => {
     expect(user?.["clientId"]).toBe(CLIENT);
     expect(user?.["portalStatus"]).toBe("ACTIVE");
     expect(user?.["portalProfile"]).toBe("CONTACT_PRIMARY");
+  });
+
+  it("is over two days after the last visit, by its row: the browser keeps the cookie longer (./lasting-cookie)", async () => {
+    const res = await portalAuth.api.signInEmail({ body: { email: contactEmail, password }, asResponse: true });
+    const entry = res.headers.getSetCookie().find((c) => c.startsWith("__Host-flv.portal="));
+    expect(entry).toContain(`; Max-Age=${COOKIE_KEPT_SECONDS}`);
+
+    const headers = headersWith("__Host-flv.portal", cookieValueOf(res, "__Host-flv.portal") as string);
+    const { id } = (await portalAuth.api.getSession({ headers }))!.session;
+    const db = getPlatformClient();
+    const endsIn = async (ms: number) => {
+      await db.contactSession.update({ where: { id }, data: { expiresAt: new Date(Date.now() + ms) } });
+      return portalAuth.api.getSession({ headers });
+    };
+    const HOUR = 60 * 60_000;
+    // A day after the sign-in: a visit gives it two days again.
+    expect(await endsIn(24 * HOUR)).not.toBeNull();
+    expect((await db.contactSession.findUniqueOrThrow({ where: { id } })).expiresAt.getTime()).toBeGreaterThan(
+      Date.now() + 47 * HOUR,
+    );
+    expect(await endsIn(-1000)).toBeNull();
   });
 
   it("rejects a wrong password", async () => {

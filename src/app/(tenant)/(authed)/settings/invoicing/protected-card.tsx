@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -267,13 +268,10 @@ export function ProtectedCard({
             })}
           </div>
           <Field label={t("codeLabel")} htmlFor={codeId} hint={t("codeHint")}>
-            <Input
+            <FactorCodeInput
               id={codeId}
               value={code}
               onChange={(ev) => setCode(ev.target.value)}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={32}
               className="num-id w-40 font-mono"
             />
           </Field>

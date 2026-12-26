@@ -820,6 +820,14 @@ export const planeForHost = (host: string): "platform" | "app" => {
 export { VIEW_AS_HEADER, VIEW_AS_PREFIX } from "./view-as";
 
 /**
+ * The address a page behind a sign-in was asked for, path and query, handed by
+ * `src/proxy.ts` to the guard that may have to send the person to a sign-in
+ * form (`src/auth/session.ts`): nothing else in a request says it once the page
+ * is being drawn. The proxy's own, like the one above: an inbound copy goes.
+ */
+export const ASKED_FOR_HEADER = "x-flv-asked-for";
+
+/**
  * File storage endpoints (INV-D2: hosts live here and only here). The
  * R2 endpoint is a separate apex by construction — downloads are served
  * off-origin with Content-Disposition: attachment (SECURITY.md §5).

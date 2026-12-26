@@ -49,17 +49,17 @@ async function signedIn(browser: Browser, userAgent?: string): Promise<{ context
 }
 
 /** On the sign-in page the tab stands on, without loading it again. */
-async function signIn(page: Page): Promise<void> {
+async function signIn(page: Page, landing = "/home"): Promise<void> {
   await expect(async () => {
     // A sign-in that SUCCEEDED but was slow to land on /home must not be
     // repeated: `/login` does not redirect a signed-in visitor, so a second
     // pass would mint a second session for this context (the fix-pass
     // review's low) — an extra device row after the purge below.
-    if (/\/home(?:$|[?#])/.test(page.url())) return;
+    if (new URL(page.url()).pathname === landing) return;
     await page.locator("#email").fill(seed.employeeEmail);
     await page.locator("#password").fill(seed.employeePassword);
     await page.locator('form button[type="submit"]').click();
-    await page.waitForURL("**/home", { timeout: 15_000 });
+    await page.waitForURL(`**${landing}`, { timeout: 15_000 });
   }).toPass({ timeout: 60_000, intervals: [2_000, 4_000, 6_000] });
 }
 
@@ -86,6 +86,7 @@ test("a device signed out from \"Your devices\" is signed out, and \"everywhere 
     opened.push(laptop.context);
     const spare = await signedIn(browser);
     opened.push(spare.context);
+    await laptop.page.goto("/time");
 
     await here.page.reload();
     await expect(devices).toHaveCount(3);
@@ -100,8 +101,13 @@ test("a device signed out from \"Your devices\" is signed out, and \"everywhere 
     await expect(here.page.locator("[data-sonner-toast]", { hasText: "Firefox on Linux was signed out." })).toBeVisible();
     await expect(devices).toHaveCount(2);
 
-    await laptop.page.goto("/home");
+    // It still has its cookie, and is sent to the form. A file is no place to
+    // come back to: whoever pressed for one stood on the form for good, signed in.
+    await laptop.page.getByTestId("time-export-csv").click();
     await laptop.page.waitForURL("**/login**", { timeout: 30_000 });
+    expect(new URL(laptop.page.url()).searchParams.get("next")).toMatch(/^\/time\/export\?/);
+    await signIn(laptop.page, "/time");
+    await expect(laptop.page.getByTestId("time-export-csv")).toBeVisible();
 
     // Everywhere else: the spare goes, this device stays. The spare has a new
     // task half-written, and keeps its cookie: only the row behind it is gone.
@@ -119,12 +125,39 @@ test("a device signed out from \"Your devices\" is signed out, and \"everywhere 
     await title.press("Enter");
     await expect(spare.page.getByText(/You have been signed out/).first()).toBeVisible({ timeout: 20_000 * SLOW });
     await expect(title).toHaveValue("Half a thought");
-    await spare.page.goto("/home");
+    // To the form, with all it had asked for.
+    const asked = `/projects/${seed.projectKey}/backlog?item=${seed.projectKey}-1`;
+    await spare.page.goto(asked);
     await spare.page.waitForURL("**/login**", { timeout: 30_000 });
+    expect(new URL(spare.page.url()).searchParams.get("next")).toBe(asked);
     await here.page.goto("/home");
     await expect(here.page).toHaveURL(/\/home/);
   } finally {
     await Promise.all(opened.map((context) => context.close()));
+  }
+});
+
+test("a link pressed in a tab left open after signing out in another leads to the form, and from there to its page", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { context, page } = await signedIn(browser);
+  try {
+    const beside = await context.newPage();
+    await beside.goto("/home");
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.waitForURL("**/login");
+
+    // Fetched by the page itself, which took the form for the page it had asked
+    // for: after the right password, the form went on standing there.
+    await beside.getByRole("navigation").getByRole("link", { name: "Tasks", exact: true }).first().click();
+    await beside.waitForURL("**/login**", { timeout: 30_000 });
+    expect(new URL(beside.url()).searchParams.get("next")).toBe("/tasks");
+    await signIn(beside, "/tasks");
+    await expect(beside.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+  } finally {
+    await context.close();
   }
 });
 

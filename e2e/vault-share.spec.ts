@@ -86,7 +86,9 @@ test.describe.serial("share links — made in the vault, opened once with a mail
     await dialog.getByLabel("Their email address").fill(RECIPIENT);
     await dialog.getByLabel("Your authenticator code").fill("12345");
     await dialog.getByRole("button", { name: "Create link" }).click();
-    await expect(dialog.getByText("Enter the 6-digit code from your authenticator app.")).toBeVisible();
+    await expect(
+      dialog.getByText("Enter the code from your authenticator app, or one of your backup codes."),
+    ).toBeVisible();
     await expect(dialog.getByLabel("Their email address")).toHaveValue(RECIPIENT);
     await expect(dialog.getByTestId("share-url")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Cancel" }).click();

@@ -6,12 +6,13 @@ import { absoluteUrl } from "@/config";
 import { send } from "@/mailer";
 
 import { deviceLabel, networkOf, type DeviceKind } from "./device-label";
+import { endMarks, endSessions } from "./end-sessions";
 import { auth } from "./index";
 
 /**
- * "YOUR DEVICES", THE SIGN-OUT PURGE AND THE BACKUP-CODE COUNT (slice 84,
- * founder decision C50) — the IO half of `/account`'s new cards and of the
- * owner's verbs in `./member-reset`.
+ * "YOUR DEVICES", THE BACKUP-CODE COUNT AND THE MAILS (slice 84, founder
+ * decision C50) — the IO half of `/account`'s cards and of the owner's verbs in
+ * `./member-reset`. What ending a sign-in takes with it is `./end-sessions`.
  *
  * Every read here is of the CALLER'S OWN account: the user id comes from
  * the session at the call site, never from a form.
@@ -66,57 +67,13 @@ export async function listOwnDevices(userId: string, currentSessionId: string): 
   return [...devices.filter((d) => d.current), ...devices.filter((d) => !d.current)];
 }
 
-/** The two delegates a purge touches — the raw client's, or a tenant transaction's. */
-export type SessionPurgeDb = {
-  readonly session: typeof runtimeClient.session;
-  readonly verification: typeof runtimeClient.verification;
-};
-
-/**
- * THE ONE SIGN-OUT PURGE, for every path that ends sessions on purpose in
- * this slice — a device signed out, "everywhere else", the factor
- * replaced, an owner's sign-out or reset. It ends the sessions (all, or
- * all but `keepSessionId`) AND:
- *
- *  - **every trusted-device mark** (`trust-device-…`). A mark lets the
- *    password alone skip the second factor for thirty days, and a mark
- *    names no session or device, so it cannot be ended for one device
- *    only. The product never offers "trust this device" (no screen sends
- *    `trustDevice`), so a mark can only have been made by a direct call —
- *    somebody who once had the password AND a code. Ending them all costs
- *    a member nothing.
- *  - **every sign-in waiting for a code** (`2fa-…`, value = the user id):
- *    somebody past the password on another device. The `2fa-attempts-…`
- *    counters carry a count in `value`, so they are never matched.
- *
- * RUNBOOK §8's sign-out statement, for one account. Returns the number of
- * sessions ended.
- */
-export async function endSessions(db: SessionPurgeDb, userId: string, keepSessionId: string | null): Promise<number> {
-  const { count } = await db.session.deleteMany({
-    where: keepSessionId === null ? { userId } : { userId, id: { not: keepSessionId } },
-  });
-  await endMarks(db, userId);
-  return count;
-}
-
-/** The trusted-device marks and the sign-ins waiting for a code (above). */
-async function endMarks(db: SessionPurgeDb, userId: string): Promise<void> {
-  await db.verification.deleteMany({
-    where: {
-      value: userId,
-      OR: [{ identifier: { startsWith: "trust-device-" } }, { identifier: { startsWith: "2fa-" } }],
-    },
-  });
-}
-
 /**
  * Sign ONE of the caller's own sessions out — never the current one (the
  * ordinary sign-out does that) and never anybody else's: the delete is
  * keyed on the session id AND the caller's user id, so another account's
  * id matches nothing and answers like an unknown one. The purge's marks
- * and waiting sign-ins go with it (above: they cannot be ended for one
- * device only). One transaction, so a device is never half signed out.
+ * and waiting sign-ins go with it (`./end-sessions`: they cannot be ended for
+ * one device only). One transaction, so a device is never half signed out.
  */
 export async function signOutOwnDevice(
   userId: string,

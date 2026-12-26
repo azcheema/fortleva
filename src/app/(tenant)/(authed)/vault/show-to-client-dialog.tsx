@@ -5,6 +5,7 @@ import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
 
 import { ActionForm } from "@/components/action-form";
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
 import { useFormAction } from "@/components/use-reach";
 import { useRefusedCode } from "@/components/use-refused-code";
@@ -93,14 +93,11 @@ function ShowForm({ surface, item, onDone }: { surface: VaultSurface; item: Vaul
         <li>{t("pointLogged")}</li>
       </ul>
       <Field label={t("code")} htmlFor={`sc-${item.id}-code`} hint={t("codeHint")} required>
-        <Input
+        <FactorCodeInput
           ref={code}
           id={`sc-${item.id}-code`}
           name="code"
           required
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={32}
           className="font-mono"
           disabled={pending}
         />

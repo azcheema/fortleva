@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { expect, test } from "./fixtures/test";
+import { expect, test, type Page } from "./fixtures/test";
 
 import { SLOW } from "./fixtures/keys";
 import {
@@ -275,6 +275,73 @@ test.describe("portal invitation", () => {
     } finally {
       await login.close();
       await stranger.close();
+    }
+  });
+
+  /**
+   * THE WAY OUT, AND THE WAY BACK TO WHERE THEY WERE (slice 143). A sign-in
+   * lasts for as long as its person comes by, so on a computer that is not
+   * theirs a client has to be able to end it. And the browser keeps the cookie
+   * longer than any sign-in lasts: with nothing behind it any more, it is the
+   * page's own guard that sends them to the form, and has to say what for. A
+   * copy of the browser makes that one here, by keeping its cookie when the
+   * other one signs out.
+   *
+   * And a TAB LEFT OPEN beside the one they signed out in: the link pressed
+   * there is fetched by the page itself, which used to take the sign-in form
+   * for the page it had asked for, and stood on it after the right password
+   * (`src/proxy.ts`).
+   */
+  test("the contact signs out, and signing in again brings them to the page they had asked for", async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000 * SLOW);
+    const opened = [
+      await browser.newContext({ storageState: { cookies: [], origins: [] }, locale: "en-US" }),
+    ];
+    /** Better Auth's own limiter refuses the fourth sign-in in ten seconds, as in `devices.spec.ts`. */
+    const signIn = (page: Page, landing: string) =>
+      expect(async () => {
+        if (new URL(page.url()).pathname === landing) return;
+        await page.getByLabel("Email").fill(email);
+        await page.getByLabel("Password").fill(NEW_PASSWORD);
+        await page.getByRole("button", { name: "Sign in" }).click();
+        await page.waitForURL((url) => url.pathname === landing, { timeout: 15_000 });
+      }).toPass({ timeout: 60_000 * SLOW, intervals: [2_000, 4_000, 6_000] });
+    const formFor = async (page: Page, asked: string) => {
+      await page.goto(asked);
+      const at = new URL(page.url());
+      expect(at.pathname).toBe("/portal/login");
+      expect(at.searchParams.get("next")).toBe(asked);
+    };
+    try {
+      const page = await opened[0]!.newPage();
+      await formFor(page, "/portal/files");
+      await signIn(page, "/portal/files");
+      const beside = await opened[0]!.newPage();
+      await beside.goto("/portal");
+
+      opened.push(await browser.newContext({ storageState: await opened[0]!.storageState(), locale: "en-US" }));
+      const copy = await opened[1]!.newPage();
+      await copy.goto("/portal/company");
+      await expect(copy.locator("[data-portal-surface]")).toBeVisible();
+
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/portal/login", { timeout: 30_000 * SLOW });
+      await formFor(page, "/portal");
+
+      await beside.getByRole("link", { name: "Your company", exact: true }).click();
+      await beside.waitForURL((url) => url.pathname === "/portal/login", { timeout: 30_000 * SLOW });
+      await signIn(beside, "/portal/company");
+      await expect(beside.locator("[data-portal-surface]")).toBeVisible();
+
+      expect((await opened[1]!.cookies()).some((c) => c.name.endsWith("flv.portal"))).toBe(true);
+      await formFor(copy, "/portal/company?from=mail");
+      await signIn(copy, "/portal/company");
+      expect(new URL(copy.url()).search).toBe("?from=mail");
+      await expect(copy.locator("[data-portal-surface]")).toBeVisible();
+    } finally {
+      await Promise.all(opened.map((context) => context.close()));
     }
   });
 

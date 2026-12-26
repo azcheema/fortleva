@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
+import { signedOut } from "@/auth/session";
 import { verifyStepUpWithHeaders } from "@/auth/step-up";
 import { enrolUrl } from "@/authz/redirects";
 import { field, runAction, type ActionResult } from "@/lib/server-actions";
@@ -79,7 +80,7 @@ export async function exportLoginsAction(formData: FormData): Promise<ActionResu
   const { membership, actor } = await requireTenantContext();
   const verified = await verifyStepUpWithHeaders(code, await headers());
   if (!verified.ok) {
-    if (verified.reason === "no_session") redirect("/login");
+    if (verified.reason === "no_session") return signedOut("/login");
     if (verified.reason === "not_enrolled") redirect(enrolUrl("/vault"));
     const tStep = await getTranslations("account.stepUp");
     return { ok: false, message: verified.reason === "rate_limited" ? tStep("tooManyAttempts") : tStep("mismatch") };

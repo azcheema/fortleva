@@ -12,8 +12,8 @@
  *
  *  - `signedOut` — the request carried no session, or one that has ended.
  *    The proxy answers an action's POST with 401 and the mark below (a page
- *    is redirected to the sign-in form; an action's caller would only follow
- *    that redirect and read the form's HTML as garbage), and the session
+ *    LOAD is redirected to the sign-in form; an action's caller would only
+ *    follow that and read the form's HTML as garbage), and the session
  *    guards throw the mark as an error's `digest`, which Next carries to the
  *    browser unchanged. Signing in in another tab is enough: the cookie is
  *    the browser's, not the tab's.

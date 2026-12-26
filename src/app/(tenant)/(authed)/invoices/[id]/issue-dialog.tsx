@@ -5,10 +5,10 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { FactorCodeInput } from "@/components/factor-code-input";
 import { Callout } from "@/components/semantic";
 import { Field, Pending } from "@/components/semantic/field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -331,13 +331,10 @@ export function IssueDialog({
                 </Callout>
                 {hasFactor ? (
                   <Field label={t("codeLabel")} htmlFor={codeId} hint={t("codeHint")}>
-                    <Input
+                    <FactorCodeInput
                       id={codeId}
                       value={code}
                       onChange={(ev) => setCode(ev.target.value)}
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={32}
                       className="num-id w-40 font-mono"
                       data-testid="issue-code"
                     />

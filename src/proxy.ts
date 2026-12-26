@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { VIEW_AS_HEADER, VIEW_AS_PREFIX, planeForHost, sessionCookieName } from "@/config";
+import { ASKED_FOR_HEADER, VIEW_AS_HEADER, VIEW_AS_PREFIX, planeForHost, sessionCookieName } from "@/config";
 import { SERVER_ACTION_HEADER, SIGNED_OUT } from "@/lib/action-failure";
 
 /**
@@ -198,14 +198,22 @@ const MAIL_FEEDBACK_PATH = "/api/mail-feedback";
 // the ops host sweeps it under /ops, where it 404s.
 const PUBLIC_PATHS = new Set(["/login", "/signup", MEMBER_RESET, "/ops/login", PORTAL_LOGIN, PORTAL_RESET, "/api/health", "/api/jobs/run", "/api/jobs/outbox", MAIL_FEEDBACK_PATH, "/manifest.webmanifest", "/sw.js"]);
 
+/** To a script: refused, and not somewhere else to go. */
+const signedOut = (): NextResponse =>
+  new NextResponse(SIGNED_OUT, { status: 401, headers: { "content-type": "text/plain" } });
+
+/** Longer than any address the app makes. A longer one is handed on without its query. */
+const ASKED_FOR_MAX = 2_000;
+
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
   const host = request.headers.get("host") ?? "";
   const plane = planeForHost(host);
 
   /**
-   * `VIEW_AS_HEADER` as THIS LAYER sees the pathname — which means
-   * deleting whatever arrived under that name before setting it.
+   * The two headers THIS LAYER OWNS, `VIEW_AS_HEADER` and `ASKED_FOR_HEADER`,
+   * as it sees the address — which means deleting whatever arrived under
+   * those names before setting them.
    *
    * The deletion is the load-bearing half. A header the proxy only ever
    * sets is a header a caller can also send: without it, a request to
@@ -220,22 +228,28 @@ export function proxy(request: NextRequest): NextResponse {
    * matters on one prefix — and Next re-serialises those into
    * `x-middleware-request-*` response headers, cookies included, which
    * its own middleware documentation warns can reach 431 Request Header
-   * Fields Too Large (code review). When the path is not view-as AND no
-   * inbound copy is present, there is genuinely nothing to strip and
-   * nothing to add, so the response carries no header override at all.
+   * Fields Too Large (code review). So a request that is owed neither
+   * header and carries no copy of one gets no override at all. Since slice
+   * 143 every page behind a sign-in is owed the second one (at the foot of
+   * this function), and that is worth the copy: a cookie outlives its
+   * session now, so it is the guard, and not this layer, that sends most
+   * people to a sign-in form.
    */
   const isViewAsPath = pathname === VIEW_AS_PREFIX || pathname.startsWith(`${VIEW_AS_PREFIX}/`);
-  const cleanedHeaders = (): Headers | null => {
-    if (!isViewAsPath && !request.headers.has(VIEW_AS_HEADER)) return null;
+  const cleanedHeaders = (askedFor: string | null = null): Headers | null => {
+    const inbound = request.headers.has(VIEW_AS_HEADER) || request.headers.has(ASKED_FOR_HEADER);
+    if (!isViewAsPath && askedFor === null && !inbound) return null;
     const headers = new Headers(request.headers);
     headers.delete(VIEW_AS_HEADER);
+    headers.delete(ASKED_FOR_HEADER);
     if (isViewAsPath) headers.set(VIEW_AS_HEADER, "1");
+    if (askedFor !== null) headers.set(ASKED_FOR_HEADER, askedFor);
     return headers;
   };
 
-  /** Forward the request, with the header corrected if it needs correcting. */
-  const pass = (): NextResponse => {
-    const headers = cleanedHeaders();
+  /** Forward the request, with the headers corrected if they need correcting. */
+  const pass = (askedFor: string | null = null): NextResponse => {
+    const headers = cleanedHeaders(askedFor);
     return headers ? NextResponse.next({ request: { headers } }) : NextResponse.next();
   };
 
@@ -324,6 +338,12 @@ export function proxy(request: NextRequest): NextResponse {
     return pass();
   }
 
+  // Where the sign-in form is to bring them. WITH THE QUERY: a mail about a task
+  // opens the backlog with that task in it (`?item=WEB-12`), and the backlog
+  // alone is not what was asked for.
+  const { search } = request.nextUrl;
+  const askedFor = pathname.length + search.length > ASKED_FOR_MAX ? pathname : pathname + search;
+
   const cookieFor =
     pathname.startsWith(OPS_PREFIX)
       ? sessionCookieName("platform")
@@ -341,9 +361,18 @@ export function proxy(request: NextRequest): NextResponse {
     // `text/plain` to the letter, so no charset); `actionFailure` reads it.
     // Nothing is decided here that was not decided before — the request is
     // refused either way.
-    if (request.headers.has(SERVER_ACTION_HEADER)) {
-      return new NextResponse(SIGNED_OUT, { status: 401, headers: { "content-type": "text/plain" } });
-    }
+    if (request.headers.has(SERVER_ACTION_HEADER)) return signedOut();
+    // NOR IS A PAGE ASKED FOR BY A SCRIPT: Next's router, at a link pressed in a
+    // tab that stood open while somebody signed out in another. It follows a
+    // redirect by itself and remembers the sign-in form AS THE PAGE ASKED FOR,
+    // for five minutes: whoever then signed in was brought to that page, and
+    // looked at the form they had just filled in until they loaded it again.
+    // Anything that is not its own kind of answer it leaves to the browser, which
+    // loads the address as a page, and that load is redirected below. Its own
+    // headers are taken off before this layer sees them, so the browser's says
+    // whose request it is. An API address keeps the redirect, which its callers
+    // read as "signed out" (`ask-server.ts`, `vault-call.ts`).
+    if (request.headers.get("sec-fetch-dest") === "empty" && !pathname.startsWith("/api/")) return signedOut();
     const url = request.nextUrl.clone();
     // Each plane bounces to ITS OWN login. Before the portal arm
     // existed, a contact opening a bookmarked /portal/... URL with an
@@ -356,11 +385,19 @@ export function proxy(request: NextRequest): NextResponse {
       : pathname.startsWith(PORTAL_PREFIX)
         ? PORTAL_LOGIN
         : "/login";
-    url.searchParams.set("next", pathname);
+    url.search = "";
+    url.searchParams.set("next", askedFor);
     return NextResponse.redirect(url);
   }
 
-  return pass();
+  // THE COOKIE MAY HAVE NOTHING BEHIND IT ANY MORE. It outlives the session's
+  // row on purpose (`src/auth/lasting-cookie.ts`), so whoever comes back after
+  // their sign-in ran out gets past this point, and is sent to the form by the
+  // page's own guard, which is told here what to bring them back to. Not for a
+  // server action, which answers instead of redirecting, nor for an API route,
+  // which is no place to come back to. A file's address is none either: the form
+  // reads the page it stands on out of it (`safeNext`).
+  return pass(request.method === "GET" && !pathname.startsWith("/api/") ? askedFor : null);
 }
 
 export const config = {

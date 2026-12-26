@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { useRef, useState } from "react";
 
 import { authClient } from "@/auth/client";
+import { AppCodeInput } from "@/components/factor-code-input";
 import {
   Callout,
   Disclosure,
@@ -17,12 +18,14 @@ import {
 } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useReach } from "@/components/use-reach";
+import { useFailureText, useReach } from "@/components/use-reach";
+import { SIGNED_OUT } from "@/lib/action-failure";
+import { othersStillIn, secondStepRefusal } from "@/lib/second-step";
 
 type Stage =
   | { step: "idle" }
   | { step: "scan"; qrDataUrl: string; totpUri: string; backupCodes: string[] }
-  | { step: "done"; backupCodes: string[] };
+  | { step: "done"; backupCodes: string[]; othersIn: boolean };
 
 /**
  * TOTP enrolment, as three states that look like three states.
@@ -37,6 +40,7 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
   const t = useTranslations("account.totp");
   const router = useRouter();
   const reach = useReach();
+  const failure = useFailureText();
   const codeField = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -74,7 +78,15 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
       return;
     }
     if (err || data?.method !== "totp") {
-      setError(err?.message ?? t("startFailed"));
+      setError(
+        err?.code === "INVALID_PASSWORD"
+          ? t("wrongPassword")
+          : err?.status === 429
+            ? t("tooManyAttempts")
+            : err?.status === 401
+              ? failure({ digest: SIGNED_OUT })
+              : t("startFailed"),
+      );
       return;
     }
     // The row already exists server-side, so a QR failure must still
@@ -114,29 +126,37 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
       refuseCode(answer.message);
       return;
     }
-    const { error: err } = answer;
-    if (err?.status === 429) {
-      // The per-IP limiter, or the factor guard's daily cap on a first
-      // enrolment's confirmation (slice 83). Not a wrong code.
-      refuseCode(t("tooManyAttempts"));
-      return;
-    }
-    if (err?.code === "FACTOR_STEP_UP_ONLY") {
-      // Enrolled since this tab's start: in another tab, or by an earlier
-      // press of this one that nobody answered. Which of the two is not known,
-      // so nor is whose backup codes the account now has, and the ones on this
-      // screen are not handed out as its own: new ones are a press away.
-      setStage({ step: "idle" });
-      setError(t("alreadyEnrolled"));
+    const { data, error: err } = answer;
+    if (!err) {
+      setStage({ step: "done", backupCodes: stage.backupCodes, othersIn: othersStillIn(data) });
       router.refresh();
       return;
     }
-    if (err) {
-      refuseCode(err.message ?? t("mismatch"));
-      return;
+    switch (secondStepRefusal(err)) {
+      case "signedIn":
+        // Enrolled since this tab's start, in another one. Whose backup codes
+        // the account now has is not known, so the ones on this screen are not
+        // handed out as its own: new ones are a press away.
+        setStage({ step: "idle" });
+        setError(t("alreadyEnrolled"));
+        router.refresh();
+        return;
+      case "over":
+        // Nobody is signed in here any more. Turning it on gives this browser a
+        // new sign-in and ends the old one, so an earlier press nobody answered
+        // may have done just that: the codes above would be the account's.
+        return refuseCode(t("signedOut"));
+      case "wait":
+      case "tries":
+      case "locked":
+        // The per-IP limiter, or the factor guard's daily cap on a first
+        // enrolment's confirmation (slice 83). Not a wrong code.
+        return refuseCode(t("tooManyAttempts"));
+      case "wrong":
+        return refuseCode(t("mismatch"));
+      case "server":
+        return refuseCode(failure({ digest: "server" }));
     }
-    setStage({ step: "done", backupCodes: stage.backupCodes });
-    router.refresh();
   }
 
   if (stage.step === "scan") {
@@ -173,13 +193,10 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
           <TimelineItem node={<span className="text-2xs font-semibold">{3}</span>} last>
             <form onSubmit={verify} className="flex flex-wrap items-end gap-3">
               <Field label={t("codePlaceholder")} htmlFor="totp-code">
-                <Input
+                <AppCodeInput
                   ref={codeField}
                   id="totp-code"
-                  inputMode="numeric"
-                  maxLength={6}
                   required
-                  autoComplete="one-time-code"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   className="otp-field w-32"
@@ -204,7 +221,7 @@ export function TotpEnrollment({ enabled }: { enabled: boolean }) {
     // previous screen had simply lost them. Keep them on screen.
     return (
       <div className="flex flex-col gap-4">
-        <FormMessage state={{ ok: true, message: t("done") }} />
+        <FormMessage state={{ ok: true, message: stage.othersIn ? t("doneOthersIn") : t("done") }} />
         <Callout tone="info" title={t("backupTitle")}>
           <p className="text-sm">{t("backupKeep")}</p>
           <ul className="num-id mt-2 grid grid-cols-2 gap-x-6 font-mono text-xs">

@@ -21,7 +21,7 @@ const run = randomUUID().slice(0, 8);
 const password = `pw-${randomUUID()}`;
 /** Carl has a second factor: his password step ends in a challenge, never a session. */
 const users = { anna: randomUUID(), bert: randomUUID(), carl: randomUUID() };
-const emailOf = (who: keyof typeof users) => `${who}-replaced-${run}@test.invalid`;
+const emailOf = (who: keyof typeof users) => `replaced-${who}-${run}@test.invalid`;
 
 /** Turn a Better Auth response's Set-Cookie headers into a request Cookie header. */
 const cookieJar = (headers: Headers | undefined, prior = ""): string => {

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
+import { signedOut } from "@/auth/session";
 import { verifyStepUpWithHeaders } from "@/auth/step-up";
 import { enrolUrl } from "@/authz/redirects";
 import { field, has, runAction, runForm, type ActionResult, type FormResult } from "@/lib/server-actions";
@@ -211,7 +212,7 @@ export async function createShareLinkAction(_prev: ShareCreateState | null, form
   const { membership, actor } = await requireTenantContext();
   const verified = await verifyStepUpWithHeaders(code, await headers());
   if (!verified.ok) {
-    if (verified.reason === "no_session") redirect("/login");
+    if (verified.reason === "no_session") return signedOut("/login");
     if (verified.reason === "not_enrolled") redirect(enrolUrl(path));
     const tStep = await getTranslations("account.stepUp");
     return { ok: false, message: verified.reason === "rate_limited" ? tStep("tooManyAttempts") : tStep("mismatch") };
@@ -258,7 +259,7 @@ export async function showLoginToClientAction(_prev: FormResult | null, formData
   const { membership, actor } = await requireTenantContext();
   const verified = await verifyStepUpWithHeaders(code, await headers());
   if (!verified.ok) {
-    if (verified.reason === "no_session") redirect("/login");
+    if (verified.reason === "no_session") return signedOut("/login");
     if (verified.reason === "not_enrolled") redirect(enrolUrl(path));
     const tStep = await getTranslations("account.stepUp");
     return { ok: false, message: verified.reason === "rate_limited" ? tStep("tooManyAttempts") : tStep("mismatch") };

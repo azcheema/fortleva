@@ -224,7 +224,7 @@ A veto is deliberately effortless (one authenticated click) because the cost asy
 
 ### 3.5 Platform-observed dead-man signals
 
-Signals: **subscription lapsed** (Stripe status beyond the dunning grace) **AND no Member login for 60+ days** (both already captured: billing state in Phase 7, login events in the Phase 1 audit log).
+Signals: **subscription lapsed** (Stripe status beyond the dunning grace) **AND no Member login for 60+ days** (both already captured: billing state in Phase 7, login events in the Phase 1 audit log). *(2026-12-26, slice 143: a sign-in lasts for as long as it is used, so somebody who comes every day may not have LOGGED IN for months. Read the sessions' last use, `session.updated_at`, beside the login events, or an agency at work reads as a dead one.)*
 
 Effects — strictly bounded:
 

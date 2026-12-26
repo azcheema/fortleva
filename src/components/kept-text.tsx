@@ -25,9 +25,12 @@ const Owner = createContext<string | null>(null);
  * tab never shows them. Outside one, nothing is kept.
  *
  * `person` is who is signed in, whatever the workspace, and is watched for in
- * every tab (`watchPerson`); null on the portal, where nobody signs out. When
- * a refresh brings another person's page, or another workspace's, what was left
- * typed on the screen belongs to the last one: the children start again.
+ * every tab (`watchPerson`); null on the portal, whose sign-out loads the next
+ * page afresh and so forgets this tab's (`portal/sign-out.tsx`), and whose other
+ * tabs are loaded afresh at the next link pressed in them while nobody is signed
+ * in (`src/proxy.ts`). When a refresh brings another person's page, or another
+ * workspace's, what was left typed on the screen belongs to the last one: the
+ * children start again.
  */
 export function KeptTextOwner({
   id,

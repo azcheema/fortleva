@@ -11,8 +11,9 @@ import { sameContent } from "./same-content";
  * IN THE TAB'S MEMORY, AND NOWHERE ELSE. ARC-25: nothing a workspace wrote is
  * stored in the browser, so a reload, a closed tab or a crash still takes
  * them. Never written on the server, where one module serves every workspace.
- * Whose words they are is part of the slot's name (`<KeptTextOwner>`), and
- * a sign-out, in this tab or another, empties the lot (`watchPerson`).
+ * Whose words they are is part of the slot's name (`<KeptTextOwner>`, which
+ * says how the portal does the rest), and a member's sign-out, in this tab or
+ * another, empties the lot (`watchPerson`).
  *
  * `base` is the version the words were typed against, where the surface saves
  * over one (a draft's `updated_at`): a newer one means they are offered back,
