@@ -178,15 +178,21 @@ export default async function ProjectTimePage({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {/* An amount does not break, and "SEK 12,800.00" is wider than half a phone or a quarter of a small
+          laptop: it has a phone's whole row, and the four stand side by side from `xl`. */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <MetricTile label={t("tiles.logged")} value={fmt(rollup.totals.seconds)} />
         <MetricTile label={t("tiles.billable")} value={fmt(rollup.totals.billableSeconds)} />
         {rollup.totals.amounts !== null ? (
-          <MetricTile label={t("tiles.value")} value={worth(rollup.totals.amounts)} />
+          <MetricTile label={t("tiles.value")} value={worth(rollup.totals.amounts)} className="col-span-2 sm:col-span-1" />
         ) : (
           <MetricTile label={t("tiles.nonBillable")} value={fmt(rollup.totals.seconds - rollup.totals.billableSeconds)} />
         )}
-        <MetricTile label={t("tiles.estimateRemaining")} value={remaining !== null ? fmt(remaining) : "—"} />
+        <MetricTile
+          label={t("tiles.estimateRemaining")}
+          value={remaining !== null ? fmt(remaining) : "—"}
+          className={rollup.totals.amounts !== null ? "col-span-2 sm:col-span-1" : undefined}
+        />
       </div>
 
       <CurrencyNotice

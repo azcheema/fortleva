@@ -283,8 +283,8 @@ export const stops = (seed: E2ESeed): Stop[] => {
       // Phase 3 slice 73: the Subtasks add row under the seeded SHARED task
       // (KEY-2) — the lower-only switch at "Client can see" and the sentence
       // under it (founder decision (8)). The FULL PAGE, deliberately: it has
-      // no DataTable behind it, so the Swedish width walk measures nothing
-      // here and needs no estimated keys. Never typed into, never
+      // no DataTable behind it, so the Swedish width walk asks only whether
+      // it fits a phone and needs no estimated keys. Never typed into, never
       // submitted: KEY-2's children are counted by the private-question
       // stop below and by later specs.
       name: "project-item-subtask-add-shared",

@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/test";
+import { expect, test, type Page } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
 import { createBigProject, dropProject, plantHours, requireSeed, type E2ESeed } from "./fixtures/tenant";
@@ -13,7 +13,8 @@ import { createBigProject, dropProject, plantHours, requireSeed, type E2ESeed } 
  * gets neither the Time tab nor the page. And hours priced in kronor on a
  * project billed in euro stand in kronor, on both tabs, with one notice
  * that says why (slice 141, C116 (b); the sums, the client's rows and the
- * database's half are `currencies.dbtest.ts`'s). Everything happens inside
+ * database's half are `currencies.dbtest.ts`'s). And on both tabs nothing
+ * runs over its box where there is least room. Everything happens inside
  * the throwaway e2e tenant (fixtures/tenant.ts) and is removed by teardown.
  */
 
@@ -22,6 +23,39 @@ let seed!: E2ESeed;
 test.beforeAll(() => {
   seed = requireSeed();
 });
+
+/**
+ * WHERE THERE IS LEAST ROOM: a phone, a tablet held upright, half a window.
+ * The rail opens at 768 px, so a page is narrower there than at 640, and an
+ * amount does not break: with four tiles in a row it stood over the tile
+ * beside it, and the budget form's button was cut off by its card.
+ */
+async function expectNothingRunsOver(page: Page) {
+  const before = page.viewportSize()!;
+  expect(await page.locator('[data-slot="metric-tile"]').count()).toBeGreaterThan(0);
+  for (const width of [390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const over = await page.evaluate(() => {
+      const out: string[] = [];
+      const see = (what: Element, box: Element) => {
+        const words = document.createRange();
+        words.selectNodeContents(what);
+        const right = Math.max(words.getBoundingClientRect().right, what.matches("button") ? what.getBoundingClientRect().right : 0);
+        // From the box's INNER edge: an amount over half a phone's tile stopped inside its padding.
+        const inside = box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
+        const past = Math.round(right - inside);
+        if (past > 0) out.push(`"${what.textContent?.trim()}" by ${past}px`);
+      };
+      for (const tile of document.querySelectorAll('[data-slot="metric-tile"]'))
+        for (const words of tile.querySelectorAll("span")) see(words, tile);
+      for (const button of document.querySelectorAll('section form button[type="submit"]'))
+        see(button, button.closest("section")!);
+      return out;
+    });
+    expect(over, `runs over its box at ${width}px`).toEqual([]);
+  }
+  await page.setViewportSize(before);
+}
 
 test.describe("project money (owner)", () => {
   test("the Time tab links to the money sub-view, which renders the value tiles; no cost control while the cost layer is off", async ({ page }) => {
@@ -80,12 +114,15 @@ test.describe("hours priced in another currency than the project is billed in (o
     await expect(notice).toContainText(said);
     await expect(main.getByText(/^SEK\s2,500\.00$/).first()).toBeVisible();
     await expect(main).not.toContainText(/EUR\s\d/);
+    await expect(page.getByRole("button", { name: "Create budget" })).toBeVisible();
+    await expectNothingRunsOver(page);
 
     await page.getByTestId("time-money-link").click();
     await page.waitForURL(/\/money\?from=/);
     await expect(page.getByTestId("money-tiles")).toContainText(/SEK\s2,500\.00/);
     await expect(notice).toContainText(said);
     await expect(main).not.toContainText(/EUR\s\d/);
+    await expectNothingRunsOver(page);
   });
 });
 

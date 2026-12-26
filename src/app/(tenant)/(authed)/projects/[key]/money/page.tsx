@@ -282,7 +282,8 @@ export default async function ProjectMoneyPage({
         ) : null}
       </p>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="money-tiles">
+      {/* One to a row on a phone, side by side from `xl`: an amount does not break (the Time tab's tiles say more). */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="money-tiles">
         <MetricTile
           label={t("tiles.billableHours")}
           value={fmt(money.totals.billableSeconds)}
@@ -314,6 +315,8 @@ export default async function ProjectMoneyPage({
             unit={t("tiles.budgetUsed", {
               percent: `${moneyBudget.burn.otherCurrencySeconds > 0 ? "≥ " : ""}${moneyBudget.burn.percent}`,
             })}
+            // The third of three: it closes the row instead of leaving a hole beside it.
+            className="sm:col-span-2"
           />
         ) : null}
       </div>

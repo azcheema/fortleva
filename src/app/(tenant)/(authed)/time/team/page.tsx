@@ -77,7 +77,7 @@ export default async function TimeTeamPage({ searchParams }: { searchParams: Pro
         title={t("title")}
         description={weekLabel}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="icon-sm" aria-label={t("prevWeek")}>
               <Link href={`/time/team?w=${addDays(week.from, -7)}`}>
                 <ChevronLeftIcon aria-hidden="true" />

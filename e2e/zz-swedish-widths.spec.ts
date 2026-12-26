@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
 
-import { offscreenRowActions, tableOverflow, type TableOverflow } from "./audit";
+import { auditPage, offscreenRowActions, tableOverflow, type TableOverflow } from "./audit";
 import { SLOW } from "./fixtures/keys";
 import { driftFor, VOLATILE_STOPS } from "./fixtures/overflow";
 import { settle } from "./fixtures/settle";
@@ -30,12 +30,19 @@ import { requireSeed } from "./fixtures/tenant";
  * page if a restore ever failed. `work.spec.ts` is the one that would.
  * The prefix puts this last; the restore below is belt and braces.
  *
- * WHAT IT MEASURES, and what it deliberately does not. Tables only:
+ * WHAT IT MEASURES, and what it deliberately does not. Tables:
  * `tableOverflow` and `offscreenRowActions`, at 390 px and every rung
- * width. No screenshots and no craft audit — those are language-blind
- * (a contrast ratio and a row's height do not read Swedish), they are
- * the expensive half of the English walk, and doubling them would buy
- * nothing the eye does not already get from the English shots.
+ * width. And THE PAGE ITSELF at 390 px, table or not, since 2026-12-26: a
+ * row of buttons that fits a phone in English need not fit it in Swedish,
+ * and `/time/team`'s ran 16 px off the screen from August to December.
+ * It does not see what a CARD cuts off (a card hides what runs over it, so
+ * the page stays as wide as the screen), nor any width but 390: the Time and
+ * Money tabs' tiles and the budget form are held, in English, by
+ * `money.spec.ts`.
+ * No screenshots, and nothing asserted of the craft audit that comes with
+ * the page's probe — those are language-blind (a contrast ratio and a
+ * row's height do not read Swedish), and doubling them would buy nothing
+ * the eye does not already get from the English shots.
  */
 
 /**
@@ -205,7 +212,7 @@ test("every KNOWN_OVERFLOW_SV key is a real stop at a width this walk measures",
 test.describe("swedish · widths", () => {
   test.use({ viewport: VIEWPORTS.desktop });
 
-  test("every table fits its box in Swedish, and every row's verbs stay in view", async ({
+  test("every member stop fits a phone in Swedish, every table its box, and every row's verbs stay in view", async ({
     page,
   }) => {
     // MEASURED ON BOTH, and they are nothing alike. CI run 35443979863
@@ -220,10 +227,11 @@ test.describe("swedish · widths", () => {
     // failures.
     test.setTimeout(process.env["CI"] ? 240_000 : 600_000);
     const seed = requireSeed();
-    // Signed-out stops render no table and have no member whose language
-    // could be switched, so they are not this walk's business.
+    // Signed-out stops have no member whose language could be switched,
+    // so they are not this walk's business.
     //
-    // NOR IS `expectsFailure`: an error boundary has no table. Every `drive`
+    // NOR IS `expectsFailure`: the error boundary is reached by breaking the
+    // page on purpose, and is a sentence and its buttons. Every `drive`
     // in the list is locale-agnostic (a keystroke, a test id): one that names
     // a control in ENGLISH waits here for something that does not exist, and
     // takes the whole walk's budget with it — measured, 600 s.
@@ -258,7 +266,7 @@ test.describe("swedish · widths", () => {
         await settle(page);
 
         // NINE RESIZES ARE NOT FREE, so a stop with no table at all skips
-        // them: both probes below read `[data-slot=data-table]` and have
+        // them: both table probes read `[data-slot=data-table]` and have
         // nothing to say without one. Asked at BOTH ENDS of the range
         // rather than at the desktop width alone — the first draft asked
         // only at 1440 and would have skipped a surface that renders a
@@ -268,10 +276,19 @@ test.describe("swedish · widths", () => {
         // observation rather than an assumption.
         const hasTable = async () =>
           (await page.locator("[data-slot=data-table]").count()) > 0;
-        if (!(await hasTable())) {
-          await page.setViewportSize({ width: SV_WIDTHS[0], height: VIEWPORTS.desktop.height });
-          if (!(await hasTable())) continue;
+        const tableOnDesktop = await hasTable();
+        await page.setViewportSize({ width: SV_WIDTHS[0], height: VIEWPORTS.desktop.height });
+
+        // THE PAGE, before its tables, and on every stop: the English walk
+        // asks the same of the same probe, with the same pixel of rounding.
+        const { overflow } = await measure(page, auditPage);
+        if (overflow.scrollWidth > overflow.clientWidth + 1) {
+          findings.push(
+            `${stop.name} at ${SV_WIDTHS[0]}px: the page is ${overflow.scrollWidth - overflow.clientWidth}px wider than the screen — ${overflow.offenders.join(", ") || "no element named: text runs past its own box, or an open layer locks the page's scroll"}`,
+          );
         }
+
+        if (!tableOnDesktop && !(await hasTable())) continue;
 
         for (const width of SV_WIDTHS) {
           await page.setViewportSize({ width, height: VIEWPORTS.desktop.height });
@@ -290,8 +307,8 @@ test.describe("swedish · widths", () => {
           for (const row of over) {
             // EVERY number is printed, listed or not: the map above was
             // calibrated from these lines in a CI log, and the next
-            // re-calibration will be too. For an exempt stop, printing is
-            // all this walk will ever do.
+            // re-calibration will be too. For an exempt stop's tables,
+            // printing is all this walk will ever do.
             console.log(`[swedish]${volatile_ ? " [volatile]" : ""} ${at}: ${describe(row)}`);
             if (volatile_) continue;
             const known = KNOWN_OVERFLOW_SV[`${stop.name}@${width}`] ?? 0;
@@ -326,6 +343,6 @@ test.describe("swedish · widths", () => {
       }
     }
 
-    expect(findings, "a table overflows its box in Swedish beyond its ratchet").toEqual([]);
+    expect(findings, "a page or a table runs over in Swedish, beyond its ratchet").toEqual([]);
   });
 });

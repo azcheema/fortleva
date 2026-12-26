@@ -72,7 +72,8 @@ export function BudgetCard({
       {/* items-START, not items-end: only three of the five fields carry a hint, and
           bottom-alignment pushed the hint-less controls (kind, period) a hint-height
           below the rest. Tops aligned, the controls sit on one line and the hints hang
-          under them. The action cell has no label, so it keeps the old bottom edge. */}
+          under them. The tick and the button have the last row to themselves: in a sixth
+          column the button ran out of the card on a tablet and in half a window. */}
       <ActionForm
         // Another budget, or none after archiving: no field of the last one stays.
         key={budget?.id ?? "new"}
@@ -80,7 +81,7 @@ export function BudgetCard({
         answer={state}
         saved="keep"
         {...fields}
-        className="grid grid-cols-2 items-start gap-3 md:grid-cols-6"
+        className="grid grid-cols-2 items-start gap-3 md:grid-cols-3 xl:grid-cols-5"
       >
         <input type="hidden" name="projectId" value={projectId} />
         <input type="hidden" name="projectKey" value={projectKey} />
@@ -130,7 +131,7 @@ export function BudgetCard({
             disabled={pending}
           />
         </Field>
-        <div className="flex items-center gap-3 self-end">
+        <div className="col-span-full flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm">
             <NativeCheckbox
               name="includeNonBillable"
@@ -143,7 +144,7 @@ export function BudgetCard({
             {budget ? t("save") : t("create")}
           </Button>
         </div>
-        <FormMessage state={state?.ok ? null : state} className="col-span-2 md:col-span-6" />
+        <FormMessage state={state?.ok ? null : state} className="col-span-full" />
       </ActionForm>
     </SectionCard>
   );

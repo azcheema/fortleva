@@ -121,14 +121,14 @@ export function offscreenRowActions(): string[] {
  * ONE PIXEL of tolerance, for sub-pixel layout rounding only — widening
  * it to swallow the smallest findings would blind every other stop.
  *
- * Serialised into the page by e2e/visual.spec.ts, like the function
+ * Serialised into the page by both width walks, like the function
  * above and under the same rules: dependency free, side-effect free, and
  * it must not perturb what it measures.
  *
  * What it reports is raw truth. WHICH of those numbers are already known
  * is the harness's policy, not the probe's: `KNOWN_OVERFLOW` in
  * visual.spec.ts holds them, keyed `<stop>@<width>`, with the cause of
- * each. Swedish is not measured anywhere in this harness.
+ * each, and `KNOWN_OVERFLOW_SV` in zz-swedish-widths.spec.ts the Swedish.
  */
 export type TableOverflow = { label: string; box: number; px: number };
 
@@ -144,8 +144,9 @@ export function tableOverflow(): TableOverflow[] {
 }
 
 /**
- * Serialised into the page by e2e/visual.spec.ts. Keep it dependency
- * free and side-effect free — it must not perturb what it measures.
+ * Serialised into the page by both width walks (the Swedish one reads its
+ * `overflow` alone) and by two of the invoice specs. Keep it dependency free
+ * and side-effect free — it must not perturb what it measures.
  */
 export function auditPage(): PageAudit {
   type Rgb = { r: number; g: number; b: number; a: number };

@@ -32,7 +32,8 @@ export function MetricTile({
       <span className="eyebrow text-muted-foreground">
         {label}
       </span>
-      <span className="flex items-baseline gap-1.5">
+      {/* Wraps: on a phone a unit that has no room beside its number goes under it, not over the tile's edge. */}
+      <span className="flex flex-wrap items-baseline gap-x-1.5">
         <span className="num text-2xl font-semibold text-foreground">{value}</span>
         {unit ? <span className="text-sm text-muted-foreground">{unit}</span> : null}
       </span>
