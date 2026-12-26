@@ -481,11 +481,11 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
   "project_update.schedule_failed": {
     en: {
       subject: "A scheduled update couldn't go out",
-      body: "A progress update you scheduled was not published. It is still there as a draft — open the project's Updates tab to publish or schedule it again.",
+      body: "A scheduled progress update was not published. It is still there as a draft — open the project's Updates tab to publish or schedule it again.",
     },
     sv: {
       subject: "En schemalagd uppdatering kunde inte publiceras",
-      body: "En lägesuppdatering som du schemalade publicerades inte. Den finns kvar som utkast — öppna fliken Uppdateringar i projektet för att publicera eller schemalägga den igen.",
+      body: "En schemalagd lägesuppdatering publicerades inte. Den finns kvar som utkast — öppna fliken Uppdateringar i projektet för att publicera eller schemalägga den igen.",
     },
   },
   // Phase 4 slice 112b2 — the client's signer decided a contract: to its sender
@@ -707,8 +707,9 @@ const linkFor = (
     return new URL(clientId ? `/vault?client=${clientId}` : "/vault", appUrl);
   }
   // A progress update due (slice 102): the project's Updates tab, which
-  // `project_update:view` opens — every receiver holds it on all four gates
-  // (`RECEIVER_CODES`, src/modules/work/update-reminders.ts).
+  // `project_update:view` opens — every receiver holds it, and nobody is
+  // reminded while the work module is closed (`RECEIVER_CODES` and `plan`,
+  // src/modules/work/update-reminders.ts).
   // The key came from the job, never a person, and is held to
   // `PROJECT_KEY_RE`'s shape (src/projects/service.ts reaches the database).
   if (key === "project_update.due") {

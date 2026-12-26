@@ -315,6 +315,12 @@ export async function createRequest(
  */
 export const REQUEST_WINDOW_MINUTES = 15;
 export const REQUEST_WINDOW_LIMIT = 5;
+/**
+ * …and over a rolling DAY, because a short window alone renews for ever, and
+ * since slice 142 every request reaches somebody's inbox and mail: a login that
+ * has fallen into the wrong hands could otherwise send nearly five hundred.
+ */
+export const REQUEST_DAY_LIMIT = 40;
 
 export async function assertRequestBudget(
   tx: TenantDb,
@@ -322,9 +328,16 @@ export async function assertRequestBudget(
   contactId: string,
 ): Promise<void> {
   const now = await lockContactRequestBudget(tx, contactId);
-  const since = new Date(now.getTime() - REQUEST_WINDOW_MINUTES * 60_000);
-  const used = await tx.workItem.count({
-    where: { tenantId, reportedByContactId: contactId, source: "PORTAL", createdAt: { gte: since } },
-  });
-  if (used >= REQUEST_WINDOW_LIMIT) fail("REQUEST_RATE_LIMITED");
+  const sentIn = (minutes: number) =>
+    tx.workItem.count({
+      where: {
+        tenantId,
+        reportedByContactId: contactId,
+        source: "PORTAL",
+        createdAt: { gte: new Date(now.getTime() - minutes * 60_000) },
+      },
+    });
+  // The day first: "wait a few minutes" is no answer to somebody whose day is spent.
+  if ((await sentIn(24 * 60)) >= REQUEST_DAY_LIMIT) fail("REQUEST_DAY_LIMITED");
+  if ((await sentIn(REQUEST_WINDOW_MINUTES)) >= REQUEST_WINDOW_LIMIT) fail("REQUEST_RATE_LIMITED");
 }

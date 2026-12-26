@@ -1,7 +1,14 @@
 import { expect, test, type Browser } from "./fixtures/test";
 
 import { SLOW } from "./fixtures/keys";
-import { CONTACT_STORAGE_STATE, STORAGE_STATE, requireSeed, resetNotifications, resetSignoffs } from "./fixtures/tenant";
+import {
+  CONTACT_STORAGE_STATE,
+  STORAGE_STATE,
+  readNotifications,
+  requireSeed,
+  resetNotifications,
+  resetSignoffs,
+} from "./fixtures/tenant";
 
 /**
  * VERSION SIGN-OFF, THROUGH BOTH PLANES (Phase 3, decision #7 v1-lite):
@@ -208,12 +215,12 @@ test.describe("portal sign-off", () => {
         timeout: 30_000 * SLOW,
       });
       await expect(row).not.toContainText(NOTE);
-      // NOT asserted here: the inbox row. A decision is announced to the
-      // project's assignees and its lead (`signoff-announce.ts`), and the
-      // seeded owner reaches the project through a tenant-wide role with
-      // no `MemberProject` row — the empty-receivers case `requestReceivers`
-      // documents. `src/portal/signoff.dbtest.ts` proves the row, its
-      // receiver and its params against an assigned member.
+      // The agency was told of both answers (`signoff-announce.ts`): nobody
+      // has been put on this project, so whoever looks after the client was —
+      // never the owner, who hears only when there is nobody nearer (C117).
+      const told = (await readNotifications(seed.tenantId)).filter((n) => n.kind === "approval.decided");
+      expect(new Set(told.map((n) => n.entityId)).size).toBe(2);
+      expect([...new Set(told.map((n) => n.reason))]).toEqual(["CLIENT_MEMBER"]);
     } finally {
       await member.close();
     }

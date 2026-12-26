@@ -212,14 +212,16 @@ const line = (en: [string, string], sv: [string, string]): Line => ({
 });
 
 /**
- * One line per notification kind — what a summary says about N rows of it —
+ * One line per notification kind — what a summary says about N things of it —
  * or NULL when a summary never counts that kind.
  *
  * EXHAUSTIVE BY TYPE: a new kind cannot ship without deciding whether a
  * summary counts it. A row is one dedupe unit, not one event (a task with
  * five new comments is one unread `work_item.commented` row until it is
- * read), so the lines count the THINGS — tasks, budgets, clients — never the
- * events. Every line names nothing (C68 (e)).
+ * read or snoozed), so a line names what its key names — a task, a client, a
+ * budget at one threshold — never the events; two rows with one key are one
+ * (`src/jobs/outbox.ts`).
+ * Every line names nothing (C68 (e)).
  */
 export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
   "work_item.assigned": line(
@@ -227,8 +229,8 @@ export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
     ["1 uppgift har tilldelats dig", "# uppgifter har tilldelats dig"],
   ),
   "comment.mentioned": line(
-    ["You were mentioned in 1 comment", "You were mentioned in # comments"],
-    ["Du nämndes i 1 kommentar", "Du nämndes i # kommentarer"],
+    ["You were mentioned on 1 task", "You were mentioned on # tasks"],
+    ["Du omnämndes i 1 uppgift", "Du omnämndes i # uppgifter"],
   ),
   "work_item.commented": line(
     ["1 task you follow has new comments", "# tasks you follow have new comments"],

@@ -64,6 +64,7 @@ type Row = {
   readAt?: Date;
   archivedAt?: Date;
   snoozedTill?: Date;
+  dedupeKey?: string;
 };
 
 /** A notification as `notify.emit` would have written it, at a chosen time. */
@@ -83,6 +84,7 @@ async function notify(row: Row): Promise<string> {
       readAt: row.readAt ?? null,
       archivedAt: row.archivedAt ?? null,
       snoozedTill: row.snoozedTill ?? null,
+      dedupeKey: row.dedupeKey ?? null,
     },
   });
   return id;
@@ -351,6 +353,28 @@ describe("the summary's send", () => {
     });
     expect(stamped).toBe(0);
     expect((await summaries())[0]!.status).toBe("SENT");
+  });
+
+  it("counts things, not rows: one task twice, once snoozed and once since, is one task", async () => {
+    const emp = f.seats.employee.memberId;
+    const now = await dueNowForEmployee();
+    const kind = "work_item.client_commented";
+    await notify({ memberId: emp, kind, dedupeKey: "client-comment:a", createdAt: hourAgo(), snoozedTill: hourAgo() });
+    await notify({ memberId: emp, kind, dedupeKey: "client-comment:a", createdAt: hourAgo() });
+    await notify({ memberId: emp, kind, dedupeKey: "client-comment:b", createdAt: hourAgo() });
+    // A mention's key is the task too, whatever number of comments it was in.
+    const mention = { memberId: emp, kind: "comment.mentioned", dedupeKey: "mentioned:a", createdAt: hourAgo() };
+    await notify({ ...mention, snoozedTill: hourAgo() });
+    await notify(mention);
+    // Rows that carry no key are each their own.
+    await notify({ memberId: emp, createdAt: hourAgo() });
+    await notify({ memberId: emp, createdAt: hourAgo() });
+    expect(await enqueueMemberDigests(f.tenantId, now)).toBe(1);
+    expect((await drainOutbox(50, { tenantId: f.tenantId })).sent).toBe(1);
+    expect(sent[0]!.text).toContain("- 2 tasks have new comments from clients");
+    expect(sent[0]!.text).toContain("- You were mentioned on 1 task");
+    expect(sent[0]!.text).toContain("- 2 tasks you follow have new comments");
+    expect(sent[0]!.subject).toBe("Fortleva: 5 new updates in your inbox");
   });
 
   it("is SKIPPED when everything it would count has been read", async () => {

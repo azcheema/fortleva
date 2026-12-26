@@ -1,6 +1,6 @@
-import { withTenant, type TenantDb } from "@/db";
+import { withTenant } from "@/db";
 import { emit } from "@/notify/emit";
-import type { NotificationReason } from "@/notify/reasons";
+import { whoHears } from "@/notify/who-hears";
 
 import type { PortalPrincipal } from "./authorize";
 import type { SignoffDecision } from "./signoff-vocabulary";
@@ -27,50 +27,6 @@ export type SignoffSubject = {
 };
 
 /**
- * WHO AT THE AGENCY IS TOLD: the project's assignees and its lead when
- * the subject is on a project (the same set a request or a client's tick
- * reaches — `requestReceivers` in the work module, whose reasoning about
- * the empty case holds here unchanged), or the members assigned to the
- * client when a deliverable was shared with the company itself. Active
- * members only, decided in one statement. Sequential reads on the one
- * connection, never `Promise.all` (AGENTS.md's trap).
- */
-async function decisionReceivers(
-  tx: TenantDb,
-  tenantId: string,
-  subject: SignoffSubject,
-): Promise<Map<string, NotificationReason>> {
-  // Each with WHY (slice 104, C72 (d)) — written as literals, the lead set
-  // LAST so the lead is tagged as the lead even when also assigned: this file's
-  // value imports are pinned (`brokered-writes.test.ts`), so no `reasonsFor`.
-  const candidates = new Map<string, NotificationReason>();
-  if (subject.projectId) {
-    const assigned = await tx.memberProject.findMany({
-      where: { tenantId, projectId: subject.projectId },
-      select: { memberId: true },
-    });
-    for (const row of assigned) candidates.set(row.memberId, "PROJECT_MEMBER");
-    const project = await tx.project.findFirst({
-      where: { tenantId, id: subject.projectId },
-      select: { leadMemberId: true },
-    });
-    if (project?.leadMemberId) candidates.set(project.leadMemberId, "PROJECT_LEAD");
-  } else {
-    const assigned = await tx.memberClient.findMany({
-      where: { tenantId, clientId: subject.clientId },
-      select: { memberId: true },
-    });
-    for (const row of assigned) candidates.set(row.memberId, "CLIENT_MEMBER");
-  }
-  if (candidates.size === 0) return new Map();
-  const active = await tx.member.findMany({
-    where: { tenantId, id: { in: [...candidates.keys()] }, status: "ACTIVE" },
-    select: { id: true },
-  });
-  return new Map(active.map((m) => [m.id, candidates.get(m.id)!]));
-}
-
-/**
  * TELL THE AGENCY, AFTER THE DECISION HAS COMMITTED.
  *
  * It runs as `system` and in its OWN transaction, and both halves are
@@ -95,7 +51,13 @@ export async function announceDecision(
   decision: SignoffDecision,
 ): Promise<void> {
   await withTenant(principal.tenantId, { type: "system" }, async (tx) => {
-    const receivers = await decisionReceivers(tx, principal.tenantId, subject);
+    // The nearest people who can open it (C117), and never nobody: the project's,
+    // else the client's — where a deliverable shared with the company itself
+    // starts — else the owners.
+    const receivers = await whoHears(tx, principal.tenantId, subject, [
+      subject.projectId ? "project:view" : "client:view",
+      ...(subject.kind === "deliverable" ? ["document:view"] : []),
+    ]);
     await emit(tx, principal.tenantId, {
       kind: "approval.decided",
       entity: { type: subject.kind === "version" ? "ProjectVersion" : "Document", id: subject.id },
@@ -106,7 +68,7 @@ export async function announceDecision(
       receivers,
       params: { projectKey: subject.projectKey ?? "", clientId: subject.clientId, subject: subject.kind, decision },
       // One unread row per subject however many times the same ask is
-      // decided and re-asked while nobody has read the first.
+      // decided and re-asked while nobody has read or snoozed the first.
       dedupeKey: `signoff:${subject.id}`,
     });
   });

@@ -18,7 +18,7 @@ import { portalDisclosableCode } from "./action";
  * start explaining the agency's internals to a client with no diff on
  * that file at all. A test that checked two or three codes by hand
  * would not see that; this one walks every code the product has copy
- * for and asserts that exactly three get through.
+ * for and asserts that the ones in `DISCLOSABLE` get through and no other.
  *
  * WHERE THE LIST OF CODES COMES FROM, and why it is `en.json` rather
  * than the type. `DomainErrorCode` is a union, which does not exist at
@@ -48,6 +48,7 @@ const DISCLOSABLE = [
   "COMMENT_RATE_LIMITED",
   "DOWNLOAD_RATE_LIMITED",
   "INVALID_INPUT",
+  "REQUEST_DAY_LIMITED",
   "REQUEST_RATE_LIMITED",
   "SUBMISSION_RATE_LIMITED",
 ];
@@ -62,14 +63,14 @@ describe("what a contact may be told about a failed write", () => {
     for (const code of DISCLOSABLE) expect(codes).toContain(code);
   });
 
-  it("exactly five codes are disclosable, over every code the product has", () => {
+  it("exactly six codes are disclosable, over every code the product has", () => {
     const disclosed = domainCodes().filter((code) =>
       portalDisclosableCode(new DomainError(code as DomainErrorCode)),
     );
     expect(disclosed).toEqual(DISCLOSABLE);
   });
 
-  it("the five are returned as themselves, so the message is the code's own", () => {
+  it("the six are returned as themselves, so the message is the code's own", () => {
     for (const code of DISCLOSABLE) {
       expect(portalDisclosableCode(new DomainError(code as DomainErrorCode))).toBe(code);
     }

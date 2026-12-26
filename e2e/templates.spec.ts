@@ -129,6 +129,9 @@ test("a project saved as a template is renamed in Settings, starts a new project
   await page.goto(`/projects/${key}/board`);
   await expect(page.getByText("Design the start page", { exact: true }).first()).toBeVisible({ timeout: 15_000 * SLOW });
   await expect(page.getByText("Write the privacy page", { exact: true }).first()).toBeVisible();
+  // Whoever makes a project leads it (C117), and says so on its page.
+  await page.goto(`/projects/${key}`);
+  await expect(page.getByRole("button", { name: "Edit Lead, currently E2E Owner" })).toBeVisible({ timeout: 15_000 * SLOW });
 
   // Delete asks first.
   await page.goto("/settings/templates");

@@ -2058,6 +2058,7 @@
     "CONTACT_ACCESS_BUSY": "Someone else was changing this client's work at the same moment, so nothing was changed. Try again in a moment.",
     "REQUEST_ANSWER_IS_THE_CLIENTS": "You have already replied to this request, so it cannot be deleted — your reply is the client's to keep. Archive it instead.",
     "REQUEST_RATE_LIMITED": "You have sent several requests in a short time. Wait a few minutes and try again.",
+    "REQUEST_DAY_LIMITED": "You have sent as many requests as one person can in 24 hours. Try again later.",
     "REQUEST_BUSY": "We could not send that just now. Try again in a moment.",
     "UPDATE_IMMUTABLE": "A published update cannot be changed. Retract it within 15 minutes, or add a note.",
     "UPDATE_NOT_DRAFT": "That update is no longer a draft.",
@@ -2222,7 +2223,8 @@
     "MOVE_IN_TRIAGE": "A client's request in this task is still waiting in Triage. Accept or decline it first, then move the task.",
     "MOVE_HOURS_BILLED": "Some of the time on this task is already on an invoice, billed elsewhere or marked won't invoice, so it can't move: that record stays with its project. Copy the task instead.",
     "MOVE_SOURCE_TAKEN": "The other project already has a task imported from the same row of the same file, so this one can't move there.",
-    "MOVE_BUSY": "Someone else was changing one of the projects at the same moment, so nothing was moved. Try again in a moment."
+    "MOVE_BUSY": "Someone else was changing one of the projects at the same moment, so nothing was moved. Try again in a moment.",
+    "NOTIFICATION_SAME_UNREAD": "Another notification about the same thing is already unread in your inbox."
   },
   "assignments": {
     "title": "Team",

@@ -10,6 +10,8 @@ import { GENERIC_COPY_KEY, KIND_MESSAGE_KEY } from "@/notify/kind-copy";
 import { KIND_ICON } from "@/notify/kind-icon";
 import { reminderLabel } from "@/notify/reminder-label";
 
+import { NotificationLink } from "../inbox/notification-link";
+
 /**
  * `/home`'s inbox card (UI.md rule 8, "inbox top-5"): the newest unread
  * notifications and how many there are in all.
@@ -18,7 +20,8 @@ import { reminderLabel } from "@/notify/reminder-label";
  * would be a second copy of the rail's badge being absent, spent on the
  * first phone screen — the rule that took the em-dash tiles off this
  * page. The inbox's verbs (read, archive, snooze) stay on `/inbox`: this
- * card is a glance with a way in, not a second inbox.
+ * card is a glance with a way in, not a second inbox — though opening what a
+ * row is about marks it read here as it does there.
  */
 export async function InboxCard({ glance, serverNow }: { glance: InboxGlance; serverNow: string }) {
   const [t, tInbox] = await Promise.all([getTranslations("home"), getTranslations("inbox")]);
@@ -54,12 +57,13 @@ export async function InboxCard({ glance, serverNow }: { glance: InboxGlance; se
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{label}</p>
                 {r.subject?.href ? (
-                  <Link
+                  <NotificationLink
+                    of={{ id: r.id, read: r.readAt !== null, snoozedTill: r.snoozedTill?.toISOString() ?? null }}
                     href={r.subject.href}
                     className="mt-0.5 block truncate text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     {r.subject.title}
-                  </Link>
+                  </NotificationLink>
                 ) : r.subject ? (
                   // Named, but its page would refuse this member (C34).
                   <p className="mt-0.5 truncate text-sm text-muted-foreground" title={r.subject.title}>

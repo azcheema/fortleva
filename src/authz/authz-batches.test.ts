@@ -77,6 +77,9 @@ const CHECKS: ReadonlySet<string> = new Set([
   // `authorize` under a name (src/clients/service.ts, C48).
   "authorizeContactRecordWrite",
   "resolveScope",
+  // The scope of many at once, and the rule that asks it step after step.
+  "membersWhoCan",
+  "whoHears",
   "scopeWhere",
   "assertInScope",
   "authorizedResourceIds",

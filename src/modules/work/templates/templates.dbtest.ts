@@ -331,6 +331,7 @@ describe("a new project from a template", () => {
     expect(made).toMatchObject({ key: "TPLNEW", tasks: 5, milestones: 1 });
     const project = await f.platform.project.findUniqueOrThrow({ where: { id: made.id } });
     expect(project.startDate?.toISOString()).toBe("2026-05-04T00:00:00.000Z");
+    expect(project.leadMemberId).toBe(f.seats.owner.memberId);
 
     const stages = await f.platform.workflowState.findMany({ where: { projectId: made.id }, orderBy: { rank: "asc" } });
     expect(stages.map((s) => s.name ?? s.seedKey)).toEqual(["BACKLOG", "Ready", "IN_PROGRESS", "IN_REVIEW", "QA", "DONE", "CANCELLED", "TRIAGE"]);

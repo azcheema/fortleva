@@ -399,6 +399,54 @@ export async function assertInScope(
   if (!ok) deny("NOT_FOUND");
 }
 
+/**
+ * THE SAME QUESTION THE OTHER WAY ROUND — which of these members can open
+ * something that hangs off a project, or (with no project) off the client
+ * itself? For the reads that ask it of a whole team at once: who may be
+ * @mentioned on a task (slice 125), who hears what a client did (slice 142).
+ * ACTIVE, holding EVERY one of `codes`, and reaching it as `assertInScope`
+ * would say of each of them: `client:view_all`, assigned to the project, or
+ * to its client — never the lift, which is the client card's alone.
+ *
+ * A handful of statements however many members. As `effectivePermissionsOf`
+ * above: for non-✦ codes, asked ABOUT a member and never FOR one. The MODULE
+ * gates are not asked — the platform's switch, the plan and the workspace's
+ * own are the same for everyone, so they never decide WHO; whether to tell
+ * anybody at all while one is closed is the caller's question.
+ * `mentions.dbtest.ts` pins the answer equal to `hasAccess` + `assertInScope`
+ * asked as each member.
+ */
+export async function membersWhoCan(
+  tx: TenantDb,
+  tenantId: string,
+  memberIds: readonly string[],
+  codes: readonly string[],
+  on: { readonly clientId: string; readonly projectId: string | null },
+): Promise<ReadonlySet<string>> {
+  // A MISSING id would be dropped from the `where`s below, and everybody
+  // assigned to anything would seem to reach it (AGENTS.md's undefined trap).
+  if (!on.clientId) return new Set();
+  const ids = [...new Set(memberIds)];
+  const held = await effectivePermissionsOf(tx, ids, [...codes, "client:view_all"]);
+  const able = ids.filter((id) => codes.every((code) => held.get(id)?.has(code)));
+  const narrow = able.filter((id) => !held.get(id)?.has("client:view_all"));
+  const reach = new Set(able.filter((id) => held.get(id)?.has("client:view_all")));
+  if (narrow.length === 0) return reach;
+  // In SEQUENCE: one transaction, one connection (`resolveScope`, above).
+  const byClient = await tx.memberClient.findMany({
+    where: { tenantId, clientId: on.clientId, memberId: { in: narrow } },
+    select: { memberId: true },
+  });
+  for (const row of byClient) reach.add(row.memberId);
+  if (!on.projectId) return reach;
+  const byProject = await tx.memberProject.findMany({
+    where: { tenantId, projectId: on.projectId, memberId: { in: narrow } },
+    select: { memberId: true },
+  });
+  for (const row of byProject) reach.add(row.memberId);
+  return reach;
+}
+
 type InFilter = { in: string[] };
 export type ScopeWhere<CF extends string, PF extends string> =
   | Record<never, never>

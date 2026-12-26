@@ -24,7 +24,8 @@ import { usableZone } from "./zone";
  * - The actor never notifies themself.
  * - Row ids are UUIDv7 (`newId()`), because the inbox pages on them.
  * - dedupeKey collapses repeats while an unread row with the same key
- *   exists for the receiver.
+ *   exists for the receiver. A row that carries a SNOOZE holds no key: parked,
+ *   it is out of sight, and news folded into it would reach nobody (slice 142).
  * - Suppressed addresses get no outbox row (the worker re-checks
  *   suppression at send).
  * - `NotificationPreference.emailLevel` is honoured per RECEIVER and

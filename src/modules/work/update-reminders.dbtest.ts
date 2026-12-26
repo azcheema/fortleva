@@ -13,12 +13,14 @@ import { readUpdateSchedule, sendUpdateReminders } from "./update-reminders";
  * (Phase 5 slice 102; founder decision C70): the trigger that is the only
  * writer of `project.update_schedule_since`; the schedule's state as the
  * project page reads it; and the job's per-tenant body — who hears (C70 (a),
- * (f): the lead if they can publish, else the project's people who can),
+ * (f): the lead if they can publish, else the project's people who can;
+ * C117: else the client's, else the owners),
  * which post counts (C70 (g): with the portal on, only one the client can
  * see), the three reminders on their own days and hours, a new round on the
  * next due day (C70 (e)), exactly once, nothing for a paused project or one
- * whose update is in, nothing recorded while nobody can hear it, the sweep,
- * the inbox and the mail.
+ * whose update is in, or in a workspace whose tasks are switched off, nothing
+ * recorded for a reminder nobody was there to hear, the sweep, the inbox and
+ * the mail.
  *
  * It calls the per-tenant `sendUpdateReminders` ONLY — never the job's
  * cross-tenant `runUpdateReminders`, which would remind every tenant on the
@@ -83,7 +85,7 @@ async function plantPost(projectKey: string, publishedAt: Date, visibility: "INT
 const notes = (projectKey: string) =>
   f.platform.notification.findMany({
     where: { tenantId: f.tenantId, kind: "project_update.due", projectId: P[projectKey]! },
-    select: { receiverId: true, params: true, entityType: true, entityId: true, dedupeKey: true },
+    select: { receiverId: true, reason: true, params: true, entityType: true, entityId: true, dedupeKey: true },
     orderBy: { id: "asc" },
   });
 const receiversOf = async (projectKey: string) => [...new Set((await notes(projectKey)).map((n) => n.receiverId))].sort();
@@ -137,7 +139,7 @@ beforeAll(async () => {
   // UPB: the lead is an employee (can draft, not publish) — the project's
   // people who can publish hear instead: the manager, not the employee.
   await project("UPB", { leadMemberId: employee });
-  // UPC: no lead and nobody on it — nobody can hear; nothing is recorded.
+  // UPC: no lead, nobody on it and nobody on its client — the owner hears.
   await project("UPC");
   // UPD: the lead could publish but is SUSPENDED — the owner on it hears.
   await project("UPD", { leadMemberId: suspendedLead });
@@ -182,6 +184,7 @@ afterAll(async () => {
   await f.platform.$executeRaw`DELETE FROM search_index WHERE tenant_id = ${f.tenantId}`;
   await f.platform.project.deleteMany(where);
   await f.platform.client.deleteMany(where);
+  await f.platform.tenantPreference.deleteMany(where);
   for (const e of extras) {
     if (e.memberId) {
       await f.platform.memberRole.deleteMany({ where: { tenantId: f.tenantId, memberId: e.memberId } });
@@ -281,9 +284,9 @@ describe("where a project's schedule stands", () => {
 
 describe("the reminders", () => {
   it("sends nothing before the update is due, nor outside 09:00–17:00 on its day", async () => {
-    expect(await sendUpdateReminders(f.tenantId, at(12))).toEqual({ sent: 0, unheard: 0 });
-    expect(await sendUpdateReminders(f.tenantId, at(13, "06:30"))).toEqual({ sent: 0, unheard: 0 }); // 08:30 in Stockholm
-    expect(await sendUpdateReminders(f.tenantId, at(13, "15:30"))).toEqual({ sent: 0, unheard: 0 }); // 17:30
+    expect(await sendUpdateReminders(f.tenantId, at(12))).toEqual({ sent: 0 });
+    expect(await sendUpdateReminders(f.tenantId, at(13, "06:30"))).toEqual({ sent: 0 }); // 08:30 in Stockholm
+    expect(await sendUpdateReminders(f.tenantId, at(13, "15:30"))).toEqual({ sent: 0 }); // 17:30
     expect(await f.platform.projectUpdateReminderSent.count({ where: { tenantId: f.tenantId } })).toBe(0);
   });
 
@@ -293,15 +296,17 @@ describe("the reminders", () => {
       data: { tenantId: f.tenantId, projectId: P["UPA"]!, dueOn: new Date("2031-03-07T00:00:00Z"), step: 0 },
     });
     const run = await sendUpdateReminders(f.tenantId, at(13));
-    // UPA, UPB, UPD, UPE, UPF heard; UPC had nobody; UPG is in; UPH is paused.
-    expect(run).toEqual({ sent: 5, unheard: 1 });
+    // UPA–UPF are heard; UPG is in; UPH is paused.
+    expect(run).toEqual({ sent: 6 });
     expect(await receiversOf("UPA")).toEqual([f.seats.manager.memberId]);
     expect(await receiversOf("UPB")).toEqual([f.seats.manager.memberId]); // never the employee lead
     expect(await receiversOf("UPD")).toEqual([f.seats.owner.memberId]); // never the suspended lead
     expect(await receiversOf("UPE")).toEqual([f.seats.owner.memberId]); // never the out-of-scope lead
     expect(await receiversOf("UPF")).toEqual([f.seats.manager.memberId]);
-    expect(await notes("UPC")).toEqual([]);
-    expect(await rowsOf("UPC")).toEqual([]); // nothing recorded while nobody can hear
+    // Nobody was put on UPC, nor on its client: the owner, as the owner — and
+    // on UPD as one of its people.
+    expect((await notes("UPC")).map((n) => [n.receiverId, n.reason])).toEqual([[f.seats.owner.memberId, "OWNER"]]);
+    expect((await notes("UPD")).map((n) => n.reason)).toEqual(["PROJECT_MEMBER"]);
     expect(await notes("UPG")).toEqual([]);
     expect(await notes("UPH")).toEqual([]);
     // The swept row is gone; the day's is there.
@@ -312,7 +317,7 @@ describe("the reminders", () => {
     expect(n!.entityType).toBe("Project");
     expect(JSON.stringify(n!.params)).not.toContain("Project UPA");
     // Again at the same moment: nothing new.
-    expect(await sendUpdateReminders(f.tenantId, at(13, "11:00"))).toEqual({ sent: 0, unheard: 1 });
+    expect(await sendUpdateReminders(f.tenantId, at(13, "11:00"))).toEqual({ sent: 0 });
     expect(await stepsOf("UPA")).toEqual(["0"]);
   });
 
@@ -352,8 +357,8 @@ describe("the reminders", () => {
     expect((await sendUpdateReminders(f.tenantId, at(15))).sent).toBe(0); // Sunday
     // Two runs at once on Monday: each reminder still goes once.
     const both = await Promise.all([sendUpdateReminders(f.tenantId, at(16)), sendUpdateReminders(f.tenantId, at(16))]);
-    expect(both[0].sent + both[1].sent).toBe(5);
-    expect((await sendUpdateReminders(f.tenantId, at(17))).sent).toBe(5); // Tuesday
+    expect(both[0].sent + both[1].sent).toBe(6);
+    expect((await sendUpdateReminders(f.tenantId, at(17))).sent).toBe(6); // Tuesday
     expect((await sendUpdateReminders(f.tenantId, at(18))).sent).toBe(0); // Wednesday: the round is over
     expect(await stepsOf("UPA")).toEqual(["0", "1", "2"]);
     expect(await rowsOf("UPA")).toEqual(["2031-06-13#0", "2031-06-13#1", "2031-06-13#2"]);
@@ -363,9 +368,9 @@ describe("the reminders", () => {
     // The update arrives for UPA on Thursday the 19th.
     await plantPost("UPA", at(19));
     const run = await sendUpdateReminders(f.tenantId, at(20));
-    // UPB, UPD, UPE, UPF are still missing (new round), UPG is due its own first
+    // UPB–UPF are still missing (new round), UPG is due its own first
     // (its 12 June post made it due the 20th) — UPA is not.
-    expect(run.sent).toBe(5);
+    expect(run.sent).toBe(6);
     expect(await stepsOf("UPA")).toEqual(["0", "1", "2"]);
     expect(await rowsOf("UPB")).toEqual(["2031-06-13#0", "2031-06-13#1", "2031-06-13#2", "2031-06-20#0"]);
     const audit = await f.platform.auditEvent.findFirst({
@@ -383,12 +388,20 @@ describe("the reminders", () => {
     await f.platform.tenant.update({ where: { id: f.tenantId }, data: { status: "SUSPENDED" } });
     try {
       // Monday the 23rd: the round of the 20th's second reminder is owed — and not sent.
-      expect(await sendUpdateReminders(f.tenantId, at(23))).toEqual({ sent: 0, unheard: 0 });
+      expect(await sendUpdateReminders(f.tenantId, at(23))).toEqual({ sent: 0 });
     } finally {
       await f.platform.tenant.update({ where: { id: f.tenantId }, data: { status: before.status } });
     }
-    // Back to sending: UPB, UPD, UPE, UPF and UPG's round of the 20th, step 1.
-    expect((await sendUpdateReminders(f.tenantId, at(23))).sent).toBe(5);
+    // …nor in one that is, while it has its tasks switched off (its Updates tab is closed with them).
+    const off = { tenantId: f.tenantId, key: "module.work.enabled" };
+    await f.platform.tenantPreference.create({ data: { ...off, value: false } });
+    try {
+      expect(await sendUpdateReminders(f.tenantId, at(23))).toEqual({ sent: 0 });
+    } finally {
+      await f.platform.tenantPreference.deleteMany({ where: off });
+    }
+    // Back to sending: UPB–UPG's round of the 20th, step 1.
+    expect((await sendUpdateReminders(f.tenantId, at(23))).sent).toBe(6);
   });
 
   it("re-checks at the send: a post published, or the receiver suspended, since the plan sends nothing", async () => {
@@ -400,25 +413,27 @@ describe("the reminders", () => {
           seen.push(projectId);
           // UPB's update arrives between the plan and its send…
           if (projectId === P["UPB"]) await plantPost("UPB", at(24, "07:30"));
-          // …and the only receiver of UPD and UPE, the owner, is suspended.
-          if (projectId === P["UPD"] || projectId === P["UPE"]) {
+          // …and the owner, the only one to hear UPC, UPD and UPE, is suspended.
+          if ([P["UPC"], P["UPD"], P["UPE"]].includes(projectId)) {
             await f.platform.member.update({ where: { id: owner }, data: { status: "SUSPENDED", suspendedAt: new Date() } });
           }
         },
       });
       // UPF and UPG get Tuesday's reminder. UPB is in; the owner — the only
-      // receiver of UPD and UPE — was suspended before the first of their
-      // sends (the plan saw them ACTIVE, the send does not).
+      // one to hear UPC, UPD and UPE, and there is nobody behind an owner —
+      // was suspended before the first of their sends, and nothing is recorded
+      // for a reminder nobody heard.
       const step2 = async (k: string) => (await rowsOf(k)).includes("2031-06-20#2");
       expect(await step2("UPF")).toBe(true);
       expect(await step2("UPG")).toBe(true);
       expect(await step2("UPB")).toBe(false);
+      expect(await step2("UPC")).toBe(false);
       expect(await step2("UPD")).toBe(false);
       expect(await step2("UPE")).toBe(false);
       expect(run.sent).toBe(2);
       // …and the three refused were refused AT the send: each was planned
       // and reached the seam (the fix-pass review's low).
-      expect(seen).toEqual(expect.arrayContaining([P["UPB"], P["UPD"], P["UPE"], P["UPF"], P["UPG"]]));
+      expect(seen).toEqual(expect.arrayContaining([P["UPB"], P["UPC"], P["UPD"], P["UPE"], P["UPF"], P["UPG"]]));
     } finally {
       await f.platform.member.update({ where: { id: owner }, data: { status: "ACTIVE", suspendedAt: null } });
     }

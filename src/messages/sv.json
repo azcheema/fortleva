@@ -2058,6 +2058,7 @@
     "CONTACT_ACCESS_BUSY": "Någon annan ändrade i den här kundens arbete i samma stund, så ingenting ändrades. Försök igen om en stund.",
     "REQUEST_ANSWER_IS_THE_CLIENTS": "Du har redan svarat på den här förfrågan, så den kan inte raderas — ditt svar tillhör kunden. Arkivera den i stället.",
     "REQUEST_RATE_LIMITED": "Du har skickat flera förfrågningar på kort tid. Vänta några minuter och försök igen.",
+    "REQUEST_DAY_LIMITED": "Du har skickat så många förfrågningar som en person kan skicka på ett dygn. Försök igen senare.",
     "REQUEST_BUSY": "Vi kunde inte skicka det just nu. Försök igen om en liten stund.",
     "UPDATE_IMMUTABLE": "En publicerad uppdatering kan inte ändras. Dra tillbaka den inom 15 minuter, eller lägg till en anteckning.",
     "UPDATE_NOT_DRAFT": "Den uppdateringen är inte längre ett utkast.",
@@ -2222,7 +2223,8 @@
     "MOVE_IN_TRIAGE": "En kundförfrågan i uppgiften väntar fortfarande i Triage. Ta emot eller avböj den först och flytta sedan uppgiften.",
     "MOVE_HOURS_BILLED": "En del av tiden på uppgiften finns redan på en faktura, är fakturerad på annat håll eller markerad att inte faktureras, så den kan inte flyttas: de tidsposterna stannar i sitt projekt. Kopiera uppgiften i stället.",
     "MOVE_SOURCE_TAKEN": "Det andra projektet har redan en uppgift som importerats från samma rad i samma fil, så den här kan inte flyttas dit.",
-    "MOVE_BUSY": "Någon annan ändrade ett av projekten i samma stund, så inget flyttades. Försök igen om en liten stund."
+    "MOVE_BUSY": "Någon annan ändrade ett av projekten i samma stund, så inget flyttades. Försök igen om en liten stund.",
+    "NOTIFICATION_SAME_UNREAD": "Det finns redan en annan oläst avisering om samma sak i din inkorg."
   },
   "assignments": {
     "title": "Team",

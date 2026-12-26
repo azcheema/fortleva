@@ -1,12 +1,11 @@
 import { record } from "@/audit/record";
-import { resolveScope, type MemberActor, type ScopeResolution } from "@/authz/authorize";
 import { withTenant, type TenantDb } from "@/db";
-import { accessibleCodes } from "@/entitlements/resolver";
+import { moduleOpenUnderSystem } from "@/entitlements/resolver";
 import { dateColumn, isoDateOf, localDateString, localHourInstant, startOfLocalDay } from "@/lib/duration";
 import { addDays } from "@/lib/week";
 import { DIGEST_SENDING_TENANT_STATUSES } from "@/notify/digest";
 import { emit } from "@/notify/emit";
-import type { NotificationReason } from "@/notify/reasons";
+import { whoHears } from "@/notify/who-hears";
 import { readPreferences } from "@/preferences/service";
 
 import {
@@ -37,16 +36,16 @@ import {
  * scheduled day (C70 (e)). A run outside those hours, or that missed a day,
  * sends nothing for it: each reminder belongs to one day.
  *
- * WHO HEARS (C70 (a), (f)): the project's LEAD, if they can publish —
- * ACTIVE, holding `project_update:publish` AND `project_update:view` on all
- * four gates as THEMSELVES (`accessibleCodes`, so a module switched off, the
- * plan or a kill-switch closes it), and reaching the project by scope;
- * otherwise everyone ASSIGNED to the project (MemberProject) who passes the
- * same checks. Only a publish clears the reminder, so a reminder never goes
- * to someone who could not finish the job; `:view` because the mail's link
- * is the Updates tab (C34: never a page that would refuse them). Nobody ⇒
- * nothing is sent and nothing is recorded, so the reminder still goes that
- * day if somebody becomes able to hear it.
+ * WHO HEARS (C70 (a), (f), C117): the project's LEAD, if they can publish —
+ * ACTIVE, holding every one of `RECEIVER_CODES`, and reaching the project;
+ * otherwise everyone ASSIGNED to the project who can; otherwise the client's
+ * people who can, and at the last the owners (`whoHears`), so a cadence nobody
+ * was put on still reminds somebody. Whoever MAKES a project leads it (C117),
+ * so on a project where nobody has changed that it is its maker, alone. Only a
+ * publish clears the reminder, so a reminder never goes to someone who could
+ * not finish the job; `:view` because the mail's link is the Updates tab (C34:
+ * never a page that would refuse them). While the workspace's work module is
+ * closed, nobody is reminded of anything.
  *
  * ONE TRANSACTION PER REMINDER: the project re-read and its whole state
  * recomputed — status, cadence, day, `since`, the portal switch, the newest
@@ -55,7 +54,8 @@ import {
  * conflict is "already sent", which also settles two runs racing), the
  * inbox rows and mails (`notify.emit`) and `project_update.reminder_sent`,
  * committed together or not at all. A post published since the plan, a
- * changed day, a paused project — each sends nothing.
+ * changed day, a paused project — each sends nothing; and who hears is asked
+ * there too, of the people as they stand at that moment.
  *
  * A WORKSPACE THAT IS NOT SENDING — suspended, being offboarded, closed —
  * is reminded of nothing (one suspended in the seconds between a plan and
@@ -73,8 +73,12 @@ import {
 
 const SYSTEM = { type: "system" } as const;
 
-/** What a receiver must hold, on all four gates, as themselves. */
-const RECEIVER_CODES = ["project_update:publish", "project_update:view"] as const;
+/**
+ * What a receiver must hold: the project, its Updates tab, and the verb that
+ * clears the reminder. The same for a scheduled post somebody else has to send
+ * (`scheduled-updates.ts`).
+ */
+export const RECEIVER_CODES = ["project:view", "project_update:view", "project_update:publish"] as const;
 
 /** Dedupe rows are swept this long after their day — long past any step that could still need them. */
 export const UPDATE_REMINDER_SWEEP_DAYS = 60;
@@ -223,12 +227,7 @@ type Owed = {
   readonly step: number;
 };
 
-type Plan = {
-  readonly timeZone: string;
-  readonly owed: readonly Owed[];
-  readonly active: ReadonlySet<string>;
-  readonly assigned: ReadonlyMap<string, readonly string[]>;
-};
+type Plan = { readonly timeZone: string; readonly owed: readonly Owed[] };
 
 async function plan(tx: TenantDb, tenantId: string, now: Date): Promise<Plan> {
   const prefs = await readPreferences(tx, tenantId);
@@ -237,9 +236,10 @@ async function plan(tx: TenantDb, tenantId: string, now: Date): Promise<Plan> {
   await tx.projectUpdateReminderSent.deleteMany({
     where: { tenantId, dueOn: { lt: dateColumn(addDays(today, -UPDATE_REMINDER_SWEEP_DAYS)) } },
   });
-  const empty: Plan = { timeZone, owed: [], active: new Set(), assigned: new Map() };
+  const empty: Plan = { timeZone, owed: [] };
   const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { status: true } });
   if (!tenant || !(DIGEST_SENDING_TENANT_STATUSES as readonly string[]).includes(tenant.status)) return empty;
+  if (!(await moduleOpenUnderSystem(tx, tenantId, "work"))) return empty;
   // The day's sending hours, in the workspace's zone: a 23:00 "due today"
   // helps nobody, and the next run on the next working day has its own step.
   if (now < localHourInstant(today, UPDATE_REMINDER_HOUR, timeZone)) return empty;
@@ -269,7 +269,7 @@ async function plan(tx: TenantDb, tenantId: string, now: Date): Promise<Plan> {
   // A post already SCHEDULED to go out within the round (slice 135, C112) is
   // written: its project is not reminded — when it would count once out
   // (C70 (g): a client-visible one while the portal is on). If the job
-  // refuses it, its scheduler is told.
+  // refuses it, somebody who can send it is told (`scheduled-updates.ts`).
   const scheduled = await tx.projectUpdate.findMany({
     where: { tenantId, projectId: { in: ids }, status: "DRAFT", scheduledFor: { not: null } },
     select: { projectId: true, scheduledVisibility: true, scheduledFor: true },
@@ -300,89 +300,33 @@ async function plan(tx: TenantDb, tenantId: string, now: Date): Promise<Plan> {
     );
     if (!inHand) owed.push({ project: p, ...o });
   }
-  if (owed.length === 0) return empty;
-
-  const active = await tx.member.findMany({ where: { tenantId, status: "ACTIVE" }, select: { id: true } });
-  const rows = await tx.memberProject.findMany({
-    where: { tenantId, projectId: { in: owed.map((o) => o.project.id) } },
-    select: { memberId: true, projectId: true },
-    orderBy: { memberId: "asc" },
-  });
-  const assigned = new Map<string, string[]>();
-  for (const r of rows) assigned.set(r.projectId, [...(assigned.get(r.projectId) ?? []), r.memberId]);
-  return { timeZone, owed, active: new Set(active.map((m) => m.id)), assigned };
-}
-
-type Who = { readonly codes: ReadonlySet<string>; readonly scope: ScopeResolution };
-
-/**
- * A member's codes (all four gates) and scope, resolved AS THAT MEMBER in a
- * short read of its own, once per run. None of `RECEIVER_CODES` is a ✦ code,
- * so the actor carries no factor.
- */
-function whoResolver(tenantId: string): (memberId: string) => Promise<Who> {
-  const memo = new Map<string, Who>();
-  return async (memberId) => {
-    const known = memo.get(memberId);
-    if (known) return known;
-    const actor: MemberActor = { memberId };
-    const who = await withTenant(tenantId, SYSTEM, async (tx) => {
-      const codes = await accessibleCodes(tx, tenantId, actor, RECEIVER_CODES);
-      const scope = await resolveScope(tx, actor);
-      return { codes, scope };
-    });
-    memo.set(memberId, who);
-    return who;
-  };
-}
-
-/** C70 (a), (f): the lead if they can publish, else the project's people who can. */
-async function receiversOf(o: Owed, p: Plan, who: (id: string) => Promise<Who>): Promise<string[]> {
-  const can = async (memberId: string) => {
-    if (!p.active.has(memberId)) return false;
-    const w = await who(memberId);
-    return (
-      RECEIVER_CODES.every((c) => w.codes.has(c)) && (w.scope.all || w.scope.projectIds.includes(o.project.id))
-    );
-  };
-  const lead = o.project.leadMemberId;
-  if (lead && (await can(lead))) return [lead];
-  const out: string[] = [];
-  // In turn: each `who` may open a transaction of its own.
-  for (const memberId of new Set(p.assigned.get(o.project.id) ?? [])) {
-    if (await can(memberId)) out.push(memberId);
-  }
-  return out;
+  return { timeZone, owed };
 }
 
 /** Send one reminder; true when it went out. */
-async function send(tenantId: string, o: Owed, timeZone: string, chosen: readonly string[], now: Date): Promise<boolean> {
+async function send(tenantId: string, o: Owed, timeZone: string, now: Date): Promise<boolean> {
   return withTenant(tenantId, SYSTEM, async (tx) => {
     // The project as it stands NOW, its whole state recomputed: still owed
-    // THIS round's THIS step, with the receivers' lead unchanged.
+    // THIS round's THIS step.
     const project: ProjectRow | null = await tx.project.findFirst({
       where: { tenantId, id: o.project.id },
       select: projectSelect,
     });
-    if (!project || project.leadMemberId !== o.project.leadMemberId) return false;
+    if (!project) return false;
     const last = await lastCountingPostAt(tx, tenantId, project.id, project.portalEnabled);
     const still = owedAt(project, last, timeZone, now);
     if (!still || still.slot !== o.slot || still.step !== o.step || still.dueOn !== o.dueOn) return false;
     if (await hasCountingSchedule(tx, tenantId, project.id, project.portalEnabled, roundEndOf(project, still.slot, timeZone))) {
       return false;
     }
-    // The receivers chosen a moment ago, still ACTIVE now (the security
-    // review's low: one suspended in between is not mailed). Their codes and
-    // scope are not re-resolved here; the inbox row they read names nothing
-    // they can no longer see.
-    const receivers = (
-      await tx.member.findMany({
-        where: { tenantId, id: { in: [...chosen] }, status: "ACTIVE" },
-        select: { id: true },
-        orderBy: { id: "asc" },
-      })
-    ).map((m) => m.id);
-    if (receivers.length === 0) return false;
+    const receivers = await whoHears(
+      tx,
+      tenantId,
+      { clientId: project.clientId, projectId: project.id },
+      RECEIVER_CODES,
+      [["PROJECT_LEAD", [project.leadMemberId]]],
+    );
+    if (receivers.size === 0) return false;
 
     const { count } = await tx.projectUpdateReminderSent.createMany({
       data: [{ tenantId, projectId: project.id, dueOn: dateColumn(o.slot), step: o.step }],
@@ -394,11 +338,7 @@ async function send(tenantId: string, o: Owed, timeZone: string, chosen: readonl
       entity: { type: "Project", id: project.id },
       clientId: project.clientId,
       projectId: project.id,
-      // Each with WHY (slice 104, C72 (d)): the lead as the lead, anyone else
-      // as one of the project's people (C70 (a), (f) chose them).
-      receivers: new Map(
-        receivers.map((id): [string, NotificationReason] => [id, id === project.leadMemberId ? "PROJECT_LEAD" : "PROJECT_MEMBER"]),
-      ),
+      receivers,
       // The key for the link; the step and whether the update is late, for
       // the mail's wording (a later round's first reminder is late too — the
       // code review's low) — no name.
@@ -409,18 +349,14 @@ async function send(tenantId: string, o: Owed, timeZone: string, chosen: readonl
       action: "project_update.reminder_sent",
       targetType: "Project",
       targetId: project.id,
-      metadata: { dueOn: o.dueOn, round: o.slot, step: o.step, receivers: receivers.length },
+      metadata: { dueOn: o.dueOn, round: o.slot, step: o.step, receivers: receivers.size },
     });
     return true;
   });
 }
 
-export type UpdateReminderRun = {
-  /** Reminders sent (one per project per step, however many receivers). */
-  readonly sent: number;
-  /** Owed reminders nobody could hear (no lead or project member who can publish). */
-  readonly unheard: number;
-};
+/** Reminders sent (one per project per step, however many receivers). */
+export type UpdateReminderRun = { readonly sent: number };
 
 /**
  * The per-tenant body of the job. Idempotent: run it as often as you like —
@@ -436,17 +372,10 @@ export async function sendUpdateReminders(
   opts: { readonly beforeSend?: (projectId: string) => Promise<void> } = {},
 ): Promise<UpdateReminderRun> {
   const p = await withTenant(tenantId, SYSTEM, (tx) => plan(tx, tenantId, now));
-  const who = whoResolver(tenantId);
   let sent = 0;
-  let unheard = 0;
   for (const o of p.owed) {
-    const receivers = await receiversOf(o, p, who);
-    if (receivers.length === 0) {
-      unheard += 1;
-      continue;
-    }
     if (opts.beforeSend) await opts.beforeSend(o.project.id);
-    if (await send(tenantId, o, p.timeZone, receivers, now)) sent += 1;
+    if (await send(tenantId, o, p.timeZone, now)) sent += 1;
   }
-  return { sent, unheard };
+  return { sent };
 }

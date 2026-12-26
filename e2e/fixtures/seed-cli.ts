@@ -196,6 +196,9 @@ const DBTEST_PREFIXES = [
   // `setupTenant("fnxp")`.
   "fnxp-",
   "gate-",
+  // Slice 142, who at the agency hears a client — `src/notify/who-hears.dbtest.ts`,
+  // `setupTenant("hears")`.
+  "hears-",
   // Slice 141, hours in their own currency — `src/modules/time/currencies.dbtest.ts`,
   // `setupTenant("hourcur")`.
   "hourcur-",
@@ -891,7 +894,16 @@ async function provision(seedFile: string): Promise<void> {
 
   const clientName = `E2E Client ${run}`;
   const { id: clientId } = await createClient(ctx, { name: clientName });
-  const { id: projectId, key: projectKey } = await createProject(ctx, {
+  // Whoever makes a project leads it (C117), and a lead hears all its client
+  // does. The owner makes these three, and their unread count is on the rail of
+  // every page the walks photograph, so each is left without a lead; the people
+  // on the client hear instead, as on a project whose lead was taken off.
+  const seedProject = async (input: Parameters<typeof createProject>[1]) => {
+    const made = await createProject(ctx, input);
+    await updateProject(ctx, made.id, { leadMemberId: null });
+    return made;
+  };
+  const { id: projectId, key: projectKey } = await seedProject({
     clientId,
     key: `E${run.slice(0, 3).toUpperCase()}`,
     name: `E2E Project ${run}`,
@@ -1066,7 +1078,7 @@ async function provision(seedFile: string): Promise<void> {
     data: { portalStatus: "INVITED", invitedAt: new Date(), invitedById: ownerMemberId },
   });
 
-  const { id: activeProjectId, key: activeProjectKey } = await createProject(ctx, {
+  const { id: activeProjectId, key: activeProjectKey } = await seedProject({
     clientId,
     key: `A${run.slice(0, 3).toUpperCase()}`,
     name: `Webbplats ${run}`,
@@ -1095,7 +1107,7 @@ async function provision(seedFile: string): Promise<void> {
     if (fetched.weeks === 0) throw new Error(`seed: the fake Google answered no weeks (${JSON.stringify(fetched)})`);
     await setSpeedShared(ctx, projectId, true);
   }
-  const { id: completedProjectId, key: completedProjectKey } = await createProject(ctx, {
+  const { id: completedProjectId, key: completedProjectKey } = await seedProject({
     clientId: longClientId,
     key: `C${run.slice(0, 3).toUpperCase()}`,
     name: `Designsystem ${run}`,
@@ -2616,7 +2628,16 @@ async function notifications(tenantId: string): Promise<void> {
   await assertThrowawayTenant(db, tenantId);
   const rows = await db.notification.findMany({
     where: { tenantId },
-    select: { id: true, kind: true, readAt: true, archivedAt: true, snoozedTill: true },
+    select: {
+      id: true,
+      kind: true,
+      receiverId: true,
+      reason: true,
+      entityId: true,
+      readAt: true,
+      archivedAt: true,
+      snoozedTill: true,
+    },
     orderBy: { createdAt: "desc" },
   });
   await db.$disconnect();
@@ -2625,6 +2646,9 @@ async function notifications(tenantId: string): Promise<void> {
       rows.map((r) => ({
         id: r.id,
         kind: r.kind,
+        receiverId: r.receiverId,
+        reason: r.reason,
+        entityId: r.entityId,
         read: r.readAt !== null,
         archived: r.archivedAt !== null,
         snoozed: r.snoozedTill !== null,

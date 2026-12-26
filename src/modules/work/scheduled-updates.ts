@@ -1,12 +1,15 @@
 import { record } from "@/audit/record";
-import { resolveScope, type MemberActor } from "@/authz/authorize";
+import { membersWhoCan, resolveScope, type MemberActor } from "@/authz/authorize";
 import { withTenant, type TenantDb } from "@/db";
 import { accessibleCodes, moduleOpenUnderSystem } from "@/entitlements/resolver";
 import { DomainError } from "@/lib/domain-error";
 import { emit } from "@/notify/emit";
+import type { NotificationReason } from "@/notify/reasons";
+import { whoHears } from "@/notify/who-hears";
 
 import { guarded } from "./db-errors";
 import { UPDATE_SCHEDULE_LATE_MS, readUpdateBody } from "./update-body";
+import { RECEIVER_CODES } from "./update-reminders";
 import {
   freezePublish,
   linesOfPost,
@@ -34,7 +37,11 @@ import {
  *
  * A REFUSAL IS FINAL FOR THAT SCHEDULE: it is cleared (the draft stays, now
  * editable), audited `project_update.schedule_failed` as SYSTEM with its
- * reason, and the scheduler — while active — is told in the inbox (C112 (d)):
+ * reason, and the scheduler is told in the inbox while they are here (C112
+ * (d)). When they can no longer send it themselves — they have left, or may
+ * not publish there any more — so are the nearest people who can (C117: a
+ * client's update that did not go out is never known only to somebody who can
+ * do nothing about it):
  *   - `not_allowed`   — not active, the verb gone, or the project out of
  *                       scope;
  *   - `archived`      — the project is archived;
@@ -220,7 +227,7 @@ async function publishOne(tenantId: string, id: string, now: Date): Promise<"pub
   return "published";
 }
 
-/** Clear a refused schedule, record why, tell its scheduler (C112 (d)). False when it was no longer this schedule. */
+/** Clear a refused schedule, record why, tell its scheduler and whoever can send it instead. False when it was no longer this schedule. */
 async function refuseSchedule(tenantId: string, due: Due, reason: ScheduleRefusal): Promise<boolean> {
   return withTenant(tenantId, SYSTEM, async (tx) => {
     const cleared = await tx.projectUpdate.updateMany({
@@ -239,24 +246,29 @@ async function refuseSchedule(tenantId: string, due: Due, reason: ScheduleRefusa
         scheduledBy: due.scheduledBy,
       },
     });
-    const active = await tx.member.findFirst({
+    // Whoever can send it now, when its scheduler no longer can (the same
+    // question of both, so neither is told alone of a tab they cannot open);
+    // and the scheduler while ACTIVE, whatever they may still do there: it is
+    // their own post's news.
+    const canSend = (await membersWhoCan(tx, tenantId, [due.scheduledBy], RECEIVER_CODES, due)).size > 0;
+    const receivers = canSend ? new Map<string, NotificationReason>() : await whoHears(tx, tenantId, due, RECEIVER_CODES);
+    const scheduler = await tx.member.findFirst({
       where: { tenantId, id: due.scheduledBy, status: "ACTIVE" },
       select: { id: true },
     });
-    if (active) {
-      await emit(tx, tenantId, {
-        kind: "project_update.schedule_failed",
-        // The PROJECT, as the update reminders' rows: named under the
-        // reader's own `project:view` and scope, linked to its Updates tab
-        // under `project_update:view` (src/notify/inbox.ts).
-        entity: { type: "Project", id: due.projectId },
-        clientId: due.clientId,
-        projectId: due.projectId,
-        receivers: new Map([[due.scheduledBy, "REQUESTER"]]),
-        params: { reason },
-        dedupeKey: `project_update.schedule_failed:${due.id}:${due.scheduledFor.toISOString()}`,
-      });
-    }
+    if (scheduler) receivers.set(scheduler.id, "REQUESTER");
+    await emit(tx, tenantId, {
+      kind: "project_update.schedule_failed",
+      // The PROJECT, as the update reminders' rows: named under the
+      // reader's own `project:view` and scope, linked to its Updates tab
+      // under `project_update:view` (src/notify/inbox.ts).
+      entity: { type: "Project", id: due.projectId },
+      clientId: due.clientId,
+      projectId: due.projectId,
+      receivers,
+      params: { reason },
+      dedupeKey: `project_update.schedule_failed:${due.id}:${due.scheduledFor.toISOString()}`,
+    });
     return true;
   });
 }

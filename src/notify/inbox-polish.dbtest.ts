@@ -12,11 +12,11 @@ import {
 import { newId } from "@/lib/ids";
 import { setupTenant } from "@/members/dbtest-fixture";
 import { assignItem, createItem } from "@/modules/work";
-import { requestReceivers } from "@/modules/work/notify";
 
 import { emit } from "./emit";
 import { listInbox } from "./inbox";
 import { NOTIFICATION_REASONS } from "./reasons";
+import { whoHears } from "./who-hears";
 
 /**
  * The inbox's polish (Phase 5 slice 104; founder decision C72) against the
@@ -143,7 +143,7 @@ describe("why it reached them", () => {
 
   it("a project's people: the lead as the lead though also assigned, the rest as members — and emit stores each", async () => {
     const receivers = await withTenant(a.tenantId, { type: "system" }, (tx) =>
-      requestReceivers(tx, a.tenantId, projectId),
+      whoHears(tx, a.tenantId, { clientId, projectId }, ["project:view", "work_item:view"]),
     );
     expect(Object.fromEntries(receivers)).toEqual({
       [a.seats.manager.memberId]: "PROJECT_LEAD",

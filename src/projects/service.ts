@@ -489,9 +489,11 @@ export type ProjectCreateInput = {
 
 /**
  * project:create; the client must be DIRECTLY in scope (a project-only
- * member does not spawn siblings). Assignments stay explicit — the
- * creator is not auto-assigned. Key is uppercased and validated here;
- * the DB CHECK + unique are the backstop.
+ * member does not spawn siblings). Whoever makes it LEADS it (slice 142,
+ * C117), so a new project has a name on it and what its client does reaches
+ * them from the first day; the lead is changed on the Overview. Assignments
+ * stay explicit: leading puts nobody on the project's team. Key is uppercased
+ * and validated here; the DB CHECK + unique are the backstop.
  */
 export async function createProject(
   ctx: ProjectCtx,
@@ -542,6 +544,7 @@ export async function insertProject(
         scopeSummary: clean(input.scopeSummary),
         status: input.status ?? "PLANNED",
         startDate: input.startDate ?? null,
+        leadMemberId: ctx.actor.memberId,
       },
       select: { id: true },
     });

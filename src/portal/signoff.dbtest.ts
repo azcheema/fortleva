@@ -215,7 +215,7 @@ const auditRows = (action: string, targetId: string) =>
 const inboxRows = (entityId: string) =>
   f.platform.notification.findMany({
     where: { tenantId: f.tenantId, kind: "approval.decided", entityId },
-    select: { receiverId: true, params: true, entityType: true },
+    select: { receiverId: true, reason: true, params: true, entityType: true },
   });
 
 beforeAll(async () => {
@@ -338,6 +338,7 @@ afterAll(async () => {
   await f.platform.fileObject.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.projectVersion.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.memberProject.deleteMany({ where: { tenantId: f.tenantId } });
+  await f.platform.memberClient.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.contact.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.project.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.client.deleteMany({ where: { tenantId: f.tenantId } });
@@ -724,5 +725,23 @@ describe("a new version of a deliverable", () => {
     const row = await f.platform.projectVersion.findFirstOrThrow({ where: { id: stillAskedId } });
     expect(row).toMatchObject({ approvalStatus: "PENDING", approvalDecidedAt: null, approvalByContactId: null, approvalNote: null });
     expect(await auditRows("project_version.approval_requested", stillAskedId)).toHaveLength(2);
+  });
+});
+
+describe("somebody at the agency always hears the answer (C117)", () => {
+  const toldOf = async (entityId: string) => (await inboxRows(entityId)).map((n) => [n.receiverId, n.reason]);
+
+  it("nobody on the project, nor on its client: the owner", async () => {
+    // Bo's answer, given in the fixture: Beta and its project have nobody on them.
+    expect(await toldOf(betaDeliverableId)).toEqual([[f.seats.owner.memberId, "OWNER"]]);
+  });
+
+  it("a deliverable shared with the company itself: the client's people, not somebody on one of its projects", async () => {
+    // The employee is on Acme's project; the manager is put on Acme itself.
+    await f.platform.memberClient.create({
+      data: { tenantId: f.tenantId, clientId: acme, memberId: f.seats.manager.memberId },
+    });
+    await decidePortalDeliverable(principal(carol), companyDeliverableId, { decision: "APPROVED", note: null });
+    expect(await toldOf(companyDeliverableId)).toEqual([[f.seats.manager.memberId, "CLIENT_MEMBER"]]);
   });
 });

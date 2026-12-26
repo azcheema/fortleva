@@ -17,6 +17,7 @@ import {
   inboxGlance,
   listInbox,
   markAllRead,
+  markOpened,
   markRead,
   markUnread,
   snooze,
@@ -121,6 +122,7 @@ const give = async (
     readAt: Date | null;
     archivedAt: Date | null;
     snoozedTill: Date | null;
+    dedupeKey: string;
     createdAt: Date;
   }> = {},
 ): Promise<string> => {
@@ -139,6 +141,7 @@ const give = async (
       readAt: over.readAt ?? null,
       archivedAt: over.archivedAt ?? null,
       snoozedTill: over.snoozedTill ?? null,
+      dedupeKey: over.dedupeKey ?? null,
       ...(over.createdAt ? { createdAt: over.createdAt } : {}),
     },
   });
@@ -381,6 +384,41 @@ describe("inbox — the verbs", () => {
     expect(await unsnooze(ownerCtx(), [id])).toBe(1);
     // Un-snoozing brings it back UNREAD, which is what the snooze promised.
     expect(await countUnread(ownerCtx())).toBe(1);
+  });
+
+  it("beside an unread one about the same thing, another is not unread again or woken early: said in words, nothing changed", async () => {
+    const owner = f.seats.owner.memberId;
+    const dedupeKey = `same-thing:${randomUUID()}`;
+    const older = await give(owner, { dedupeKey, readAt: new Date() });
+    const newer = await give(owner, { dedupeKey });
+    const refused = (p: Promise<number>) => expect(p).rejects.toMatchObject({ code: "NOTIFICATION_SAME_UNREAD" });
+
+    await refused(markUnread(ownerCtx(), [older]));
+    // Parked, it is out of sight, and the newer one is no hindrance…
+    expect(await snooze(ownerCtx(), [older], new Date(Date.now() + 60 * 60 * 1000))).toBe(1);
+    // …until it is called back early.
+    await refused(unsnooze(ownerCtx(), [older]));
+    expect(await idsIn(owner, "snoozed")).toEqual([older]);
+    expect(await idsIn(owner, "unread")).toEqual([newer]);
+
+    expect(await markRead(ownerCtx(), [newer])).toBe(1);
+    expect(await unsnooze(ownerCtx(), [older])).toBe(1);
+    expect(await idsIn(owner, "unread")).toEqual([older]);
+  });
+
+  it("opening what a row is about reads it — but a PARKED one still comes back, as its snooze promised", async () => {
+    const hour = 60 * 60 * 1000;
+    const owner = f.seats.owner.memberId;
+    const plain = await give(owner);
+    const back = await give(owner, { snoozedTill: new Date(Date.now() - hour) });
+    const parked = await give(owner, { snoozedTill: new Date(Date.now() + hour) });
+    const theirs = await give(f.seats.employee.memberId);
+
+    expect(await markOpened(ownerCtx(), [plain, back, parked, theirs])).toBe(2);
+    expect(await countUnread(ownerCtx())).toBe(0);
+    expect(await countUnread(employeeCtx())).toBe(1);
+    expect(await idsIn(owner, "snoozed")).toEqual([parked]);
+    expect((await f.platform.notification.findUniqueOrThrow({ where: { id: parked } })).readAt).toBeNull();
   });
 
   it("markAllRead reaches past the first page but leaves snoozed and archived rows alone", async () => {

@@ -54,6 +54,8 @@ const PORTAL_DISCLOSABLE: ReadonlySet<DomainErrorCode> = new Set<DomainErrorCode
   // "You have sent too many requests." — a fact about the reader's own
   // behaviour, and useless to hide: the wait is observable anyway.
   "REQUEST_RATE_LIMITED",
+  // "You have sent as many requests as one person can in a day." — the same.
+  "REQUEST_DAY_LIMITED",
   // "You have downloaded a lot of files in a short time." — the same
   // shape, for the portal files slice's download budget.
   "DOWNLOAD_RATE_LIMITED",
@@ -71,7 +73,7 @@ const PORTAL_DISCLOSABLE: ReadonlySet<DomainErrorCode> = new Set<DomainErrorCode
  * The disclosure decision, as a PURE function — so that the rule can be
  * tested over every code the product has without a request context, a
  * translation catalogue or a running Next. `action.test.ts` enumerates
- * them and asserts that exactly the listed five get through; a test that could only
+ * them and asserts that exactly the listed six get through; a test that could only
  * reach this rule through `getTranslations` would have covered the
  * translation lookup and not the thing that matters.
  */

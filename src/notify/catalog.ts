@@ -83,10 +83,9 @@ const KINDS = {
    * is the one thing in this product a client can put on an agency's
    * board, and an agency that finds out about it on Friday has a client
    * who was ignored all week — so it is not a digest item. PARTICIPATING
-   * because the receivers are the people assigned to that project
-   * (`portal-writes.ts` computes them); a member who has turned email
-   * down to MENTIONS has said they only want to be named, and a request
-   * names nobody.
+   * because the receivers are the nearest people who can open it
+   * (`whoHears`); a member who has turned email down to MENTIONS has said
+   * they only want to be named, and a request names nobody.
    *
    * NO `debounceMinutes` AND NO `cancelledIfRead`: those exist for
    * assignment, where a colleague may undo the thing the mail is about
@@ -111,10 +110,10 @@ const KINDS = {
    * somebody can pick the work up. A digest here would mean paying for
    * the round trip and then sitting on the answer.
    *
-   * PARTICIPATING rather than ALL, matching the receivers
-   * (`requestReceivers` — the project's assignees and its lead): a
-   * member who has turned email down to MENTIONS has said they only
-   * want to be named, and this names nobody.
+   * PARTICIPATING rather than ALL, matching the receivers (`whoHears` —
+   * the nearest people who can open it): a member who has turned email
+   * down to MENTIONS has said they only want to be named, and this names
+   * nobody.
    *
    * NO `cancelledIfRead` AND NO `debounceMinutes`, which is a real
    * difference from `work_item.assigned` and not an omission. Those
@@ -123,7 +122,7 @@ const KINDS = {
    * — but a retraction is not an undo: the client said something and
    * then said otherwise, and both are facts the agency may need. The
    * dedupe key still collapses a tick/untick/tick flurry while the
-   * first row is unread.
+   * first row is unread and not snoozed.
    */
   "work_item.completed_by_contact": {
     audience: "MEMBER",
@@ -142,14 +141,15 @@ const KINDS = {
    * intake's argument. A MEMBER's comment stays `work_item.commented`,
    * coalesced: a colleague's remark is the team's own conversation.
    *
-   * THE RECEIVERS are the task's owner — its member assignee, if active
-   * — and otherwise the project's people (its lead and assignees), which
-   * is C43's "owner, else project". PARTICIPATING, matching them: a
-   * member who has turned email down to MENTIONS has said they only want
-   * to be named, and a comment names nobody (mentions are not built,
-   * C44). No `debounceMinutes`, no `cancelledIfRead`: a client cannot
-   * take a comment back. The dedupe key collapses a flurry of comments on
-   * one task into one unread row — and so one email — until it is read.
+   * THE RECEIVERS are the task's owner — its member assignee, while they
+   * can open it — and otherwise the nearest people who can (`whoHears`),
+   * which is C43's "owner, else project" and on from there (C117).
+   * PARTICIPATING, matching them: a member who has turned email down to
+   * MENTIONS has said they only want to be named, and a client's comment
+   * names nobody (only a teammate's internal note can, C101). No
+   * `debounceMinutes`, no `cancelledIfRead`: a client cannot take a comment
+   * back. The dedupe key collapses a flurry of comments on one task into one
+   * unread row — and so one email — until it is read, or snoozed.
    */
   "work_item.client_commented": {
     audience: "MEMBER",
@@ -165,12 +165,14 @@ const KINDS = {
    * RECEIVES. INSTANT for the same reason a tick is: the agency asked
    * and is waiting on the answer — "changes requested" is work somebody
    * should pick up now, and "approved" is the moment an invoice or a
-   * launch can move. PARTICIPATING, matching the receivers (the
-   * project's people, or the client's when the file was shared with the
-   * company itself). No `debounceMinutes`, no `cancelledIfRead`: a
+   * launch can move. PARTICIPATING, matching the receivers (`whoHears`:
+   * the nearest people who can open it, starting at the client when the
+   * file was shared with the company itself). No `debounceMinutes`, no
+   * `cancelledIfRead`: a
    * decision is final until staff ask again, so there is nothing to
    * undo inside two minutes. The dedupe key collapses a decision that
-   * is re-asked and re-decided while the first row is unread.
+   * is re-asked and re-decided while the first row is unread and not
+   * snoozed.
    */
   "approval.decided": {
     audience: "MEMBER",
@@ -295,10 +297,10 @@ const KINDS = {
    * is due today, or one or two working days late — sent by the hourly job
    * (`src/modules/work/update-reminders.ts`) once on each of those three
    * days, never on a weekend. To the project's LEAD, or, with no lead able
-   * to hear it, to the project's people who can (C70 (a), (f)) — each held,
-   * as themselves, to `RECEIVER_CODES` (`project_update:publish` and
-   * `:view`, `update-reminders.ts`) on all four gates and to the project's
-   * scope: only a publish clears the reminder.
+   * to hear it, to the nearest people who can (C70 (a), (f), C117) — each
+   * held to `RECEIVER_CODES` (`update-reminders.ts`) and to the project's
+   * scope, and nobody at all while the workspace's work module is closed:
+   * only a publish clears the reminder.
    *
    * INSTANT and PARTICIPATING: it is the receiver's own job, on a day — a
    * digest the next morning is a day late by construction — and a member
@@ -322,8 +324,9 @@ const KINDS = {
    * the project was archived, it was empty, a post for the client named work
    * made private since, or the hourly run reached it a day late
    * (`src/modules/work/scheduled-updates.ts`). To the member who
-   * scheduled it, while active, and nobody else (reason REQUESTER, "You
-   * asked"). The draft stays, unscheduled.
+   * scheduled it, while active (reason REQUESTER, "You asked"), and, when
+   * they can no longer send it themselves, to the nearest people who can
+   * (`whoHears`, C117). The draft stays, unscheduled.
    *
    * INSTANT and INBOX ONLY — no `email`: C112 (d) chose an inbox note, and a
    * scheduled post that did not go out is something to see the next time

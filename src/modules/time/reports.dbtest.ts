@@ -263,8 +263,8 @@ describe("budgets + alerts", () => {
     expect(first.alerts).toBe(1); // 50 %
     expect((await checkBudgetAlerts(f.tenantId)).alerts).toBe(0); // dedupe
     const notifications = await f.platform.notification.findMany({ where: { tenantId: f.tenantId, kind: "budget.threshold_reached" } });
-    expect(notifications).toHaveLength(1);
-    expect(notifications[0]?.receiverId).toBe(f.seats.owner.memberId);
+    // From the budget's own list, before anybody who would hear without one.
+    expect(notifications.map((n) => [n.receiverId, n.reason])).toEqual([[f.seats.owner.memberId, "BUDGET_WATCHER"]]);
     expect(await f.audits("budget.alert_sent")).toHaveLength(1);
 
     const money = await createBudget(ownerCtx(), { projectId: project, kind: "MONEY", amount: "4000", thresholds: [50, 100], notifyMemberIds: [f.seats.owner.memberId] });
@@ -277,6 +277,74 @@ describe("budgets + alerts", () => {
     expect(burn?.otherCurrencySeconds).toBe(0);
     expect((await checkBudgetAlerts(f.tenantId)).alerts).toBe(2); // 50 and 100 for the new budget
     expect(await authzReason(createBudget(employeeCtx(), { projectId: project, kind: "HOURS", amount: "1" }))).toBe("FORBIDDEN");
+  });
+
+  it("an alert goes out once, so to somebody who can read it: the list, else the lead, else the owners (C117)", async () => {
+    // The list is whoever made the budget, and nothing takes them off it when
+    // they leave the project: here it names the employee, who reaches nothing.
+    const alerted = async (kind: "HOURS" | "MONEY" = "HOURS") => {
+      const budget = await createBudget(ownerCtx(), {
+        projectId: project,
+        kind,
+        amount: kind === "HOURS" ? "10" : "4000",
+        thresholds: [50],
+        notifyMemberIds: [f.seats.employee.memberId],
+      });
+      expect((await checkBudgetAlerts(f.tenantId)).alerts).toBe(1);
+      const rows = await f.platform.notification.findMany({ where: { tenantId: f.tenantId, entityId: budget.id } });
+      return rows.map((r) => [r.receiverId, r.reason]);
+    };
+    const leadIs = (memberId: string | null) =>
+      f.platform.project.update({ where: { id: project }, data: { leadMemberId: memberId } });
+    expect(await alerted()).toEqual([[f.seats.owner.memberId, "OWNER"]]);
+    // A lead who lacks any one of what the page that draws a budget asks for is
+    // passed over: telling them alone would end the search with somebody it says
+    // nothing to. The rates are not among them: without them the tab still says
+    // "80 %", of a budget in money too.
+    const { memberRoles } = await f.platform.member.findUniqueOrThrow({
+      where: { id: f.seats.manager.memberId },
+      select: { memberRoles: { select: { roleId: true } } },
+    });
+    const own = await f.platform.role.create({ data: { tenantId: f.tenantId, name: "Budgets, no rates" }, select: { id: true } });
+    const holds = async (...wanted: string[]) => {
+      const codes = await f.platform.permission.findMany({ where: { code: { in: wanted } }, select: { id: true } });
+      expect(codes).toHaveLength(wanted.length);
+      await f.platform.rolePermission.deleteMany({ where: { tenantId: f.tenantId, roleId: own.id } });
+      await f.platform.rolePermission.createMany({
+        data: codes.map((c) => ({ tenantId: f.tenantId, roleId: own.id, permissionId: c.id, source: "TENANT_GRANT" as const })),
+      });
+    };
+    const theirRoles = { where: { tenantId: f.tenantId, memberId: f.seats.manager.memberId } };
+    await leadIs(f.seats.manager.memberId);
+    try {
+      expect(await alerted("MONEY")).toEqual([[f.seats.manager.memberId, "PROJECT_LEAD"]]);
+      await f.platform.memberRole.deleteMany(theirRoles);
+      await f.platform.memberRole.create({ data: { ...theirRoles.where, roleId: own.id } });
+      const asked = ["project:view", "budget:view", "time:view_team"];
+      for (const missing of asked) {
+        await holds("client:view_all", ...asked.filter((code) => code !== missing));
+        expect(await alerted(), missing).toEqual([[f.seats.owner.memberId, "OWNER"]]);
+      }
+      await holds("client:view_all", ...asked);
+      expect(await alerted("HOURS")).toEqual([[f.seats.manager.memberId, "PROJECT_LEAD"]]);
+      expect(await alerted("MONEY")).toEqual([[f.seats.manager.memberId, "PROJECT_LEAD"]]);
+    } finally {
+      await f.platform.memberRole.deleteMany(theirRoles);
+      await f.platform.memberRole.createMany({ data: memberRoles.map((r) => ({ ...theirRoles.where, roleId: r.roleId })) });
+      await leadIs(null);
+    }
+  });
+
+  it("while Time is switched off no alert is sent, or spent: it goes out when Time is back", async () => {
+    await createBudget(ownerCtx(), { projectId: project, kind: "HOURS", amount: "10", thresholds: [50] });
+    const off = { tenantId: f.tenantId, key: "module.time.enabled" };
+    await f.platform.tenantPreference.create({ data: { ...off, value: false } });
+    try {
+      expect(await checkBudgetAlerts(f.tenantId)).toEqual({ checked: 0, alerts: 0 });
+    } finally {
+      await f.platform.tenantPreference.deleteMany({ where: off });
+    }
+    expect((await checkBudgetAlerts(f.tenantId)).alerts).toBe(1);
   });
 });
 

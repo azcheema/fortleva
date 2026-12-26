@@ -223,6 +223,10 @@ export async function clearPortalRequests(tenantId: string, contactEmail: string
 export type NotificationRecord = {
   id: string;
   kind: string;
+  /** Whose it is: every person's rows are in the answer. */
+  receiverId: string;
+  reason: string | null;
+  entityId: string;
   read: boolean;
   archived: boolean;
   snoozed: boolean;

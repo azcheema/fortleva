@@ -30,7 +30,8 @@ import {
  * trigger's belt), unscheduling, the CHECKs, and the job's per-workspace body
  * — a due post published as its scheduler to the audience they chose, the
  * schedule cleared, audited as SYSTEM; each refusal (no longer allowed, late,
- * archived) cleared, recorded and told; a suspended scheduler told nothing;
+ * archived) cleared, recorded and told — a suspended scheduler nothing, and
+ * the nearest person who can send the post in their place (C117);
  * and the reminders' schedule badge going quiet for a post that will count.
  *
  * It calls the per-workspace `publishScheduledUpdates` ONLY — never the job's
@@ -131,9 +132,15 @@ const auditsOf = (targetId: string) =>
     orderBy: { createdAt: "asc" },
   });
 
-const failedNotes = (receiverId: string) =>
+/** What somebody was told of ONE post's refusal. */
+const failedNotes = (receiverId: string, updateId: string) =>
   f.platform.notification.findMany({
-    where: { tenantId: f.tenantId, kind: "project_update.schedule_failed", receiverId },
+    where: {
+      tenantId: f.tenantId,
+      kind: "project_update.schedule_failed",
+      receiverId,
+      dedupeKey: { startsWith: `project_update.schedule_failed:${updateId}:` },
+    },
     select: { entityType: true, entityId: true, reason: true, params: true },
   });
 
@@ -368,7 +375,7 @@ describe("the hourly job publishes what is due (C112 (b)–(d))", () => {
     expect((await publishScheduledUpdates(f.tenantId, minutes(scheduledFor, 70))).considered).toBe(0);
   });
 
-  it("refuses a scheduler who may no longer publish: cleared, recorded, and they are told — once", async () => {
+  it("refuses a scheduler who may no longer publish: cleared, recorded, and told — them, and whoever can send it now", async () => {
     const pub = await extraMember(f.roleId("manager"), "demoted");
     const id = await draftBy(ctxFor(pub), pOn, `Demoted's ${run}`);
     const { scheduledFor } = await scheduleBy(ctxFor(pub), id);
@@ -384,14 +391,17 @@ describe("the hourly job publishes what is due (C112 (b)–(d))", () => {
     const failed = (await auditsOf(id)).find((a) => a.action === "project_update.schedule_failed")!;
     expect(failed.actorType).toBe("SYSTEM");
     expect(failed.metadata).toMatchObject({ projectId: pOn, reason: "not_allowed", scheduledFor: scheduledFor.toISOString() });
-    expect(await failedNotes(pub)).toEqual([
-      { entityType: "Project", entityId: pOn, reason: "REQUESTER", params: { reason: "not_allowed" } },
-    ]);
+    const told = (reason: string) => [{ entityType: "Project", entityId: pOn, reason, params: { reason: "not_allowed" } }];
+    expect(await failedNotes(pub, id)).toEqual(told("REQUESTER"));
+    // They can do nothing about it, and nobody nearer than the owner can: told
+    // only to them, the client's update would have been missing unknown (C117).
+    expect(await failedNotes(f.seats.owner.memberId, id)).toEqual(told("OWNER"));
+    expect(await failedNotes(f.seats.employee.memberId, id)).toEqual([]);
     // Nothing left to refuse on the next run.
     expect((await publishScheduledUpdates(f.tenantId, minutes(scheduledFor, 70))).considered).toBe(0);
   });
 
-  it("a suspended scheduler is refused and told nothing", async () => {
+  it("a suspended scheduler is refused and told nothing — whoever can send the post is told instead (C117)", async () => {
     const gone = await extraMember(f.roleId("manager"), "suspended");
     const id = await draftBy(ctxFor(gone), pOn, `Suspended's ${run}`);
     const { scheduledFor } = await scheduleBy(ctxFor(gone), id);
@@ -399,7 +409,13 @@ describe("the hourly job publishes what is due (C112 (b)–(d))", () => {
     const r = await publishScheduledUpdates(f.tenantId, minutes(scheduledFor, 10));
     expect(r).toMatchObject({ published: 0, refused: 1 });
     expect((await rowOf(id)).status).toBe("DRAFT");
-    expect(await failedNotes(gone)).toEqual([]);
+    expect(await failedNotes(gone, id)).toEqual([]);
+    // The employee is on the project but may not publish, and nobody is on the
+    // client: the owner. The client's update did not go out, and somebody knows.
+    expect(await failedNotes(f.seats.employee.memberId, id)).toEqual([]);
+    expect(await failedNotes(f.seats.owner.memberId, id)).toEqual([
+      { entityType: "Project", entityId: pOn, reason: "OWNER", params: { reason: "not_allowed" } },
+    ]);
   });
 
   it("refuses a post more than a day late — a run that did not happen must not send last week's post today", async () => {
@@ -409,9 +425,31 @@ describe("the hourly job publishes what is due (C112 (b)–(d))", () => {
     expect(r).toMatchObject({ published: 0, refused: 1 });
     expect((await rowOf(id)).status).toBe("DRAFT");
     expect((await auditsOf(id)).at(-1)!.metadata).toMatchObject({ reason: "late" });
-    expect((await failedNotes(f.seats.manager.memberId)).some((n) => (n.params as Record<string, string>)["reason"] === "late")).toBe(
-      true,
-    );
+    // Its scheduler can still send it, so it is their news alone.
+    expect(await failedNotes(f.seats.manager.memberId, id)).toEqual([
+      { entityType: "Project", entityId: pOn, reason: "REQUESTER", params: { reason: "late" } },
+    ]);
+    expect(await failedNotes(f.seats.owner.memberId, id)).toEqual([]);
+  });
+
+  it("a scheduler who may still publish but no longer open the Updates tab is not told alone", async () => {
+    const role = await f.platform.role.create({ data: { tenantId: f.tenantId, name: `Blind publisher ${run}` }, select: { id: true } });
+    const codes = await f.platform.permission.findMany({
+      where: { code: { in: ["project_update:view", "project_update:create", "project_update:publish", "project:view", "client:view_all"] } },
+      select: { id: true, code: true },
+    });
+    expect(codes).toHaveLength(5);
+    await f.platform.rolePermission.createMany({
+      data: codes.map((c) => ({ tenantId: f.tenantId, roleId: role.id, permissionId: c.id, source: "TENANT_GRANT" as const })),
+    });
+    const blind = await extraMember(role.id, "blind");
+    const id = await draftBy(ctxFor(blind), pOn, `Blind ${run}`);
+    const { scheduledFor } = await scheduleBy(ctxFor(blind), id);
+    const view = codes.find((c) => c.code === "project_update:view")!.id;
+    await f.platform.rolePermission.deleteMany({ where: { tenantId: f.tenantId, roleId: role.id, permissionId: view } });
+    expect(await publishScheduledUpdates(f.tenantId, minutes(scheduledFor, 25 * 60))).toMatchObject({ published: 0, refused: 1 });
+    expect((await failedNotes(blind, id)).map((n) => n.reason)).toEqual(["REQUESTER"]);
+    expect((await failedNotes(f.seats.owner.memberId, id)).map((n) => n.reason)).toEqual(["OWNER"]);
   });
 
   it("refuses a post whose project was archived since", async () => {

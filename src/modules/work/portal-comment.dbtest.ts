@@ -377,7 +377,7 @@ beforeAll(async () => {
       { id: pGateB, tenantId: f.tenantId, clientId: acme, key: `PCH${up}`, name: `Gate B ${run}`, portalEnabled: true },
     ],
   });
-  // THE PROJECT'S PEOPLE (`requestReceivers`): the lead (manager) and two
+  // THE PROJECT'S PEOPLE (`whoHears`): the lead (manager) and two
   // assignees — the employee, and the admin seat, which is suspended
   // below so "ACTIVE only" has a row it must leave out.
   await f.platform.memberProject.createMany({
@@ -558,7 +558,7 @@ describe("a client comments on a shared task", () => {
   );
 });
 
-describe("who at the agency is told (C43: owner, else project)", () => {
+describe("who at the agency is told (C43: owner, else project; C117: never nobody)", () => {
   it(
     "the task's ACTIVE member assignee and nobody else — one unread row however many comments arrive",
     async () => {
@@ -579,6 +579,21 @@ describe("who at the agency is told (C43: owner, else project)", () => {
       await f.platform.notification.update({ where: { id: told[0]!.id }, data: { readAt: new Date() }, select: { id: true } });
       await createPortalComment(principal(carol), t.id, `Third ${run}`);
       expect(await toldAbout(t.id)).toHaveLength(2);
+
+      // …and while its row is SNOOZED it stands nowhere, so the next comment does
+      // not go into it unheard: it stands as a new one, and the parked one still
+      // comes back when it said it would.
+      const parked = (await toldAbout(t.id)).find((n) => n.readAt === null)!;
+      const monday = new Date(Date.now() + 3 * 24 * 60 * 60_000);
+      await f.platform.notification.update({ where: { id: parked.id }, data: { snoozedTill: monday }, select: { id: true } });
+      await createPortalComment(principal(carol), t.id, `The site is down ${run}`);
+      const rows = await f.platform.notification.findMany({
+        where: { tenantId: f.tenantId, kind: KIND, entityId: t.id },
+        select: { id: true, readAt: true, snoozedTill: true },
+      });
+      expect(rows).toHaveLength(3);
+      expect(rows.find((n) => n.id === parked.id)).toEqual({ id: parked.id, readAt: null, snoozedTill: monday });
+      expect(rows.filter((n) => n.readAt === null && n.snoozedTill === null)).toHaveLength(1);
     },
     CASE_MS,
   );
@@ -600,6 +615,23 @@ describe("who at the agency is told (C43: owner, else project)", () => {
     async () => {
       await createPortalComment(principal(carol), suspendedAssigneeTask.id, `Hello? ${run}`);
       expect(await receiversOf(suspendedAssigneeTask.id)).toEqual(projectPeople());
+    },
+    CASE_MS,
+  );
+
+  it(
+    "an assignee who can no longer open the task (off the project since): the project's people instead",
+    async () => {
+      const t = await newTask("Theirs, once");
+      await assignItem(ownerCtx(), t.id, f.seats.employee.memberId);
+      const theirs = { tenantId: f.tenantId, memberId: f.seats.employee.memberId, projectId: pOn };
+      await f.platform.memberProject.deleteMany({ where: theirs });
+      try {
+        await createPortalComment(principal(carol), t.id, `Still with us? ${run}`);
+      } finally {
+        await f.platform.memberProject.create({ data: theirs });
+      }
+      expect(await receiversOf(t.id)).toEqual([f.seats.manager.memberId]);
     },
     CASE_MS,
   );
@@ -632,14 +664,14 @@ describe("if you can see the task, you can comment on it (C41) — and nothing e
     async () => {
       const t = await newTask("Acme's");
       await expectNotFound(() => createPortalComment(principal(bo, beta), t.id, `Not mine ${run}`), "Bo on Acme's task");
-      // THE POSITIVE TWIN: Bo's own client's task, on a project with
-      // nobody on it — the comment lands and nobody is told (C43's
-      // recorded empty case), which is also the sentinel the page walk
-      // below looks for on Acme's side.
+      // THE POSITIVE TWIN: Bo's own client's task, on a project and a
+      // client with nobody on them — the comment lands and the OWNER is
+      // told (C117; until slice 142 nobody was). It is also the sentinel
+      // the page walk below looks for on Acme's side.
       const betaTask = hidden.find(([label]) => label === "another client's task")![1];
       const out = await createPortalComment(principal(bo, beta), betaTask, S.betaComment);
       expect(out.itemId).toBe(betaTask);
-      expect(await toldAbout(betaTask)).toEqual([]);
+      expect(await receiversOf(betaTask)).toEqual([f.seats.owner.memberId]);
       expect(
         await f.platform.workItemActivity.count({ where: { tenantId: f.tenantId, workItemId: betaTask, field: "comment" } }),
       ).toBe(1);

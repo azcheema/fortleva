@@ -106,6 +106,9 @@ describe("create + key rules", () => {
     const r = await createProject(owner, { clientId: acme, key: " acme ", name: "Acme site" });
     expect(r.key).toBe("ACME");
     p1 = r.id;
+    // Whoever makes a project leads it (C117), and that puts nobody on its team.
+    expect((await getProjectByKey(owner, "ACME")).leadMemberId).toBe(t.seats.owner.memberId);
+    expect(await getPlatformClient().memberProject.count({ where: { tenantId, projectId: p1 } })).toBe(0);
     p2 = (await createProject(owner, { clientId: acme, key: "ACME2", name: "Acme app" })).id;
     p3 = (await createProject(owner, { clientId: gamma, key: "GAM", name: "Gamma shop" })).id;
     await domain(createProject(owner, { clientId: acme, key: "9AB", name: "x" }), "KEY_INVALID");

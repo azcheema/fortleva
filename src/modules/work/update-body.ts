@@ -185,7 +185,7 @@ export const UPDATE_SCHEDULE_MAX_DAYS = 90;
 /**
  * How late the job may still publish a scheduled update (slice 135): past
  * this, a run that did not happen for a day must not send last week's post
- * today — the schedule is cleared and its scheduler told.
+ * today — the schedule is cleared, and it is said (`scheduled-updates.ts`).
  */
 export const UPDATE_SCHEDULE_LATE_MS = 24 * 60 * 60 * 1000;
 

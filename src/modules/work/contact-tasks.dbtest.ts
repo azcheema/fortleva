@@ -251,10 +251,11 @@ beforeAll(async () => {
     // **SCOPE THROUGH THE CLIENT, NOT THE PROJECT**, and the reason is a
     // failure this fixture actually produced: `pOn`'s `MemberProject`
     // rows ARE the notification audience for a request and for a
-    // contact's tick (`requestReceivers`), so adding two seats there
+    // contact's tick (`whoHears`), so adding two seats there
     // silently widened the audience an existing case asserts exactly.
     // A fixture may not change what another test measures. Direct client
-    // scope reaches every project of the client and notifies nobody.
+    // scope reaches every project of the client and hears nothing of a
+    // project that has people of its own.
     // The LIFT — project scope reaching the client — is exercised by the
     // employee seat instead, which has it and holds `client:view`.
     await f.platform.memberClient.create({
@@ -493,7 +494,7 @@ describe("the client's claim", () => {
       where: { tenantId: f.tenantId, kind: "work_item.completed_by_contact" },
     });
     // The project's lead (manager) and its assigned member (employee) —
-    // `requestReceivers`' union, and no actor is dropped because no
+    // the project's own people (`whoHears`), and no actor is dropped because no
     // member acted.
     expect(notes.map((n) => n.receiverId).sort()).toEqual(
       [f.seats.manager.memberId, f.seats.employee.memberId].sort(),

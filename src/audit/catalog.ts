@@ -746,7 +746,8 @@ export const AUDIT_EVENTS = {
   // `movedFrom` when it moved), taken off its schedule (the hour it had), and
   // a schedule the hourly job REFUSED, written as SYSTEM (metadata: the
   // reason — not_allowed, archived, empty, private_named, late — the hour
-  // and `scheduledBy`; the scheduler is told in the inbox). The job's
+  // and `scheduledBy`; the scheduler is told in the inbox, and whoever can
+  // send it when they no longer can — C117). The job's
   // PUBLISH is `project_update.published` with `scheduled: true` and
   // `scheduledBy`, as SYSTEM; `unscheduled` names whose schedule it was.
   "project_update.scheduled": TENANT,

@@ -3,7 +3,7 @@ import type { MemberActor } from "@/authz/authorize";
 import { withTenant, type TenantDb } from "@/db";
 import { isUuid } from "@/db/context";
 import { accessibleCodes } from "@/entitlements/resolver";
-import { fail } from "@/lib/domain-error";
+import { fail, isUniqueViolation } from "@/lib/domain-error";
 import { idCursor } from "@/lib/id-cursor";
 import type { WeekStart } from "@/lib/week";
 import { readPreferences } from "@/preferences/service";
@@ -184,12 +184,15 @@ const decodeCursor = idCursor;
 export const isInboxCursor = (raw: string | null | undefined): boolean =>
   decodeCursor(raw) !== null;
 
+/** No snooze, or one that has run out. */
+const notParked = (now: Date) => ({ OR: [{ snoozedTill: null }, { snoozedTill: { lte: now } }] });
+
 /** Rows that belong in front of the member right now: unread, not
  * archived, and not parked by a snooze that has yet to expire. */
 const liveUnread = (now: Date) => ({
   readAt: null,
   archivedAt: null,
-  OR: [{ snoozedTill: null }, { snoozedTill: { lte: now } }],
+  ...notParked(now),
 });
 
 const filterWhere = (filter: InboxFilter, now: Date) => {
@@ -781,17 +784,35 @@ async function updateOwn(
   const unique = [...new Set(ids)];
   if (unique.length === 0) fail("INVALID_INPUT", "no notifications selected");
   if (unique.length > MAX_INBOX_IDS) fail("INVALID_INPUT", "too many notifications selected");
-  return withTenant(ctx.tenantId, { type: "member", id: ctx.actor.memberId }, async (tx) => {
-    const { count } = await tx.notification.updateMany({
-      where: { ...receiverWhere(ctx), id: { in: unique }, ...extraWhere },
-      data,
+  try {
+    return await withTenant(ctx.tenantId, { type: "member", id: ctx.actor.memberId }, async (tx) => {
+      const { count } = await tx.notification.updateMany({
+        where: { ...receiverWhere(ctx), id: { in: unique }, ...extraWhere },
+        data,
+      });
+      return count;
     });
-    return count;
-  });
+  } catch (e) {
+    // One unread row per thing (`notification_dedupe_unread`), a row that carries
+    // a snooze aside: a second one is not made unread again, or woken early,
+    // beside it.
+    if (isUniqueViolation(e)) fail("NOTIFICATION_SAME_UNREAD");
+    throw e;
+  }
 }
 
 export const markRead = (ctx: InboxCtx, ids: readonly string[]): Promise<number> =>
   updateOwn(ctx, ids, { readAt: new Date() }, { readAt: null });
+
+/**
+ * Read because what it is about was OPENED (slice 142), not because somebody
+ * said "read". One still PARKED is left as it is: a snooze is "tell me again
+ * then", and a look at the thing in the meantime does not take that back.
+ */
+export const markOpened = (ctx: InboxCtx, ids: readonly string[]): Promise<number> => {
+  const now = new Date();
+  return updateOwn(ctx, ids, { readAt: now }, { readAt: null, ...notParked(now) });
+};
 
 export const markUnread = (ctx: InboxCtx, ids: readonly string[]): Promise<number> =>
   updateOwn(ctx, ids, { readAt: null }, { readAt: { not: null } });

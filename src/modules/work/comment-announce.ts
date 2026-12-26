@@ -1,10 +1,9 @@
 import { withTenant } from "@/db";
 import { emit } from "@/notify/emit";
-import type { NotificationReason } from "@/notify/reasons";
+import { whoHears } from "@/notify/who-hears";
 import type { PortalPrincipal } from "@/portal";
 
 import { writeContactActivity } from "./activity";
-import { requestReceivers } from "./notify";
 
 /**
  * TELLING THE AGENCY ABOUT A CLIENT'S COMMENT — the one thing the portal
@@ -44,14 +43,11 @@ export type PortalCommentSubject = {
 };
 
 /**
- * WHO IS TOLD — founder decision C43, "owner, else project": the task's
- * member assignee when there is one and they are ACTIVE; otherwise the
- * project's people (`requestReceivers`: its assignees and its lead,
- * active only). A task handed to a CONTACT has no member owner, so it
- * falls to the project's people too. Can be empty, and that is recorded
- * where `requestReceivers` is written: a tenant whose members reach
- * projects through tenant-wide roles alone has no project rows, and the
- * comment is then visible in the panel but announced to nobody.
+ * WHO IS TOLD — founder decision C43, "owner, else project", and C117: the
+ * task's member assignee, when there is one who can still open it; otherwise
+ * the nearest people who can (`whoHears` — the project's, else the client's,
+ * else the workspace's owners), so a client's words always reach somebody. A
+ * task handed to a CONTACT has no member owner and starts at the project.
  */
 export async function announcePortalComment(
   principal: PortalPrincipal,
@@ -75,17 +71,9 @@ export async function announcePortalComment(
     if (!item) return;
 
     // SEQUENTIAL, never `Promise.all` — one transaction, one connection.
-    // Each with WHY (slice 104, C72 (d)): the task's assignee as such, else
-    // the project's people (the lead as the lead).
-    let receivers: Map<string, NotificationReason> = new Map();
-    if (item.assigneeMemberId) {
-      const owner = await tx.member.findFirst({
-        where: { tenantId: principal.tenantId, id: item.assigneeMemberId, status: "ACTIVE" },
-        select: { id: true },
-      });
-      if (owner) receivers = new Map([[owner.id, "ASSIGNEE"]]);
-    }
-    if (receivers.size === 0) receivers = await requestReceivers(tx, principal.tenantId, item.projectId);
+    const receivers = await whoHears(tx, principal.tenantId, item, ["project:view", "work_item:view"], [
+      ["ASSIGNEE", [item.assigneeMemberId]],
+    ]);
 
     await writeContactActivity(tx, principal.tenantId, principal.contactId, item, {
       field: "comment",
@@ -105,8 +93,8 @@ export async function announcePortalComment(
       // product. `projectKey` is the agency's own label, never the
       // client's words — the words reach the member through the row.
       params: { projectKey: item.project.key, itemNumber: String(item.number) },
-      // One unread row per task however many comments arrive while nobody
-      // has read the first — so one email, not twenty.
+      // One unread row per task however many comments arrive before the
+      // first is read, or snoozed — so one email, not twenty.
       dedupeKey: `client-comment:${item.id}`,
     });
   });

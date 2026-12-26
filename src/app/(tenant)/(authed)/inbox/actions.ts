@@ -10,6 +10,7 @@ import {
   MAX_INBOX_IDS,
   archive,
   markAllRead,
+  markOpened,
   markRead,
   markUnread,
   snooze,
@@ -66,6 +67,10 @@ const run = async (
 
 export async function markReadAction(ids: string[]): Promise<ActionResult<Changed>> {
   return run(ids, markRead);
+}
+
+export async function markOpenedAction(ids: string[]): Promise<ActionResult<Changed>> {
+  return run(ids, markOpened);
 }
 
 export async function markUnreadAction(ids: string[]): Promise<ActionResult<Changed>> {

@@ -26,9 +26,9 @@ import { anchorInScope, type VaultAnchor } from "./scope";
  * check is never a leg of a batch). The anchor is known from the request,
  * and the broker has already proved it is the contact's to name.
  *
- * Kept off the portal's side of the wall, as the request intake's
- * `requestReceivers` is (`src/modules/work/notify.ts`): it reads a
- * project's lead, a member column no portal surface may name.
+ * Kept off the portal's side of the wall, as `whoHears` is
+ * (`src/notify/who-hears.ts`): it reads a project's lead, a member column no
+ * portal surface may name.
  */
 export async function submissionReceivers(
   tx: TenantDb,

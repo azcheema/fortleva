@@ -4,6 +4,7 @@ import {
   CONTACT_STORAGE_STATE,
   STORAGE_STATE,
   clearPortalRequests,
+  readNotifications,
   readPortalRequests,
   requireSeed,
 } from "./fixtures/tenant";
@@ -126,6 +127,10 @@ test.describe("portal request intake", () => {
     expect(mine!.reportedByContactId).not.toBeNull();
     expect(mine!.auditActorType).toBe("CONTACT");
     expect(mine!.auditActorId).toBe(mine!.reportedByContactId);
+    // AND SOMEBODY AT THE AGENCY HEARS (C117): nobody has been put on the
+    // project, so it is everyone who looks after the client.
+    const told = (await readNotifications(seed.tenantId)).filter((n) => n.entityId === mine!.id);
+    expect([...new Set(told.map((n) => `${n.kind} ${n.reason}`))]).toEqual(["work_item.request_received CLIENT_MEMBER"]);
   });
 
   test("a member's session cannot reach the form at all", async ({ browser }) => {

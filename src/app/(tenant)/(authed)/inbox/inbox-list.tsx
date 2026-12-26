@@ -36,12 +36,14 @@ import { reminderLabel } from "@/notify/reminder-label";
 import {
   archiveAction,
   markAllReadAction,
+  markOpenedAction,
   markReadAction,
   markUnreadAction,
   snoozeAction,
   unarchiveAction,
   unsnoozeAction,
 } from "./actions";
+import { NotificationLink } from "./notification-link";
 
 /**
  * The inbox list (UI.md §3.1). One row per notification under a day heading
@@ -51,7 +53,8 @@ import {
  *
  * THE VERBS. Snoozing has the row's own clock button (`RowActions`'
  * `primary` slot — the three presets, and "Bring it back now" on a snoozed
- * row); read/unread and archive/restore stay in `⋯` (§5.12).
+ * row); read/unread and archive/restore stay in `⋯` (§5.12). Opening what a
+ * row is about marks it read by itself (`notification-link.tsx`).
  *
  * THE KEYS — the `inbox` scope (UI.md §6), the triage lane's shape: the
  * registry's `J` enters the list from anywhere no row holds focus, and
@@ -439,14 +442,16 @@ export function InboxList({
                             ) : null}
                           </div>
                           {r.subject?.href ? (
-                            <Link
+                            <NotificationLink
+                              of={{ id: r.id, read: r.read, snoozedTill: r.snoozedTill }}
+                              onStay={() => run({ ids: [r.id], read: true }, () => markOpenedAction([r.id]))}
                               id={part("subject")}
                               href={r.subject.href}
                               data-inbox-link=""
                               className="mt-0.5 block truncate text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             >
                               {r.subject.title}
-                            </Link>
+                            </NotificationLink>
                           ) : r.subject ? (
                             // Named, but its page would refuse this member (C34).
                             <p id={part("subject")} className="mt-0.5 truncate text-sm text-muted-foreground" title={r.subject.title}>

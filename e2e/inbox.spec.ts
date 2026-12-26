@@ -45,6 +45,16 @@ test.afterEach(async () => {
   await resetNotifications(seed.tenantId);
 });
 
+/** The signed-in person's own rows, newest first: other specs leave other people theirs. */
+const mine = async () => (await readNotifications(seed.tenantId)).filter((n) => n.receiverId === seed.memberId);
+
+/** The rail's Inbox link, there under an open panel too. */
+const railInbox = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Menu", includeHidden: true })
+    .getByRole("link", { name: /Inbox/, includeHidden: true })
+    .first();
+
 /** The focused element's notification id — or its name or tag, to say where focus went instead. */
 const focused = (page: Page) =>
   page.evaluate(() => {
@@ -74,8 +84,7 @@ test.describe("inbox (owner)", () => {
     await page.goto("/home");
     // The badge is an accessible fact, not only a coloured pill: the
     // rail's Inbox link announces the count.
-    const inboxLink = page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: /Inbox/ });
-    await expect(inboxLink.first()).toContainText("1 unread");
+    await expect(railInbox(page)).toContainText("1 unread");
 
     await page.goto("/inbox");
     const row = page.getByTestId("inbox-row");
@@ -87,9 +96,44 @@ test.describe("inbox (owner)", () => {
     // carries the task's real title and a link to its peek.
     const subject = row.getByRole("link", { name: "Designgranskning med kunden" });
     await expect(subject).toBeVisible();
+
+    // To open it is to have read it — and the mark holds nothing up: with the
+    // server's answer to it kept waiting, the task opens all the same.
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/inbox", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
     await subject.click();
     await expect(page).toHaveURL(new RegExp(`/projects/${seed.projectKey}/backlog\\?item=${seed.projectKey}-`));
     await expect(page.getByTestId("item-peek")).toBeVisible({ timeout: 20_000 * SLOW });
+    expect((await mine())[0]?.read).toBe(false);
+    answer();
+    await expect.poll(async () => (await mine())[0]?.read, { timeout: 20_000 * SLOW }).toBe(true);
+    // The rail's number goes where they are now, with nothing reloaded, and the
+    // way back is to an inbox that knows.
+    await expect(railInbox(page)).not.toContainText("unread", { timeout: 20_000 * SLOW });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(row).toHaveCount(0, { timeout: 20_000 * SLOW });
+  });
+
+  test("opened in another tab, it is read on this page too: the row goes, and focus stays in the list", async ({
+    page,
+  }) => {
+    await page.goto("/inbox");
+    const row = page.getByTestId("inbox-row");
+    const [tab] = await Promise.all([
+      page.context().waitForEvent("page"),
+      row.getByRole("link", { name: "Designgranskning med kunden" }).click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expect(tab).toHaveURL(new RegExp(`backlog\\?item=${seed.projectKey}-`), { timeout: 20_000 * SLOW });
+    await tab.close();
+    await expect(row).toHaveCount(0, { timeout: 20_000 * SLOW });
+    await expect.poll(() => focused(page)).toBe("Notifications");
+    await expect.poll(async () => (await mine())[0]?.read, { timeout: 20_000 * SLOW }).toBe(true);
+    await expect(railInbox(page)).not.toContainText("unread", { timeout: 20_000 * SLOW });
   });
 
   test("mark as read empties the Unread tab and clears the badge — asserted in the database", async ({
@@ -101,7 +145,7 @@ test.describe("inbox (owner)", () => {
 
     // The stored fact first, then the surface.
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId))[0]?.read, {
+      .poll(async () => (await mine())[0]?.read, {
         timeout: 20_000 * SLOW,
       })
       .toBe(true);
@@ -114,8 +158,7 @@ test.describe("inbox (owner)", () => {
 
     // And the badge is gone from the rail on the next render.
     await page.goto("/home");
-    const inboxLink = page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: /Inbox/ });
-    await expect(inboxLink.first()).not.toContainText("unread");
+    await expect(railInbox(page)).not.toContainText("unread");
   });
 
   test("archive files it out of All and into Archived, and restoring brings it back", async ({
@@ -126,7 +169,7 @@ test.describe("inbox (owner)", () => {
     await page.getByRole("menuitem", { name: "Archive" }).click();
 
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId))[0]?.archived, {
+      .poll(async () => (await mine())[0]?.archived, {
         timeout: 20_000 * SLOW,
       })
       .toBe(true);
@@ -140,7 +183,7 @@ test.describe("inbox (owner)", () => {
     await archived.getByRole("button", { name: /Actions for/ }).click();
     await page.getByRole("menuitem", { name: "Move back to inbox" }).click();
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId))[0]?.archived, {
+      .poll(async () => (await mine())[0]?.archived, {
         timeout: 20_000 * SLOW,
       })
       .toBe(false);
@@ -157,7 +200,7 @@ test.describe("inbox (owner)", () => {
     await expect.poll(() => focused(page)).toBe("Notifications");
 
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId))[0]?.snoozed, {
+      .poll(async () => (await mine())[0]?.snoozed, {
         timeout: 20_000 * SLOW,
       })
       .toBe(true);
@@ -165,11 +208,23 @@ test.describe("inbox (owner)", () => {
     await page.goto("/inbox");
     await expect(page.getByTestId("inbox-row")).toHaveCount(0);
     await page.goto("/inbox?filter=snoozed");
-    await expect(page.getByTestId("inbox-row")).toHaveCount(1);
+    const parked = page.getByTestId("inbox-row");
+    await expect(parked).toHaveCount(1);
+    // To look at the thing meanwhile does not take the snooze back: nothing is
+    // sent, and the row will be there tomorrow morning, unread.
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().includes("/inbox")) sent.push(r.url());
+    });
+    await parked.getByRole("link", { name: "Designgranskning med kunden" }).click();
+    await expect(page.getByTestId("item-peek")).toBeVisible({ timeout: 20_000 * SLOW });
+    await page.goBack();
+    await expect(parked).toHaveCount(1, { timeout: 20_000 * SLOW });
+    expect(sent).toEqual([]);
+    expect((await mine())[0]?.read).toBe(false);
     // The badge follows the bucket: a parked row is not unread work.
     await page.goto("/home");
-    const inboxLink = page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: /Inbox/ });
-    await expect(inboxLink.first()).not.toContainText("unread");
+    await expect(railInbox(page)).not.toContainText("unread");
   });
 
   test("day headings, and why each row reached you", async ({ page }) => {
@@ -222,7 +277,7 @@ test.describe("inbox (owner)", () => {
     await expect(page.locator(`[data-notification-id="${planted.today}"]`)).toHaveCount(0);
     await expect.poll(() => focused(page)).toBe(standingId);
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId)).find((n) => n.id === planted.today)?.archived, {
+      .poll(async () => (await mine()).find((n) => n.id === planted.today)?.archived, {
         timeout: 20_000 * SLOW,
       })
       .toBe(true);
@@ -238,12 +293,12 @@ test.describe("inbox (owner)", () => {
 
     await page.keyboard.press("u");
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId))[0]?.read, { timeout: 20_000 * SLOW })
+      .poll(async () => (await mine())[0]?.read, { timeout: 20_000 * SLOW })
       .toBe(true);
     await expect(row).toHaveAttribute("data-read", "1");
     await page.keyboard.press("u");
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId))[0]?.read, { timeout: 20_000 * SLOW })
+      .poll(async () => (await mine())[0]?.read, { timeout: 20_000 * SLOW })
       .toBe(false);
 
     // S opens the clock's menu; Escape puts focus back INSIDE the row, so
@@ -261,7 +316,7 @@ test.describe("inbox (owner)", () => {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect
-      .poll(async () => (await readNotifications(seed.tenantId))[0]?.snoozed, { timeout: 20_000 * SLOW })
+      .poll(async () => (await mine())[0]?.snoozed, { timeout: 20_000 * SLOW })
       .toBe(true);
     // A snoozed row stays in All, and its clock now offers to bring it back.
     await expect(row).toHaveCount(1);

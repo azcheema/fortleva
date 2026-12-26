@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/test";
 
-import { requireSeed, resetNotifications, type E2ESeed } from "./fixtures/tenant";
+import { readNotifications, requireSeed, resetNotifications, type E2ESeed } from "./fixtures/tenant";
 
 /**
  * `/home` — "My Work" (UI.md rule 8) in a browser: the queue and the
@@ -32,6 +32,11 @@ test.beforeAll(() => {
 test.beforeEach(async () => {
   // The inbox card is drawn only while something is unread, and a spec
   // before this one may have read the fixture's notification.
+  await resetNotifications(seed.tenantId);
+});
+
+test.afterAll(async () => {
+  // …and the last test here reads it: the rail's number is in every screenshot.
   await resetNotifications(seed.tenantId);
 });
 
@@ -87,5 +92,23 @@ test.describe("home (owner)", () => {
     await page.getByRole("link", { name: "Open inbox", exact: true }).click();
     await expect(page).toHaveURL(/\/inbox$/);
     await expect(page.getByTestId("inbox-row").first()).toBeVisible({ timeout: 20_000 * SLOW });
+  });
+
+  test("opening one from the card marks it read, and it is off the card on the way back", async ({ page }) => {
+    await page.goto("/home");
+    const subject = page
+      .getByTestId("home-inbox-row")
+      .filter({ hasText: "A task was assigned to you" })
+      .getByRole("link", { name: "Designgranskning med kunden" });
+    await subject.click();
+    await expect(page.getByTestId("item-peek")).toBeVisible({ timeout: 20_000 * SLOW });
+    const read = async () =>
+      (await readNotifications(seed.tenantId)).find((n) => n.kind === "work_item.assigned" && n.receiverId === seed.memberId)
+        ?.read;
+    await expect.poll(read, { timeout: 20_000 * SLOW }).toBe(true);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByTestId("home-queue")).toBeVisible();
+    await expect(subject).toHaveCount(0, { timeout: 20_000 * SLOW });
   });
 });

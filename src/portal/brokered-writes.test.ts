@@ -299,12 +299,17 @@ const ANNOUNCERS: readonly string[] = [
  * beyond `emit`. Each name is a reviewable entry.
  */
 const ANNOUNCER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
-  [join("portal", "signoff-announce.ts")]: ["@/db:withTenant", "@/notify/emit:emit"],
+  [join("portal", "signoff-announce.ts")]: [
+    "@/db:withTenant",
+    "@/notify/emit:emit",
+    // The receivers' read — the nearest people who can open it, never nobody (C117).
+    "@/notify/who-hears:whoHears",
+  ],
   [join("modules", "work", "comment-announce.ts")]: [
     "@/db:withTenant",
     "@/notify/emit:emit",
-    // The receivers' read (the project's people, active only).
-    "./notify:requestReceivers",
+    // The receivers' read (C117).
+    "@/notify/who-hears:whoHears",
     // The ONE writer beyond `emit`: the task's history row naming the contact.
     "./activity:writeContactActivity",
   ],

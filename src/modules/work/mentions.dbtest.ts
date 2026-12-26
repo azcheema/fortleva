@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { assertInScope, type MemberActor } from "@/authz/authorize";
+import { assertInScope, membersWhoCan, type MemberActor, type ScopeRef } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { withTenant } from "@/db";
 import { hasAccess } from "@/entitlements/resolver";
@@ -169,30 +169,36 @@ const code = async (p: Promise<unknown>): Promise<string> => {
 };
 
 describe("who may be mentioned", () => {
-  it("the batched rule equals hasAccess(work_item:view) + assertInScope asked as each member", async () => {
-    const everyone = [
-      f.seats.owner.memberId,
-      f.seats.admin.memberId,
-      f.seats.manager.memberId,
-      f.seats.employee.memberId,
-      ...Object.values(extra),
-    ];
-    const SYSTEM = { type: "system" } as const;
-    const canonical = new Set<string>();
-    for (const memberId of everyone) {
+  const SYSTEM = { type: "system" } as const;
+  const everyone = () => [
+    f.seats.owner.memberId,
+    f.seats.admin.memberId,
+    f.seats.manager.memberId,
+    f.seats.employee.memberId,
+    ...Object.values(extra),
+  ];
+  /** The canonical answer, one member at a time: all four gates, then the reach. */
+  const oneByOne = async (code: "work_item:view" | "client:view", ref: ScopeRef): Promise<Set<string>> => {
+    const out = new Set<string>();
+    for (const memberId of everyone()) {
       const actor: MemberActor = { memberId };
       const ok = await withTenant(f.tenantId, SYSTEM, async (tx) => {
-        if (!(await hasAccess(tx, f.tenantId, actor, "work_item:view"))) return false;
+        if (!(await hasAccess(tx, f.tenantId, actor, code))) return false;
         try {
-          await assertInScope(tx, actor, { projectId });
+          await assertInScope(tx, actor, ref);
           return true;
         } catch (e) {
           if (e instanceof AuthzError) return false;
           throw e;
         }
       });
-      if (ok) canonical.add(memberId);
+      if (ok) out.add(memberId);
     }
+    return out;
+  };
+
+  it("the batched rule equals hasAccess(work_item:view) + assertInScope asked as each member", async () => {
+    const canonical = await oneByOne("work_item:view", { projectId });
     const batched = await withTenant(f.tenantId, SYSTEM, (tx) => mentionableMembers(tx, f.tenantId, { projectId, clientId }));
     expect(new Set(batched.map((m) => m.id))).toEqual(canonical);
     // …and the canonical answer is the one the design names, so the two
@@ -209,6 +215,17 @@ describe("who may be mentioned", () => {
     );
     // Names ride along, for the composer's list.
     expect(batched.find((m) => m.id === extra.viaProject)?.name).toBe("Teammate project");
+  });
+
+  it("…and of the client itself, with no project: never somebody who is only on one of its projects (slice 142)", async () => {
+    const canonical = await oneByOne("client:view", { clientId });
+    const batched = await withTenant(f.tenantId, SYSTEM, (tx) =>
+      membersWhoCan(tx, f.tenantId, everyone(), ["client:view"], { clientId, projectId: null }),
+    );
+    expect(batched).toEqual(canonical);
+    // Both halves are really there to be told apart.
+    expect(canonical.has(extra.viaClient!)).toBe(true);
+    expect(canonical.has(extra.viaProject!)).toBe(false);
   });
 
   it("the composer's list leaves the author out", async () => {
@@ -251,6 +268,36 @@ describe("mentioning someone in a note", () => {
     expect(mails.map((m) => m.receiverId)).not.toContain(extra.viaProject);
     // No audit for one's own comment — routine, its history row is the record.
     expect(await f.platform.auditEvent.count({ where: { tenantId: f.tenantId, targetId: c.id } })).toBe(0);
+  });
+
+  it("one its reader has SNOOZED does not swallow the next: that gets a row and a mail of its own (slice 142)", async () => {
+    const { id } = await createItem(ownerCtx(), { projectId, title: "Snoozed" });
+    const ping = () =>
+      createComment(ownerCtx(), id, { doc: doc(mention(extra.viaClient), text(" the site is down")), visibility: "INTERNAL" });
+    const rows = () =>
+      f.platform.notification.findMany({
+        where: { tenantId: f.tenantId, kind: "comment.mentioned", entityId: id },
+        select: { id: true, readAt: true, snoozedTill: true },
+        orderBy: { id: "asc" },
+      });
+    await ping();
+    await ping();
+    // While the first stands unread in their inbox, the second is part of it.
+    const [first, ...none] = await rows();
+    expect(none).toEqual([]);
+    const till = new Date(Date.now() + 3 * 24 * 60 * 60_000);
+    await f.platform.notification.update({ where: { id: first!.id }, data: { snoozedTill: till }, select: { id: true } });
+    await ping();
+    await ping();
+    const [parked, news, ...rest] = await rows();
+    expect(rest).toEqual([]);
+    expect(parked).toEqual({ id: first!.id, readAt: null, snoozedTill: till });
+    expect(news).toMatchObject({ readAt: null, snoozedTill: null });
+    const mailed = await f.platform.emailOutbox.findMany({
+      where: { tenantId: f.tenantId, kind: "comment.mentioned", notificationIds: { hasSome: [parked!.id, news!.id] } },
+      select: { receiverId: true },
+    });
+    expect(mailed).toEqual([{ receiverId: extra.viaClient }, { receiverId: extra.viaClient }]);
   });
 
   it("the mentioned assignee gets the mention, not the coalesced comment notice as well", async () => {

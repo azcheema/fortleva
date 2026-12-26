@@ -58,7 +58,10 @@ export type DomainErrorCode =
   // agency's plan, settings or other clients (src/portal/render.ts draws
   // that line; `src/portal/action.ts` applies it to writes).
   | "REQUEST_RATE_LIMITED"
-  // ...and the OTHER refusal that path can raise: a submission whose
+  // ...and the most a DAY allows (slice 142), which waiting a few minutes does
+  // not help: its own code, so its own sentence. Disclosed likewise.
+  | "REQUEST_DAY_LIMITED"
+  // ...and the refusal of that path that is NOT theirs to know: a submission whose
   // advisory-lock waits were spent (55P03) or which lost a deadlock,
   // every attempt. Deliberately NOT on `src/portal/action.ts`'s
   // disclosure list — "your agency is running something big on this
@@ -412,6 +415,8 @@ export type DomainErrorCode =
   | "FORTNOX_UNSURE_FIRST" // an entry of this file may already be in Fortnox: decide it before the file is handed over
   | "FORTNOX_OLDER_FIRST" // an older file's entries were not sent either: hand that one over first
   | "FORTNOX_UNSENT_CHANGED" // the entries not sent changed since the page was read — look again
+  // The inbox (src/notify/inbox.ts).
+  | "NOTIFICATION_SAME_UNREAD" // slice 142: another notification about the same thing is unread already
   | "CONTRACT_SIGNER_INVALID"; // the picked signer is not a main contact of this client in the portal (the database holds "of this client"; sending re-checks the rest — 112b)
 
 export class DomainError extends Error {

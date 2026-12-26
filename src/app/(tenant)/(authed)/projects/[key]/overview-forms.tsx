@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { withCurrentOption } from "@/lib/inline-edit";
 import { isoDate } from "@/lib/server-actions";
 import { ROUNDING_MODES, ROUNDING_STEPS, type RoundingMode, type RoundingRule, type RoundingStep } from "@/modules/invoicing/hours-lines";
 import { UPDATE_WEEKDAYS } from "@/modules/work/update-schedule";
@@ -95,7 +96,10 @@ export function ProjectDetailsForm({
 
   const date = (value: Date | null) =>
     value ? format.dateTime(value, { dateStyle: "medium" }) : "";
-  const lead = members.find((m) => m.memberId === project.leadMemberId);
+  // From the project, not from the list of people to pick: whoever leads it may
+  // have left since, and is still its lead until somebody picks another.
+  const lead =
+    project.leadMemberId && project.leadName ? { memberId: project.leadMemberId, name: project.leadName } : undefined;
   // "Workspace default (Weekly check-in)", or "(Fortleva standard)" with none set.
   const layoutDefaultLabel = t("updateLayoutDefault", {
     name: project.updateLayouts.defaultName ?? t("updateLayoutStandard"),
@@ -140,8 +144,9 @@ export function ProjectDetailsForm({
       ),
     },
     {
+      // Always a line, "No lead" too: it is who hears the client first (C117).
       key: "lead",
-      filled: Boolean(project.leadMemberId),
+      filled: true,
       node: (
         <Prop label={t("lead")}>
           <InlineEdit
@@ -150,10 +155,11 @@ export function ProjectDetailsForm({
             value={project.leadMemberId ?? ""}
             label={t("lead")}
             placeholder={t("leadNone")}
-            options={[
-              { value: "", label: t("leadNone") },
-              ...members.map((m) => ({ value: m.memberId, label: m.name })),
-            ]}
+            options={withCurrentOption(
+              [{ value: "", label: t("leadNone") }, ...members.map((m) => ({ value: m.memberId, label: m.name }))],
+              project.leadMemberId ?? "",
+              project.leadName,
+            )}
             display={
               lead ? (
                 <span className="flex min-w-0 items-center gap-2">

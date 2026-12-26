@@ -1,12 +1,12 @@
 import { record } from "@/audit/record";
 import { assertInScope, isAuthorized } from "@/authz/authorize";
 import { withTenant, type TenantDb } from "@/db";
-import { requireAccess } from "@/entitlements/resolver";
+import { moduleOpenUnderSystem, requireAccess } from "@/entitlements/resolver";
 import { amountText } from "@/lib/amount";
 import { dateColumn, isoDateOf, localDateString, monthStartOf } from "@/lib/duration";
 import { fail } from "@/lib/domain-error";
 import { emit } from "@/notify/emit";
-import type { NotificationReason } from "@/notify/reasons";
+import { whoHears } from "@/notify/who-hears";
 import { readPreferences } from "@/preferences/service";
 
 import { guarded, idsOnly, principalOf, type TimeCtx } from "./ctx";
@@ -412,16 +412,28 @@ export async function archiveBudget(ctx: TimeCtx, id: string): Promise<void> {
 }
 
 /**
+ * What it takes to READ the budget an alert is about: the project's Time tab
+ * draws one of either kind for whoever holds these — in money, with the amount
+ * used left blank for somebody who may not see the rates. (The row's link asks
+ * the Money tab's codes: C34.)
+ */
+const ALERT_CODES = ["project:view", "budget:view", "time:view_team"] as const;
+
+/**
  * The hourly job body (also lazily callable): for every ACTIVE budget of
  * the tenant, insert a BudgetAlert per crossed threshold — the unique
- * dedupes — and notify the budget's list (or the project lead) through
- * notify.emit (COALESCED kind; ids only). Runs under the SYSTEM principal.
+ * dedupes — and notify the budget's list, else the project's lead, else the
+ * nearest people who can open it (C117), through notify.emit (COALESCED
+ * kind; ids only). Runs under the SYSTEM principal. While the workspace's Time
+ * module is closed nothing is checked, so nothing is spent: a threshold the
+ * running period is still past when it opens again is said then.
  */
 export async function checkBudgetAlerts(
   tenantId: string,
   now: Date = new Date(),
 ): Promise<{ checked: number; alerts: number }> {
   return withTenant(tenantId, { type: "system" }, async (tx) => {
+    if (!(await moduleOpenUnderSystem(tx, tenantId, "time"))) return { checked: 0, alerts: 0 };
     const prefs = await readPreferences(tx, tenantId);
     const today = localDateString(now, prefs.timezone);
     const budgets = await tx.projectBudget.findMany({ where: { tenantId, status: "ACTIVE" }, select });
@@ -436,18 +448,26 @@ export async function checkBudgetAlerts(
         });
         if (count === 0) continue; // already sent for this period + threshold
         alerts += 1;
-        // Each with WHY (slice 104, C72 (d)): the budget's own alert list, else
-        // the project's lead — the two never mix.
-        let receivers = new Map<string, NotificationReason>(b.notifyMemberIds.map((id) => [id, "BUDGET_WATCHER"]));
-        if (receivers.size === 0) {
-          const project = await tx.project.findFirst({ where: { id: b.projectId }, select: { leadMemberId: true } });
-          receivers = new Map(project?.leadMemberId ? [[project.leadMemberId, "PROJECT_LEAD"]] : []);
-        }
-        const project = await tx.project.findFirst({ where: { id: b.projectId }, select: { clientId: true } });
+        const project = await tx.project.findFirstOrThrow({
+          where: { tenantId, id: b.projectId },
+          select: { clientId: true, leadMemberId: true },
+        });
+        // An alert is sent once, so it goes to somebody who can read it: the
+        // list is whoever made the budget, and they may have left since.
+        const receivers = await whoHears(
+          tx,
+          tenantId,
+          { clientId: project.clientId, projectId: b.projectId },
+          ALERT_CODES,
+          [
+            ["BUDGET_WATCHER", b.notifyMemberIds],
+            ["PROJECT_LEAD", [project.leadMemberId]],
+          ],
+        );
         await emit(tx, tenantId, {
           kind: "budget.threshold_reached",
           entity: { type: BUDGET_ALERT_ENTITY, id: b.id },
-          clientId: project?.clientId,
+          clientId: project.clientId,
           projectId: b.projectId,
           receivers,
           params: { projectId: b.projectId, budgetId: b.id, threshold: String(threshold), periodKey: burn.periodKey },

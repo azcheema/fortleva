@@ -6,14 +6,14 @@ import { switchActiveTenant } from "@/auth/active-tenant";
 import { requireMemberSession } from "@/auth/session";
 import { isUuid } from "@/db/context";
 import { requireTenantContext } from "@/members/tenant-context";
-import { markRead, notificationTarget } from "@/notify/inbox";
+import { markOpened, notificationTarget } from "@/notify/inbox";
 
 /**
  * A tap on a phone or browser notification (Phase 5 slice 106; C74 (a)):
  * find the notification among the signed-in person's OWN rows — in the
  * workspace they are in first, then in the others they are an active member
  * of (a push carries no workspace; the design review's L1) — mark it read
- * there, as pressing Enter on its inbox row does, and answer where to go: the
+ * there, as opening it from its inbox row does, and answer where to go: the
  * inbox's own link for it (scope-filtered by `notificationTarget`), else the
  * inbox.
  *
@@ -45,7 +45,7 @@ export async function openNotificationAction(id: unknown): Promise<{ href: strin
       revalidatePath("/", "layout");
       switched = true;
     }
-    await markRead(where, [id]);
+    await markOpened(where, [id]);
     revalidatePath("/inbox");
     return { href: target.href ?? "/inbox", switched };
   }

@@ -1,4 +1,4 @@
-import { effectivePermissionsOf } from "@/authz/authorize";
+import { membersWhoCan } from "@/authz/authorize";
 import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
@@ -27,27 +27,23 @@ import { principalOf, type WorkCtx } from "./states";
  * · Being mentioned is a NOTIFICATION, `comment.mentioned` (reason
  *   MENTIONED): instant, mailed at the "Only mentions" level and louder,
  *   pushed as the member's phone allows. ONE unread notice per person and
- *   task: a second mention on the same task before the first is read adds
- *   nothing (the coalescing every work notice has — `notifyItemMembers`'
+ *   task: a second mention on the same task before the first is read, or
+ *   snoozed, adds nothing (the coalescing every work notice has — `notifyItemMembers`'
  *   per-task dedupe key).
  * · A mention is part of writing a comment — ROUTINE: the comment's own
  *   history row, no audit event (AGENTS.md's carve-out for one's own
  *   comment). The notification rows record who was told.
  */
 
-/** The code that opens a task, and the one that reaches every project. */
+/** The code that opens a task. */
 const READ_CODE = "work_item:view";
-const ALL_CODE = "client:view_all";
 
 export type Mentionable = { readonly id: string; readonly name: string };
 
 /**
  * THE rule of who may be mentioned on one task — the composer's list and
- * the writer's check. In four statements whatever the team's size: the
- * ACTIVE members (or just `only`), their two codes from ONE permission
- * read (`effectivePermissionsOf` — gate 4 as `requireAccess` reads it), and
- * the project's and the client's assignment rows for those without
- * `client:view_all`.
+ * the writer's check: the ACTIVE members (or just `only`) who can open it,
+ * asked of all of them at once (`membersWhoCan`, whatever the team's size).
  *
  * The MODULE gates are not asked per person: the platform's switch, the
  * plan and the workspace's own are workspace-wide, and every caller has
@@ -70,28 +66,14 @@ export async function mentionableMembers(
     orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
   });
   if (members.length === 0) return [];
-  const held = await effectivePermissionsOf(
+  const can = await membersWhoCan(
     tx,
+    tenantId,
     members.map((m) => m.id),
-    [READ_CODE, ALL_CODE],
+    [READ_CODE],
+    item,
   );
-  const readers = members.filter((m) => held.get(m.id)?.has(READ_CODE));
-  const narrow = readers.filter((m) => !held.get(m.id)!.has(ALL_CODE)).map((m) => m.id);
-  const reach = new Set<string>();
-  if (narrow.length > 0) {
-    const byProject = await tx.memberProject.findMany({
-      where: { tenantId, projectId: item.projectId, memberId: { in: narrow } },
-      select: { memberId: true },
-    });
-    const byClient = await tx.memberClient.findMany({
-      where: { tenantId, clientId: item.clientId, memberId: { in: narrow } },
-      select: { memberId: true },
-    });
-    for (const row of [...byProject, ...byClient]) reach.add(row.memberId);
-  }
-  return readers
-    .filter((m) => held.get(m.id)!.has(ALL_CODE) || reach.has(m.id))
-    .map((m) => ({ id: m.id, name: m.user.name }));
+  return members.filter((m) => can.has(m.id)).map((m) => ({ id: m.id, name: m.user.name }));
 }
 
 /**

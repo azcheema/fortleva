@@ -5,6 +5,7 @@ import { AuthzError } from "@/authz/errors";
 import { record } from "@/audit/record";
 import { withTenant } from "@/db";
 import { DomainError } from "@/lib/domain-error";
+import { ranksBetween } from "@/lib/rank";
 import { setupTenant } from "@/members/dbtest-fixture";
 import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 
@@ -13,7 +14,7 @@ import { getItemDetail } from "./items";
 import { listPortalTasks } from "./portal";
 import { createPortalRequest } from "./portal-writes";
 import { REQUEST_BODY_MAX, REQUEST_TITLE_MAX } from "./request-limits";
-import { REQUEST_WINDOW_LIMIT, createRequest } from "./requests";
+import { REQUEST_DAY_LIMIT, REQUEST_WINDOW_LIMIT, createRequest } from "./requests";
 
 /**
  * THE BROKERED WRITE, against the real schema, the real `app_runtime`
@@ -331,6 +332,19 @@ describe("the portal request intake", () => {
     expect(JSON.stringify(outbox.map((o) => o.params))).not.toContain(`Notified ${run}`);
   });
 
+  it("a project nobody at the agency has been put on: the owner hears, in the inbox and by mail (C117)", async () => {
+    // Every new project is one of these. Until slice 142 the request stood in
+    // the triage lane and nobody was told that it did.
+    const created = await createPortalRequest(principal({ contactId: betaContactId, clientId: beta }), {
+      projectId: pBeta,
+      title: `Anybody there ${run}`,
+      body: null,
+    });
+    const rows = await f.platform.notification.findMany({ where: { tenantId: f.tenantId, entityId: created.id } });
+    expect(rows.map((r) => [r.receiverId, r.reason])).toEqual([[f.seats.owner.memberId, "OWNER"]]);
+    expect(await f.platform.emailOutbox.count({ where: { tenantId: f.tenantId, status: "QUEUED" } })).toBe(1);
+  });
+
   it("is legible on the member side, attributed to the client by NAME", async () => {
     // THE ATTRIBUTION HAS TO SURVIVE THE READ, not merely the write. The
     // history row stores `actorContactId`, and `readItemActivity`
@@ -588,6 +602,29 @@ describe("the rate budget", () => {
     expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
   });
 
+  it("and a day's worth, however spread out: the quarter hour is empty, and it is refused in its own words", async () => {
+    // One the real way, and the rest copies of its row, sent over the last day.
+    const { id } = await createPortalRequest(principal(), { projectId: pOn, title: `Earlier ${run}`, body: null });
+    const row = await f.platform.workItem.findUniqueOrThrow({ where: { id }, omit: { description: true } });
+    const ago = (hours: number) => new Date(Date.now() - hours * 60 * 60_000);
+    const keys = ranksBetween(row.rank, null, REQUEST_DAY_LIMIT - 1);
+    const copies = keys.map((rank, i) => ({ ...row, id: randomUUID(), number: 500_000 + i, rank, createdAt: ago(1 + (i % 20)) }));
+    await f.platform.workItem.createMany({ data: copies.map((c) => ({ ...c, rootId: c.id })) });
+    await f.platform.workItem.update({ where: { id }, data: { createdAt: ago(23) }, select: { id: true } });
+    const another = () => createPortalRequest(principal(), { projectId: pOn, title: `One too many ${run}`, body: null });
+    await expect(another()).rejects.toMatchObject({ code: "REQUEST_DAY_LIMITED" });
+    expect(await requestsOf(pOn)).toHaveLength(REQUEST_DAY_LIMIT);
+    // The oldest falls out of the day, and there is room for one again.
+    await f.platform.workItem.update({ where: { id }, data: { createdAt: ago(25) }, select: { id: true } });
+    await another();
+    await expect(another()).rejects.toMatchObject({ code: "REQUEST_DAY_LIMITED" });
+    // The quarter hour spent as well: still the day's words, for "wait a few
+    // minutes" would send them back to the same refusal.
+    const recent = copies.slice(0, REQUEST_WINDOW_LIMIT).map((c) => c.id);
+    await f.platform.workItem.updateMany({ where: { id: { in: recent } }, data: { createdAt: new Date() } });
+    await expect(another()).rejects.toMatchObject({ code: "REQUEST_DAY_LIMITED" });
+  });
+
   it("is per CONTACT, not per tenant or per project", async () => {
     for (let i = 0; i < REQUEST_WINDOW_LIMIT; i++) {
       await createPortalRequest(principal(), { projectId: pOn, title: `Mine ${i} ${run}`, body: null });
@@ -766,9 +803,10 @@ describe("the reason the write has to be brokered at all", () => {
 describe("the DomainError a contact may actually be told", () => {
   it("is the rate limit and the input check, and nothing the agency owns", async () => {
     // A companion to `src/portal/action.test.ts`, which pins the
-    // disclosure list itself. What is measured HERE is that the two
-    // codes that list admits are the two codes this path can raise — so
-    // the list cannot quietly stop covering the refusals a client meets.
+    // disclosure list itself. What is measured HERE is what this path
+    // raises about the READER (the day's limit is measured above): every one
+    // of them is on that list, so it cannot quietly stop covering what a
+    // client meets. (`REQUEST_BUSY`, about the agency, is kept off it.)
     const raised = new Set<string>();
     const capture = async (fn: () => Promise<unknown>) => {
       try {

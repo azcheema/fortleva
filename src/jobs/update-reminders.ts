@@ -4,9 +4,9 @@ import { DIGEST_SENDING_TENANT_STATUSES } from "@/notify/digest";
 
 /**
  * The progress-update reminders (Phase 5 slice 102; founder decision C70):
- * a project's lead — or its people who can publish — is told on the day its
- * update is due and on the next two working days, and again each later due
- * day while it stays missing. The per-tenant body — who hears, when, the
+ * a project's lead — or the nearest people who can publish it (C117) — is told
+ * on the day its update is due and on the next two working days, and again each
+ * later due day while it stays missing. The per-tenant body — who hears, when, the
  * dedupe — is the work module's (`sendUpdateReminders`); this file only finds
  * the tenants worth opening.
  *
@@ -30,7 +30,7 @@ const DAY_MS = 86_400_000;
 
 export async function runUpdateReminders(
   now: Date = new Date(),
-): Promise<{ tenants: number; sent: number; unheard: number; failed: number }> {
+): Promise<{ tenants: number; sent: number; failed: number }> {
   const tenantIds = await withPlatform(
     { type: "system", job: "update-reminders" },
     "list tenants with an active project on an update schedule, or update-reminder rows to sweep",
@@ -56,12 +56,10 @@ export async function runUpdateReminders(
     },
   );
 
-  const out = { tenants: tenantIds.length, sent: 0, unheard: 0, failed: 0 };
+  const out = { tenants: tenantIds.length, sent: 0, failed: 0 };
   for (const tenantId of tenantIds) {
     try {
-      const r = await sendUpdateReminders(tenantId, now);
-      out.sent += r.sent;
-      out.unheard += r.unheard;
+      out.sent += (await sendUpdateReminders(tenantId, now)).sent;
     } catch (e) {
       out.failed += 1;
       const code = typeof e === "object" && e !== null && "code" in e ? ` (${String((e as { code: unknown }).code)})` : "";

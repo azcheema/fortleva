@@ -591,8 +591,8 @@ export async function drainOutbox(
             out.skipped += 1;
             continue;
           }
-          const counts = await tx.notification.groupBy({
-            by: ["kind"],
+          const things = await tx.notification.groupBy({
+            by: ["kind", "dedupeKey"],
             where: {
               // The row's own receiver, a second belt: the ids came from the
               // job, but a summary must never count anyone else's inbox.
@@ -606,12 +606,16 @@ export async function drainOutbox(
             },
             _count: { _all: true },
           });
-          if (counts.length === 0) {
+          if (things.length === 0) {
             await tx.emailOutbox.update({ where: { id: row.id }, data: { status: "SKIPPED", lockedAt: null } });
             out.skipped += 1;
             continue;
           }
-          params = { counts: Object.fromEntries(counts.map((c) => [c.kind, c._count._all])) };
+          // THINGS, not rows (`SUMMARY_LINES`): what came after a row was snoozed
+          // has a row of its own, and both are about the one task.
+          const counts: Record<string, number> = {};
+          for (const g of things) counts[g.kind] = (counts[g.kind] ?? 0) + (g.dedupeKey === null ? g._count._all : 1);
+          params = { counts };
         }
         try {
           const msg = renderEmail(kind, row.locale, params);

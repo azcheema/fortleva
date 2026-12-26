@@ -3,13 +3,13 @@ import { deny } from "@/authz/errors";
 import { withTenant } from "@/db";
 import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
 import { emit } from "@/notify/emit";
+import { whoHears } from "@/notify/who-hears";
 import { allow } from "@/ratelimit";
 import { retryOnContention } from "@/lib/retry";
 import { authorizePortal, withPortalRead, type PortalPrincipal } from "@/portal";
 import { enterPortalGateShared } from "@/projects/portal-gate";
 
 import { writeContactActivity } from "./activity";
-import { requestReceivers } from "./notify";
 import { lockItemRow } from "./rank-lock";
 import { REQUEST_BODY_MAX, REQUEST_TITLE_MAX } from "./request-limits";
 import { assertRequestBudget, createRequest } from "./requests";
@@ -224,7 +224,7 @@ export async function createPortalRequest(
           },
         });
 
-        const receivers = await requestReceivers(tx, principal.tenantId, created.projectId);
+        const receivers = await whoHears(tx, principal.tenantId, created, ["project:view", "work_item:view"]);
         await emit(tx, principal.tenantId, {
           kind: "work_item.request_received",
           entity: { type: "WorkItem", id: created.id },
@@ -455,11 +455,11 @@ export async function setPortalTaskDone(
         // notification somebody may not have read yet is noise about a
         // thing that did not happen. `dedupeKey` collapses repeats while
         // an unread row survives, so tick → untick → tick does not mail
-        // twice — and DOES mail again once the first was read, which is
-        // right: the second claim is news to whoever had already
+        // twice — and DOES mail again once the first was read or snoozed,
+        // which is right: the second claim is news to whoever had already
         // filed the first.
         if (done) {
-          const receivers = await requestReceivers(tx, principal.tenantId, item.projectId);
+          const receivers = await whoHears(tx, principal.tenantId, item, ["project:view", "work_item:view"]);
           await emit(tx, principal.tenantId, {
             kind: "work_item.completed_by_contact",
             entity: { type: "WorkItem", id: item.id },
