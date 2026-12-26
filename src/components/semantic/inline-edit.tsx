@@ -15,7 +15,7 @@ import {
   visibilityLabelKey,
   type VisibilityValue,
 } from "@/components/visibility-badge";
-import { restBoxClass } from "@/lib/control-classes";
+import { REST_TRIGGER, restBoxClass } from "@/lib/control-classes";
 import { isHalfDate } from "@/lib/half-date";
 import {
   inlineEditInitial,
@@ -401,7 +401,8 @@ function InlineEditControl({
             dispatch({ type: "activate" });
           }}
           className={cn(
-            "group/inline-edit border-transparent bg-transparent text-left text-foreground transition-[background-color,border-color] duration-(--dur-instant) ease-out hover:border-input hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            "group/inline-edit",
+            REST_TRIGGER,
             refused && "border-destructive hover:border-destructive",
             box,
           )}

@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
-import type { PortalContractStatus } from "@/modules/contracts/portal";
+import type { PortalContractRow, PortalContractStatus } from "@/modules/contracts/portal";
 
 const VARIANT: Record<PortalContractStatus, "brand" | "danger" | "success" | "neutral"> = {
   SENT: "brand",
@@ -11,11 +11,15 @@ const VARIANT: Record<PortalContractStatus, "brand" | "danger" | "success" | "ne
 };
 
 /** Where a client's contract stands, in words (slice 112b2) — the list's and the contract page's one badge. */
-export function ContractStateBadge({ status, waitingForYou }: { status: PortalContractStatus; waitingForYou: boolean }) {
+export function ContractStateBadge({
+  contract: { status, waitingForYou, mustBeSentAgain },
+}: {
+  contract: Pick<PortalContractRow, "status" | "waitingForYou" | "mustBeSentAgain">;
+}) {
   const t = useTranslations("portal.contracts.state");
   return (
-    <Badge variant={VARIANT[status]} data-testid="portal-contract-state" data-status={status}>
-      {status === "SENT" && waitingForYou ? t("SENT_YOU") : t(status)}
+    <Badge variant={mustBeSentAgain ? "caution" : VARIANT[status]} data-testid="portal-contract-state" data-status={status}>
+      {t(mustBeSentAgain ? "SEND_AGAIN" : waitingForYou ? "SENT_YOU" : status)}
     </Badge>
   );
 }

@@ -5,6 +5,7 @@ import { withTenant, type TenantDb } from "@/db";
 import { hasAccess, requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
 import { INVOICE_DETAILS_CHANGED_MAIL } from "@/notify/invoice-details-mail-key";
+import { noticeToOwners } from "@/notify/owner-notice";
 
 import {
   FOOTER_NOTE_MAX,
@@ -339,7 +340,7 @@ export async function updateCompanyDetails(
       targetId: ctx.tenantId,
       metadata: { fields: changed },
     });
-    await noticeToOwners(tx, ctx.tenantId, now);
+    await noticeToOwners(tx, ctx.tenantId, detailsChanged(now));
     return changed;
   });
 }
@@ -403,68 +404,20 @@ export async function updatePaymentDetails(
         ...(changed.includes("footerNote") ? { footerNote: data.invoiceFooterNote ?? null } : {}),
       },
     });
-    await noticeToOwners(tx, ctx.tenantId, now);
+    await noticeToOwners(tx, ctx.tenantId, detailsChanged(now));
     return changed;
   });
 }
 
 /**
- * C75 (h)–(j): every ACTIVE owner is mailed that what the invoices say changed
- * — the reply address's notice (`src/notify/reply-address.ts`), whatever their
- * email level, never to a suppressed address (the reply address's precedent:
- * the change still goes; recorded as the security review's nit). The mail
- * names nothing and carries no `Reply-To` (`MAIL_WITHOUT_REPLY_TO`): a
- * security notice to the workspace's own people.
- *
- * Slice 109 (C79 (g)) sends its own notice the same way — an invoice issued
- * with a Pay now link (`INVOICE_PAY_LINK_ISSUED_MAIL`, the invoice's id in
- * `params` for its link, keyed per invoice).
+ * C75 (h)–(j): the owners are mailed that what the invoices say changed
+ * (`owner-notice.ts`). A suppressed address is passed over and the change still
+ * goes (the reply address's precedent; recorded as the security review's nit).
  */
-export async function noticeToOwners(
-  tx: TenantDb,
-  tenantId: string,
-  now: Date,
-  mail: { readonly kind: string; readonly key: string; readonly params?: Record<string, string> } = {
-    kind: INVOICE_DETAILS_CHANGED_MAIL,
-    key: `invoice_details_changed:${now.toISOString()}`,
-  },
-): Promise<void> {
-  const owners = await tx.member.findMany({
-    where: {
-      tenantId,
-      status: "ACTIVE",
-      memberRoles: { some: { role: { isSystem: true, templateKey: "owner" } } },
-    },
-    select: { id: true, user: { select: { email: true, locale: true } } },
-    orderBy: { id: "asc" },
-  });
-  const receivers = owners.flatMap((o) =>
-    o.user.email ? [{ id: o.id, email: o.user.email.toLowerCase(), locale: o.user.locale === "sv" ? "sv" : "en" }] : [],
-  );
-  if (receivers.length === 0) return;
-  const suppressed = new Set(
-    (
-      await tx.emailSuppression.findMany({
-        where: { email: { in: receivers.map((r) => r.email) } },
-        select: { email: true },
-      })
-    ).map((s) => s.email),
-  );
-  const data = receivers
-    .filter((r) => !suppressed.has(r.email))
-    .map((r) => ({
-      tenantId,
-      idempotencyKey: `${mail.key}:MEMBER:${r.id}`,
-      receiverType: "MEMBER" as const,
-      receiverId: r.id,
-      toEmail: r.email,
-      kind: mail.kind,
-      locale: r.locale,
-      ...(mail.params ? { params: mail.params } : {}),
-      notificationIds: [],
-    }));
-  if (data.length > 0) await tx.emailOutbox.createMany({ data, skipDuplicates: true });
-}
+const detailsChanged = (now: Date) => ({
+  kind: INVOICE_DETAILS_CHANGED_MAIL,
+  key: `invoice_details_changed:${now.toISOString()}`,
+});
 
 /** `settings:edit` — the default payment terms. Returns whether it changed. */
 export async function updateDefaultPaymentTerms(ctx: InvoicingCtx, raw: unknown): Promise<boolean> {

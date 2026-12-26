@@ -8,6 +8,7 @@ import { SIGNOFF_LOCK_WAIT_MS } from "@/portal/signoff";
 import { allow } from "@/ratelimit";
 
 import { guarded } from "./db-errors";
+import { sentToFormerAddress } from "./signer-address";
 import type { ContractDecisionInput } from "./sign-input";
 import { announceContractDecision } from "./sign-announce";
 
@@ -81,6 +82,12 @@ export async function decidePortalContract(
         // draft and sent, so a ref that resolves has proved the contact may read
         // this exact contract.
         await authorizePortal(tx, principal, "portal.contract.sign", { kind: "contract", contractId });
+
+        // The page offers neither answer then; a press from before gets the
+        // plane's one refusal.
+        if ((await sentToFormerAddress(tx, principal.tenantId, [contractId])).has(contractId)) {
+          return deny("NOT_FOUND", "the contract names an address its signer no longer has");
+        }
 
         const own = {
           tenantId: principal.tenantId,

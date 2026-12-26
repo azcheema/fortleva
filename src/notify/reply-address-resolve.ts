@@ -6,6 +6,7 @@ import { INVOICE_DETAILS_CHANGED_MAIL } from "./invoice-details-mail-key";
 import { INVOICE_PAY_LINK_ISSUED_MAIL } from "./invoice-pay-link-mail-key";
 import { INTEGRATION_MAIL_KEYS } from "./integration-mail-keys";
 import { DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
+import { MEMBER_MAIL_KEYS } from "./member-mail-keys";
 import { REPLY_ADDRESS_CHANGED_MAIL } from "./reply-address-mail-key";
 import { SEALED_MEMBER_MAIL } from "./sealed-mail-keys";
 import { VAULT_EXPORTED_MAIL } from "./vault-export-mail-key";
@@ -45,6 +46,7 @@ export const MAIL_WITHOUT_REPLY_TO: ReadonlySet<string> = new Set([
   INVOICE_DETAILS_CHANGED_MAIL,
   INVOICE_PAY_LINK_ISSUED_MAIL,
   ...INTEGRATION_MAIL_KEYS,
+  ...MEMBER_MAIL_KEYS,
   VAULT_EXPORTED_MAIL,
   DOOR_ALARM_MEMBER_MAIL,
   ...Object.values(SEALED_MEMBER_MAIL),

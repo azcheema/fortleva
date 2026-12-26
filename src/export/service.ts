@@ -7,6 +7,7 @@ import { resolvePermissions, type MemberActor } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
+import { fail } from "@/lib/domain-error";
 import { newId } from "@/lib/ids";
 import { getStorage } from "@/storage";
 import { softDeleteDocumentsInTx } from "@/documents/service";
@@ -39,7 +40,7 @@ import {
  *
  * Deliberately not quota-gated: an export must never be refused for
  * lack of headroom (the bytes still count in storageUsedBytes so the
- * meter stays honest).
+ * meter stays honest). Two in 24 hours is the one limit (slice 144).
  */
 
 export type ExportCtx = {
@@ -58,6 +59,22 @@ export type ExportSummary = {
 };
 
 const memberPrincipal = (ctx: ExportCtx) => ({ type: "member", id: ctx.actor.memberId }) as const;
+
+/** SECURITY.md §4: each one is everything the workspace has, and a heavy piece of work. */
+export const EXPORTS_PER_DAY = 2;
+
+/**
+ * COUNTED IN THE AUDIT LOG, where nobody can take a row back: an export may be
+ * deleted, and that must not make room for the next. One that failed was never
+ * made, so it is not counted — nobody is kept from their own data by an outage.
+ */
+async function assertExportBudget(tx: TenantDb, tenantId: string): Promise<void> {
+  const rows = await tx.$queryRaw<{ since: Date }[]>`SELECT now() - interval '24 hours' AS since`;
+  const made = await tx.auditEvent.count({
+    where: { tenantId, action: "export.generated", createdAt: { gte: rows[0]!.since } },
+  });
+  if (made >= EXPORTS_PER_DAY) fail("EXPORT_LIMITED");
+}
 
 const sha256Hex = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
@@ -93,6 +110,7 @@ async function dumpTenant(
     memberPrincipal(ctx),
     async (tx) => {
       await requireAccess(tx, ctx.tenantId, ctx.actor, "tenant:export");
+      await assertExportBudget(tx, ctx.tenantId);
       const requestedAt = new Date();
       await record(tx, {
         action: "export.requested",
@@ -211,6 +229,13 @@ export async function generateTenantExport(ctx: ExportCtx): Promise<ExportSummar
   try {
     await withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
       await requireAccess(tx, ctx.tenantId, ctx.actor, "tenant:export");
+      // The workspace's row FIRST: two made at once meet on it, and the one
+      // that comes second counts the one that came first.
+      await tx.tenant.update({
+        where: { id: ctx.tenantId },
+        data: { storageUsedBytes: { increment: BigInt(zip.byteLength) } },
+      });
+      await assertExportBudget(tx, ctx.tenantId);
       await tx.fileObject.create({
         data: {
           id: fileObjectId,
@@ -225,10 +250,6 @@ export async function generateTenantExport(ctx: ExportCtx): Promise<ExportSummar
           committedAt: generatedAt,
           createdByMemberId: ctx.actor.memberId,
         },
-      });
-      await tx.tenant.update({
-        where: { id: ctx.tenantId },
-        data: { storageUsedBytes: { increment: BigInt(zip.byteLength) } },
       });
       await tx.document.create({
         data: {

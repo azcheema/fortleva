@@ -52,7 +52,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * a password manager needs it to file the new password under the right
  * name. Whoever holds the link was mailed it at that address — which is
  * true only because changing a contact's address kills every link mailed to
- * the old one (`updateContact`), AND the delivery re-reads the contact and
+ * the old one (`changeContactAddress`), AND the delivery re-reads the contact and
  * declines a request that raced the change (`deliverPortalReset`); the
  * purge alone left that race open. Before that purge, a link sent to an old
  * mailbox would have shown whoever opened it the NEW address, and signed

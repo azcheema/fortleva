@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { getPlatformClient, runtimeClient } from "@/db/client";
 import type { MemberActor } from "@/authz/authorize";
 import type { TemplateKey } from "@/authz/catalog";
+import type { Prisma } from "@/generated/prisma/client";
 
 import { provisionTenant } from "./provisioning";
 
@@ -37,6 +38,40 @@ export const maskIds = (value: unknown): string =>
     /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
     "<id>",
   );
+
+/**
+ * TWO AT ONCE, IN THE ORDER ASKED FOR. `first` writes its rows, or takes a key,
+ * and keeps them; `then` starts meanwhile and must be SEEN WAITING for them
+ * (`pg_blocking_pids`) before `first` commits. Left to the machine, the same side
+ * wins such a race every time, and the other order is never tried. `meanwhile`
+ * runs while the second waits: what it already holds can be asked there.
+ */
+export async function whileHeld<T>(
+  first: (tx: Prisma.TransactionClient) => Promise<unknown>,
+  then: () => Promise<T>,
+  meanwhile?: () => Promise<unknown>,
+): Promise<T> {
+  const platform = getPlatformClient();
+  let second: Promise<T> | undefined;
+  await platform.$transaction(
+    async (tx) => {
+      await first(tx);
+      const [me] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      second = then();
+      second.catch(() => {});
+      const until = Date.now() + 10_000;
+      for (;;) {
+        const [row] = await platform.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND ${me!.pid}::int = ANY(pg_blocking_pids(pid))`;
+        if ((row?.n ?? 0) > 0) return void (await meanwhile?.());
+        if (Date.now() > until) throw new Error("the second never waited for the first: the race was not run");
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    },
+    { timeout: 20_000 },
+  );
+  return second!;
+}
 
 export async function setupTenant(label: string) {
   const platform = getPlatformClient();

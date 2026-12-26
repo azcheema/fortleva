@@ -10,6 +10,7 @@ import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
 import { formatDate } from "@/lib/format";
 import { requireTenantContext } from "@/members/tenant-context";
+import { peopleAskedToSign } from "@/modules/contracts";
 import { undeliverableAmong } from "@/notify/undeliverable";
 
 import { loadClient } from "../data";
@@ -85,32 +86,39 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
           ),
         )
       : new Set<string>();
+  const askedToSign =
+    editable && client.contacts.length > 0
+      ? await peopleAskedToSign({ tenantId: membership.tenantId, actor }, client.id)
+      : new Set<string>();
   const locale = await getLocale();
   // The member's zone (UI.md §8): a sign-in at 00:30 in Stockholm is
   // that day there, not the day before in UTC.
   const timeZone = await resolveTimeZone();
+  // No-break spaces inside the date: on a phone the sentence may take two
+  // lines, and it must break before the date, not in it.
+  const dayOf = (at: Date) =>
+    formatDate(locale, at, { year: "numeric", month: "short", day: "numeric", timeZone }).replace(/\s/gu, NBSP);
+  // An invitation stops working to the minute, within three days: the hour says
+  // something, and the year nothing.
+  const momentOf = (at: Date) =>
+    formatDate(locale, at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone }).replace(/\s/gu, NBSP);
   const signInLine = (c: ContactRow): SignInLine | null => {
     const state = signIns?.get(c.id);
     if (state === undefined) return null;
     switch (state.kind) {
       case "visit":
       case "at":
-        return {
-          text: t(`signIn.${state.kind}`, {
-            // No-break spaces inside the date: on a phone the sentence may
-            // take two lines, and it must break before the date, not in it.
-            date: formatDate(locale, state.at, { year: "numeric", month: "short", day: "numeric", timeZone }).replace(
-              /\s/gu,
-              NBSP,
-            ),
-          }),
-        };
+        return { text: t(`signIn.${state.kind}`, { date: dayOf(state.at) }) };
       case "never":
         return { text: t("signIn.never") };
       case "notWithin":
         return { text: t("signIn.notWithinYear") };
       case "none":
         return { text: null };
+      case "invited":
+        return { text: t("signIn.invited", { when: momentOf(state.until) }) };
+      case "inviteOver":
+        return { text: t("signIn.inviteOver"), lockedOut: true };
     }
   };
 
@@ -176,6 +184,7 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
                   contact={c}
                   signIn={signInLine(c)}
                   undeliverable={undeliverable.has(c.email.trim().toLowerCase())}
+                  askedToSign={askedToSign.has(c.id)}
                   can={can}
                 />
               ))}

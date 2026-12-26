@@ -85,9 +85,25 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("portal invitation", () => {
   const email = `e2e-invited-contact-${Date.now()}@test.invalid`;
+  // Where the member moves them, in the test before the last.
+  const newEmail = `e2e-moved-contact-${Date.now()}@test.invalid`;
+
+  const submitSignIn = async (page: Page): Promise<void> => {
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+  };
+  /** Better Auth's own limiter refuses the fourth sign-in in ten seconds, as in `devices.spec.ts`. */
+  const signIn = (page: Page, landing: string): Promise<void> =>
+    expect(async () => {
+      if (new URL(page.url()).pathname === landing) return;
+      await submitSignIn(page);
+      await page.waitForURL((url) => url.pathname === landing, { timeout: 15_000 });
+    }).toPass({ timeout: 60_000 * SLOW, intervals: [2_000, 4_000, 6_000] });
 
   test.afterAll(async () => {
     await removeSpecContact(seed.tenantId, email);
+    await removeSpecContact(seed.tenantId, newEmail);
   });
 
   test("a member invites, and the person sets a password and lands on the portal", async ({
@@ -119,10 +135,9 @@ test.describe("portal invitation", () => {
       // before this slice.
       const row = page.locator("li", { hasText: email });
       await expect(row).toContainText("Invited", { timeout: 30_000 * SLOW });
-      // Slice 77: the seat manages portal access, so each address carries
-      // its sign-in line — and a person invited a moment ago has never
-      // signed in.
-      await expect(row.locator("[data-slot=contact-sign-in]")).toHaveText("Never signed in");
+      // The seat manages portal access, so each address carries its line: for
+      // somebody just asked in, how long their link works.
+      await expect(row.locator("[data-slot=contact-sign-in]")).toHaveText(/^Invitation valid until \w{3}\s\d{1,2},\s\d{1,2}:\d{2}\s[AP]M$/);
     } finally {
       await page.close();
       await member.close();
@@ -299,15 +314,6 @@ test.describe("portal invitation", () => {
     const opened = [
       await browser.newContext({ storageState: { cookies: [], origins: [] }, locale: "en-US" }),
     ];
-    /** Better Auth's own limiter refuses the fourth sign-in in ten seconds, as in `devices.spec.ts`. */
-    const signIn = (page: Page, landing: string) =>
-      expect(async () => {
-        if (new URL(page.url()).pathname === landing) return;
-        await page.getByLabel("Email").fill(email);
-        await page.getByLabel("Password").fill(NEW_PASSWORD);
-        await page.getByRole("button", { name: "Sign in" }).click();
-        await page.waitForURL((url) => url.pathname === landing, { timeout: 15_000 });
-      }).toPass({ timeout: 60_000 * SLOW, intervals: [2_000, 4_000, 6_000] });
     const formFor = async (page: Page, asked: string) => {
       await page.goto(asked);
       const at = new URL(page.url());
@@ -345,6 +351,59 @@ test.describe("portal invitation", () => {
     }
   });
 
+  /**
+   * ANOTHER ADDRESS IS ANOTHER SIGN-IN (slice 144). Saved as a field, a changed
+   * address left whoever held the old mailbox signed in, their password still
+   * good. What only a browser shows: the member is told before it happens, the
+   * page the old holder has open stops working, and the link that opens the
+   * portal next is in the NEW mailbox.
+   */
+  test("the member gives them a new address: the old one is out, and the new one is invited", async ({
+    browser,
+  }) => {
+    const holder = await browser.newContext({ storageState: { cookies: [], origins: [] }, locale: "en-US" });
+    const member = await browser.newContext({ storageState: STORAGE_STATE, locale: "en-US" });
+    const invitee = await browser.newContext({ storageState: { cookies: [], origins: [] }, locale: "en-US" });
+    try {
+      const old = await holder.newPage();
+      await old.goto("/portal/login");
+      await signIn(old, "/portal");
+
+      const page = await member.newPage();
+      await page.goto(`/clients/${seed.clientId}/contacts`);
+      await page.locator("li", { hasText: email }).locator("[data-slot=contact-address]").click();
+      const dialog = page.getByTestId("change-address");
+      await expect(dialog).toContainText("Changing it signs them out");
+      await dialog.getByLabel("Email").fill(newEmail);
+      await dialog.getByRole("button", { name: "Change address" }).click();
+      await expect(dialog).toHaveCount(0, { timeout: 30_000 * SLOW });
+      const row = page.locator("li", { hasText: newEmail });
+      await expect(row).toContainText("Invited", { timeout: 30_000 * SLOW });
+      await expect(page.locator("li", { hasText: email })).toHaveCount(0);
+
+      // The page they had open, and the address and password they still know.
+      await old.goto("/portal");
+      await old.waitForURL((url) => url.pathname === "/portal/login");
+      await expect(async () => {
+        await submitSignIn(old);
+        await expect(old.locator("main").getByRole("alert")).toContainText("We could not sign you in", { timeout: 5_000 });
+      }).toPass({ timeout: 60_000 * SLOW, intervals: [2_000, 4_000, 6_000] });
+
+      const token = readPortalInviteToken(newEmail);
+      expect(token, "the new address was never sent an invitation").toBeTruthy();
+      const accept = await invitee.newPage();
+      await accept.goto(`/portal/invite/${token}`);
+      await accept.getByLabel("Choose a password").fill(PASSWORD);
+      await accept.getByLabel("Repeat the password").fill(PASSWORD);
+      await accept.getByRole("button", { name: "Set password and sign in" }).click();
+      await accept.waitForURL((url) => url.pathname === "/portal", { timeout: 30_000 * SLOW });
+    } finally {
+      await holder.close();
+      await member.close();
+      await invitee.close();
+    }
+  });
+
   test("the member ends the access, and only then can the record be deleted", async ({
     browser,
   }) => {
@@ -352,8 +411,8 @@ test.describe("portal invitation", () => {
     const page = await member.newPage();
     try {
       await page.goto(`/clients/${seed.clientId}/contacts`);
-      const row = page.locator("li", { hasText: email });
-      // The first test left them ACTIVE, which is the only state that
+      const row = page.locator("li", { hasText: newEmail });
+      // The test before left them ACTIVE, which is the only state that
       // offers Pause — and the state from which Delete is refused.
       await expect(row).toContainText("Portal active", { timeout: 30_000 * SLOW });
       // Slice 77: accepting the invitation signed them in, so the line
@@ -388,7 +447,7 @@ test.describe("portal invitation", () => {
       await row.getByRole("button", { name: /Actions for/ }).click();
       await page.getByRole("menuitem", { name: "Remove contact" }).click();
       await row.getByRole("button", { name: "Yes" }).click();
-      await expect(page.locator("li", { hasText: email })).toHaveCount(0, {
+      await expect(page.locator("li", { hasText: newEmail })).toHaveCount(0, {
         timeout: 30_000 * SLOW,
       });
     } finally {

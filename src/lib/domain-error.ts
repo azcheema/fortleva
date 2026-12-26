@@ -39,6 +39,7 @@ export type DomainErrorCode =
   | "INVITE_IN_FLIGHT" // the partial unique: one live invitation per contact
   | "ACCESS_TRANSITION_INVALID" // pause a non-active, resume a non-paused, remove what has no access
   | "CONTACT_HAS_ACCESS" // erasure refused while the person can still sign in
+  | "CONTACT_ADDRESS_IS_SIGN_IN" // their address edited as a record's field while they have access (slice 144)
   | "CONTACT_HAS_HISTORY" // erasure refused for somebody who has written in the portal
   // A pause / resume / removal of a contact's access that lost a deadlock on
   // every attempt (Phase 3 slice 72: REMOVE releases the contact's tasks,
@@ -417,6 +418,13 @@ export type DomainErrorCode =
   | "FORTNOX_UNSENT_CHANGED" // the entries not sent changed since the page was read — look again
   // The inbox (src/notify/inbox.ts).
   | "NOTIFICATION_SAME_UNREAD" // slice 142: another notification about the same thing is unread already
+  // Slice 144 — who can get in (src/members/invites.ts, invite-budget.ts), and the workspace export.
+  | "INVITE_LIMITED" // `INVITES_PER_*` (src/members/invite-budget.ts), teammates and client people together
+  | "INVITE_NOT_PENDING" // revoked by somebody, or accepted, before this press
+  | "INVITE_ROLE_BEYOND_YOURS" // a role with a power the inviter does not hold
+  | "MEMBER_ALREADY_HERE" // that address belongs to an active member
+  | "MEMBER_SUSPENDED_HERE" // ...or a suspended one: reactivate, don't invite
+  | "EXPORT_LIMITED" // two whole-workspace exports in 24 hours
   | "CONTRACT_SIGNER_INVALID"; // the picked signer is not a main contact of this client in the portal (the database holds "of this client"; sending re-checks the rest — 112b)
 
 export class DomainError extends Error {

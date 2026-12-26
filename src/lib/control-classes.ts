@@ -29,6 +29,10 @@ export const restBoxClass = (o: {
     o.align === "end" && "justify-end text-right",
   );
 
+/** What a resting value that can be changed looks like in that box: plain text until the pointer or the keyboard is on it. */
+export const REST_TRIGGER =
+  "border-transparent bg-transparent text-left text-foreground transition-[background-color,border-color] duration-(--dur-instant) ease-out hover:border-input hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
 /**
  * One day of `CalendarGrid` (UI.md §9). Lives here, directive-free, for
  * the same reason `restBoxClass` does.

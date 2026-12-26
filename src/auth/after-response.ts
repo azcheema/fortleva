@@ -13,9 +13,10 @@ import { after } from "next/server";
  * mail (`deliverPortalReset`, slice 57), the member plane's confirmation
  * mail (slice 58; sign-up's branch for a new address was the one that
  * waited, and since C30 an unconfirmed sign-in sends it too) and the member
- * plane's reset mail (`deliverMemberReset`, C30). A fourth gives nothing away
- * and only spares the wait: the mail that says two-factor was turned on
- * (`./factor-enrolled`, slice 143).
+ * plane's reset mail (`deliverMemberReset`, C30). Two more give nothing away
+ * and only spare the wait: the mail that says two-factor was turned on
+ * (`./factor-enrolled`, slice 143), and the one to the mailbox a client's person
+ * no longer signs in with (`changeContactAddress`, slice 144).
  *
  * **NOT A BARE `void promise`**, which is what the first cut of slice 57 did
  * and what a fresh review caught: ARC-21 rejects "fire-and-forget from the

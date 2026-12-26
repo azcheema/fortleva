@@ -238,6 +238,9 @@ const DBTEST_PREFIXES = [
   // Slice 125, @mentions — `src/modules/work/mentions.dbtest.ts`, `setupTenant("mention")`.
   "mention-",
   "mfa-",
+  // Slice 144, invitations to the workspace — `src/members/invites.dbtest.ts`,
+  // `setupTenant("minv")`.
+  "minv-",
   "money-",
   // Phase 7 slice 119, the monthly report Fortleva makes — `src/documents/made-reports.dbtest.ts`,
   // `setupTenant("mrpt")`.
@@ -1456,11 +1459,14 @@ async function provision(seedFile: string): Promise<void> {
   // leave an envelope in .dev-outbox behind. Same columns, same hash.
   const inviteToken = randomBytes(32).toString("base64url");
   const inviteEmail = `e2e-invitee-${run}${EMAIL_DOMAIN}`;
+  // It names a role: one that names none gives nothing, and its page says so.
+  const invitedRole = await db.role.findFirst({ where: { tenantId, templateKey: "employee" }, select: { id: true } });
+  if (!invitedRole) throw new Error("provisionTenant seeded no employee role");
   await db.memberInvite.create({
     data: {
       tenantId,
       email: inviteEmail,
-      proposedRoleIds: [],
+      proposedRoleIds: [invitedRole.id],
       tokenHash: createHash("sha256").update(inviteToken).digest("hex"),
       invitedByMemberId: ownerMemberId,
       expiresAt: new Date(Date.now() + 7 * day),

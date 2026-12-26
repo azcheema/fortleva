@@ -8,7 +8,8 @@ import { signInState, signInWindowStart, type SignInState } from "./sign-in-wind
 /**
  * WHEN EACH OF A CLIENT'S CONTACTS WAS LAST IN THE PORTAL — the
  * Contacts tab's "Last visit …" line under each address (PLAN
- * Phase 3's Portal-tab line, slice 77).
+ * Phase 3's Portal-tab line, slice 77) — and, for one who has been asked in,
+ * whether their invitation still works (slice 144).
  *
  * **WHO MAY READ IT IS A FOUNDER DECISION** (OPEN_QUESTIONS C46,
  * 2026-09-29): the people who can invite, pause and remove this client's
@@ -67,7 +68,7 @@ export async function readContactSignIns(
     // (AGENTS.md): the contacts first, then one grouped read for all of them.
     const contacts = await tx.contact.findMany({
       where: { tenantId: ctx.tenantId, clientId },
-      select: { id: true, createdAt: true, activatedAt: true, portalStatus: true },
+      select: { id: true, email: true, createdAt: true, activatedAt: true, portalStatus: true },
     });
     if (contacts.length === 0) return new Map();
 
@@ -93,8 +94,20 @@ export async function readContactSignIns(
     });
     const visits = new Map(sessions.map((s) => [s.contactId, s._max.updatedAt ?? undefined]));
 
+    // At most one of theirs is out (`contact_invite_one_live_idx`), and it opens
+    // only for the address it was sent to, as its acceptance reads it.
+    const invites = await tx.contactInvite.findMany({
+      where: { tenantId: ctx.tenantId, contactId: { in: contacts.map((c) => c.id) }, status: "PENDING", expiresAt: { gt: now } },
+      select: { contactId: true, email: true, expiresAt: true },
+    });
+    const invitedUntil = (c: { id: string; email: string }) =>
+      invites.find((i) => i.contactId === c.id && (i.email === null || i.email === c.email))?.expiresAt;
+
     return new Map(
-      contacts.map((c) => [c.id, signInState(c, { signIn: signIns.get(c.id), visit: visits.get(c.id) }, since)]),
+      contacts.map((c) => [
+        c.id,
+        signInState(c, { signIn: signIns.get(c.id), visit: visits.get(c.id), invitedUntil: invitedUntil(c) }, since),
+      ]),
     );
   });
 }

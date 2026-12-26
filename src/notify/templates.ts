@@ -10,6 +10,7 @@ import { INVOICE_PAY_LINK_ISSUED_MAIL } from "./invoice-pay-link-mail-key";
 import { INTEGRATION_CONNECTED_MAIL, INTEGRATION_DISCONNECTED_MAIL, INTEGRATION_MAIL_KEYS } from "./integration-mail-keys";
 import { DOOR_ALARM_CONTACT_MAIL, DOOR_ALARM_MAIL_KEYS, DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
 import { LOGIN_ASK_MAIL } from "./login-ask-mail-key";
+import { MEMBER_INVITED_MAIL, MEMBER_JOINED_MAIL, MEMBER_MAIL_KEYS } from "./member-mail-keys";
 import { renderReportMail, REPORT_PUBLISHED_MAIL } from "./report-mail";
 import { SEALED_CONTACT_MAIL, SEALED_MAIL_KEYS, SEALED_MEMBER_MAIL } from "./sealed-mail-keys";
 import { VAULT_EXPORTED_MAIL } from "./vault-export-mail-key";
@@ -49,6 +50,7 @@ const EXTRA_TEMPLATES = [
   INVOICE_PAY_LINK_ISSUED_MAIL,
   ...CONTRACT_MAIL_KEYS,
   ...INTEGRATION_MAIL_KEYS,
+  ...MEMBER_MAIL_KEYS,
   REPORT_PUBLISHED_MAIL,
 ] as const;
 
@@ -446,6 +448,29 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
       body: "Er arbetsyta har kopplats bort från sitt företag i Fortnox. Fortleva bokför inte längre era fakturors verifikationer där. Se vem som kopplade bort den i Fortleva under Inställningar, Fakturering.",
     },
   },
+  // Slice 144 — who can get into the workspace (`member-mail-keys.ts`): an
+  // invitation to a role with protected powers, and somebody who joined.
+  // Security notices to every owner; LINKS, NOT DATA — neither says who.
+  [MEMBER_INVITED_MAIL]: {
+    en: {
+      subject: "Someone was invited to a role that can do a lot",
+      body: "Someone was invited to your workspace, to a role that can do a lot there. See who, the role and who invited them in Fortleva, under Members. If you did not expect this, revoke the invitation there.",
+    },
+    sv: {
+      subject: "Någon har bjudits in till en roll som får göra mycket",
+      body: "Någon har bjudits in till er arbetsyta, till en roll som får göra mycket där. Se vem, vilken roll och vem som bjöd in i Fortleva under Medlemmar. Om ni inte väntade er detta, återkalla inbjudan där.",
+    },
+  },
+  [MEMBER_JOINED_MAIL]: {
+    en: {
+      subject: "Someone joined your workspace",
+      body: "Someone accepted an invitation and can now sign in to your workspace. See who, and which roles they have, in Fortleva under Members. If you did not expect this, suspend them there.",
+    },
+    sv: {
+      subject: "Någon har gått med i er arbetsyta",
+      body: "Någon har accepterat en inbjudan och kan nu logga in i er arbetsyta. Se vem, och vilka roller personen har, i Fortleva under Medlemmar. Om ni inte väntade er detta, stäng av personen där.",
+    },
+  },
   // Phase 5 slice 101 — a client person's weekly summary (C69;
   // `client-digest.ts`). The real mail is `renderContactDigest`, rendered by
   // the outbox with the person's own unsubscribe link; this copy is only what
@@ -596,6 +621,7 @@ const linkFor = (
   if (key === CONTACT_DIGEST_MAIL) return new URL("/portal", appUrl);
   if (key === REPLY_ADDRESS_CHANGED_MAIL) return new URL("/settings/preferences", appUrl);
   if (key === INVOICE_DETAILS_CHANGED_MAIL) return new URL("/settings/invoicing", appUrl);
+  if (key === MEMBER_INVITED_MAIL || key === MEMBER_JOINED_MAIL) return new URL("/members", appUrl);
   // The Fortnox connection (slice 114): its card on Settings → Invoicing.
   if (key === INTEGRATION_CONNECTED_MAIL || key === INTEGRATION_DISCONNECTED_MAIL) return new URL("/settings/invoicing#fortnox", appUrl);
   // Fortnox stopped, or works again (slice 114c): the Bookkeeping page, which

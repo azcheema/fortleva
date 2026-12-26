@@ -347,4 +347,27 @@ describe("generateTenantExport", () => {
     );
     expect(seen).toBe(clients.length);
   });
+
+  it("two in 24 hours, whatever has been deleted since; then there is room again (slice 144)", async () => {
+    const p = platform();
+    const mine = { tenantId: a.tenantId };
+    const log = { ...mine, action: "export.generated" };
+    const kept = () => p.fileObject.count({ where: { ...mine, kind: "EXPORT" } });
+    // The two made above, one of them deleted meanwhile.
+    expect(await p.auditEvent.count({ where: log })).toBe(2);
+    const before = await kept();
+    await expect(generateTenantExport(ctxA)).rejects.toMatchObject({ code: "EXPORT_LIMITED" });
+    expect(await p.auditEvent.count({ where: { ...mine, action: "export.requested" } })).toBe(2);
+
+    await p.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.audit_maintenance', 'on', true)`;
+      await tx.auditEvent.updateMany({ where: log, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+    });
+    await generateTenantExport(ctxA);
+    // One is left, and two people ask for it in the same moment.
+    const answers = await Promise.allSettled([generateTenantExport(ctxA), generateTenantExport(ctxA)]);
+    expect(answers.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(answers.find((r) => r.status === "rejected")).toMatchObject({ reason: { code: "EXPORT_LIMITED" } });
+    expect(await kept()).toBe(before + 2);
+  });
 });

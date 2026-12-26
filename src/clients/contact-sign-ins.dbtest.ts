@@ -29,8 +29,10 @@ let acme: string;
 let beta: string;
 /** Of `acme`: signs in twice, then fails once. */
 let anna: string;
-/** Of `acme`: invited, never accepted, never signs in. */
+/** Of `acme`: invited, and has not come yet. */
 let carl: string;
+/** Of `acme`: invited once, and their access ended before they came. */
+let erik: string;
 /** Of `acme`: never given access. */
 let dora: string;
 /** Of `beta`: signs in — must never appear under `acme`. */
@@ -58,6 +60,7 @@ beforeAll(async () => {
   beta = randomUUID();
   anna = randomUUID();
   carl = randomUUID();
+  erik = randomUUID();
   dora = randomUUID();
   bo = randomUUID();
   await f.platform.client.createMany({
@@ -68,9 +71,10 @@ beforeAll(async () => {
   });
   await f.platform.contact.createMany({
     data: [
-      // Anna and Bo accepted (`activatedAt`); Carl was invited and has not.
+      // Anna and Bo accepted (`activatedAt`); Carl and Erik were invited and have not.
       { id: anna, tenantId: f.tenantId, clientId: acme, name: "Anna", email: `csign-anna-${run}@test.invalid`, portalStatus: "ACTIVE", invitedAt: new Date(), activatedAt: new Date() },
       { id: carl, tenantId: f.tenantId, clientId: acme, name: "Carl", email: `csign-carl-${run}@test.invalid`, portalStatus: "INVITED", invitedAt: new Date() },
+      { id: erik, tenantId: f.tenantId, clientId: acme, name: "Erik", email: `csign-erik-${run}@test.invalid`, portalStatus: "REVOKED", invitedAt: new Date() },
       { id: dora, tenantId: f.tenantId, clientId: acme, name: "Dora", email: `csign-dora-${run}@test.invalid` },
       { id: bo, tenantId: f.tenantId, clientId: beta, name: "Bo", email: `csign-bo-${run}@test.invalid`, portalStatus: "ACTIVE", invitedAt: new Date(), activatedAt: new Date() },
     ],
@@ -138,8 +142,40 @@ describe("a contact's last sign-in", () => {
 
   it("says Never for a contact who never accepted, and nothing for one never given access", async () => {
     const states = await readContactSignIns(ctxOf("owner"), acme);
-    expect(states!.get(carl)).toEqual({ kind: "never" });
+    expect(states!.get(erik)).toEqual({ kind: "never" });
     expect(states!.get(dora)).toEqual({ kind: "none" });
+  });
+
+  it("says until when the invitation of somebody who was asked in opens, and that it is over once none of theirs does", async () => {
+    const now = new Date();
+    const until = new Date(now.getTime() + 60 * 60_000);
+    const of = async () => (await readContactSignIns(ctxOf("owner"), acme, now))!.get(carl);
+    expect(await of()).toEqual({ kind: "inviteOver" });
+    const { id } = await f.platform.contactInvite.create({
+      data: {
+        tenantId: f.tenantId,
+        contactId: carl,
+        tokenHash: randomUUID(),
+        email: `csign-carl-${run}@test.invalid`,
+        invitedByMemberId: f.seats.owner.memberId,
+        expiresAt: until,
+      },
+      select: { id: true },
+    });
+    const change = (data: { status?: "PENDING" | "REVOKED"; expiresAt?: Date; email?: string | null }) =>
+      f.platform.contactInvite.update({ where: { id }, data });
+    expect(await of()).toEqual({ kind: "invited", until });
+    await change({ expiresAt: now });
+    expect(await of()).toEqual({ kind: "inviteOver" });
+    await change({ expiresAt: until, status: "REVOKED" });
+    expect(await of()).toEqual({ kind: "inviteOver" });
+    // Sent to an address they no longer have: its acceptance is refused too.
+    await change({ status: "PENDING", email: `csign-carl-before-${run}@test.invalid` });
+    expect(await of()).toEqual({ kind: "inviteOver" });
+    // From before invitations kept their address.
+    await change({ email: null });
+    expect(await of()).toEqual({ kind: "invited", until });
+    await f.platform.contactInvite.delete({ where: { id } });
   });
 
   it("is the day they came back, when they were still signed in from before; the sign-in, once that has ended", async () => {
@@ -159,7 +195,7 @@ describe("a contact's last sign-in", () => {
       const now = new Date(later.getTime() + 60 * 60_000);
       const states = await readContactSignIns(ctxOf("manager"), acme, now);
       expect(states!.get(anna)).toEqual({ kind: "visit", at: later });
-      expect(states!.get(carl)).toEqual({ kind: "never" });
+      expect(states!.get(erik)).toEqual({ kind: "never" });
 
       await f.platform.contactSession.delete({ where: { id: phone.id } });
       expect((await readContactSignIns(ctxOf("manager"), acme, now))!.get(anna)).toEqual({ kind: "at", at: signedIn });
@@ -170,7 +206,7 @@ describe("a contact's last sign-in", () => {
 
   it("covers exactly this client's contacts, never another's", async () => {
     const acmeView = await readContactSignIns(ctxOf("owner"), acme);
-    expect([...acmeView!.keys()].sort()).toEqual([anna, carl, dora].sort());
+    expect([...acmeView!.keys()].sort()).toEqual([anna, carl, dora, erik].sort());
     const betaView = await readContactSignIns(ctxOf("owner"), beta);
     expect([...betaView!.keys()]).toEqual([bo]);
     expect(betaView!.get(bo)).toEqual({ kind: "at", at: await newestSuccess(bo) });
@@ -183,8 +219,8 @@ describe("a contact's last sign-in", () => {
     // Her sign-ins are older than the window and her record is too, so
     // the log can no longer prove Never.
     expect(states!.get(anna)).toEqual({ kind: "notWithin" });
-    // Carl never accepted: Never stays provable at any age.
-    expect(states!.get(carl)).toEqual({ kind: "never" });
+    // Erik never accepted: Never stays provable at any age.
+    expect(states!.get(erik)).toEqual({ kind: "never" });
   });
 });
 

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
+import { changeContactAddress, setContactPortalAccess } from "@/clients/contact-access";
 import { resetTenantDekCache } from "@/crypto/tenant-key";
 import { DomainError } from "@/lib/domain-error";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
@@ -183,6 +184,7 @@ describe("removing a member flags what they could know", () => {
     expect(await suspendMember({ tenantId: f.tenantId, actor: owner().actor, memberId: f.seats.admin.memberId })).toEqual({
       flagged: 7,
       revoked: 1,
+      invites: 0,
     });
     for (const name of ["revealed", "copied", "shared", "rotatedBy", "seedSet", "recent", "binned"]) {
       expect(await flagOf(L[name]!), name).toBe(true);
@@ -234,12 +236,14 @@ describe("removing a member flags what they could know", () => {
     expect(await suspendMember({ tenantId: f.tenantId, actor: owner().actor, memberId: f.seats.admin.memberId })).toEqual({
       flagged: 0,
       revoked: 0,
+      invites: 0,
     });
     await reactivateMember({ tenantId: f.tenantId, actor: owner().actor, memberId: f.seats.admin.memberId });
     expect(await flagOf(L.revealed!)).toBe(true);
     expect(await suspendMember({ tenantId: f.tenantId, actor: owner().actor, memberId: f.seats.admin.memberId })).toEqual({
       flagged: 0,
       revoked: 0,
+      invites: 0,
     });
     expect(await flaggedRows()).toHaveLength(before);
   });
@@ -263,8 +267,69 @@ describe("removing a member flags what they could know", () => {
     expect(await suspendMember({ tenantId: f.tenantId, actor: owner().actor, memberId: f.seats.employee.memberId })).toEqual({
       flagged: 1,
       revoked: 0,
+      invites: 0,
     });
     expect(await flagOf(theirs)).toBe(true);
+  });
+});
+
+describe("a client's person whose mailbox opens nothing any more (slice 144)", () => {
+  const run = randomUUID().slice(0, 8);
+  const mailbox = (of: string) => `voff-${of}-${run}@test.invalid`;
+  const anna = randomUUID();
+  let shared: string;
+
+  const linkTo = async (address: string) =>
+    (
+      await createShareLink(manager(), shared, {
+        field: "password",
+        recipientEmail: address,
+        expiresInHours: 1,
+        includeUsername: false,
+      })
+    ).id;
+  const stopped = async (id: string) => {
+    const { revokedAt, revokedByMemberId } = await f.platform.credentialShareLink.findUniqueOrThrow({ where: { id } });
+    const rows = (await f.audits("credential.share_revoked")).filter((a) => a.targetId === id);
+    return { by: revokedAt === null ? null : revokedByMemberId, said: rows.map((r) => r.metadata) };
+  };
+  const still = { by: null, said: [] };
+
+  beforeAll(async () => {
+    shared = await login("shared with a client");
+    await f.platform.contact.create({
+      data: { id: anna, tenantId: f.tenantId, clientId: acme, name: "Anna", email: mailbox("anna"), portalStatus: "ACTIVE", invitedAt: new Date() },
+    });
+  });
+
+  afterAll(async () => {
+    await f.platform.contact.deleteMany({ where: { tenantId: f.tenantId } });
+  });
+
+  it("their address changes: the links mailed to the old one stop, each on the record, and nobody else's", async () => {
+    // However either was typed.
+    await f.platform.contact.updateMany({ where: { tenantId: f.tenantId, id: anna }, data: { email: mailbox("Anna") } });
+    const theirs = await linkTo(mailbox("anna").toUpperCase());
+    const others = await linkTo(mailbox("somebody"));
+    const { cancelledLinks } = await changeContactAddress(owner(), anna, mailbox("anna-new"));
+    expect(cancelledLinks).toBe(1);
+    expect(await stopped(theirs)).toEqual({
+      by: f.seats.owner.memberId,
+      said: [{ credentialId: shared, contactId: anna, cause: "address_changed" }],
+    });
+    expect(await stopped(others)).toEqual(still);
+  });
+
+  it("a pause leaves them; ending the access stops them", async () => {
+    const theirs = await linkTo(mailbox("anna-new"));
+    await f.platform.contact.updateMany({ where: { tenantId: f.tenantId, id: anna }, data: { portalStatus: "ACTIVE" } });
+    expect((await setContactPortalAccess(owner(), anna, "PAUSE")).cancelledLinks).toBe(0);
+    expect(await stopped(theirs)).toEqual(still);
+    expect((await setContactPortalAccess(owner(), anna, "REMOVE")).cancelledLinks).toBe(1);
+    expect(await stopped(theirs)).toEqual({
+      by: f.seats.owner.memberId,
+      said: [{ credentialId: shared, contactId: anna, cause: "access_ended" }],
+    });
   });
 });
 

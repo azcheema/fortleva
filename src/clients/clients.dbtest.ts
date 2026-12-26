@@ -139,7 +139,10 @@ describe("contact records (client:manage_contacts; no invites in Phase 2)", () =
       await createContact(owner, ids.a, { name: "Eva Andersson", email: "Eva@Acme.SE", title: "CEO" })
     ).id;
     await domain(createContact(owner, ids.a, { name: "Dup", email: "eva@acme.se" }), "EMAIL_TAKEN");
-    await domain(createContact(owner, ids.a, { name: "Bad", email: "not-an-email" }), "EMAIL_INVALID");
+    // What their sign-in refuses is refused here, or nobody could ever use it.
+    for (const email of ["not-an-email", "", "eva@företaget.se", "eva,@acme.se"]) {
+      await domain(createContact(owner, ids.a, { name: "Bad", email }), "EMAIL_INVALID");
+    }
     await domain(createContact(owner, ids.a, { name: "", email: "x@y.se" }), "NAME_REQUIRED");
     const a = await getClient(owner, ids.a);
     expect(a.contacts).toHaveLength(1);

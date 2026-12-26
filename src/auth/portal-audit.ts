@@ -90,8 +90,9 @@ export const portalAuditSink: AuthAuditSink = {
   // `SECURITY.md` §3.5) and no `ContactTwoFactor` model exists, so the
   // portal instance registers no `twoFactor()` plugin and neither MFA
   // hook has an endpoint to match. `emailChanged` is the member plane's:
-  // a contact's address is changed by a MEMBER through `updateContact`,
-  // which audits `contact.updated` in the tenant's own log.
+  // a contact's address is changed by a MEMBER through `updateContact`, or
+  // `changeContactAddress` when they can sign in with it, and both audit
+  // `contact.updated` in the tenant's own log.
   //
   // They are present because `AuthAuditSink` is one interface for both
   // planes — and a no-op that says why is better than an interface split

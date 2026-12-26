@@ -1,7 +1,7 @@
 import type { TenantDb } from "@/db";
 
 import { PERMISSIONS } from "./catalog";
-import { AuthzError, deny } from "./errors";
+import { AuthzError, deny, type MfaRemedy } from "./errors";
 
 /**
  * The authorization seam (AUTHZ.md §6): every member-plane check flows
@@ -12,6 +12,9 @@ import { AuthzError, deny } from "./errors";
 
 const KNOWN_CODES = new Set(PERMISSIONS.map((p) => p.code));
 const PERMISSION_BY_CODE = new Map(PERMISSIONS.map((p) => [p.code, p]));
+
+/** One of the ✦ codes (§7.5): using it takes a fresh second factor, and so does handing it to somebody. */
+export const isProtectedCode = (code: string): boolean => PERMISSION_BY_CODE.get(code)?.requiresMfa === true;
 
 /**
  * Step-up ("sudo") window for ✦ codes (SECURITY.md §3.5/§3.6): a second
@@ -42,6 +45,13 @@ export type MemberActor = {
 
 const minutesSince = (at: Date, now: Date): number => (now.getTime() - at.getTime()) / 60_000;
 
+/** What a protected act would ask of this member now: an authenticator, a fresh code, or nothing. */
+export function factorNeeded(actor: MemberActor, minutes: number, now: Date = new Date()): MfaRemedy | null {
+  if (!actor.mfa?.enrolled) return "enrol";
+  const at = actor.mfa.verifiedAt;
+  return !at || minutesSince(at, now) > minutes ? "step_up" : null;
+}
+
 /**
  * Sudo-window helper (AUTHZ.md §7.5, SECURITY.md §3.5): throws
  * MFA_REQUIRED unless the actor's session carries a second-factor
@@ -54,9 +64,8 @@ export async function requireRecentMfa(
   minutes: number,
   now: Date = new Date(),
 ): Promise<void> {
-  if (!actor.mfa?.enrolled) deny("MFA_REQUIRED", "enrol");
-  const at = actor.mfa?.verifiedAt;
-  if (!at || minutesSince(at, now) > minutes) deny("MFA_REQUIRED", "step_up");
+  const needed = factorNeeded(actor, minutes, now);
+  if (needed) deny("MFA_REQUIRED", needed);
 }
 
 /**

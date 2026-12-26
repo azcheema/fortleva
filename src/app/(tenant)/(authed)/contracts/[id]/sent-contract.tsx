@@ -64,6 +64,7 @@ export function SentContract({
   canSend,
   canCreate,
   replaced,
+  mustBeSentAgain,
 }: {
   contractId: string;
   status: ContractStatus;
@@ -75,6 +76,8 @@ export function SentContract({
   canCreate: boolean;
   /** A newer version already exists. */
   replaced: boolean;
+  /** The signer's address changed after it was sent: nobody can sign this one (slice 144). */
+  mustBeSentAgain: boolean;
 }) {
   const t = useTranslations("contracts.sent");
   const format = useFormatter();
@@ -174,6 +177,11 @@ export function SentContract({
 
   return (
     <div className="flex flex-col gap-4" data-testid="sent-contract">
+      {mustBeSentAgain ? (
+        <Callout tone="caution" title={t("sendAgainTitle")}>
+          {t(canSend && canCreate ? "sendAgainBody" : "sendAgainAsk", { name: client?.signerName ?? "" })}
+        </Callout>
+      ) : null}
       {status === "WITHDRAWN" ? <Callout tone="caution" title={t("withdrawnTitle")}>{t("withdrawnBody")}</Callout> : null}
       {status === "DECLINED" ? (
         <Callout tone="caution" title={t("declinedTitle")}>
@@ -203,7 +211,7 @@ export function SentContract({
                 ? client.typedName
                 : client?.status === "DECLINED"
                   ? t("declined")
-                  : status === "SENT"
+                  : status === "SENT" && !mustBeSentAgain
                     ? t("waiting")
                     : t("notSigned")}
             </dd>

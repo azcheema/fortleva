@@ -11,7 +11,7 @@ import {
   changeMemberRoles,
   suspendMember,
 } from "./admin";
-import { noMfa, setupTenant } from "./dbtest-fixture";
+import { noMfa, setupTenant, whileHeld } from "./dbtest-fixture";
 
 let f: Awaited<ReturnType<typeof setupTenant>>;
 
@@ -370,10 +370,28 @@ describe("invite revocation (member:invite)", () => {
     const rows = await f.audits("member.invite_revoked");
     expect(rows).toHaveLength(1);
     expect(rows[0]!.targetId).toBe(inviteId);
-    await expectDenied(
+    await expect(
       revokeInvite({ tenantId: f.tenantId, actor: f.seats.admin.actor, inviteId }),
-      "FORBIDDEN",
-      /REVOKED/,
-    );
+    ).rejects.toMatchObject({ code: "INVITE_NOT_PENDING" });
+  });
+
+  it("one that is being accepted at that moment stays accepted, and whoever revokes it is told", async () => {
+    const { id } = await f.platform.memberInvite.create({
+      data: {
+        tenantId: f.tenantId,
+        email: `revoke-late-${f.tenantId.slice(0, 8)}@test.invalid`,
+        proposedRoleIds: [f.roleId("employee")],
+        tokenHash: createHash("sha256").update(randomBytes(16)).digest("hex"),
+        invitedByMemberId: f.seats.owner.memberId,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+      select: { id: true },
+    });
+    const revoke = () => revokeInvite({ tenantId: f.tenantId, actor: f.seats.admin.actor, inviteId: id });
+    await expect(
+      whileHeld((tx) => tx.memberInvite.updateMany({ where: { id, status: "PENDING" }, data: { status: "ACCEPTED" } }), revoke),
+    ).rejects.toMatchObject({ code: "INVITE_NOT_PENDING" });
+    expect((await f.platform.memberInvite.findUniqueOrThrow({ where: { id } })).status).toBe("ACCEPTED");
+    expect((await f.audits("member.invite_revoked")).filter((a) => a.targetId === id)).toEqual([]);
   });
 });

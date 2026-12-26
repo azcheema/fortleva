@@ -72,7 +72,7 @@ export default async function PortalContractPage({
                 {t("back")}
               </Link>
             }
-            badges={<ContractStateBadge status={contract.status} waitingForYou={contract.waitingForYou} />}
+            badges={<ContractStateBadge contract={contract} />}
           />
           {refusal ? (
             <div data-testid="portal-contract-error">
@@ -219,7 +219,11 @@ function Outcome({
 }) {
   switch (contract.status) {
     case "SENT":
-      return <Callout tone="info">{client ? t("outcome.waitingFor", { name: client.name }) : t("outcome.waiting")}</Callout>;
+      return contract.mustBeSentAgain ? (
+        <Callout tone="caution">{t("outcome.sendAgain", { name: client?.name ?? t("yourCompany") })}</Callout>
+      ) : (
+        <Callout tone="info">{client ? t("outcome.waitingFor", { name: client.name }) : t("outcome.waiting")}</Callout>
+      );
     case "SIGNED":
       return (
         <Callout tone="success">

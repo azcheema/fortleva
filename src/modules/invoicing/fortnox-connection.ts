@@ -19,6 +19,7 @@ import {
 import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
 import { todayIn } from "@/lib/due-date";
 import { INTEGRATION_CONNECTED_MAIL, INTEGRATION_DISCONNECTED_MAIL } from "@/notify/integration-mail-keys";
+import { noticeToOwners } from "@/notify/owner-notice";
 import { readPreferences } from "@/preferences/service";
 import { allowStrict } from "@/ratelimit";
 
@@ -27,7 +28,7 @@ import { ACCOUNT_ROLES, methodOf, type AccountRole } from "./bookkeeping-account
 import type { InvoicingCtx } from "./drafts";
 import { errorTag } from "./pdf-store";
 import { orgDigitsOf } from "./org-digits";
-import { INVOICE_DETAILS_STEP_UP_MINUTES, noticeToOwners, readSeller } from "./seller";
+import { INVOICE_DETAILS_STEP_UP_MINUTES, readSeller } from "./seller";
 import { normalizeOrgNr } from "./seller-fields";
 
 /**
@@ -433,7 +434,7 @@ async function finishSpent(
             targetId: live.id,
             metadata: { provider: "FORTNOX", externalTenantId: company.databaseNumber },
           });
-          await noticeToOwners(tx, ctx.tenantId, now, { kind: INTEGRATION_CONNECTED_MAIL, key: `integration_connected:${spent.id}` });
+          await noticeToOwners(tx, ctx.tenantId, { kind: INTEGRATION_CONNECTED_MAIL, key: `integration_connected:${spent.id}` });
           return { attemptId: spent.id, outcome: "RECONNECTED" };
         }
 
@@ -463,7 +464,7 @@ async function finishSpent(
           targetId: made.id,
           metadata: { provider: "FORTNOX", externalTenantId: company.databaseNumber },
         });
-        await noticeToOwners(tx, ctx.tenantId, now, { kind: INTEGRATION_CONNECTED_MAIL, key: `integration_connected:${spent.id}` });
+        await noticeToOwners(tx, ctx.tenantId, { kind: INTEGRATION_CONNECTED_MAIL, key: `integration_connected:${spent.id}` });
         return { attemptId: spent.id, outcome: "CONNECTED" };
       },
       LOCKED,
@@ -537,7 +538,7 @@ export async function disconnectFortnox(ctx: InvoicingCtx, opts: { readonly now?
           targetId: live.id,
           metadata: { provider: "FORTNOX", externalTenantId: live.externalTenantId },
         });
-        await noticeToOwners(tx, ctx.tenantId, now, { kind: INTEGRATION_DISCONNECTED_MAIL, key: `integration_disconnected:${live.id}` });
+        await noticeToOwners(tx, ctx.tenantId, { kind: INTEGRATION_DISCONNECTED_MAIL, key: `integration_disconnected:${live.id}` });
       },
       LOCKED,
     );

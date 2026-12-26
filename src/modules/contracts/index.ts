@@ -11,6 +11,7 @@ export {
   listContractClients,
   listContracts,
   listContractSigners,
+  peopleAskedToSign,
   readContract,
   startContract,
   updateContractDraft,

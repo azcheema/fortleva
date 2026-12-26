@@ -3,6 +3,7 @@ import type { MemberActor } from "@/authz/authorize";
 import { AuthzError, deny } from "@/authz/errors";
 import { requireAccess } from "@/entitlements/resolver";
 import { record } from "@/audit/record";
+import { fail } from "@/lib/domain-error";
 import { flagLoginsKnownBy, revokeShareLinksMadeBy } from "@/modules/vault";
 
 import {
@@ -209,20 +210,24 @@ export async function changeMemberRoles(input: {
  * closed vault module only hides the flag until it opens. And it cancels
  * every share link the member made that is still open (founder decision
  * C62 (a); `revokeShareLinksMadeBy`, after the flags — login rows before
- * link rows). Returns how many logins were newly flagged and links
- * cancelled.
+ * link rows). Since slice 144 it also withdraws every invitation to the
+ * workspace they sent that nobody has accepted: one to a second address of
+ * their own was a way back in for a week. (The CLIENT people they invited keep
+ * theirs: those are the workspace's own contacts, on the client's page.)
+ * Returns how many logins were newly flagged, links cancelled and
+ * invitations withdrawn.
  */
 export async function suspendMember(input: {
   tenantId: string;
   actor: MemberActor;
   memberId: string;
-}): Promise<{ flagged: number; revoked: number }> {
+}): Promise<{ flagged: number; revoked: number; invites: number }> {
   return runGuarded(input.tenantId, input.actor, async (tx) => {
     await requireAccess(tx, input.tenantId, input.actor, "member:remove");
     await bumpPermissionsVersion(tx, input.tenantId);
     if (input.memberId === input.actor.memberId) deny("FORBIDDEN", "you cannot suspend yourself");
     const member = await loadMember(tx, input.memberId);
-    if (member.status === "SUSPENDED") return { flagged: 0, revoked: 0 };
+    if (member.status === "SUSPENDED") return { flagged: 0, revoked: 0, invites: 0 };
     const owner = await ownerRoleId(tx);
     const holdsOwner = await tx.memberRole.findFirst({
       where: { memberId: input.memberId, roleId: owner },
@@ -241,6 +246,7 @@ export async function suspendMember(input: {
     });
     const flagged = await flagLoginsKnownBy(tx, input.tenantId, input.memberId);
     const revoked = await revokeShareLinksMadeBy(tx, input.tenantId, input.memberId, input.actor.memberId);
+    const invites = await withdrawInvitesOf(tx, input.tenantId, input.memberId);
     // Recorded AFTER the flags, which wait on the member's reveal key: an
     // audit row is stamped at its insert, so this one then postdates every
     // save or reveal of theirs the removal waited on — which is what the
@@ -251,8 +257,26 @@ export async function suspendMember(input: {
       targetType: "Member",
       targetId: input.memberId,
     });
-    return { flagged, revoked };
+    return { flagged, revoked, invites };
   });
+}
+
+/** Every invitation a member sent that nobody has accepted: withdrawn, each on the record. Returns how many still worked. */
+async function withdrawInvitesOf(tx: TenantDb, tenantId: string, memberId: string): Promise<number> {
+  const invites = await tx.memberInvite.updateManyAndReturn({
+    where: { tenantId, invitedByMemberId: memberId, status: "PENDING" },
+    data: { status: "REVOKED" },
+    select: { id: true, email: true, expiresAt: true },
+  });
+  for (const i of invites) {
+    await record(tx, {
+      action: "member.invite_revoked",
+      targetType: "MemberInvite",
+      targetId: i.id,
+      metadata: { email: i.email, reason: "inviter_suspended" },
+    });
+  }
+  return invites.filter((i) => i.expiresAt.getTime() > Date.now()).length;
 }
 
 /**
@@ -282,7 +306,11 @@ export async function reactivateMember(input: {
   });
 }
 
-/** member:invite — a PENDING invitation becomes REVOKED. */
+/**
+ * member:invite — a PENDING invitation becomes REVOKED. Somebody may be accepting
+ * it at this moment: both write its row only while it is pending, so one of them
+ * wins and the other is told.
+ */
 export async function revokeInvite(input: {
   tenantId: string;
   actor: MemberActor;
@@ -292,14 +320,14 @@ export async function revokeInvite(input: {
     await requireAccess(tx, input.tenantId, input.actor, "member:invite");
     const invite = await tx.memberInvite.findFirst({
       where: { id: input.inviteId },
-      select: { id: true, status: true, email: true },
+      select: { id: true, email: true },
     });
     if (!invite) throw new AuthzError("NOT_FOUND", "unknown invitation");
-    if (invite.status !== "PENDING") deny("FORBIDDEN", `invitation is ${invite.status}`);
-    await tx.memberInvite.update({
-      where: { id: invite.id },
+    const { count } = await tx.memberInvite.updateMany({
+      where: { id: invite.id, status: "PENDING" },
       data: { status: "REVOKED" },
     });
+    if (count === 0) fail("INVITE_NOT_PENDING");
     await record(tx, {
       action: "member.invite_revoked",
       targetType: "MemberInvite",

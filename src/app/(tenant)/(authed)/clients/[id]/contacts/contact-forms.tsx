@@ -2,7 +2,7 @@
 
 import { MailIcon, PauseIcon, PlayIcon, Trash2Icon, UserMinusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ActionForm } from "@/components/action-form";
@@ -17,9 +17,10 @@ import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 // THE LEAF, NEVER THE SERVICE. `@/clients/contact-access` reaches
 // `withTenant` → Prisma → `pg`, and this is a browser module.
-import { isInvitableStatus } from "@/clients/portal-status";
+import { hasPortalAccess, isInvitableStatus } from "@/clients/portal-status";
 import type { ContactRow } from "@/clients/service";
 import type { RowAction } from "@/components/semantic";
+import { cn } from "@/lib/utils";
 
 import {
   createContactAction,
@@ -29,6 +30,7 @@ import {
   updateContactAction,
 } from "../actions";
 
+import { AddressTrigger, ChangeAddressDialog } from "./change-address";
 import { CONTACT_GRID } from "./grid";
 
 const PROFILES = ["CONTACT_PRIMARY", "CONTACT_COLLABORATOR"] as const;
@@ -41,7 +43,11 @@ const PROFILES = ["CONTACT_PRIMARY", "CONTACT_COLLABORATOR"] as const;
  * was never given access — the status chip already says so, and the
  * line keeps its height, so on a desktop every row stays one height.
  */
-export type SignInLine = { readonly text: string | null };
+export type SignInLine = {
+  readonly text: string | null;
+  /** Asked in, and no invitation of theirs works: somebody has to send another. */
+  readonly lockedOut?: boolean;
+};
 
 /**
  * What the reader may do to a contact row, derived by the page from two
@@ -81,6 +87,7 @@ export function ContactRowForm({
   contact,
   signIn,
   undeliverable,
+  askedToSign,
   can,
 }: {
   clientId: string;
@@ -93,6 +100,8 @@ export function ContactRowForm({
    * never says which. Fixing the address clears it.
    */
   undeliverable: boolean;
+  /** A contract out for signature waits for them, and names the address they have now. */
+  askedToSign: boolean;
   can: ContactRowAbilities;
 }) {
   const t = useTranslations("clients.contacts");
@@ -102,6 +111,7 @@ export function ContactRowForm({
   // already been extracted once for that reason; a review of this file's
   // hand-rolled twin is what moved it to `src/components`.
   const { run } = useRun();
+  const [changingAddress, setChangingAddress] = useState(false);
 
   const profiles = PROFILES.map((p) => ({ value: p, label: t(`profiles.${p}`) }));
   const profileLabel = t(`profiles.${contact.portalProfile}`);
@@ -142,10 +152,11 @@ export function ContactRowForm({
    * released assignments do not come back with it.
    *
    * **INVITE AND RESEND ARE ONE CALL.** The label differs because the
-   * member's act differs; the server sees `inviteContact` either way,
-   * and it supersedes any live token so a forwarded link dies the moment
-   * a new one is sent. A second code path would either mint two live
-   * invitations or trip the partial unique.
+   * member's act differs; the server sees `inviteContact` either way
+   * (told where the person stood on this page, so that it is refused once a
+   * colleague has ended their access), and it supersedes any live token so a
+   * forwarded link dies the moment a new one is sent. A second code path would
+   * either mint two live invitations or trip the partial unique.
    *
    * **DELETE IS NOT REVOKE**, and the two now sit one above the other:
    * `deleteContact` erases the record and admits only NO_ACCESS or
@@ -170,7 +181,7 @@ export function ContactRowForm({
       key: resend ? "resend" : "invite",
       label: resend ? t("resend") : t("invite"),
       icon: MailIcon,
-      onSelect: () => run(() => inviteContactAction(clientId, contact.id)),
+      onSelect: () => run(() => inviteContactAction(clientId, contact.id, contact.portalStatus)),
     });
   }
   // EVERYTHING BELOW IGNORES THE CLIENT'S STATUS, because every one of
@@ -203,11 +214,7 @@ export function ContactRowForm({
         onSelect: () => run(() => setContactPortalAccessAction(clientId, contact.id, "RESUME")),
       });
     }
-    if (
-      contact.portalStatus === "INVITED" ||
-      contact.portalStatus === "ACTIVE" ||
-      contact.portalStatus === "SUSPENDED"
-    ) {
+    if (hasPortalAccess(contact.portalStatus)) {
       items.push({
         key: "revoke",
         label: t("revokeAccess"),
@@ -255,19 +262,28 @@ export function ContactRowForm({
     </span>
   );
 
-  const emailField = (readOnly: boolean) => (
-    <InlineEdit
-      kind="text"
-      name="email"
-      value={contact.email}
-      label={t("email")}
-      placeholder={tCommon("notSet")}
-      readOnly={readOnly}
-      density="table"
-      inputProps={{ required: true, inputMode: "email", autoComplete: "email" }}
-      className={readOnly ? readOnlyClass : undefined}
-    />
-  );
+  // With access, the address is their sign-in, and changing it is a step of its
+  // own (`change-address.tsx`); the service refuses it as a field either way.
+  const signsInWithIt = hasPortalAccess(contact.portalStatus);
+  // Their access ended by a colleague while the dialog stood open: closed for
+  // good, not until they are next invited.
+  if (changingAddress && !signsInWithIt) setChangingAddress(false);
+  const emailField = (readOnly: boolean) =>
+    signsInWithIt && !readOnly ? (
+      <AddressTrigger address={contact.email} onOpen={() => setChangingAddress(true)} />
+    ) : (
+      <InlineEdit
+        kind="text"
+        name="email"
+        value={contact.email}
+        label={t("email")}
+        placeholder={tCommon("notSet")}
+        readOnly={readOnly}
+        density="table"
+        inputProps={{ required: true, inputMode: "email", autoComplete: "email" }}
+        className={readOnly ? readOnlyClass : undefined}
+      />
+    );
 
   // With a line under it the address cell is two lines tall (or three), so
   // the row aligns to the TOP: every value shares the first line, and the
@@ -311,7 +327,10 @@ export function ContactRowForm({
         <div className="flex min-w-0 flex-col">
           {emailField(readOnly)}
           {signIn !== null ? (
-            <span data-slot="contact-sign-in" className="min-h-4 px-2.5 text-xs text-muted-foreground">
+            <span
+              data-slot="contact-sign-in"
+              className={cn("min-h-4 px-2.5 text-xs", signIn.lockedOut ? "text-(--tone-caution-fg)" : "text-muted-foreground")}
+            >
               {signIn.text}
             </span>
           ) : null}
@@ -376,6 +395,16 @@ export function ContactRowForm({
         {values(false)}
         {trailing}
       </AutoForm>
+      {changingAddress && hasPortalAccess(contact.portalStatus) ? (
+        <ChangeAddressDialog
+          clientId={clientId}
+          contact={contact}
+          access={contact.portalStatus}
+          portalOpen={can.invite}
+          askedToSign={askedToSign}
+          onClose={() => setChangingAddress(false)}
+        />
+      ) : null}
     </li>
   );
 }

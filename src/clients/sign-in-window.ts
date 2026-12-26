@@ -1,6 +1,6 @@
 /**
  * The pure half of the Contacts tab's "Last visit …" line — no
- * database, so the rule that turns a read into one of five states is
+ * database, so the rule that turns a read into one of these states is
  * unit-tested on its own (`sign-in-window.test.ts`). The read is
  * `contact-sign-ins.ts`.
  *
@@ -34,7 +34,11 @@ export type SignInState =
   | { readonly kind: "never" }
   | { readonly kind: "notWithin" }
   /** Never given access: the status chip already says so. */
-  | { readonly kind: "none" };
+  | { readonly kind: "none" }
+  /** Asked in, and the link they were sent opens until then. */
+  | { readonly kind: "invited"; readonly until: Date }
+  /** Asked in, and no link of theirs opens: it ran out, or was withdrawn and none followed. */
+  | { readonly kind: "inviteOver" };
 
 /**
  * A sign-in writes its session and its audit row a moment apart, by two clocks.
@@ -65,12 +69,20 @@ const SAME_MOMENT_MS = 60 * 60_000;
  * acceptance, and sign-ins from the first spell predate it. Hence the
  * window is measured against `createdAt`, and otherwise the answer is
  * "not for a year" — never "Never", which the log can no longer prove.
+ *
+ * SOMEBODY WHO HAS BEEN ASKED IN IS ANOTHER QUESTION (slice 144): whether the
+ * link they hold still opens. A visit from before says nothing about that, and
+ * "Invited" alone read the same for a link that works and for one that ran out
+ * over a long weekend: nobody could see that the person was locked out.
  */
 export function signInState(
   contact: { readonly createdAt: Date; readonly activatedAt: Date | null; readonly portalStatus: string },
-  last: { readonly signIn?: Date | undefined; readonly visit?: Date | undefined },
+  last: { readonly signIn?: Date | undefined; readonly visit?: Date | undefined; readonly invitedUntil?: Date | undefined },
   since: Date,
 ): SignInState {
+  if (contact.portalStatus === "INVITED") {
+    return last.invitedUntil ? { kind: "invited", until: last.invitedUntil } : { kind: "inviteOver" };
+  }
   // A row wins over every status: what was written is what happened.
   const { signIn, visit } = last;
   if (visit !== undefined && (signIn === undefined || visit.getTime() - signIn.getTime() > SAME_MOMENT_MS)) {

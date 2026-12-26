@@ -3,6 +3,7 @@ import { authorizePortal, withPortalRead, type PortalPrincipal } from "@/portal"
 
 import { partiesFromFrozen } from "./parties";
 import { isContractLocale, readFrozenParties, type ContractLocale, type ContractParties } from "./print";
+import { sentToFormerAddress } from "./signer-address";
 
 /**
  * THE CONTRACTS MODULE'S PORTAL PROJECTION — a client's contracts, as the
@@ -34,7 +35,9 @@ import { isContractLocale, readFrozenParties, type ContractLocale, type Contract
  * "WAITING FOR YOUR SIGNATURE" IS THE CONTRACT'S STATUS AND THE ROW'S, BOTH:
  * the contract SENT and its client row PENDING and this person's (the design's
  * §12 item 8). A withdrawn contract's client row stays PENDING for ever — the
- * row alone would count it.
+ * row alone would count it. And, since slice 144, the address it was sent to is
+ * still theirs: one that names a former address waits for nobody
+ * (`signer-address.ts`).
  *
  * In SEQUENCE inside each transaction (AGENTS.md's `Promise.all` trap).
  */
@@ -54,6 +57,8 @@ export type PortalContractRow = {
   readonly signedOn: string | null;
   /** Sent, and waiting for THIS person's signature. */
   readonly waitingForYou: boolean;
+  /** Sent, and the signer's address changed since: nobody can sign it until the agency sends it again. */
+  readonly mustBeSentAgain: boolean;
 };
 
 export type PortalSignature = {
@@ -63,7 +68,8 @@ export type PortalSignature = {
   /**
    * PENDING only while the CONTRACT waits; a withdrawn contract's client row,
    * which stays PENDING in the database for ever, reads NOT_SIGNED (the
-   * "waiting" rule above, on the page too — the pre-apply review's low).
+   * "waiting" rule above, on the page too — the pre-apply review's low), and so
+   * does that of one that must be sent again.
    */
   readonly status: "PENDING" | "SIGNED" | "DECLINED" | "NOT_SIGNED";
   /** What they typed to sign. */
@@ -150,6 +156,7 @@ export async function listPortalContracts(
     });
     const truncated = rows.length > PORTAL_CONTRACT_LIMIT;
     rows.splice(PORTAL_CONTRACT_LIMIT);
+    const former = await sentToFormerAddress(tx, principal.tenantId, rows.filter((r) => r.status === "SENT").map((r) => r.id));
     // Newest SENT first — one put in counts from when it was put in (it was
     // never sent): the order a client would expect (the code review's low).
     const at = (r: { sentAt: Date | null; createdAt: Date }) => (r.sentAt ?? r.createdAt).getTime();
@@ -165,7 +172,8 @@ export async function listPortalContracts(
               origin: r.origin,
               sentAt: r.sentAt,
               signedOn: day(r.signedOn),
-              waitingForYou: waitsFor(principal, r.status, r.signatures),
+              waitingForYou: !former.has(r.id) && waitsFor(principal, r.status, r.signatures),
+              mustBeSentAgain: former.has(r.id),
             },
           ]
         : [],
@@ -197,7 +205,7 @@ export async function portalContractsShown(principal: PortalPrincipal): Promise<
 export async function countPortalContractsToSign(principal: PortalPrincipal): Promise<number> {
   return withPortalRead(principal, async (tx) => {
     await authorizePortal(tx, principal, "portal.contract.view");
-    return tx.contractSignature.count({
+    const waiting = await tx.contractSignature.findMany({
       where: {
         tenantId: principal.tenantId,
         clientId: principal.clientId,
@@ -207,7 +215,10 @@ export async function countPortalContractsToSign(principal: PortalPrincipal): Pr
         // The CONTRACT's status too — never the row's alone (above).
         contract: { ...contractGate(principal), status: "SENT" },
       },
+      select: { contractId: true },
     });
+    const ids = waiting.map((w) => w.contractId);
+    return ids.length - (await sentToFormerAddress(tx, principal.tenantId, ids)).size;
   });
 }
 
@@ -252,7 +263,8 @@ export async function readPortalContract(principal: PortalPrincipal, contractId:
       return deny("NOT_FOUND", "contract");
     }
     const frozen = readFrozenParties(row.parties);
-    const waitingForYou = waitsFor(principal, row.status, row.signatures);
+    const mustBeSentAgain = row.status === "SENT" && (await sentToFormerAddress(tx, principal.tenantId, [row.id])).has(row.id);
+    const waitingForYou = !mustBeSentAgain && waitsFor(principal, row.status, row.signatures);
     let canSign = false;
     if (waitingForYou) {
       try {
@@ -282,12 +294,13 @@ export async function readPortalContract(principal: PortalPrincipal, contractId:
       signatures: row.signatures.map((s) => ({
         party: s.party,
         name: s.signerName,
-        status: s.status === "PENDING" && row.status !== "SENT" ? "NOT_SIGNED" : s.status,
+        status: s.status === "PENDING" && (row.status !== "SENT" || mustBeSentAgain) ? "NOT_SIGNED" : s.status,
         typedName: s.typedName,
         decidedAt: s.decidedAt,
         declineReason: s.party === "CLIENT" ? s.declineReason : null,
       })),
       canSign,
+      mustBeSentAgain,
     };
   });
 }

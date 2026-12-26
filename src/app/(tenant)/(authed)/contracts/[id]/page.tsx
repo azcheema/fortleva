@@ -141,6 +141,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             canSend={verbs.send}
             canCreate={verbs.create}
             replaced={contract.supersededBy !== null}
+            mustBeSentAgain={contract.mustBeSentAgain}
           />
         ) : null}
         {/* A signed contract with an end: "Remind before it ends" (slice 112c3, C87 (a)). */}

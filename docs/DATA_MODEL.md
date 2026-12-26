@@ -129,7 +129,7 @@ One event model, one capture mechanism, two audiences (brief §9):
 | Platform auth | `platform.login_succeeded`, `platform.login_failed`, `platform.mfa_verification_failed`, `platform.mfa_enabled`, `platform.mfa_disabled`, `platform.password_changed`, `platform.email_changed`, `platform.factor_replaced`, `platform.backup_codes_reissued`, `platform.sessions_revoked` [PLATFORM] — **added 2026-09-11** (the last three 2026-10-02, slice 84: an account-level change made on the member plane's `/account`, written here too for a console principal or an account no workspace recorded — `src/auth/audit-hooks.ts`, `recordAccountEvent`). The ops console recorded nothing at all before that: its Better Auth instance carried no `auditPlugin` and `databaseHooks` holding only the session stamp, so sign-ins, failures and second-factor changes on the plane that reaches `app_platform` left no trace. They are `platform.*` rather than `auth.*` because they are a different KIND of row — `tenant_id` is NULL (there is no tenant, not an unknown one), the actor id lives in the global `user` namespace rather than a tenant's `member` namespace, and the audience is the operator. Writing them as `auth.*` would also route them through `recordForUserMemberships`, which fans out per ACTIVE membership and therefore writes ZERO rows, silently, for a platform admin who is a member of no tenant. Written by `recordPlatformEvent()` (`src/db/platform-audit.ts`) under `app_platform`, because `audit_tenant_insert`'s `WITH CHECK (tenant_id = app.tenant_id)` forbids `app_runtime` from inserting a NULL tenant at all. |
 | Impersonation | `impersonation.started`, `impersonation.ended` — both identities, always [TENANT] (visible to the tenant in their own log, §7) |
 | Membership & authz | `member.invited`, `member.joined`, `member.suspended`, `member.removed`, `member.two_factor_reset`, `member.signed_out_everywhere` *(the two added 2026-10-02, slice 84 — an owner's reset of a teammate's two-factor and sign-out everywhere; actor the owner, target the teammate)*, `role.created`, `role.updated`, `role.deleted`, `permission.granted`, `permission.revoked`, `assignment.client_added/removed`, `assignment.project_added/removed` [TENANT] |
-| Contacts & portal | `contact.created`, `contact.invited`, `contact.activated`, `contact.suspended`, `contact.access_restored`, `contact.access_revoked`, `contact.updated`, `contact.deleted`, `contact.summary_stopped`, `contact.summary_started` *(the two added 2026-10-07 — Phase 5 slice 101: a person's own weekly summary stopped or started again from its link; actor SYSTEM, target the Contact, metadata `{ via }` only)* [TENANT] |
+| Contacts & portal | `contact.created`, `contact.invited`, `contact.invite_withdrawn` (slice 144: its mail did not go, so the link nobody has was withdrawn), `contact.activated`, `contact.suspended`, `contact.access_restored`, `contact.access_revoked`, `contact.updated`, `contact.deleted`, `contact.summary_stopped`, `contact.summary_started` *(the two added 2026-10-07 — Phase 5 slice 101: a person's own weekly summary stopped or started again from its link; actor SYSTEM, target the Contact, metadata `{ via }` only)* [TENANT] |
 | Files & visibility | `file.uploaded`, `file.downloaded` (incl. every portal download), `document.visibility_changed` (INTERNAL↔CLIENT_VISIBLE flips are privileged), `document.deleted`, `document.restored` *(slice 126 — a file a task's deletion took, back with the task from the bin; files have no bin of their own)* [TENANT] |
 | Money | `contract.sent`, `contract.signed`, `contract.declined`, `invoice.issued`, `invoice.sent`, `invoice.paid`, `invoice.credited`, `series.created` [TENANT] |
 | Data egress | `export.requested`, `export.generated`, `export.downloaded` [TENANT] |
@@ -656,7 +656,7 @@ model MemberInvite {
   id                String       @id @default(uuid(7))
   tenantId          String
   email             String                       // lowercase-normalized
-  proposedRoleIds   Json                         // Role.id[] granted on accept (subset-checked against inviter)
+  proposedRoleIds   Json                         // Role.id[] granted on accept (subset-checked against inviter, then and there: slice 144)
   tokenHash         String       @unique
   status            InviteStatus @default(PENDING)
   invitedByMemberId String
@@ -901,7 +901,7 @@ enum ContactPortalStatus {
 /// makes portal login email-keyed); relaxes to (tenantId, email) when
 /// Host-based tenant resolution lands in v2 (see Pushback P2).
 /// scope=client  rls=B (restrictive: clientId = app.client_id)  ret=R2 (identity fields erasable on GDPR request; audit pseudonymized)  enc=none
-/// audit: contact.created | contact.invited | contact.activated | contact.suspended | contact.access_restored | contact.access_revoked
+/// audit: contact.created | contact.invited | contact.invite_withdrawn | contact.activated | contact.suspended | contact.access_restored | contact.access_revoked
 ///
 /// HOW THE PORTAL INSTANCE ACTUALLY REACHES THIS TABLE (added
 /// 2026-09-20, Phase 3 slice 1 — the pin above says the Better Auth
@@ -1426,7 +1426,7 @@ model ContractSignature {
   signerMemberId  String?                        // TENANT party
   signerContactId String?                        // CLIENT party
   signerName      String
-  signerEmail     String?                        // slice 112b2: NULL on the agency's row without a confirmed reply address (C85 (e))
+  signerEmail     String?                        // slice 112b2: NULL on the agency's row without a confirmed reply address (C85 (e)); a client's row is signed only while this is still their address (slice 144)
   level           SignatureLevel  @default(SES)
   status          SignatureStatus @default(PENDING)
   signedAt        DateTime?       @db.Timestamptz(6)

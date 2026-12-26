@@ -929,7 +929,9 @@
       "updated": "Roller uppdaterade ({added} tillagda, {removed} borttagna)",
       "title": "Roller",
       "none": "Inga roller",
-      "edit": "Redigera roller för {name}"
+      "edit": "Redigera roller för {name}",
+      "lastOwner": "Arbetsytan behöver minst en ägare. Gör någon annan till ägare först.",
+      "beyondYours": "Rollen får göra något som din inte får, så du kan varken ge eller ta bort den. Fråga en ägare."
     },
     "status": {
       "suspend": "Stäng av",
@@ -939,7 +941,8 @@
       "suspendedFlagged": "Medlemmen har stängts av. Inloggningarna som medlemmen kunde se är nu märkta ”Byt snart” i valvet.",
       "suspendedLinks": "Medlemmen har stängts av. Inloggningarna som medlemmen kunde se är nu märkta ”Byt snart” i valvet, och delningslänkarna som medlemmen skapade har avbrutits.",
       "reactivated": "Medlemmen har återaktiverats",
-      "suspendConfirm": "Stäng av {name}?"
+      "suspendConfirm": "Stäng av {name}?",
+      "invitesWithdrawn": "{count, plural, one {# inbjudan som medlemmen skickade är återkallad.} other {# inbjudningar som medlemmen skickade är återkallade.}}"
     },
     "pending": {
       "title": "Väntande inbjudningar",
@@ -947,7 +950,9 @@
       "revoked": "Inbjudan har återkallats",
       "expires": "Går ut",
       "description": "Inbjudna, ännu inte anslutna. En inbjudan går ut av sig själv.",
-      "revokeConfirm": "Återkalla inbjudan till {email}?"
+      "revokeConfirm": "Återkalla inbjudan till {email}?",
+      "asRole": "{roles} · inbjuden av {name}",
+      "dead": "Länken fungerar inte längre. Bjud in igen."
     },
     "invite": {
       "title": "Bjud in en medlem",
@@ -959,9 +964,13 @@
       "submitting": "Skickar…",
       "sent": "Inbjudan skickad till {email}",
       "undeliverable": "Inbjudan sparad, men e-post till {email} kommer inte fram. Kontrollera adressen.",
-      "notSent": "Inbjudan sparad, men mejlet till {email} kunde inte skickas. Återkalla den nedan och bjud in igen om en liten stund.",
+      "notSent": "Inbjudan sparad, men mejlet till {email} kunde inte skickas. Bjud in igen om en liten stund.",
       "description": "Personen får en länk och väljer sitt eget lösenord.",
-      "emailHint": "En jobbadress — inbjudan gäller bara för den här adressen."
+      "emailHint": "En jobbadress — inbjudan gäller bara för den här adressen.",
+      "codeLabel": "Kod från autentiseringsappen",
+      "codeHint": "En roll du valde har skyddade befogenheter, så det krävs en kod: sex siffror från appen, eller en av dina reservkoder.",
+      "needsFactor": "En roll du valde har skyddade befogenheter. För att bjuda in till den behöver du först ställa in en autentiseringsapp på ditt konto.",
+      "setUpFactor": "Ställ in en autentiseringsapp"
     },
     "active": {
       "title": "Medlemmar"
@@ -980,7 +989,8 @@
       "effectSessions": "De loggas ut på alla enheter.",
       "effectPassword": "Tills de har aktiverat tvåfaktor igen räcker lösenordet för att öppna kontot — de bör göra det vid nästa inloggning.",
       "resetConfirm": "Återställ tvåfaktor",
-      "resetDone": "Tvåfaktor återställd. De har fått ett mejl och kan aktivera den igen vid nästa inloggning."
+      "resetDone": "Tvåfaktor återställd. De har fått ett mejl och kan aktivera den igen vid nästa inloggning.",
+      "beyondYours": "Personen får göra något här som du inte får, så du kan inte återställa tvåfaktorn. Fråga en ägare."
     },
     "soleOwner": {
       "title": "Arbetsytan har en enda ägare",
@@ -2245,7 +2255,14 @@
     "MOVE_HOURS_BILLED": "En del av tiden på uppgiften finns redan på en faktura, är fakturerad på annat håll eller markerad att inte faktureras, så den kan inte flyttas: de tidsposterna stannar i sitt projekt. Kopiera uppgiften i stället.",
     "MOVE_SOURCE_TAKEN": "Det andra projektet har redan en uppgift som importerats från samma rad i samma fil, så den här kan inte flyttas dit.",
     "MOVE_BUSY": "Någon annan ändrade ett av projekten i samma stund, så inget flyttades. Försök igen om en liten stund.",
-    "NOTIFICATION_SAME_UNREAD": "Det finns redan en annan oläst avisering om samma sak i din inkorg."
+    "NOTIFICATION_SAME_UNREAD": "Det finns redan en annan oläst avisering om samma sak i din inkorg.",
+    "CONTACT_ADDRESS_IS_SIGN_IN": "Personen har åtkomst till portalen nu, så adressen är också inloggningen. Ladda om sidan för att ändra den.",
+    "INVITE_LIMITED": "För många inbjudningar har skickats just nu. Försök igen senare.",
+    "INVITE_NOT_PENDING": "Inbjudan har redan accepterats eller återkallats.",
+    "INVITE_ROLE_BEYOND_YOURS": "En roll du valde får göra något som din inte får, så du kan inte bjuda in till den. Fråga en ägare.",
+    "MEMBER_ALREADY_HERE": "Personen är redan medlem.",
+    "MEMBER_SUSPENDED_HERE": "Personen är en avstängd medlem. Återaktivera i listan i stället.",
+    "EXPORT_LIMITED": "Hela arbetsytan kan exporteras två gånger per dygn. Försök igen senare."
   },
   "assignments": {
     "title": "Team",
@@ -2365,8 +2382,8 @@
       "invite": "Bjud in till portalen",
       "resend": "Skicka inbjudan igen",
       "invited": "Inbjudan skickad",
-      "invitedNotSent": "Inbjudan registrerad, men e-postmeddelandet kunde inte skickas — försök Skicka igen",
-      "invitedUndeliverable": "Inbjudan registrerad, men e-post till den här adressen kommer inte fram — kontrollera adressen",
+      "invitedNotSent": "Inbjudan kunde inte skickas — försök Skicka igen",
+      "invitedUndeliverable": "Inbjudan skickades inte: e-post till den här adressen kommer inte fram — kontrollera adressen",
       "addedNotInvited": "La till {name}. Kundportalen är avstängd, så ingen inbjudan skickades",
       "addedNotSent": "La till {name}, men inbjudningsmeddelandet kunde inte skickas — försök Skicka igen",
       "addedUndeliverable": "La till {name}, men e-post till adressen kommer inte fram — kontrollera den",
@@ -2395,9 +2412,34 @@
         "at": "Senast inloggad {date}",
         "never": "Aldrig inloggad",
         "notWithinYear": "Inte inloggad på ett år",
-        "visit": "Senaste besök {date}"
+        "visit": "Senaste besök {date}",
+        "invited": "Inbjudan gäller till {when}",
+        "inviteOver": "Inbjudan gäller inte längre"
       },
-      "undeliverable": "E-post till den här adressen kommer inte fram"
+      "undeliverable": "E-post till den här adressen kommer inte fram",
+      "addressChanged": "Adressen ändrad",
+      "addressChangedInvited": "Adressen ändrad, och en inbjudan skickad till den",
+      "accessResumedInvited": "Åtkomsten återupptagen, och en inbjudan att välja ett nytt lösenord har skickats",
+      "linksCancelled": "Länkar till delade inloggningar som skickats till personen fungerar inte längre",
+      "linksCancelledOld": "Länkar till delade inloggningar som skickats till den gamla adressen fungerar inte längre",
+      "savedNotInvited": "Sparat, men ingen inbjudan skickades. Personen kan inte logga in förrän en har skickats",
+      "changeAddress": {
+        "title": "Ny adress för {name}",
+        "effect": {
+          "ACTIVE": "Personen loggar in med den här adressen. När du byter den loggas personen ut och den gamla adressen får veta det. Den nya får en inbjudan att välja ett nytt lösenord.",
+          "INVITED": "Inbjudan till den gamla adressen slutar gälla, och den nya adressen får en.",
+          "SUSPENDED": "Personen loggar in med den här adressen, och åtkomsten är pausad. Den förblir pausad: när du återupptar den får den nya adressen en inbjudan att välja ett nytt lösenord."
+        },
+        "portalOff": {
+          "ACTIVE": "Personen loggar in med den här adressen. När du byter den loggas personen ut och den gamla adressen får veta det. Kundportalen är avstängd, så ingen inbjudan skickas nu.",
+          "INVITED": "Inbjudan till den gamla adressen slutar gälla. Kundportalen är avstängd, så ingen ny skickas nu."
+        },
+        "somebodyElse": "Är det en annan person? Lägg till den som en ny kontakt i stället. Det {name} har skrivit och godkänt står då kvar under {name}.",
+        "contractOut": "Ett kontrakt väntar på personens underskrift. Det anger den gamla adressen, så skicka det igen när personen är inne i portalen igen.",
+        "submit": "Byt adress",
+        "submitting": "Byter…"
+      },
+      "addedInviteLimited": "La till {name}, men för många inbjudningar har skickats just nu — bjud in från listan senare"
     },
     "projects": {
       "empty": "Skapa det första projektet",
@@ -4668,7 +4710,8 @@
         "SENT_YOU": "Väntar på din underskrift",
         "SIGNED": "Undertecknat",
         "DECLINED": "Avböjt",
-        "WITHDRAWN": "Återkallat"
+        "WITHDRAWN": "Återkallat",
+        "SEND_AGAIN": "Måste skickas igen"
       },
       "back": "Alla kontrakt",
       "facts": "Uppgifter",
@@ -4696,6 +4739,7 @@
       "outcome": {
         "waiting": "Väntar på underskrift.",
         "waitingFor": "Väntar på att {name} skriver under.",
+        "sendAgain": "{name} har fått en ny e-postadress sedan kontraktet skickades, så det går inte att skriva under som det är. Be din byrå skicka det igen.",
         "signed": "Undertecknat av båda parter.",
         "signedOn": "Undertecknat av båda parter den {date}.",
         "signedElsewhere": "Undertecknat utanför Fortleva. Den undertecknade pdf:en finns nedan.",
@@ -6676,7 +6720,8 @@
       "versionValue": "v{version}",
       "columnEnds": "Upphör",
       "none": "—",
-      "remindersOff": "Påminnelser avstängda"
+      "remindersOff": "Påminnelser avstängda",
+      "sendAgain": "Måste skickas igen"
     },
     "status": {
       "DRAFT": "Utkast",
@@ -6813,7 +6858,10 @@
       "withdrawnBody": "Kontraktet togs tillbaka innan det undertecknades.",
       "declinedTitle": "Avböjt",
       "declinedReason": "Deras skäl: ”{reason}”",
-      "declinedNoReason": "De angav inget skäl."
+      "declinedNoReason": "De angav inget skäl.",
+      "sendAgainTitle": "Ingen kan skriva under det som det är",
+      "sendAgainBody": "{name} har fått en ny e-postadress sedan det skickades, och kontraktet anger den gamla. ”Ändra” i menyn tar tillbaka det och öppnar en kopia att skicka.",
+      "sendAgainAsk": "{name} har fått en ny e-postadress sedan det skickades, och kontraktet anger den gamla. Någon som skickar kontrakt behöver skicka det igen."
     },
     "uploaded": {
       "badge": "Externt undertecknat",

@@ -10,6 +10,7 @@ import { guarded } from "./db-errors";
 import { fillIn, remainingFillIns, type FillInKey } from "./fill-ins";
 import { fillInValuesFor, readLiveParties } from "./parties";
 import { isContractLocale, type ContractLocale } from "./print";
+import { sentToFormerAddress } from "./signer-address";
 import { readSigners, type SignerOption } from "./signers";
 import { memberPrincipal, type ContractsCtx } from "./templates";
 
@@ -50,6 +51,8 @@ export type ContractListRow = {
   readonly endsOn: string | null;
   /** Slice 112c3 (C87 (a)): a signed contract's reminders turned off — said on the list, so owners can find them. */
   readonly remindersOff: boolean;
+  /** Out for signature, but the signer's address has changed since: nobody can sign it (slice 144, `signer-address.ts`). */
+  readonly mustBeSentAgain: boolean;
   readonly updatedAt: Date;
 };
 
@@ -84,6 +87,8 @@ export type ContractDetail = {
   readonly withdrawnAt: Date | null;
   readonly contentSha256: string | null;
   readonly signatures: readonly ContractSignatureView[];
+  /** As the list's. */
+  readonly mustBeSentAgain: boolean;
   readonly hasPdf: boolean;
   readonly hasSignedPdf: boolean;
   /** The contract this one replaces, and the one that replaced it. */
@@ -174,12 +179,14 @@ export async function listContracts(
       take: CONTRACT_LIST_LIMIT + 1,
     });
     const more = rows.length > CONTRACT_LIST_LIMIT;
+    const former = await sentToFormerAddress(tx, ctx.tenantId, rows.filter((r) => r.status === "SENT").map((r) => r.id));
     return {
       more,
       rows: rows.slice(0, CONTRACT_LIST_LIMIT).map(({ remindersStoppedAt, ...r }) => ({
         ...r,
         endsOn: isoDay(r.endsOn),
         remindersOff: remindersStoppedAt !== null,
+        mustBeSentAgain: former.has(r.id),
       })),
     };
   });
@@ -205,6 +212,25 @@ export async function listContractSigners(ctx: ContractsCtx, clientId: string): 
     await requireAccess(tx, ctx.tenantId, ctx.actor, "contract:create");
     await assertInScope(tx, ctx.actor, { clientId });
     return readSigners(tx, ctx.tenantId, clientId);
+  });
+}
+
+/**
+ * Whose signature a sent contract waits for, among one client's people: the
+ * Contacts tab warns before it changes the address such a contract names
+ * (slice 144). One that names a former address waits for nobody. Nobody, to a
+ * reader who may not see the client's contracts.
+ */
+export async function peopleAskedToSign(ctx: ContractsCtx, clientId: string): Promise<ReadonlySet<string>> {
+  return withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
+    if (!(await hasAccess(tx, ctx.tenantId, ctx.actor, "contract:view"))) return new Set<string>();
+    const scope = await scopeWhere(tx, ctx.actor, { clientField: "clientId" });
+    const out = await tx.contract.findMany({
+      where: { AND: [{ tenantId: ctx.tenantId, clientId, status: "SENT" }, scope] },
+      select: { id: true, signerContactId: true },
+    });
+    const former = await sentToFormerAddress(tx, ctx.tenantId, out.map((c) => c.id));
+    return new Set(out.flatMap((c) => (c.signerContactId && !former.has(c.id) ? [c.signerContactId] : [])));
   });
 }
 
@@ -259,6 +285,7 @@ export async function readContract(ctx: ContractsCtx, id: string): Promise<Contr
         if (contact) signer = { id: contact.id, name: contact.name, canSign: false };
       }
     }
+    const mustBeSentAgain = row.status === "SENT" && (await sentToFormerAddress(tx, ctx.tenantId, [row.id])).has(row.id);
     const template = row.templateId
       ? await tx.contractTemplate.findFirst({ where: { tenantId: ctx.tenantId, id: row.templateId }, select: { name: true } })
       : null;
@@ -286,6 +313,7 @@ export async function readContract(ctx: ContractsCtx, id: string): Promise<Contr
       withdrawnAt: row.withdrawnAt,
       contentSha256: row.contentSha256,
       signatures: row.signatures,
+      mustBeSentAgain,
       hasPdf: row.pdfFileId !== null,
       hasSignedPdf: row.signedPdfFileId !== null,
       supersedes: row.supersedes,

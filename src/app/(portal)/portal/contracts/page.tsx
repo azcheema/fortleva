@@ -82,7 +82,7 @@ export default async function PortalContractsPage() {
                           ) : null}
                         </span>
                       </span>
-                      <ContractStateBadge status={c.status} waitingForYou={c.waitingForYou} />
+                      <ContractStateBadge contract={c} />
                     </li>
                   ))}
                 </ul>

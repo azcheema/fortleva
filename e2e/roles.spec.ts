@@ -13,10 +13,10 @@ import { signInVaultOwner, totpNow } from "./fixtures/vault-session";
  * looked saved, with none of their changes in it.
  *
  * As the fixture's owner with an authenticator (`vault-session.ts`): saving a
- * role asks for a fresh factor, which signing in with a code stamps. ONE CODE
+ * role asks for a fresh factor, which signing in with a code stamps. TWO CODES
  * SPENT, ON PURPOSE — their step-ups are six per ten minutes, shared with other
  * specs. SERIAL, one signed-in context: a sign-in per test would run into the
- * sign-in limiter, and the last test ages the factor.
+ * sign-in limiter, and the last two tests age the factor.
  *
  * What the services refuse is `roles.dbtest.ts`'s and `admin.dbtest.ts`'s. The
  * role is this file's own, and is deleted at the end.
@@ -101,6 +101,50 @@ test.describe.serial("a role's permissions", () => {
     await expect(roles).toContainText(name);
     await change(false, "Roles updated (0 added, 1 removed)");
     await expect(roles).toHaveText(before);
+  });
+
+  test("inviting somebody to a role with protected powers takes a code, asked for in the form", async () => {
+    expect(await ageVaultFactor(seed.tenantId, seed.vaultOwnerEmail)).toBeGreaterThan(0);
+    await page.goto("/members");
+    const form = page.locator("form", { has: page.locator("#invite-email") });
+    const code = form.getByLabel("Authenticator code");
+    const address = `invited-${Date.now()}@test.invalid`;
+    await form.getByLabel("Email").fill(address);
+    // An ordinary role asks for nothing; one with protected powers asks at once.
+    await form.getByRole("checkbox", { name: "Employee", exact: true }).check();
+    await expect(code).toHaveCount(0);
+    await form.getByRole("checkbox", { name: "Manager", exact: true }).check();
+    await expect(code).toBeVisible();
+    // One that is refused does not stand in the way of the next, typed from the
+    // keyboard; and what was filled in is still there.
+    await code.fill("000000");
+    await page.keyboard.press("Enter");
+    await expect(form.getByText("Code did not match", { exact: false })).toBeVisible({ timeout: 20_000 * SLOW });
+    await expect(code).toBeFocused();
+    await page.keyboard.type("1");
+    await expect(code).toHaveValue("1");
+    // Without that role no code is asked for, whatever was refused; with it, again.
+    const manager = form.getByRole("checkbox", { name: "Manager", exact: true });
+    await manager.uncheck();
+    await expect(code).toHaveCount(0);
+    await expect(form.getByText("Code did not match", { exact: false })).toHaveCount(0);
+    await manager.check();
+    await code.fill(totpNow(seed.vaultOwnerTotpSecret));
+    await page.keyboard.press("Enter");
+    await expect(form.getByText(`Invitation sent to ${address}`)).toBeVisible({ timeout: 20_000 * SLOW });
+    await expect(form.getByLabel("Email")).toHaveValue("");
+    await expect(code).toHaveCount(0);
+    // The field it was sent from is gone, and focus is where the next one begins.
+    await expect(form.getByLabel("Email")).toBeFocused();
+
+    // Who invited them and to what, for whoever reads the list; then taken back.
+    const row = page.getByRole("row").filter({ hasText: address });
+    await expect(row).toContainText("invited by E2E Vault Owner");
+    await expect(row).toContainText("Manager");
+    await row.getByRole("button", { name: `Actions for ${address}` }).click();
+    await page.getByRole("menuitem", { name: "Revoke" }).click();
+    await row.getByRole("button", { name: "Yes" }).click();
+    await expect(row).toHaveCount(0, { timeout: 20_000 * SLOW });
   });
 
   test("a save that needs a fresh code is said not to be done, and its ticks wait on the card", async () => {

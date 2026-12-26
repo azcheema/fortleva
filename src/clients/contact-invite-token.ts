@@ -29,7 +29,7 @@ import { hashToken } from "./contact-invite-secret";
  * NOTHING HERE AUTHORIZES, because there is nobody to authorize. The
  * token IS the credential: 32 random bytes, sha256-hashed before it
  * touches the database, single-use, superseded on re-invite and expired
- * after seven days. Every refusal below is the same refusal, for the
+ * after 72 hours. Every refusal below is the same refusal, for the
  * reason `acceptContactInvite` states.
  */
 
@@ -64,14 +64,17 @@ export async function previewContactInvite(token: string): Promise<ContactInvite
           // acceptance does — see below.
           email: true,
           tenant: { select: { name: true } },
-          contact: { select: { name: true, email: true } },
+          contact: { select: { name: true, email: true, portalStatus: true } },
         },
       });
       if (!invite) return null;
+      // Nor one whose person is not invited any more, for the same reason: the
+      // acceptance refuses it (slice 144), however the link outlived their access.
+      if (invite.contact.portalStatus !== "INVITED") return null;
       // **THE EMAIL BINDING IS CHECKED HERE TOO, and leaving it out was
       // wrong in both directions.** `acceptContactInvite` refuses an
       // invitation whose bound address no longer matches the contact's
-      // (SECURITY.md §3.4: `updateContact` may change the address while a
+      // (SECURITY.md §3.4: a member may change the address while a
       // link is in flight). This read did not, which meant the
       // acceptance page would draw the whole password form for a token
       // the action was always going to reject — and, worse, would draw
@@ -183,8 +186,7 @@ export async function acceptContactInvite(input: {
       // refuse — cannot work: the refusal THROWS, the transaction rolls
       // back, and the stamp goes with it. A write that can only ever be
       // undone is dead code that reads like a fix, which is worse than
-      // no write at all. (`src/members/invites.ts` has the same shape
-      // for member invitations; its stamp does not persist either.)
+      // no write at all.
       //
       // `expires_at` is the authority and always was. Every reader
       // derives expiry from it — `previewContactInvite` returns
@@ -195,7 +197,7 @@ export async function acceptContactInvite(input: {
       if (invite!.expiresAt.getTime() < Date.now()) fail("INVALID_INPUT", "invitation expired");
 
       // **BOUND TO THE ADDRESS IT WAS SENT TO** (SECURITY.md §3.4). The
-      // invitation names a row, and `updateContact` may change that
+      // invitation names a row, and a member may change that
       // row's email while the link is in flight — so without this the
       // mail sent to one address would activate a contact who is now
       // somebody else, and the stamp below would assert an address
@@ -219,8 +221,17 @@ export async function acceptContactInvite(input: {
         data: { status: "ACCEPTED", acceptedAt: new Date() },
       });
       if (consumed.count !== 1) fail("INVALID_INPUT", "invitation already consumed");
-      await tx.contact.update({
-        where: { tenantId_id: { tenantId: invite!.tenantId, id: invite!.contactId } },
+      // ONLY SOMEBODY WHO IS STILL INVITED, at the address this was sent to. Asked
+      // by the write itself, like the consume: whatever was read above may have
+      // changed while it waited, and a link that outlived the end of somebody's
+      // access must open nothing, however it came to.
+      const { count: admitted } = await tx.contact.updateMany({
+        where: {
+          tenantId: invite!.tenantId,
+          id: invite!.contactId,
+          portalStatus: "INVITED",
+          ...(invite!.email === null ? {} : { email: invite!.email }),
+        },
         data: {
           portalStatus: "ACTIVE",
           activatedAt: new Date(),
@@ -229,6 +240,11 @@ export async function acceptContactInvite(input: {
           emailVerified: true,
         },
       });
+      if (admitted !== 1) fail("INVALID_INPUT", "no longer invited");
+      // Whoever accepts starts with no other sign-in open: one that slipped in
+      // while the last access was being ended (`changeContactAddress`) was good
+      // for nothing, and would have come alive with this.
+      await tx.contactSession.deleteMany({ where: { contactId: invite!.contactId } });
       // UPSERT, not create: a contact who was removed and invited again
       // may still carry a row from a previous acceptance. The unique is
       // `(providerId, accountId)` — `contactId` alone is only an index —

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { isConsolePrincipal } from "@/auth/member-recovery";
-import { resolvePermissions } from "@/authz/authorize";
+import { STEP_UP_WINDOW_MINUTES, factorNeeded, isProtectedCode, resolvePermissions } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
+import { enrolUrl } from "@/authz/redirects";
 import { requireAccess } from "@/entitlements/resolver";
 import {
   Callout,
@@ -28,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { withTenant } from "@/db";
+import { rolesStillGiven } from "@/members/invites";
 import { requireTenantContext } from "@/members/tenant-context";
 import { cn } from "@/lib/utils";
 import { undeliverableAmong } from "@/notify/undeliverable";
@@ -113,7 +115,15 @@ export default async function MembersPage() {
           where: { status: "PENDING", expiresAt: { gt: new Date() } },
           orderBy: { createdAt: "desc" },
         }),
-        tx.role.findMany({ orderBy: [{ isSystem: "desc" }, { name: "asc" }] }),
+        tx.role.findMany({
+          orderBy: [{ isSystem: "desc" }, { name: "asc" }],
+          include: {
+            rolePermissions: {
+              where: { source: { not: "TENANT_REVOKE" } },
+              select: { permission: { select: { code: true } } },
+            },
+          },
+        }),
         resolvePermissions(tx, actor, [
           "member:invite",
           "member:remove",
@@ -128,11 +138,15 @@ export default async function MembersPage() {
         ...members.map((m) => m.user.email),
         ...invites.map((i) => i.email),
       ]);
+      // An invitation whose roles are gone, or whose sender could no longer send
+      // it, is refused when it is opened: said here, to somebody who can mend it.
+      const given = await rolesStillGiven(tx, membership.tenantId, invites);
       return {
         members,
         invites,
         roles,
         undeliverable,
+        given,
         canInvite: perms.allowed.has("member:invite"),
         canRemove: perms.allowed.has("member:remove"),
         // member:manage_roles is ✦: the editor shows for anyone the
@@ -169,6 +183,27 @@ export default async function MembersPage() {
   }
 
   const roleOptions = data.roles.map((r) => ({ id: r.id, name: r.name }));
+  // What an invitation to it asks for: a fresh code, when the role has a protected power.
+  const invitable = data.roles.map((r) => ({
+    id: r.id,
+    name: r.name,
+    guarded: r.rolePermissions.some((p) => isProtectedCode(p.permission.code)),
+  }));
+  const roleNames = new Map(data.roles.map((r) => [r.id, r.name]));
+  const memberNames = new Map(data.members.map((m) => [m.id, m.user.name]));
+  const pending = data.invites.map((i) => {
+    const roles = ((i.proposedRoleIds as string[] | null) ?? []).flatMap((id) => roleNames.get(id) ?? []);
+    return {
+      id: i.id,
+      email: i.email,
+      expiresAt: i.expiresAt,
+      as:
+        roles.length > 0
+          ? t("pending.asRole", { roles: roles.join(", "), name: memberNames.get(i.invitedByMemberId) ?? "" })
+          : null,
+      dead: !data.given.get(i.id)?.length,
+    };
+  });
 
   // A WORKSPACE WITH ONE OWNER (slice 84, C50): if that owner loses their
   // phone AND their backup codes, nobody in the workspace can reset them —
@@ -324,7 +359,7 @@ export default async function MembersPage() {
           </DataTable>
         </SectionCard>
 
-        {data.invites.length > 0 ? (
+        {pending.length > 0 ? (
           <SectionCard
             title={t("pending.title")}
             description={t("pending.description")}
@@ -343,7 +378,7 @@ export default async function MembersPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.invites.map((i) => (
+                  {pending.map((i) => (
                     <TableRow key={i.id}>
                       <TableCell className="max-w-36 sm:max-w-64">
                         <span className="flex min-w-0 items-center gap-2">
@@ -353,6 +388,8 @@ export default async function MembersPage() {
                           />
                           <span className="min-w-0">
                             <span className="block truncate">{i.email}</span>
+                            {i.as ? <span className="block truncate text-xs text-muted-foreground">{i.as}</span> : null}
+                            {i.dead ? <UndeliverableNote slot="invite-dead" text={t("pending.dead")} /> : null}
                             {/* The invitation itself never arrived (C71 (d)):
                                 revoke it and invite the right address. */}
                             {data.undeliverable.has(i.email.trim().toLowerCase()) ? (
@@ -390,7 +427,11 @@ export default async function MembersPage() {
             title={t("invite.title")}
             description={t("invite.description")}
           >
-            <InviteForm roles={roleOptions} />
+            <InviteForm
+              roles={invitable}
+              factor={factorNeeded(actor, STEP_UP_WINDOW_MINUTES)}
+              enrolHref={enrolUrl("/members")}
+            />
           </SectionCard>
         ) : null}
       </div>

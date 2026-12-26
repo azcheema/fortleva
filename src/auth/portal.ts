@@ -265,7 +265,7 @@ export async function portalResetHolder(token: string): Promise<{ email: string 
  * **IT READS THE CONTACT AGAIN BEFORE IT SENDS** (the fix review): `user`
  * is the row Better Auth read when the request ARRIVED, and a member can
  * change the contact's address between that read and the reset row being
- * written — after `updateContact`'s purge — which would mail a live link to
+ * written — after `changeContactAddress`'s purge — which would mail a live link to
  * the address the member had just taken away. So the send goes only if the
  * contact is still ACTIVE at the SAME address. What remains is a window of a
  * member's own open transaction, not of a request.

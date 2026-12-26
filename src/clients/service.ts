@@ -12,6 +12,9 @@ import type { ClientStatus, ProjectStatus, VatProfile } from "@/generated/prisma
 import { fail, isUniqueViolation } from "@/lib/domain-error";
 import { newId } from "@/lib/ids";
 
+import { contactAddress } from "./contact-address";
+import { hasPortalAccess } from "./portal-status";
+
 /**
  * Clients (companies) and their Contact RECORDS (DATA_MODEL.md §6.4,
  * PLAN.md Phase 2). Recipe per mutation: withTenant → requireAccess →
@@ -630,8 +633,6 @@ export type ContactInput = {
   portalProfile?: "CONTACT_PRIMARY" | "CONTACT_COLLABORATOR";
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /**
  * THE GATE FOR A CONTACT *RECORD* WRITE — add, edit, delete — IS THE
  * PERMISSION ALONE (gate 4), not `requireAccess` (founder decision C48,
@@ -643,7 +644,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * gates. Same code, same roles: nothing is granted here that the
  * permission did not already grant with the portal on.
  */
-const authorizeContactRecordWrite = (tx: TenantDb, actor: MemberActor): Promise<void> =>
+export const authorizeContactRecordWrite = (tx: TenantDb, actor: MemberActor): Promise<void> =>
   authorize(tx, actor, "client:manage_contacts");
 
 /** client:manage_contacts at gate 4 (C48); lifted scope (the card includes its contacts). */
@@ -654,8 +655,7 @@ export async function createContact(
 ): Promise<{ id: string }> {
   const name = clean(input.name);
   if (!name) fail("NAME_REQUIRED");
-  const email = clean(input.email)?.toLowerCase();
-  if (!email || !EMAIL_RE.test(email)) fail("EMAIL_INVALID");
+  const email = contactAddress(input.email);
   const id = newId();
   await withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await authorizeContactRecordWrite(tx, ctx.actor);
@@ -670,7 +670,7 @@ export async function createContact(
           tenantId: ctx.tenantId,
           clientId,
           name: name!,
-          email: email!,
+          email,
           title: clean(input.title),
           phone: clean(input.phone),
           portalProfile: input.portalProfile ?? "CONTACT_COLLABORATOR",
@@ -697,9 +697,14 @@ export async function updateContact(
 ): Promise<{ changed: string[] }> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await authorizeContactRecordWrite(tx, ctx.actor);
+    const found = await tx.contact.findFirst({ where: { id: contactId }, select: { clientId: true } });
+    if (!found) deny("NOT_FOUND");
+    await assertInScope(tx, ctx.actor, { clientId: found!.clientId, lifted: true });
+    // Held before their access is read: a colleague may be inviting them at this
+    // moment, and an address changed under the link just mailed would kill it.
+    await tx.$executeRaw`SELECT 1 FROM contact WHERE id = ${contactId} FOR UPDATE`;
     const current = await tx.contact.findFirst({ where: { id: contactId } });
     if (!current) deny("NOT_FOUND");
-    await assertInScope(tx, ctx.actor, { clientId: current!.clientId, lifted: true });
     const data: Record<string, unknown> = {};
     const changed: string[] = [];
     if ("name" in patch) {
@@ -711,10 +716,14 @@ export async function updateContact(
       }
     }
     if ("email" in patch) {
-      const email = clean(patch.email)?.toLowerCase();
-      if (!email || !EMAIL_RE.test(email)) fail("EMAIL_INVALID");
+      const email = contactAddress(patch.email);
       if (email !== current!.email) {
+        // With access, the address is their sign-in: a field saved in passing
+        // left the old mailbox signed in, its password still good. The page
+        // asks `changeContactAddress` for them, and offers nothing else.
+        if (hasPortalAccess(current!.portalStatus)) fail("CONTACT_ADDRESS_IS_SIGN_IN");
         data.email = email;
+        data.emailVerified = false;
         changed.push("email");
       }
     }
@@ -736,21 +745,6 @@ export async function updateContact(
     } catch (e) {
       if (isUniqueViolation(e)) fail("EMAIL_TAKEN");
       throw e;
-    }
-    if ("email" in data) {
-      // **A NEW ADDRESS KILLS EVERY PASSWORD-RESET LINK MAILED TO THE OLD
-      // ONE** (the portal reset screens' review). A reset row is keyed to the
-      // contact, not to the address it was sent to, so without this the old
-      // mailbox — a departed employee's, a mistyped one, exactly the mailbox
-      // a member changes the address to cut off — could open its link for
-      // the rest of the hour, read the NEW address off the page, set the
-      // password and be signed in. By `value`, the contact id on every reset
-      // row, the key `setContactPortalAccess` purges by for the same reason.
-      // This purge is HALF of it: a request already in flight can still
-      // write its row after this statement, so the delivery re-reads the
-      // contact and sends only to the address it was asked for
-      // (`deliverPortalReset`, src/auth/portal.ts).
-      await tx.contactVerification.deleteMany({ where: { value: contactId } });
     }
     await record(tx, {
       action: "contact.updated",

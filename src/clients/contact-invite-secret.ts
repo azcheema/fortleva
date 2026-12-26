@@ -25,9 +25,6 @@ import { createHash } from "node:crypto";
  * and called it "one number for both planes"; a fresh security review
  * caught that the document specifies a TIGHTER bound for the portal, and
  * the least-trusted plane is the wrong place to inherit a looser one.
- * (`src/members/invites.ts`'s seven days is its own, older deviation
- * from the 48 h the same paragraph gives for `MemberInvite`; it is
- * recorded in PLAN §0 rather than changed from here.)
  *
  * The mail body says the same number by reading THIS constant, so the
  * two cannot drift — the first cut hard-coded "7 days" in the sentence

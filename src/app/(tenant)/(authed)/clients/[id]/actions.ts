@@ -8,6 +8,7 @@ import { createProjectFromForm } from "@/app/(tenant)/(authed)/projects/create-f
 import { AuthzError, type DenialReason } from "@/authz/errors";
 import { assignMemberToClient, unassignMemberFromClient } from "@/clients/assignments";
 import {
+  changeContactAddress,
   inviteContact,
   setContactPortalAccess,
   type PortalAccessAction,
@@ -21,8 +22,11 @@ import {
   updateClientNotes,
   updateContact,
   type ClientCardPatch,
+  type ClientCtx,
 } from "@/clients/service";
-import { caution, field, has, runForm, strictDateField, type FormResult } from "@/lib/server-actions";
+import type { ContactPortalStatusName } from "@/clients/portal-status";
+import { DomainError } from "@/lib/domain-error";
+import { caution, field, has, runForm, strictDateField, type Caution, type FormResult } from "@/lib/server-actions";
 import type { DeliveryOutcome } from "@/mailer";
 import { requireTenantContext } from "@/members/tenant-context";
 import { createService, deleteService, endService, setAgreementRunning, updateService, type ServicePatch } from "@/services/service";
@@ -202,10 +206,14 @@ export async function createContactAction(
     // again and trip the email unique. Any other refusal still fails.
     let mailed: DeliveryOutcome;
     try {
-      ({ mailed } = await inviteContact(ctx, created.id));
+      ({ mailed } = await inviteContact(ctx, created.id, { seen: "NO_ACCESS" }));
     } catch (e) {
       if (e instanceof AuthzError && PORTAL_CLOSED.has(e.reason)) {
         return t("addedNotInvited", { name: name.trim() });
+      }
+      // Nor is one invitation too many (slice 144): they are on the list now.
+      if (e instanceof DomainError && e.code === "INVITE_LIMITED") {
+        return caution(t("addedInviteLimited", { name: name.trim() }));
       }
       throw e;
     }
@@ -240,18 +248,74 @@ const PORTAL_CLOSED: ReadonlySet<DenialReason> = new Set<DenialReason>([
 ]);
 
 /**
+ * THE INVITATION THAT FOLLOWS A CHANGE ALREADY SAVED (slice 144): a new address,
+ * or a resume with no password left to resume. The change has committed, so
+ * nothing that stops the invitation may read as if it had not — the portal
+ * switched off, the client archived, a mail that did not go, a colleague who
+ * ended the access in between. Each is a caution
+ * on top of it, and the row shows where the person stands.
+ */
+async function thenInvite(ctx: ClientCtx, contactId: string, sent: string): Promise<string | Caution> {
+  const t = await getTranslations("clients.contacts");
+  try {
+    const { mailed } = await inviteContact(ctx, contactId, { seen: "INVITED" });
+    if (mailed === "suppressed") return caution(t("invitedUndeliverable"));
+    return mailed === "sent" ? sent : caution(t("invitedNotSent"));
+  } catch (e) {
+    if (!(e instanceof AuthzError || e instanceof DomainError)) {
+      // Its name only: a driver's message may quote the row.
+      console.error(`[contact-invite] no invitation after a saved change: ${e instanceof Error ? e.name : typeof e}`);
+    }
+    return caution(t("savedNotInvited"));
+  }
+}
+
+/**
+ * Links to shared logins that died with the access are SAID, as they are when a
+ * member leaves: a colleague sent them, and may have to send them again.
+ */
+async function alsoCancelled(
+  said: string | Caution,
+  links: number,
+  which: "linksCancelled" | "linksCancelledOld",
+): Promise<string | Caution> {
+  if (links === 0) return said;
+  const t = await getTranslations("clients.contacts");
+  const message = `${typeof said === "string" ? said : said.message}. ${t(which)}`;
+  return typeof said === "string" ? message : caution(message);
+}
+
+/** A new address for somebody with access: the old one's sign-in ends, and the new one is invited. */
+export async function changeContactAddressAction(clientId: string, contactId: string, address: string): Promise<FormResult> {
+  if (!uuid.safeParse(clientId).success || !uuid.safeParse(contactId).success || typeof address !== "string") return invalid();
+  const ctx = await ctxOf();
+  const t = await getTranslations("clients.contacts");
+  const tCommon = await getTranslations("common");
+  const r = await runForm(path(clientId, "/contacts"), async () => {
+    const { changed, status, cancelledLinks } = await changeContactAddress(ctx, contactId, address);
+    if (!changed) return tCommon("saved");
+    const said = status === "INVITED" ? await thenInvite(ctx, contactId, t("addressChangedInvited")) : t("addressChanged");
+    return alsoCancelled(said, cancelledLinks, "linksCancelledOld");
+  });
+  if (r.ok) revalidatePath(path(clientId), "layout");
+  return r;
+}
+
+/**
  * INVITE, AND RESEND, AND THEY ARE THE SAME CALL. `inviteContact`'s
  * allowlist admits NO_ACCESS (a first invitation) and INVITED (the
  * legitimate resend) and supersedes any live token, so a second code
  * path for "resend" would either mint two live invitations or trip the
  * `contact_invite_one_live_idx` partial unique. The row picks the LABEL
- * from the status; the server sees one verb.
+ * from the status and says here which status that was (`seen`): it is refused
+ * once the person stands elsewhere, a colleague having ended their access.
  */
 export async function inviteContactAction(
   clientId: string,
   contactId: string,
+  seen: ContactPortalStatusName,
 ): Promise<FormResult> {
-  if (!uuid.safeParse(clientId).success || !uuid.safeParse(contactId).success) return invalid();
+  if (!uuid.safeParse(clientId).success || !uuid.safeParse(contactId).success || typeof seen !== "string") return invalid();
   const ctx = await ctxOf();
   const t = await getTranslations("clients.contacts");
   const r = await runForm(path(clientId, "/contacts"), async () => {
@@ -260,7 +324,7 @@ export async function inviteContactAction(
     // (slice 103). Saying "sent" then would be a lie the member could only
     // discover by asking the client whether anything arrived — so each is a
     // caution toast.
-    const { mailed } = await inviteContact(ctx, contactId);
+    const { mailed } = await inviteContact(ctx, contactId, { seen });
     if (mailed === "suppressed") return caution(t("invitedUndeliverable"));
     return mailed === "sent" ? t("invited") : caution(t("invitedNotSent"));
   });
@@ -291,7 +355,9 @@ export async function setContactPortalAccessAction(
   const r = await runForm(path(clientId, "/contacts"), async () => {
     const result = await setContactPortalAccess(ctx, contactId, action);
     if (action === "PAUSE") return t("accessPaused");
-    if (action === "RESUME") return t("accessResumed");
+    if (action === "RESUME") {
+      return result.status === "INVITED" ? thenInvite(ctx, contactId, t("accessResumedInvited")) : t("accessResumed");
+    }
     // A SEPARATE SENTENCE FOR ZERO rather than a `=0` plural branch, and
     // the catalogue's parity test is why: `icuArgs` there matches the
     // first token inside any `{...}`, so a branch body beginning with a
@@ -300,9 +366,9 @@ export async function setContactPortalAccessAction(
     // catalogue therefore starts its branches with a digit or `#`. The
     // branch belongs in the action anyway: "no tasks came back" is a
     // different thing to say, not a different number.
-    return result.releasedTasks === 0
-      ? t("accessRevokedNone")
-      : t("accessRevoked", { count: result.releasedTasks });
+    const said =
+      result.releasedTasks === 0 ? t("accessRevokedNone") : t("accessRevoked", { count: result.releasedTasks });
+    return alsoCancelled(said, result.cancelledLinks, "linksCancelled");
   });
   if (r.ok) revalidatePath(path(clientId), "layout");
   return r;

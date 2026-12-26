@@ -1,15 +1,25 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { portalAuth } from "@/auth/portal";
 import { DomainError } from "@/lib/domain-error";
 import type { MemberActor } from "@/authz/authorize";
-import { actorFor, setupTenant } from "@/members/dbtest-fixture";
+import type { TenantDb } from "@/db";
+import type { Prisma } from "@/generated/prisma/client";
+import { setTransport, type MailMessage, type MailTransport } from "@/mailer";
+import { actorFor, setupTenant, whileHeld } from "@/members/dbtest-fixture";
+import { holdInvitations, INVITES_PER_HOUR } from "@/members/invite-budget";
 
-import { inviteContact, setContactPortalAccess } from "./contact-access";
+import { changeContactAddress, inviteContact, setContactPortalAccess } from "./contact-access";
 import { hashToken } from "./contact-invite-secret";
 import { acceptContactInvite, previewContactInvite } from "./contact-invite-token";
 import { deleteContact, updateContact } from "./service";
+
+/** What was left for after the answer, so that a test can wait for it. */
+const later = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("@/auth/after-response", () => ({
+  afterResponse: (_label: string, task: () => Promise<unknown>) => void later.push(task().catch(() => {})),
+}));
 
 /**
  * THE CLIENT PORTAL'S INVITATION, END TO END — Phase 3's invite slice,
@@ -91,7 +101,29 @@ const liveInvite = (contactId: string) =>
     orderBy: { createdAt: "desc" },
   });
 
+/** What was mailed since the case began. */
+const mails: MailMessage[] = [];
+let transport: MailTransport | undefined;
+/** Everybody mailed since the case began, also after the answer. */
+const mailed = async () => {
+  await Promise.all(later.splice(0));
+  return mails.map((m) => m.to);
+};
+
+/** Rows of the log, as sending invitations leaves: the manager's hour, used up. */
+const useUpTheHour = () =>
+  f.platform.auditEvent.createMany({
+    data: Array.from({ length: INVITES_PER_HOUR }, () => ({
+      tenantId: f.tenantId,
+      action: "member.invited",
+      actorType: "MEMBER" as const,
+      actorId: f.seats.manager.memberId,
+      visibility: "TENANT" as const,
+    })),
+  });
+
 beforeAll(async () => {
+  transport = setTransport(async (m) => void mails.push(m));
   f = await setupTenant("cinv");
   acme = randomUUID();
   beta = randomUUID();
@@ -164,6 +196,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await mailed();
+  mails.length = 0;
   // Every case starts from a contact with NO access, which is the state
   // every contact on every live tenant is in today.
   // **SCOPED BY CONTACT, never `deleteMany({})`.** `contact_session` and
@@ -185,6 +219,10 @@ beforeEach(async () => {
     where: { tenantId: f.tenantId },
     data: { portalStatus: "NO_ACCESS", invitedAt: null, activatedAt: null, emailVerified: false },
   });
+  await f.platform.contact.updateMany({
+    where: { tenantId: f.tenantId, id: anna },
+    data: { email: `cinv-anna-${run}@test.invalid`, title: null, locale: null },
+  });
   await f.platform.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.audit_maintenance', 'on', true)`;
     await tx.auditEvent.deleteMany({ where: { tenantId: f.tenantId } });
@@ -192,6 +230,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  if (transport) setTransport(transport);
   if (!f) return;
   // Scoped by contact, for the reason `beforeEach` states.
   await f.platform.contactSession.deleteMany({ where: { contactId: { in: [anna, bo] } } });
@@ -240,18 +279,31 @@ describe("issuing a portal invitation", () => {
     expect(JSON.stringify(events[0]!.metadata)).not.toContain("@");
   });
 
-  it("A BLOCKED ADDRESS (slice 103): the invitation commits, and says its mail did not go", async () => {
+  it("A MAIL THAT DID NOT GO, to a blocked address (slice 103) or for another reason: they are invited, and no link is said to work that nobody holds", async () => {
+    const live = () => f.platform.contactInvite.count({ where: { tenantId: f.tenantId, contactId: anna, status: "PENDING" } });
     const email = `cinv-anna-${run}@test.invalid`;
     await f.platform.emailSuppression.create({ data: { email, reason: "HARD_BOUNCE", source: "dbtest" } });
     try {
-      const { mailed } = await inviteContact(ctxOf("manager"), anna);
+      const { inviteId, mailed } = await inviteContact(ctxOf("manager"), anna, { seen: "NO_ACCESS" });
       expect(mailed).toBe("suppressed");
-      // The invitation exists all the same — the address is what to fix.
-      expect((await contactRow(anna)).portalStatus).toBe("INVITED");
-      expect(await liveInvite(anna)).toBeTruthy();
+      expect([(await contactRow(anna)).portalStatus, await live()]).toEqual(["INVITED", 0]);
+      // And the trail says that it was withdrawn, and why.
+      const [withdrawn] = await f.audits("contact.invite_withdrawn");
+      expect(withdrawn).toMatchObject({ targetId: anna, metadata: { inviteId, clientId: acme, reason: "not_sent" } });
     } finally {
       await f.platform.emailSuppression.deleteMany({ where: { email } });
     }
+    const ours = setTransport(async () => {
+      throw new Error("no connection");
+    });
+    try {
+      expect((await inviteContact(ctxOf("manager"), anna, { seen: "INVITED" })).mailed).toBe("failed");
+      expect([(await contactRow(anna)).portalStatus, await live()]).toEqual(["INVITED", 0]);
+    } finally {
+      setTransport(ours);
+    }
+    expect((await inviteContact(ctxOf("manager"), anna, { seen: "INVITED" })).mailed).toBe("sent");
+    expect(await live()).toBe(1);
   });
 
   it("stores only the token's HASH, never the token", async () => {
@@ -363,6 +415,166 @@ describe("issuing a portal invitation", () => {
     await expect(
       inviteContact({ tenantId: f.tenantId, actor: scoped.actor }, anna),
     ).resolves.toMatchObject({ inviteId: expect.any(String) });
+  });
+});
+
+describe("how many may be sent (slice 144)", () => {
+  it("counts with a teammate's; the one too many is refused in words, and the link already out still works", async () => {
+    await inviteContact(ctxOf("manager"), anna);
+    const standing = await liveInvite(anna);
+    await useUpTheHour();
+    await expect(inviteContact(ctxOf("manager"), anna)).rejects.toMatchObject({ code: "INVITE_LIMITED" });
+    expect((await liveInvite(anna)).id).toBe(standing.id);
+    // Somebody else's hour is their own.
+    await inviteContact(ctxOf("owner"), anna);
+    expect((await liveInvite(anna)).id).not.toBe(standing.id);
+  });
+});
+
+describe("sent while something else happens to the person (slice 144)", () => {
+  const person = () => ({ tenantId: f.tenantId, id: anna });
+  const out = () => ({ tenantId: f.tenantId, contactId: anna, status: "PENDING" as const });
+
+  it("they accept the last one: they are in, and another invitation does not put them out", async () => {
+    await inviteContact(ctxOf("manager"), anna);
+    const again = whileHeld(
+      async (tx) => {
+        await tx.contactInvite.updateMany({ where: out(), data: { status: "ACCEPTED" } });
+        await tx.contact.updateMany({ where: person(), data: { portalStatus: "ACTIVE", activatedAt: new Date() } });
+      },
+      () => inviteContact(ctxOf("manager"), anna),
+    );
+    await expect(again).rejects.toMatchObject({ code: "CONTACT_NOT_INVITABLE" });
+    expect((await contactRow(anna)).portalStatus).toBe("ACTIVE");
+    expect(await f.platform.contactInvite.count({ where: out() })).toBe(0);
+  });
+
+  it("their address is changed: the link is the new one's, and goes there", async () => {
+    const moved = `cinv-anna-moved-${run}@test.invalid`;
+    await whileHeld(
+      (tx) => tx.contact.updateMany({ where: person(), data: { email: moved } }),
+      () => inviteContact(ctxOf("manager"), anna),
+    );
+    expect((await liveInvite(anna)).email).toBe(moved);
+    expect(mails.map((m) => m.to)).toEqual([moved]);
+  });
+
+  /** An invitation just being written: the key, the last one withdrawn, the next one. */
+  const beingInvited = (token: string, email = `cinv-anna-${run}@test.invalid`) => async (tx: Prisma.TransactionClient) => {
+    await holdInvitations(tx as unknown as TenantDb, f.tenantId);
+    await tx.contactInvite.updateMany({ where: out(), data: { status: "REVOKED" } });
+    await tx.contact.updateMany({ where: person(), data: { email, portalStatus: "INVITED", invitedAt: new Date() } });
+    await tx.contactInvite.create({
+      data: {
+        tenantId: f.tenantId,
+        contactId: anna,
+        email,
+        tokenHash: hashToken(token),
+        invitedByMemberId: f.seats.manager.memberId,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+  };
+
+  it("their access is ended: the link a colleague was just sending them opens nothing", async () => {
+    await inviteContact(ctxOf("manager"), anna);
+    const token = randomUUID().replace(/-/g, "");
+    const ended = await whileHeld(beingInvited(token), () => setContactPortalAccess(ctxOf("manager"), anna, "REMOVE"));
+    expect(ended.status).toBe("REVOKED");
+    expect(await f.platform.contactInvite.count({ where: out() })).toBe(0);
+    await expect(acceptContactInvite({ token, password: PASSWORD })).rejects.toBeInstanceOf(DomainError);
+  });
+
+  it("nor would one that outlived the end of their access, however it came to", async () => {
+    const token = randomUUID().replace(/-/g, "");
+    await f.platform.$transaction(beingInvited(token));
+    for (const portalStatus of ["REVOKED", "SUSPENDED", "ACTIVE", "NO_ACCESS"] as const) {
+      await f.platform.contact.updateMany({ where: person(), data: { portalStatus } });
+      await expect(acceptContactInvite({ token, password: PASSWORD }), portalStatus).rejects.toBeInstanceOf(DomainError);
+      // The page behind the link says no more than that.
+      expect(await previewContactInvite(token), portalStatus).toBeNull();
+      expect((await contactRow(anna)).portalStatus).toBe(portalStatus);
+    }
+    // Nor one whose address is changed under it at this very moment.
+    await f.platform.contact.updateMany({ where: person(), data: { portalStatus: "INVITED" } });
+    const late = whileHeld(
+      (tx) => tx.contact.updateMany({ where: person(), data: { email: `cinv-anna-moved-${run}@test.invalid` } }),
+      () => acceptContactInvite({ token, password: PASSWORD }),
+    );
+    await expect(late).rejects.toBeInstanceOf(DomainError);
+    expect(await f.platform.contactAccount.count({ where: { contactId: anna } })).toBe(0);
+    await f.platform.contact.updateMany({ where: person(), data: { email: `cinv-anna-${run}@test.invalid` } });
+    await expect(acceptContactInvite({ token, password: PASSWORD })).resolves.toMatchObject({ contactId: anna });
+  });
+
+  it("neither a resend on its way nor a page from before it undoes the end of their access; a fresh one is somebody's decision (C28)", async () => {
+    await inviteContact(ctxOf("manager"), anna);
+    const late = whileHeld(
+      async (tx) => {
+        await holdInvitations(tx as unknown as TenantDb, f.tenantId);
+        await tx.contactInvite.updateMany({ where: out(), data: { status: "REVOKED" } });
+        await tx.contact.updateMany({ where: person(), data: { portalStatus: "REVOKED" } });
+      },
+      () => inviteContact(ctxOf("manager"), anna, { seen: "INVITED" }),
+    );
+    await expect(late).rejects.toMatchObject({ code: "CONTACT_NOT_INVITABLE" });
+    // A page drawn before they were invited at all says "Invite" still.
+    await expect(inviteContact(ctxOf("manager"), anna, { seen: "NO_ACCESS" })).rejects.toMatchObject({ code: "CONTACT_NOT_INVITABLE" });
+    expect((await contactRow(anna)).portalStatus).toBe("REVOKED");
+    expect((await inviteContact(ctxOf("manager"), anna, { seen: "REVOKED" })).mailed).toBe("sent");
+    expect((await contactRow(anna)).portalStatus).toBe("INVITED");
+  });
+
+  it("two colleagues give them the same new address: the second changes nothing, and the link the first sent works", async () => {
+    await inviteContact(ctxOf("manager"), anna);
+    const moved = `cinv-anna-moved-${run}@test.invalid`;
+    const token = randomUUID().replace(/-/g, "");
+    const second = await whileHeld(beingInvited(token, moved), () => changeContactAddress(ctxOf("owner"), anna, moved));
+    expect(second).toEqual({ changed: false, status: "INVITED", cancelledLinks: 0 });
+    expect(await f.audits("contact.updated")).toEqual([]);
+    await expect(acceptContactInvite({ token, password: PASSWORD })).resolves.toMatchObject({ contactId: anna });
+  });
+
+  it("or one saves it as a field of the record, their access having ended: the other finds it done", async () => {
+    await f.platform.contact.updateMany({ where: person(), data: { portalStatus: "REVOKED" } });
+    const moved = `cinv-anna-moved-${run}@test.invalid`;
+    const second = await whileHeld(
+      (tx) => tx.contact.updateMany({ where: person(), data: { email: moved } }),
+      () => changeContactAddress(ctxOf("owner"), anna, moved),
+    );
+    expect(second).toEqual({ changed: false, status: "REVOKED", cancelledLinks: 0 });
+    expect(await f.audits("contact.updated")).toEqual([]);
+  });
+
+  it.each(["inviting", "changing", "ending", "accepting"] as const)("%s them takes the invitation before the person", async (doing) => {
+    const token = randomUUID().replace(/-/g, "");
+    await f.platform.$transaction(beingInvited(token));
+    const doIt = {
+      inviting: () => inviteContact(ctxOf("manager"), anna, { seen: "INVITED" }),
+      changing: () => changeContactAddress(ctxOf("manager"), anna, `cinv-anna-moved-${run}@test.invalid`),
+      ending: () => setContactPortalAccess(ctxOf("manager"), anna, "REMOVE"),
+      accepting: () => acceptContactInvite({ token, password: PASSWORD }),
+    }[doing];
+    // It waits for the person's row, held by somebody else: the invitation is its own by then.
+    let free: unknown[] | undefined;
+    await whileHeld(
+      (tx) => tx.$executeRaw`SELECT 1 FROM contact WHERE id = ${anna} FOR UPDATE`,
+      doIt as () => Promise<unknown>,
+      async () => {
+        free = await f.platform.$queryRaw<unknown[]>`
+          SELECT 1 AS hit FROM contact_invite WHERE contact_id = ${anna} AND status = 'PENDING' FOR UPDATE SKIP LOCKED`;
+      },
+    );
+    expect(free).toEqual([]);
+  });
+
+  it("and an address is not changed as a mere field once they have been asked in", async () => {
+    const edit = whileHeld(
+      (tx) => tx.contact.updateMany({ where: person(), data: { portalStatus: "INVITED" } }),
+      () => updateContact(ctxOf("manager"), anna, { email: `cinv-anna-moved-${run}@test.invalid` }),
+    );
+    await expect(edit).rejects.toMatchObject({ code: "CONTACT_ADDRESS_IS_SIGN_IN" });
+    expect((await contactRow(anna)).email).toBe(`cinv-anna-${run}@test.invalid`);
   });
 });
 
@@ -487,8 +699,8 @@ describe("accepting it", () => {
 
   it("refuses a token whose contact has been renamed to somebody else", async () => {
     // SECURITY.md §3.4 says the token is "bound to the invited email".
-    // It names a ROW, and `updateContact` may change that row's address
-    // while the link is in flight — so without the binding the mail sent
+    // It names a ROW, and that row's address may change while the link is
+    // in flight — so without the binding the mail sent
     // to one person would activate a contact who is now another, and
     // acceptance would stamp `emailVerified` for an address nobody
     // proved control of.
@@ -580,7 +792,7 @@ describe("taking access away, and giving it back", () => {
     expect(await f.platform.contactSession.count({ where: { contactId: anna } })).toBeGreaterThan(0);
 
     const out = await setContactPortalAccess(ctxOf("manager"), anna, "PAUSE");
-    expect(out).toEqual({ status: "SUSPENDED", releasedTasks: 0 });
+    expect(out).toEqual({ status: "SUSPENDED", releasedTasks: 0, cancelledLinks: 0 });
 
     // **THE WORK STAYS**, which is what makes the resume honest: a pause
     // is "they will be back", and taking their tasks away would make the
@@ -651,35 +863,275 @@ describe("taking access away, and giving it back", () => {
     },
   );
 
-  it("a NEW ADDRESS kills the reset links mailed to the old one — and a new title does not", async () => {
-    await activate();
-    const { internalAdapter } = await portalAuth.$context;
-    const live = async () => {
+  describe("a new address for somebody with access (slice 144)", () => {
+    const old = () => `cinv-anna-${run}@test.invalid`;
+    const moved = () => `cinv-anna-moved-${run}@test.invalid`;
+    const signIn = (email: string, password = PASSWORD) => portalAuth.api.signInEmail({ body: { email, password } });
+    const left = async () => ({
+      sessions: await f.platform.contactSession.count({ where: { contactId: anna } }),
+      passwords: await f.platform.contactAccount.count({ where: { contactId: anna } }),
+      resets: await f.platform.contactVerification.count({ where: { value: anna } }),
+      invitations: await f.platform.contactInvite.count({ where: { tenantId: f.tenantId, contactId: anna, status: "PENDING" } }),
+    });
+    /** The live invitation with a secret the test knows (`inviteAndToken`'s swap). */
+    const tokenOfLive = async () => {
+      const token = randomUUID().replace(/-/g, "");
+      await f.platform.contactInvite.update({ where: { id: (await liveInvite(anna)).id }, data: { tokenHash: hashToken(token) } });
+      return token;
+    };
+
+    it("ACTIVE: whoever holds the old one is out at once, the new one is asked in, and their work stays theirs", async () => {
+      await activate();
+      const task = await handOver("Still theirs");
+      expect((await signIn(old())).user).toBeTruthy();
+      const { internalAdapter } = await portalAuth.$context;
       await internalAdapter.createVerificationValue({
         identifier: `reset-password:cinvaddr${randomUUID().replace(/-/g, "")}`,
         value: anna,
         expiresAt: new Date(Date.now() + 60 * 60 * 1000),
       });
-    };
-    await live();
+      expect(await left()).toMatchObject({ sessions: 1, passwords: 1, resets: 1 });
 
-    // Nothing to do with where the mail went: the link stays.
-    await updateContact(ctxOf("manager"), anna, { title: "Head of marketing" });
-    expect(await f.platform.contactVerification.count({ where: { value: anna } })).toBe(1);
+      const out = await changeContactAddress(ctxOf("manager"), anna, ` ${moved().toUpperCase()} `);
+      expect(out).toEqual({ changed: true, status: "INVITED", cancelledLinks: 0 });
+      expect(await contactRow(anna)).toMatchObject({ email: moved(), emailVerified: false, portalStatus: "INVITED" });
+      expect(await left()).toEqual({ sessions: 0, passwords: 0, resets: 0, invitations: 0 });
+      await expect(signIn(old())).rejects.toThrow();
+      await expect(signIn(moved())).rejects.toThrow();
+      expect((await f.audits("contact.updated")).map((e) => e.metadata)).toEqual([{ clientId: acme, fields: ["email"] }]);
+      expect((await f.audits("contact.access_revoked")).map((e) => e.metadata)).toEqual([
+        { clientId: acme, from: "ACTIVE", to: "INVITED", reason: "address_changed", releasedTasks: 0 },
+      ]);
 
-    // The address a member changes to cut the old mailbox off: every link
-    // mailed to it dies with the change, in the same transaction.
-    const before = (await contactRow(anna)).email;
-    try {
-      await updateContact(ctxOf("manager"), anna, { email: `moved-${before}` });
-      expect(await f.platform.contactVerification.count({ where: { value: anna } })).toBe(0);
-    } finally {
-      // Restored for the suite's other cases, which share the fixture.
-      await f.platform.contact.update({
-        where: { tenantId_id: { tenantId: f.tenantId, id: anna } },
-        data: { email: before, title: null },
+      // And the way back in is the new address's own invitation.
+      await inviteContact(ctxOf("manager"), anna);
+      expect((await liveInvite(anna)).email).toBe(moved());
+      const chosen = `Cinv-${randomUUID()}`;
+      await acceptContactInvite({ token: await tokenOfLive(), password: chosen });
+      await expect(signIn(moved())).rejects.toThrow();
+      expect((await signIn(moved(), chosen)).user).toBeTruthy();
+      expect((await f.platform.workItem.findUniqueOrThrow({ where: { id: task } })).assigneeContactId).toBe(anna);
+    });
+
+    it("INVITED: the invitation out to the old address stops working", async () => {
+      await inviteContact(ctxOf("manager"), anna);
+      const token = await tokenOfLive();
+      expect(await changeContactAddress(ctxOf("manager"), anna, moved())).toEqual({ changed: true, status: "INVITED", cancelledLinks: 0 });
+      expect((await left()).invitations).toBe(0);
+      await expect(acceptContactInvite({ token, password: PASSWORD })).rejects.toBeInstanceOf(DomainError);
+      // Changed BACK, the old link still opens nothing: it was withdrawn, not
+      // only out of step with the address.
+      await changeContactAddress(ctxOf("manager"), anna, old());
+      await expect(acceptContactInvite({ token, password: PASSWORD })).rejects.toBeInstanceOf(DomainError);
+      // Nobody had got in, so no end of access is written.
+      expect(await f.audits("contact.access_revoked")).toEqual([]);
+    });
+
+    it("SUSPENDED: stays paused, and a resume then starts them from an invitation", async () => {
+      await activate();
+      await setContactPortalAccess(ctxOf("manager"), anna, "PAUSE");
+      expect(await changeContactAddress(ctxOf("manager"), anna, moved())).toEqual({ changed: true, status: "SUSPENDED", cancelledLinks: 0 });
+      expect((await left()).passwords).toBe(0);
+      const back = await setContactPortalAccess(ctxOf("manager"), anna, "RESUME");
+      expect(back).toEqual({ status: "INVITED", releasedTasks: 0, cancelledLinks: 0 });
+      expect((await contactRow(anna)).portalStatus).toBe("INVITED");
+      await inviteContact(ctxOf("manager"), anna);
+      await acceptContactInvite({ token: await tokenOfLive(), password: PASSWORD });
+      expect((await signIn(moved())).user).toBeTruthy();
+    });
+
+    it("with no access there is nothing to end: the record is corrected", async () => {
+      expect(await changeContactAddress(ctxOf("manager"), anna, moved())).toEqual({ changed: true, status: "NO_ACCESS", cancelledLinks: 0 });
+      expect((await contactRow(anna)).email).toBe(moved());
+      expect(await f.audits("contact.access_revoked")).toEqual([]);
+    });
+
+    it("the address they already have changes nothing, and nobody is signed out", async () => {
+      await activate();
+      await signIn(old());
+      expect(await changeContactAddress(ctxOf("manager"), anna, old().toUpperCase())).toEqual({ changed: false, status: "ACTIVE", cancelledLinks: 0 });
+      expect(await left()).toMatchObject({ sessions: 1, passwords: 1 });
+      expect(await f.audits("contact.updated")).toEqual([]);
+    });
+
+    it("saved in passing as a FIELD it is refused while they have access, and only then", async () => {
+      expect((await updateContact(ctxOf("manager"), anna, { email: moved() })).changed).toEqual(["email"]);
+      await updateContact(ctxOf("manager"), anna, { email: old() });
+      await activate();
+      for (const status of ["ACTIVE", "INVITED", "SUSPENDED"] as const) {
+        await f.platform.contact.updateMany({ where: { tenantId: f.tenantId, id: anna }, data: { portalStatus: status } });
+        await expect(updateContact(ctxOf("manager"), anna, { email: moved() }), status).rejects.toMatchObject({
+          code: "CONTACT_ADDRESS_IS_SIGN_IN",
+        });
+      }
+      expect((await contactRow(anna)).email).toBe(old());
+      // The rest of the record is theirs to correct as before.
+      expect((await updateContact(ctxOf("manager"), anna, { title: "CEO", email: old() })).changed).toEqual(["title"]);
+    });
+
+    it("refuses an address the sign-in would refuse, one that is taken, and whoever may not ask — with nothing ended", async () => {
+      await activate();
+      const change = (as: Parameters<typeof changeContactAddress>[0], who: string, to: string) => changeContactAddress(as, who, to);
+      for (const bad of ["", "anna", "anna@företaget.se", "a,b@test.invalid", "anna@test.invalid, bo@test.invalid"]) {
+        await expect(change(ctxOf("manager"), anna, bad), bad).rejects.toMatchObject({ code: "EMAIL_INVALID" });
+      }
+      const { email: taken } = await contactRow(bo);
+      await expect(change(ctxOf("manager"), anna, taken)).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
+      await expect(change(ctxOf("employee"), anna, moved())).rejects.toMatchObject({ reason: "FORBIDDEN" });
+      const theirs = { tenantId: f.tenantId, actor: scoped.actor };
+      await expect(change(theirs, bo, moved())).rejects.toMatchObject({ reason: "NOT_FOUND" });
+      expect((await signIn(old())).user).toBeTruthy();
+      await expect(change(theirs, anna, moved())).resolves.toMatchObject({ changed: true });
+    });
+
+    it("works with the portal switched off, where nobody can be invited (C48)", async () => {
+      await activate();
+      const off = { tenantId: f.tenantId, key: "module.portal.enabled" };
+      await f.platform.tenantPreference.create({ data: { ...off, value: false } });
+      try {
+        expect(await changeContactAddress(ctxOf("manager"), anna, moved())).toEqual({ changed: true, status: "INVITED", cancelledLinks: 0 });
+        await expect(inviteContact(ctxOf("manager"), anna)).rejects.toMatchObject({ reason: "DISABLED_BY_TENANT" });
+      } finally {
+        await f.platform.tenantPreference.deleteMany({ where: off });
+      }
+    });
+
+    it("an invitation accepted at the same moment gets nobody in, whichever comes first", async () => {
+      const row = { tenantId: f.tenantId, contactId: anna, status: "PENDING" as const };
+      const person = { tenantId: f.tenantId, id: anna };
+      const out = { sessions: 0, passwords: 0, invitations: 0 };
+
+      await inviteContact(ctxOf("manager"), anna);
+      const accepted = await whileHeld(
+        async (tx) => {
+          await tx.contactInvite.updateMany({ where: row, data: { status: "ACCEPTED" } });
+          await tx.contact.updateMany({ where: person, data: { portalStatus: "ACTIVE", activatedAt: new Date(), emailVerified: true } });
+          await tx.contactAccount.create({ data: { contactId: anna, accountId: anna, providerId: "credential", password: "x" } });
+        },
+        () => changeContactAddress(ctxOf("manager"), anna, moved()),
+      );
+      expect(accepted).toMatchObject({ changed: true, status: "INVITED" });
+      expect(await contactRow(anna)).toMatchObject({ email: moved(), portalStatus: "INVITED", emailVerified: false });
+      expect(await left()).toMatchObject(out);
+      // They were in for a moment, so an end of access is written and they are told.
+      expect(await f.audits("contact.access_revoked")).toHaveLength(1);
+      expect(await mailed()).toEqual([old(), old()]);
+
+      await inviteContact(ctxOf("manager"), anna);
+      const token = await tokenOfLive();
+      const late = whileHeld(
+        async (tx) => {
+          await tx.contactInvite.updateMany({ where: row, data: { status: "REVOKED" } });
+          await tx.contact.updateMany({ where: person, data: { email: old() } });
+        },
+        () => acceptContactInvite({ token, password: PASSWORD }),
+      );
+      await expect(late).rejects.toBeInstanceOf(DomainError);
+      expect((await contactRow(anna)).portalStatus).toBe("INVITED");
+      expect(await left()).toMatchObject(out);
+    });
+
+    it("a pause that ends at the same moment brings nobody back without a password", async () => {
+      await activate();
+      await setContactPortalAccess(ctxOf("manager"), anna, "PAUSE");
+      const back = await whileHeld(
+        async (tx) => {
+          await tx.contact.updateMany({ where: { tenantId: f.tenantId, id: anna }, data: { email: moved(), emailVerified: false } });
+          await tx.contactAccount.deleteMany({ where: { contactId: anna } });
+        },
+        () => setContactPortalAccess(ctxOf("manager"), anna, "RESUME"),
+      );
+      expect(back.status).toBe("INVITED");
+    });
+
+    it("the mailbox that opened the portal is told, in the person's language, with nothing in it to press", async () => {
+      const { name, defaultLocale } = await f.platform.tenant.findUniqueOrThrow({ where: { id: f.tenantId } });
+      const reply = { tenantId: f.tenantId, key: "mail.replyTo" };
+      await f.platform.tenantPreference.create({
+        data: { ...reply, value: { email: "hej@byran.example", confirmedAt: new Date().toISOString(), requestedByMemberId: null } },
       });
-    }
+      const told = async (locale: string | null) => {
+        await f.platform.contact.updateMany({ where: { tenantId: f.tenantId, id: anna }, data: { locale, email: old(), portalStatus: "NO_ACCESS" } });
+        await activate();
+        await mailed();
+        mails.length = 0;
+        await changeContactAddress(ctxOf("manager"), anna, moved());
+        await mailed();
+        expect(mails.map((m) => [m.to, m.replyTo])).toEqual([[old(), "hej@byran.example"]]);
+        const words = `${mails[0]!.subject}\n${mails[0]!.text}`;
+        expect(words).toContain(name);
+        // No link, and not where they are now.
+        expect(words).not.toMatch(/https?:|@/);
+        return words;
+      };
+      try {
+        const [en, sv] = [await told("en"), await told("sv")];
+        expect(en).toContain("Hello Anna");
+        expect(sv).toContain("Hej Anna");
+        expect(await told(null)).toBe(defaultLocale === "sv" ? sv : en);
+      } finally {
+        await f.platform.tenantPreference.deleteMany({ where: reply });
+      }
+    });
+
+    it("nobody is told who was not in, and one that does not go undoes nothing", async () => {
+      await changeContactAddress(ctxOf("manager"), anna, moved());
+      await inviteContact(ctxOf("manager"), anna);
+      mails.length = 0;
+      await changeContactAddress(ctxOf("manager"), anna, old());
+      expect(await mailed()).toEqual([]);
+
+      await activate();
+      const ours = setTransport(async () => {
+        throw new Error("no connection");
+      });
+      try {
+        expect(await changeContactAddress(ctxOf("manager"), anna, moved())).toMatchObject({ changed: true, status: "INVITED" });
+        await mailed();
+      } finally {
+        setTransport(ours);
+      }
+      expect((await contactRow(anna)).email).toBe(moved());
+    });
+
+    it("where no invitation may be sent now, it is refused before anybody is signed out", async () => {
+      await activate();
+      await signIn(old());
+      await useUpTheHour();
+      const change = () => changeContactAddress(ctxOf("manager"), anna, moved());
+      await expect(change()).rejects.toMatchObject({ code: "INVITE_LIMITED" });
+      expect(await left()).toMatchObject({ sessions: 1, passwords: 1 });
+      expect((await contactRow(anna)).email).toBe(old());
+      // Nobody is invited by the change of a paused person's.
+      await setContactPortalAccess(ctxOf("manager"), anna, "PAUSE");
+      expect(await change()).toMatchObject({ changed: true, status: "SUSPENDED" });
+    });
+
+    it("nor while their client is archived, where nobody can be asked in", async () => {
+      await activate();
+      await signIn(old());
+      const change = () => changeContactAddress(ctxOf("manager"), anna, moved());
+      await f.platform.client.update({ where: { id: acme }, data: { archivedAt: new Date() } });
+      try {
+        await expect(change()).rejects.toMatchObject({ code: "ARCHIVED" });
+        expect(await left()).toMatchObject({ sessions: 1, passwords: 1 });
+        // Paused, nobody is invited by it: the record is corrected as anywhere.
+        await setContactPortalAccess(ctxOf("manager"), anna, "PAUSE");
+        expect(await change()).toMatchObject({ changed: true, status: "SUSPENDED" });
+      } finally {
+        await f.platform.client.update({ where: { id: acme }, data: { archivedAt: null } });
+      }
+    });
+
+    it("whoever accepts starts with no other sign-in open", async () => {
+      await inviteContact(ctxOf("manager"), anna);
+      // One that slipped in while the last access was being ended.
+      await f.platform.contactSession.create({
+        data: { contactId: anna, token: randomUUID(), expiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+      });
+      await acceptContactInvite({ token: await tokenOfLive(), password: PASSWORD });
+      expect((await left()).sessions).toBe(0);
+    });
   });
 
   it("REMOVE returns every task, deletes the credential, and kills any open invitation", async () => {
@@ -706,7 +1158,7 @@ describe("taking access away, and giving it back", () => {
     });
 
     const out = await setContactPortalAccess(ctxOf("manager"), anna, "REMOVE");
-    expect(out).toEqual({ status: "REVOKED", releasedTasks: 2 });
+    expect(out).toEqual({ status: "REVOKED", releasedTasks: 2, cancelledLinks: 0 });
 
     for (const id of [held, other]) {
       const row = await f.platform.workItem.findFirstOrThrow({ where: { id } });

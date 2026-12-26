@@ -142,6 +142,8 @@ export const AUDIT_EVENTS = {
   "contact.updated": TENANT,
   "contact.deleted": TENANT,
   "contact.invited": TENANT,
+  // Slice 144: its mail did not go, so its link, which nobody has, was withdrawn.
+  "contact.invite_withdrawn": TENANT,
   "contact.activated": TENANT,
   "contact.suspended": TENANT,
   // The pause's other half (Phase 3, the invite slice). The founder
@@ -552,7 +554,9 @@ export const AUDIT_EVENTS = {
   // credential and the field — never the token, the code, the address or a
   // value. `shared` and `share_revoked` are a member's acts (a revoke caused
   // by a seal carries `cause: "sealed"`, by a member's removal `cause:
-  // "member_removed"` with the departed `memberId` — C62 (a)); the other three
+  // "member_removed"` with the departed `memberId` — C62 (a), by the end of a
+  // client person's access or by their new address `cause: "access_ended"` or
+  // `"address_changed"` with their `contactId` — slice 144); the other three
   // are the share page's, written by the SYSTEM principal with the visitor's
   // ip and user agent from the request: a code mailed, a wrong code (with
   // the attempt's number), and the one view.

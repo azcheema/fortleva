@@ -14,6 +14,7 @@ import { fail } from "@/lib/domain-error";
 import { send, type SendOutcome } from "@/mailer";
 import { allowStrict } from "@/ratelimit";
 
+import { noticeToOwners } from "./owner-notice";
 import { REPLY_ADDRESS_CHANGED_MAIL } from "./reply-address-mail-key";
 import {
   REPLY_TO_KEY,
@@ -388,7 +389,11 @@ export async function confirmReplyAddress(
         targetId: parsed.tenantId,
         metadata: { email: pending.email, requestedByMemberId: pending.requestedByMemberId },
       });
-      await noticeToOwners(tx, parsed.tenantId, now);
+      // C68 (i): the owners are told, in the same transaction as the change.
+      await noticeToOwners(tx, parsed.tenantId, {
+        kind: REPLY_ADDRESS_CHANGED_MAIL,
+        key: `reply_address_changed:${now.toISOString()}`,
+      });
       return "confirmed";
     },
     { lockTimeoutMs: CONFIRM_LOCK_TIMEOUT_MS },
@@ -402,47 +407,4 @@ export async function confirmReplyAddress(
  */
 async function askerMayStillChange(tx: TenantDb, memberId: string): Promise<boolean> {
   return (await effectivePermissions(tx, memberId)).has("settings:edit");
-}
-
-/**
- * C68 (i): every ACTIVE owner is mailed that the reply address changed — a
- * security notice, whatever their email level (the export notice's rule), in
- * the same transaction as the change. The mail names nothing; it carries no
- * `Reply-To` (`MAIL_WITHOUT_REPLY_TO`).
- */
-async function noticeToOwners(tx: TenantDb, tenantId: string, now: Date): Promise<void> {
-  const owners = await tx.member.findMany({
-    where: {
-      tenantId,
-      status: "ACTIVE",
-      memberRoles: { some: { role: { isSystem: true, templateKey: "owner" } } },
-    },
-    select: { id: true, user: { select: { email: true, locale: true } } },
-    orderBy: { id: "asc" },
-  });
-  const receivers = owners.flatMap((o) =>
-    o.user.email ? [{ id: o.id, email: o.user.email.toLowerCase(), locale: o.user.locale === "sv" ? "sv" : "en" }] : [],
-  );
-  if (receivers.length === 0) return;
-  const suppressed = new Set(
-    (
-      await tx.emailSuppression.findMany({
-        where: { email: { in: receivers.map((r) => r.email) } },
-        select: { email: true },
-      })
-    ).map((s) => s.email),
-  );
-  const data = receivers
-    .filter((r) => !suppressed.has(r.email))
-    .map((r) => ({
-      tenantId,
-      idempotencyKey: `reply_address_changed:${now.toISOString()}:MEMBER:${r.id}`,
-      receiverType: "MEMBER" as const,
-      receiverId: r.id,
-      toEmail: r.email,
-      kind: REPLY_ADDRESS_CHANGED_MAIL,
-      locale: r.locale,
-      notificationIds: [],
-    }));
-  if (data.length > 0) await tx.emailOutbox.createMany({ data, skipDuplicates: true });
 }

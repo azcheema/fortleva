@@ -929,7 +929,9 @@
       "updated": "Roles updated ({added} added, {removed} removed)",
       "title": "Roles",
       "none": "No roles",
-      "edit": "Edit roles for {name}"
+      "edit": "Edit roles for {name}",
+      "lastOwner": "The workspace needs at least one owner. Make somebody else an owner first.",
+      "beyondYours": "That role can do something yours can't, so you can't give it or take it away. Ask an owner."
     },
     "status": {
       "suspend": "Suspend",
@@ -939,7 +941,8 @@
       "suspendedFlagged": "Member suspended. The logins they could see are now marked “Change soon” in the Vault.",
       "suspendedLinks": "Member suspended. The logins they could see are now marked “Change soon” in the Vault, and the share links they made are cancelled.",
       "reactivated": "Member reactivated",
-      "suspendConfirm": "Suspend {name}?"
+      "suspendConfirm": "Suspend {name}?",
+      "invitesWithdrawn": "{count, plural, one {# invitation they sent is withdrawn.} other {# invitations they sent are withdrawn.}}"
     },
     "pending": {
       "title": "Pending invitations",
@@ -947,7 +950,9 @@
       "revoked": "Invitation revoked",
       "expires": "Expires",
       "description": "Invited, not yet joined. An invitation expires on its own.",
-      "revokeConfirm": "Revoke the invitation to {email}?"
+      "revokeConfirm": "Revoke the invitation to {email}?",
+      "asRole": "{roles} · invited by {name}",
+      "dead": "The link no longer works. Invite them again."
     },
     "invite": {
       "title": "Invite a member",
@@ -959,9 +964,13 @@
       "submitting": "Sending…",
       "sent": "Invitation sent to {email}",
       "undeliverable": "Invitation saved, but emails to {email} aren't being delivered. Check the address.",
-      "notSent": "Invitation saved, but its email to {email} could not be sent. Revoke it below and invite them again in a little while.",
+      "notSent": "Invitation saved, but its email to {email} could not be sent. Invite them again in a little while.",
       "description": "They receive a link and choose their own password.",
-      "emailHint": "A work address — the invitation is valid for this address only."
+      "emailHint": "A work address — the invitation is valid for this address only.",
+      "codeLabel": "Authenticator code",
+      "codeHint": "A role you picked has protected powers, so it takes a code: six digits from the app, or one of your backup codes.",
+      "needsFactor": "A role you picked has protected powers. To invite to it, first set up an authenticator app on your account.",
+      "setUpFactor": "Set up an authenticator app"
     },
     "active": {
       "title": "Members"
@@ -980,7 +989,8 @@
       "effectSessions": "They are signed out on every device.",
       "effectPassword": "Until they set up two-factor again, their password alone opens their account — they should do it at their next sign-in.",
       "resetConfirm": "Reset two-factor",
-      "resetDone": "Two-factor reset. They have been emailed and can set it up again at their next sign-in."
+      "resetDone": "Two-factor reset. They have been emailed and can set it up again at their next sign-in.",
+      "beyondYours": "They can do something here that you can't, so you can't reset their two-factor. Ask an owner."
     },
     "soleOwner": {
       "title": "This workspace has one owner",
@@ -2245,7 +2255,14 @@
     "MOVE_HOURS_BILLED": "Some of the time on this task is already on an invoice, billed elsewhere or marked won't invoice, so it can't move: that record stays with its project. Copy the task instead.",
     "MOVE_SOURCE_TAKEN": "The other project already has a task imported from the same row of the same file, so this one can't move there.",
     "MOVE_BUSY": "Someone else was changing one of the projects at the same moment, so nothing was moved. Try again in a moment.",
-    "NOTIFICATION_SAME_UNREAD": "Another notification about the same thing is already unread in your inbox."
+    "NOTIFICATION_SAME_UNREAD": "Another notification about the same thing is already unread in your inbox.",
+    "CONTACT_ADDRESS_IS_SIGN_IN": "This person has access to the portal now, so the address is also how they sign in. Load the page again to change it.",
+    "INVITE_LIMITED": "Too many invitations have been sent for now. Try again later.",
+    "INVITE_NOT_PENDING": "That invitation has already been accepted or revoked.",
+    "INVITE_ROLE_BEYOND_YOURS": "A role you picked can do something yours can't, so you can't invite to it. Ask an owner.",
+    "MEMBER_ALREADY_HERE": "That person is already a member.",
+    "MEMBER_SUSPENDED_HERE": "That person is a suspended member. Reactivate them in the list instead.",
+    "EXPORT_LIMITED": "The whole workspace can be exported twice in 24 hours. Try again later."
   },
   "assignments": {
     "title": "Team",
@@ -2365,8 +2382,8 @@
       "invite": "Invite to the portal",
       "resend": "Send the invitation again",
       "invited": "Invitation sent",
-      "invitedNotSent": "Invitation recorded, but the email could not be sent — try Send again",
-      "invitedUndeliverable": "Invitation recorded, but emails to this address aren't being delivered — check the address",
+      "invitedNotSent": "The invitation email could not be sent — try Send again",
+      "invitedUndeliverable": "The invitation was not sent: emails to this address aren't being delivered — check the address",
       "addedNotInvited": "Added {name}. The client portal is switched off, so no invitation was sent",
       "addedNotSent": "Added {name}, but the invitation email could not be sent — try Send again",
       "addedUndeliverable": "Added {name}, but emails to their address aren't being delivered — check the address",
@@ -2395,9 +2412,34 @@
         "at": "Last signed in {date}",
         "never": "Never signed in",
         "notWithinYear": "Not signed in for a year",
-        "visit": "Last visit {date}"
+        "visit": "Last visit {date}",
+        "invited": "Invitation valid until {when}",
+        "inviteOver": "The invitation no longer works"
       },
-      "undeliverable": "Emails to this address aren't being delivered"
+      "undeliverable": "Emails to this address aren't being delivered",
+      "addressChanged": "Address changed",
+      "addressChangedInvited": "Address changed, and an invitation sent to it",
+      "accessResumedInvited": "Access resumed, and an invitation to choose a new password has been sent",
+      "linksCancelled": "Links to shared logins sent to this person no longer work",
+      "linksCancelledOld": "Links to shared logins sent to the old address no longer work",
+      "savedNotInvited": "Saved, but no invitation was sent. They can't sign in until one is",
+      "changeAddress": {
+        "title": "New address for {name}",
+        "effect": {
+          "ACTIVE": "They sign in with this address. Changing it signs them out and tells the old address. The new one gets an invitation to choose a new password.",
+          "INVITED": "The invitation sent to the old address stops working, and the new address gets one.",
+          "SUSPENDED": "They sign in with this address, and their access is paused. It stays paused: when you resume it, the new address gets an invitation to choose a new password."
+        },
+        "portalOff": {
+          "ACTIVE": "They sign in with this address. Changing it signs them out and tells the old address. The client portal is switched off, so no invitation is sent now.",
+          "INVITED": "The invitation sent to the old address stops working. The client portal is switched off, so no new one is sent now."
+        },
+        "somebodyElse": "Is this somebody else? Add them as a new contact instead. What {name} wrote and approved then stays under {name}.",
+        "contractOut": "A contract waits for their signature. It names the old address, so send it again once they are back in.",
+        "submit": "Change address",
+        "submitting": "Changing…"
+      },
+      "addedInviteLimited": "Added {name}, but too many invitations have gone out for now — invite them from the list later"
     },
     "projects": {
       "empty": "Create the first project",
@@ -4668,7 +4710,8 @@
         "SENT_YOU": "Waiting for your signature",
         "SIGNED": "Signed",
         "DECLINED": "Declined",
-        "WITHDRAWN": "Withdrawn"
+        "WITHDRAWN": "Withdrawn",
+        "SEND_AGAIN": "Must be sent again"
       },
       "back": "All contracts",
       "facts": "Details",
@@ -4696,6 +4739,7 @@
       "outcome": {
         "waiting": "Waiting for a signature.",
         "waitingFor": "Waiting for {name} to sign.",
+        "sendAgain": "{name} has a new email address since this was sent, so it can't be signed as it is. Ask your agency to send it again.",
         "signed": "Signed by both sides.",
         "signedOn": "Signed by both sides on {date}.",
         "signedElsewhere": "Signed outside Fortleva. The signed PDF is below.",
@@ -6676,7 +6720,8 @@
       "versionValue": "v{version}",
       "columnEnds": "Ends",
       "none": "—",
-      "remindersOff": "Reminders off"
+      "remindersOff": "Reminders off",
+      "sendAgain": "Must be sent again"
     },
     "status": {
       "DRAFT": "Draft",
@@ -6813,7 +6858,10 @@
       "withdrawnBody": "This contract was taken back before it was signed.",
       "declinedTitle": "Declined",
       "declinedReason": "Their reason: “{reason}”",
-      "declinedNoReason": "They gave no reason."
+      "declinedNoReason": "They gave no reason.",
+      "sendAgainTitle": "Nobody can sign it as it is",
+      "sendAgainBody": "{name} has a new email address since it was sent, and the contract names the old one. “Change it” in the menu takes it back and opens a copy to send.",
+      "sendAgainAsk": "{name} has a new email address since it was sent, and the contract names the old one. Somebody who sends contracts has to send it again."
     },
     "uploaded": {
       "badge": "Signed elsewhere",

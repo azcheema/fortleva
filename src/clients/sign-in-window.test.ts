@@ -30,9 +30,21 @@ describe("signInState", () => {
 
   it("shows the newest sign-in whenever there is one, whatever the status", () => {
     const at = new Date("2026-09-12T08:00:00Z");
-    for (const portalStatus of ["ACTIVE", "SUSPENDED", "REVOKED", "INVITED", "NO_ACCESS"]) {
+    for (const portalStatus of ["ACTIVE", "SUSPENDED", "REVOKED", "NO_ACCESS"]) {
       expect(signInState(contact(old, old, portalStatus), { signIn: at }, SINCE)).toEqual({ kind: "at", at });
     }
+  });
+
+  it("asked in: says whether the link still opens, whatever happened before", () => {
+    const at = new Date("2026-09-12T08:00:00Z");
+    const until = new Date("2026-10-01T10:00:00Z");
+    for (const [created, activated] of [[old, null], [old, old], [recent, recent]] as const) {
+      const invited = contact(created, activated, "INVITED");
+      expect(signInState(invited, { signIn: at, visit: at, invitedUntil: until }, SINCE)).toEqual({ kind: "invited", until });
+      expect(signInState(invited, { signIn: at, visit: at }, SINCE)).toEqual({ kind: "inviteOver" });
+    }
+    // Only theirs: nobody else is waiting for one.
+    expect(signInState(contact(old, old, "ACTIVE"), { signIn: at, invitedUntil: until }, SINCE)).toEqual({ kind: "at", at });
   });
 
   it("says Last visit once they have come back without signing in, and names the later of the two", () => {
@@ -57,8 +69,6 @@ describe("signInState", () => {
   });
 
   it("says Never for anybody who never accepted an invitation, however old the record", () => {
-    // The chase-an-invite case: added long ago, invited last week.
-    expect(signInState(contact(old, null, "INVITED"), {}, SINCE)).toEqual({ kind: "never" });
     expect(signInState(contact(old, null, "REVOKED"), {}, SINCE)).toEqual({ kind: "never" });
   });
 
@@ -69,11 +79,11 @@ describe("signInState", () => {
   });
 
   it("says 'not for a year' when the log can no longer prove Never", () => {
-    for (const portalStatus of ["ACTIVE", "SUSPENDED", "REVOKED", "INVITED"]) {
+    for (const portalStatus of ["ACTIVE", "SUSPENDED", "REVOKED"]) {
       expect(signInState(contact(old, old, portalStatus), {}, SINCE)).toEqual({ kind: "notWithin" });
     }
     // A re-invite's acceptance stamps `activatedAt` afresh, so a RECENT
     // `activatedAt` on an old record proves nothing about the first spell.
-    expect(signInState(contact(old, recent, "INVITED"), {}, SINCE)).toEqual({ kind: "notWithin" });
+    expect(signInState(contact(old, recent, "ACTIVE"), {}, SINCE)).toEqual({ kind: "notWithin" });
   });
 });

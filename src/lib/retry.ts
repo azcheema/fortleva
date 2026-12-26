@@ -39,11 +39,11 @@ async function retryWhile<T>(
  * Where it is not — a fan-out across ten tables, or a control that must
  * not wait — this is the honest answer.
  *
- * SIX CALLERS: `copyWeek` and `repriceRateCard` in the time module
+ * SEVEN CALLERS: `copyWeek` and `repriceRateCard` in the time module
  * (since slice 43 moved `setPortalEnabled` to `retryOnContention` below),
  * `triageItem` (`src/modules/work/triage.ts`), and — since Phase 3 slice
- * 72 — `documents.changeVisibility`, `setContactPortalAccess`
- * (`src/clients/contact-access.ts`) and `publishReport`
+ * 72 — `documents.changeVisibility`, `setContactPortalAccess` and, since slice
+ * 144, `changeContactAddress` (`src/clients/contact-access.ts`) and `publishReport`
  * (`src/modules/time/reports.ts`), each of which the sharing UI's
  * make-private cascade, or an unqueued locker, can cycle with
  * (rank-lock.ts). The file stays in

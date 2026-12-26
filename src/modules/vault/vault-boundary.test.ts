@@ -350,6 +350,13 @@ describe("vault ciphertext boundary", () => {
     expect(callers.sort()).toEqual(allowed.sort());
   });
 
+  /** And the links mailed TO a client's person (slice 144): cancelled only where that person's access ends. */
+  it("only the end of a client person's access cancels the links they were sent", () => {
+    const allowed = ["modules/vault/offboarding.ts", "modules/vault/index.ts", "clients/contact-access.ts"];
+    const callers = files.filter((f) => /\brevokeShareLinksTo\b/.test(readFileSync(f, "utf8"))).map(rel);
+    expect(callers.sort()).toEqual(allowed.sort());
+  });
+
   /**
    * THE SHARE PAGE'S THREE ENTRY POINTS (slice 90) take a token and no
    * actor: the token IS the credential, and they run as SYSTEM in the

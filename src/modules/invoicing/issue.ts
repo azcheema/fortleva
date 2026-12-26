@@ -9,6 +9,7 @@ import { todayIn } from "@/lib/due-date";
 import { addDays } from "@/lib/week";
 import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
 import { INVOICE_PAY_LINK_ISSUED_MAIL } from "@/notify/invoice-pay-link-mail-key";
+import { noticeToOwners } from "@/notify/owner-notice";
 import { readPreferences } from "@/preferences/service";
 
 import { holdOriginal, readCountablePayment, readIssuedCopy } from "./correction";
@@ -21,7 +22,7 @@ import { FX_MAX_AGE_DAYS, needsSekVat, rateDayFor, sekRateFor, vatGroupsInSek, t
 import { checkCreditIssue, checkIssue, creditCovers, mentionsPaymentDetails, type IssueCheck, type IssueClient } from "./issue-check";
 import { formatFixed, invoiceTotals, readFixed, type InvoiceTotals } from "./money";
 import { isInvoiceLocale, isoDay, type InvoiceLocale } from "./print";
-import { INVOICE_DETAILS_STEP_UP_MINUTES, noticeToOwners, readSeller } from "./seller";
+import { INVOICE_DETAILS_STEP_UP_MINUTES, readSeller } from "./seller";
 import { readNumbering } from "./series";
 import type { VatProfile } from "./vat";
 
@@ -669,7 +670,7 @@ export async function issueLocked(
   // C79 (g): every active owner told that an invoice went out with a Pay now
   // link — a link to it, never the URL (ARC-09); once per invoice.
   if (payLink !== null) {
-    await noticeToOwners(tx, ctx.tenantId, now, {
+    await noticeToOwners(tx, ctx.tenantId, {
       kind: INVOICE_PAY_LINK_ISSUED_MAIL,
       key: `invoice_pay_link_issued:${invoiceId}`,
       params: { invoiceId },

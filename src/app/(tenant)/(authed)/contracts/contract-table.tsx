@@ -10,7 +10,8 @@ import type { ContractListRow } from "@/modules/contracts";
  * The contracts table — `/contracts` (every client) and the client page's
  * Contracts tab (one client: `showClient` false). One table, so the two lists
  * cannot drift apart (UI.md §12). A contract signed elsewhere (slice 112c)
- * carries a "Signed elsewhere" mark beside its status; one whose reminders
+ * carries a "Signed elsewhere" mark beside its status, and one that nobody can
+ * sign as it is says that it must be sent again (slice 144); one whose reminders
  * were turned off (slice 112c3, C87 (a)) says so beside its end date — the
  * security review: a stop hides the deadline from everyone, so owners must be
  * able to find it.
@@ -60,6 +61,11 @@ export function ContractTable({ rows, showClient, label }: { rows: readonly Cont
                 <span className="inline-flex items-center gap-1.5">
                   <Badge variant={r.status === "DRAFT" ? "neutral" : "brand"}>{tStatus(r.status)}</Badge>
                   {r.origin === "UPLOADED" ? <Badge variant="neutral">{tUploaded("badge")}</Badge> : null}
+                  {r.mustBeSentAgain ? (
+                    <Badge variant="caution" data-testid="contract-row-send-again">
+                      {t("sendAgain")}
+                    </Badge>
+                  ) : null}
                 </span>
               </TableCell>
               <TableCell priority="low" className="num whitespace-nowrap text-muted-foreground">

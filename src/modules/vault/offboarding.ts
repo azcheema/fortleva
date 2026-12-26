@@ -1,5 +1,6 @@
 import { recordMany } from "@/audit/record";
 import type { TenantDb } from "@/db";
+import type { Prisma } from "@/generated/prisma/client";
 
 import { holdRevealsOf } from "./budget";
 
@@ -218,34 +219,60 @@ export async function fieldsClearedSinceMarked(tx: TenantDb, tenantId: string, c
  * login is locked first, below); opening a link locks only the link.
  * Stamped by the database's clock, read now.
  */
-export async function revokeShareLinksMadeBy(
+export const revokeShareLinksMadeBy = (
   tx: TenantDb,
   tenantId: string,
   memberId: string,
   /** The remover — the transaction's own member principal, as the guard requires. */
   byMemberId: string,
+): Promise<number> =>
+  revokeOpenLinks(tx, tenantId, { createdByMemberId: memberId }, byMemberId, { memberId, cause: "member_removed" });
+
+/**
+ * The links MAILED TO a client's person, to the address they had, and never
+ * opened (slice 144): when their access ends, or moves to another address. The
+ * code that opens one goes to that mailbox too, so whoever still reads it held
+ * both halves for up to a week. Called in the transaction that ends the access.
+ */
+export const revokeShareLinksTo = (
+  tx: TenantDb,
+  tenantId: string,
+  to: { readonly contactId: string; readonly address: string },
+  byMemberId: string,
+  cause: "access_ended" | "address_changed",
+): Promise<number> =>
+  revokeOpenLinks(tx, tenantId, { recipientEmail: to.address.toLowerCase() }, byMemberId, { contactId: to.contactId, cause });
+
+async function revokeOpenLinks(
+  tx: TenantDb,
+  tenantId: string,
+  whose: Prisma.CredentialShareLinkWhereInput,
+  byMemberId: string,
+  metadata: Prisma.InputJsonObject,
 ): Promise<number> {
   const rows = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
   const now = rows[0]?.now;
   if (!now) throw new Error("vault: no clock");
   // The links' LOGINS first, in id order — a seal locks its login and then
   // its links (slice 94b's review: a removal and a seal of one login could
-  // otherwise take two of its links in opposite orders and deadlock). Since
-  // slice 95 the flags above already lock every candidate login, marked or
-  // not, and a link's login is always one (a link lives ≤ 168 h, inside the
-  // 90 days) — so this re-takes rows already held: kept as the belt that
-  // holds the order if the flags' candidates ever narrow.
+  // otherwise take two of its links in opposite orders and deadlock). For a
+  // member's removal the flags above already lock every candidate login (slice
+  // 95; a link lives ≤ 168 h, inside the 90 days), so this re-takes rows
+  // already held: the belt that holds the order if those candidates narrow.
+  const open = await tx.credentialShareLink.findMany({
+    where: { ...whose, tenantId, viewedAt: null, revokedAt: null, expiresAt: { gt: now } },
+    select: { id: true },
+  });
+  if (open.length === 0) return 0;
+  const ids = open.map((l) => l.id);
   await tx.$queryRaw`
     SELECT c.id FROM credential_item c
     WHERE c.tenant_id = ${tenantId}
-      AND c.id IN (
-        SELECT l.credential_id FROM credential_share_link l
-        WHERE l.tenant_id = ${tenantId} AND l.created_by_member_id = ${memberId}
-          AND l.viewed_at IS NULL AND l.revoked_at IS NULL AND l.expires_at > ${now})
+      AND c.id IN (SELECT l.credential_id FROM credential_share_link l WHERE l.tenant_id = ${tenantId} AND l.id = ANY(${ids}::text[]))
     ORDER BY c.id
     FOR SHARE`;
   const revoked = await tx.credentialShareLink.updateManyAndReturn({
-    where: { tenantId, createdByMemberId: memberId, viewedAt: null, revokedAt: null, expiresAt: { gt: now } },
+    where: { tenantId, id: { in: ids }, viewedAt: null, revokedAt: null, expiresAt: { gt: now } },
     data: { revokedAt: now, revokedByMemberId: byMemberId },
     select: { id: true, credentialId: true },
   });
@@ -255,7 +282,7 @@ export async function revokeShareLinksMadeBy(
       action: "credential.share_revoked" as const,
       targetType: "CredentialShareLink",
       targetId: link.id,
-      metadata: { credentialId: link.credentialId, memberId, cause: "member_removed" },
+      metadata: { credentialId: link.credentialId, ...metadata },
     })),
   );
   return revoked.length;

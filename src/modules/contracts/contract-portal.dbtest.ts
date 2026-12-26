@@ -14,7 +14,7 @@ import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
 import { LocalDiskTransport, setStorage } from "@/storage";
 
-import { readContract, startContract, updateContractDraft } from "./drafts";
+import { listContracts, peopleAskedToSign, readContract, startContract, updateContractDraft } from "./drafts";
 import { countPortalContractsToSign, listPortalContracts, portalContractsShown, readPortalContract } from "./portal";
 import { decidePortalContract } from "./portal-sign";
 import { sendContract, withdrawContract } from "./send";
@@ -317,6 +317,84 @@ describe("signing and declining, under the signer's own principal", () => {
     const input = parseContractDecision({ decision: "SIGNED", accepted: true, typedName: "Eva Ek" });
     expect(await outcome(decidePortalContract(principal(eva), { not: "" } as unknown as string, input))).toBe("INVALID_INPUT");
     expect(await outcome(decidePortalContract(principal(eva), "", input))).toBe("INVALID_INPUT");
+  });
+});
+
+describe("a contract is signed from the address it names (slice 144)", () => {
+  const putEva = (email: string) => f.platform.contact.updateMany({ where: { tenantId: f.tenantId, id: eva }, data: { email } });
+  const flags = async (id: string) => ({
+    page: (await readContract(manager(), id)).mustBeSentAgain,
+    list: (await listContracts(manager())).rows.find((r) => r.id === id)?.mustBeSentAgain,
+    client: (await readPortalContract(principal(ella), id)).mustBeSentAgain,
+    theirList: (await listPortalContracts(principal(ella))).contracts.find((c) => c.id === id)?.mustBeSentAgain,
+  });
+  const all = (is: boolean) => ({ page: is, list: is, client: is, theirList: is });
+
+  it("the signer has another now: nobody can answer it, it waits for nobody, and both sides read why", async () => {
+    const id = await sent("Named the old address");
+    const hers = await sent("Waits for Ella", ella);
+    const waiting = await countPortalContractsToSign(principal(eva));
+    expect(waiting).toBeGreaterThan(0);
+    await putEva(`now-${emails[eva]}`);
+    try {
+      expect(await outcome(sign(eva, id))).toBe("NOT_FOUND");
+      expect(await outcome(decline(eva, id, null))).toBe("NOT_FOUND");
+      expect((await f.platform.contract.findFirstOrThrow({ where: { id }, select: { status: true } })).status).toBe("SENT");
+
+      const detail = await readPortalContract(principal(eva), id);
+      expect(detail).toMatchObject({ status: "SENT", waitingForYou: false, canSign: false, mustBeSentAgain: true });
+      expect(detail.signatures.find((s) => s.party === "CLIENT")?.status).toBe("NOT_SIGNED");
+      expect(JSON.stringify(detail)).not.toMatch(/@/);
+      expect((await listPortalContracts(principal(eva))).contracts.find((c) => c.id === id)?.waitingForYou).toBe(false);
+      // Every one of theirs that was out named the old one.
+      expect(await countPortalContractsToSign(principal(eva))).toBe(0);
+      expect(await flags(id)).toEqual(all(true));
+
+      expect(await flags(hers)).toEqual(all(false));
+      expect((await readPortalContract(principal(ella), hers)).canSign).toBe(true);
+
+      // Sent again it names the new one, and is signed from there.
+      const again = await sent("Sent again");
+      expect((await sign(eva, again)).status).toBe("SIGNED");
+      expect(await flags(again)).toEqual(all(false));
+    } finally {
+      await putEva(emails[eva]!);
+    }
+    // The one it names once more: as it was.
+    expect(await countPortalContractsToSign(principal(eva))).toBe(waiting);
+    expect((await sign(eva, id)).status).toBe("SIGNED");
+    await withdrawContract(manager(), hers);
+    // Signed, the address may change: what was signed stands.
+    await putEva(`now-${emails[eva]}`);
+    try {
+      expect(await flags(id)).toEqual(all(false));
+    } finally {
+      await putEva(emails[eva]!);
+    }
+  });
+
+  it("whose signature is waited for, for the Contacts tab: only for who may see contracts", async () => {
+    const id = await sent("Out to Eva");
+    const employee = f.seats.employee.memberId;
+    // Hers was taken back above, and she has no other.
+    const asked = await peopleAskedToSign(manager(), acme);
+    expect([asked.has(eva), asked.has(ella)]).toEqual([true, false]);
+    // One that names a former address waits for nobody, so there is nothing to warn of.
+    await putEva(`now-${emails[eva]}`);
+    try {
+      expect(await peopleAskedToSign(manager(), acme)).toEqual(new Set());
+    } finally {
+      await putEva(emails[eva]!);
+    }
+    expect(await peopleAskedToSign(manager(), beta)).toEqual(new Set());
+    // Somebody who works for the client, and has no business with its contracts.
+    await f.platform.memberClient.create({ data: { tenantId: f.tenantId, memberId: employee, clientId: acme } });
+    try {
+      expect(await peopleAskedToSign(ctxOf(employee), acme)).toEqual(new Set());
+    } finally {
+      await f.platform.memberClient.deleteMany({ where: { tenantId: f.tenantId, memberId: employee } });
+    }
+    await withdrawContract(manager(), id);
   });
 });
 

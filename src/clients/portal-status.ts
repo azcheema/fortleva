@@ -15,6 +15,8 @@
 
 /** Mirrors the `ContactPortalStatus` enum; stated here so this file imports nothing. */
 export type ContactPortalStatusName = "NO_ACCESS" | "INVITED" | "ACTIVE" | "SUSPENDED" | "REVOKED";
+/** The three that mean "has access, or is one step from it" (`hasPortalAccess`). */
+export type PortalAccessStatus = "INVITED" | "ACTIVE" | "SUSPENDED";
 
 /**
  * THE THREE STATES AN INVITATION MAY BE ISSUED FROM.
@@ -40,3 +42,11 @@ export const INVITABLE_PORTAL_STATUSES = [
 /** True when `inviteContact` will accept this row. Both planes ask this. */
 export const isInvitableStatus = (status: ContactPortalStatusName): boolean =>
   (INVITABLE_PORTAL_STATUSES as readonly ContactPortalStatusName[]).includes(status);
+
+/**
+ * Somebody who can sign in, has been asked to, or is paused: their address is
+ * their SIGN-IN, and changing it is `changeContactAddress`'s to do, never an
+ * edit of the record (slice 144). The page and the services ask this one.
+ */
+export const hasPortalAccess = (status: ContactPortalStatusName): status is PortalAccessStatus =>
+  status === "INVITED" || status === "ACTIVE" || status === "SUSPENDED";

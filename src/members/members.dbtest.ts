@@ -39,6 +39,8 @@ afterAll(async () => {
   // guard is the belt; this is the per-hook belt.
   if (tenantId === undefined) return;
   const platform = getPlatformClient();
+  // The owners' notice that somebody joined (slice 144) RESTRICTs the tenant.
+  await platform.emailOutbox.deleteMany({ where: { tenantId } });
   await platform.memberInvite.deleteMany({ where: { tenantId } });
   await platform.memberRole.deleteMany({ where: { tenantId } });
   await platform.rolePermission.deleteMany({ where: { tenantId } });

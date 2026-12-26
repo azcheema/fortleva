@@ -3,20 +3,49 @@ import { randomBytes } from "node:crypto";
 import { record } from "@/audit/record";
 import { assertInScope } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
-import { withTenant } from "@/db";
-import { requireAccess } from "@/entitlements/resolver";
-import { fail, isDeadlock } from "@/lib/domain-error";
+import { withTenant, type TenantDb } from "@/db";
+import { hasAccess, requireAccess } from "@/entitlements/resolver";
+import { fail, isDeadlock, isUniqueViolation } from "@/lib/domain-error";
 import { retryOnDeadlock } from "@/lib/retry";
 import { portalInviteUrl } from "@/auth";
+import { afterResponse } from "@/auth/after-response";
 import { send, type DeliveryOutcome } from "@/mailer";
+import { assertInviteBudget, holdInvitations } from "@/members/invite-budget";
+import { revokeShareLinksTo } from "@/modules/vault";
 import { releaseContactAssignments } from "@/modules/work";
 
+import { formerAddressMail, tellFormerAddress, type FormerAddressMail } from "./address-notice";
+import { contactAddress } from "./contact-address";
 import { INVITE_TTL_HOURS, INVITE_TTL_MS, hashToken } from "./contact-invite-secret";
-import type { ClientCtx } from "./service";
-import { isInvitableStatus } from "./portal-status";
+import { isInvitableStatus, type ContactPortalStatusName } from "./portal-status";
+import { authorizeContactRecordWrite, type ClientCtx } from "./service";
 
 /** The member principal, as every other service in this folder writes it. */
 const principalOf = (ctx: ClientCtx) => ({ type: "member", id: ctx.actor.memberId }) as const;
+
+/**
+ * THE PERSON'S ROW, HELD, as it stands once it is: whatever was read before the
+ * wait may have been changed by whoever was waited for (an acceptance, a field
+ * edited). EVERY WRITER HERE takes the workspace's key first (`holdInvitations`),
+ * then the invitation, then the person; an acceptance, which takes no key, has
+ * the same order. So no two of them can wait for each other, and none misses an
+ * invitation another is just writing.
+ */
+async function holdContact(tx: TenantDb, ctx: ClientCtx, contactId: string) {
+  await tx.$executeRaw`SELECT 1 FROM contact WHERE id = ${contactId} FOR UPDATE`;
+  const held = await tx.contact.findFirst({
+    where: { tenantId: ctx.tenantId, id: contactId },
+    select: { clientId: true, name: true, email: true, locale: true, portalStatus: true },
+  });
+  return held ?? deny("NOT_FOUND");
+}
+
+/** Any invitation of theirs still out stops working. */
+const withdrawInvitation = (tx: TenantDb, ctx: ClientCtx, contactId: string) =>
+  tx.contactInvite.updateMany({
+    where: { tenantId: ctx.tenantId, contactId, status: "PENDING" },
+    data: { status: "REVOKED" },
+  });
 
 /**
  * THE CLIENT PORTAL'S INVITATION AND THE ACCESS IT GRANTS — Phase 3's
@@ -69,6 +98,11 @@ const principalOf = (ctx: ClientCtx) => ({ type: "member", id: ctx.actor.memberI
  * member expects from "resend" and the safe direction if the first mail
  * went astray.
  *
+ * **`seen` IS WHERE THE PERSON STOOD ON THE PAGE IT WAS PRESSED ON**, and it is
+ * refused once they stand elsewhere: a colleague's "End access" must not be
+ * undone by an invitation that was on its way, nor by one pressed on a page from
+ * before it. A fresh one (C28) is for somebody who SEES that it was ended.
+ *
  * **THE MAIL GOES OUT AFTER THE TRANSACTION COMMITS**, the shape
  * `createInvite` established: a mail sent inside a transaction that then
  * rolls back is a link to an invitation that does not exist.
@@ -76,22 +110,18 @@ const principalOf = (ctx: ClientCtx) => ({ type: "member", id: ctx.actor.memberI
 export async function inviteContact(
   ctx: ClientCtx,
   contactId: string,
+  { seen }: { readonly seen?: ContactPortalStatusName } = {},
 ): Promise<{ inviteId: string; mailed: DeliveryOutcome }> {
+  const mayBeInvited = (status: ContactPortalStatusName) => isInvitableStatus(status) && (seen === undefined || status === seen);
   const token = randomBytes(32).toString("base64url");
-  const { inviteId, email, tenantName, contactName } = await withTenant(
+  const { inviteId, clientId, email, tenantName, contactName } = await withTenant(
     ctx.tenantId,
     principalOf(ctx),
     async (tx) => {
       await requireAccess(tx, ctx.tenantId, ctx.actor, "client:manage_contacts");
       const contact = await tx.contact.findFirst({
         where: { tenantId: ctx.tenantId, id: contactId },
-        select: {
-          clientId: true,
-          name: true,
-          email: true,
-          portalStatus: true,
-          client: { select: { archivedAt: true } },
-        },
+        select: { clientId: true, portalStatus: true, client: { select: { archivedAt: true } } },
       });
       if (!contact) deny("NOT_FOUND");
       await assertInScope(tx, ctx.actor, { clientId: contact!.clientId, lifted: true });
@@ -129,7 +159,7 @@ export async function inviteContact(
       // So: ACTIVE and SUSPENDED are the two refusals. A paused contact
       // is RESUMED (not re-invited, which would lose the one-click
       // return); an active one needs nothing.
-      if (!isInvitableStatus(contact!.portalStatus)) {
+      if (!mayBeInvited(contact!.portalStatus)) {
         fail("CONTACT_NOT_INVITABLE", `access is ${contact!.portalStatus}`);
       }
       // AN ARCHIVED CLIENT GETS NO NEW CREDENTIALS. `createContact`
@@ -140,12 +170,17 @@ export async function inviteContact(
       // of archiving.
       if (contact!.client.archivedAt !== null) fail("ARCHIVED", "client is archived");
 
+      // Takes the workspace's key with it (`holdInvitations`).
+      await assertInviteBudget(tx, ctx.tenantId, ctx.actor.memberId);
+
       // Supersede, then mint — in that order, so a crash between them
       // leaves NO live token rather than two.
-      await tx.contactInvite.updateMany({
-        where: { tenantId: ctx.tenantId, contactId, status: "PENDING" },
-        data: { status: "REVOKED" },
-      });
+      await withdrawInvitation(tx, ctx, contactId);
+      // Read again, held: they may have accepted the last one a moment ago (and
+      // are in: another invitation would put them out), or been given another
+      // address, which is the one this link is for.
+      const person = await holdContact(tx, ctx, contactId);
+      if (!mayBeInvited(person.portalStatus)) fail("CONTACT_NOT_INVITABLE", `access is ${person.portalStatus}`);
       const invite = await tx.contactInvite
         .create({
           data: {
@@ -158,7 +193,7 @@ export async function inviteContact(
             // invited email"). Recorded here rather than derived at
             // acceptance, because at acceptance the row's address is
             // exactly the thing that may have changed.
-            email: contact!.email,
+            email: person.email,
             invitedByMemberId: ctx.actor.memberId,
             expiresAt: new Date(Date.now() + INVITE_TTL_MS),
           },
@@ -167,12 +202,10 @@ export async function inviteContact(
         .catch((e: unknown) => {
           // **THE PARTIAL UNIQUE IS THE ENFORCEMENT; this is how it
           // reads.** `contact_invite_one_live_idx` forbids a second
-          // PENDING row for one contact, so two overlapping re-invites
-          // — the ordinary double-submit of a resend button — end with
-          // one winner and one P2002 instead of two live tokens. The
-          // loser refuses rather than retries: the winner's mail is
-          // already on its way, and a retry would mint a THIRD token to
-          // supersede the one that just went out.
+          // PENDING row for one contact. Two overlapping presses do not
+          // reach it since slice 144: they queue at the key, and the second
+          // supersedes the first, whose link is then dead. It stands for a
+          // writer that takes no such key.
           if (e && typeof e === "object" && "code" in e && e.code === "P2002") {
             fail("INVITE_IN_FLIGHT", "an invitation is already being sent");
           }
@@ -208,9 +241,10 @@ export async function inviteContact(
       const tenant = await tx.tenant.findFirstOrThrow({ select: { name: true } });
       return {
         inviteId: invite.id,
-        email: contact!.email,
+        clientId: contact!.clientId,
+        email: person.email,
         tenantName: tenant.name,
-        contactName: contact!.name,
+        contactName: person.name,
       };
     },
   );
@@ -259,11 +293,50 @@ export async function inviteContact(
     mailed = "failed";
   }
 
+  if (mailed !== "sent") await withdrawUnsent(ctx, { inviteId, contactId, clientId });
   return { inviteId, mailed };
+}
+
+/**
+ * NOBODY HOLDS A LINK THAT WAS NEVER SENT, so its invitation is withdrawn: the
+ * Contacts tab then says that they cannot come in yet, not until when a link
+ * works that nobody has. Of a failed send we cannot always know that nothing
+ * went; a link that arrives after all asks for a new one, which the member was
+ * told to send.
+ */
+async function withdrawUnsent(
+  ctx: ClientCtx,
+  { inviteId, contactId, clientId }: { readonly inviteId: string; readonly contactId: string; readonly clientId: string },
+): Promise<void> {
+  try {
+    await withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
+      const { count } = await tx.contactInvite.updateMany({
+        where: { tenantId: ctx.tenantId, id: inviteId, status: "PENDING" },
+        data: { status: "REVOKED" },
+      });
+      // One a colleague has replaced meanwhile is theirs, and nothing was done here.
+      if (count === 0) return;
+      await record(tx, {
+        action: "contact.invite_withdrawn",
+        targetType: "Contact",
+        targetId: contactId,
+        metadata: { inviteId, clientId, reason: "not_sent" },
+      });
+    });
+  } catch (e) {
+    console.error(`[contact-invite] invitation ${inviteId} was not sent and still stands: ${e instanceof Error ? e.name : typeof e}`);
+  }
 }
 
 /** Pause, resume, or end a contact's access. */
 export type PortalAccessAction = "PAUSE" | "RESUME" | "REMOVE";
+
+type PortalAccessOutcome = {
+  readonly status: "ACTIVE" | "INVITED" | "SUSPENDED" | "REVOKED";
+  readonly releasedTasks: number;
+  /** Links to shared logins, sent to their address and never opened, that stopped working. */
+  readonly cancelledLinks: number;
+};
 
 /**
  * TAKE ACCESS AWAY, GIVE IT BACK, OR END IT (founder decision,
@@ -276,6 +349,14 @@ export type PortalAccessAction = "PAUSE" | "RESUME" | "REMOVE";
  * | PAUSE | kept | kept | `contact.suspended` |
  * | RESUME | kept | kept | `contact.access_restored` |
  * | REMOVE | deleted | RELEASED | `contact.access_revoked` |
+ *
+ * A removal also cancels the links to shared logins that were mailed to them and
+ * never opened (slice 144, as a leaver's own are, C62 (a)).
+ *
+ * **A RESUME WITH NO CREDENTIAL TO RESUME ends INVITED, not ACTIVE** (slice
+ * 144): their address was changed during the pause, which took the old one's
+ * password with it (`changeContactAddress`). They start from an invitation to
+ * the new address, and the caller sends it.
  *
  * **PAUSE KEEPS THE WORK, REMOVE RETURNS IT**, and that follows from
  * what the founder said each verb is for. A pause is "they will be
@@ -297,7 +378,7 @@ export async function setContactPortalAccess(
   ctx: ClientCtx,
   contactId: string,
   action: PortalAccessAction,
-): Promise<{ readonly status: "ACTIVE" | "SUSPENDED" | "REVOKED"; readonly releasedTasks: number }> {
+): Promise<PortalAccessOutcome> {
   // RETRIED ON A DEADLOCK, and told when every attempt is spent (Phase 3
   // slice 72). REMOVE releases every task the contact holds in ONE
   // unqueued statement (`releaseContactAssignments`, scan order), and the
@@ -319,17 +400,23 @@ async function setContactPortalAccessOnce(
   ctx: ClientCtx,
   contactId: string,
   action: PortalAccessAction,
-): Promise<{ readonly status: "ACTIVE" | "SUSPENDED" | "REVOKED"; readonly releasedTasks: number }> {
+): Promise<PortalAccessOutcome> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "client:manage_contacts");
-    const contact = await tx.contact.findFirst({
+    await holdInvitations(tx, ctx.tenantId);
+    const found = await tx.contact.findFirst({
       where: { tenantId: ctx.tenantId, id: contactId },
-      select: { clientId: true, portalStatus: true, email: true },
+      select: { clientId: true },
     });
-    if (!contact) deny("NOT_FOUND");
-    await assertInScope(tx, ctx.actor, { clientId: contact!.clientId, lifted: true });
+    if (!found) deny("NOT_FOUND");
+    await assertInScope(tx, ctx.actor, { clientId: found!.clientId, lifted: true });
 
-    const from = contact!.portalStatus;
+    // Any invitation still out dies with the access, or a forwarded link would
+    // let a removed person back in. Before the person, as `holdContact` says;
+    // a move refused below puts it back.
+    if (action === "REMOVE") await withdrawInvitation(tx, ctx, contactId);
+    const contact = await holdContact(tx, ctx, contactId);
+    const from = contact.portalStatus;
     // EVERY LEGAL MOVE IS SPELLED OUT rather than inferred, so a state
     // nobody thought about is a refusal instead of a surprise.
     if (action === "PAUSE" && from !== "ACTIVE")
@@ -340,7 +427,14 @@ async function setContactPortalAccessOnce(
       fail("ACCESS_TRANSITION_INVALID", "contact has no access to remove");
     }
 
-    const status = action === "PAUSE" ? "SUSPENDED" : action === "RESUME" ? "ACTIVE" : "REVOKED";
+    const status =
+      action === "PAUSE"
+        ? "SUSPENDED"
+        : action === "REMOVE"
+          ? "REVOKED"
+          : (await tx.contactAccount.count({ where: { contactId } })) > 0
+            ? "ACTIVE"
+            : "INVITED";
 
     await tx.contact.update({
       where: { tenantId_id: { tenantId: ctx.tenantId, id: contactId } },
@@ -389,28 +483,30 @@ async function setContactPortalAccessOnce(
       // length because a write that can only ever match nothing is the
       // same class of defect as a write that can only ever be undone.
       await tx.contactVerification.deleteMany({
-        where: { OR: [{ value: contactId }, { identifier: contact!.email }] },
+        where: { OR: [{ value: contactId }, { identifier: contact.email }] },
       });
     }
 
     let releasedTasks = 0;
+    let cancelledLinks = 0;
     if (action === "REMOVE") {
       // The credential goes with the access. Re-inviting later writes a
       // new one (`acceptContactInvite` upserts), and until then the
       // trigger refuses any attempt to create one.
       await tx.contactAccount.deleteMany({ where: { contactId } });
-      // Any invitation still in flight dies with the access, or a
-      // forwarded link would let a removed person back in.
-      await tx.contactInvite.updateMany({
-        where: { tenantId: ctx.tenantId, contactId, status: "PENDING" },
-        data: { status: "REVOKED" },
-      });
       const { released } = await releaseContactAssignments(
         tx,
         { tenantId: ctx.tenantId, actor: ctx.actor },
-        { contactId, clientId: contact!.clientId },
+        { contactId, clientId: contact.clientId },
       );
       releasedTasks = released.length;
+      cancelledLinks = await revokeShareLinksTo(
+        tx,
+        ctx.tenantId,
+        { contactId, address: contact.email },
+        ctx.actor.memberId,
+        "access_ended",
+      );
     }
 
     await record(tx, {
@@ -425,9 +521,145 @@ async function setContactPortalAccessOnce(
       // `releasedTasks` is a COUNT, never the ids or the titles: an
       // operator reading the log needs to know work moved, and which
       // rows moved is the work surfaces' own story (SECURITY.md §7).
-      metadata: { clientId: contact!.clientId, from, to: status, releasedTasks },
+      metadata: { clientId: contact.clientId, from, to: status, releasedTasks },
     });
 
-    return { status, releasedTasks };
+    return { status, releasedTasks, cancelledLinks };
+  });
+}
+
+/**
+ * A NEW ADDRESS FOR SOMEBODY AT A CLIENT (slice 144). The address is who signs
+ * in, so for a person with access this hands the account to whoever reads the
+ * new mailbox: the same person at a new company address, or their successor.
+ * Saved as a field, it left the old mailbox's holder signed in, their password
+ * still good, under what may by now be somebody else's name — a signature on a
+ * contract included.
+ *
+ * So everything the old mailbox proved ends here, in one transaction: the
+ * sessions, the password, the reset links, an invitation still out, the links to
+ * shared logins mailed to it and never opened. What is the
+ * PERSON's stays: the tasks they hold, what they wrote. The new address is
+ * proven the way the first one was, by an invitation, which the caller sends
+ * once this has committed (`inviteContact`: a transaction of its own, all four
+ * gates, and a mail at the end of it).
+ *
+ * | access | after | then |
+ * |---|---|---|
+ * | ACTIVE, INVITED | INVITED | the caller invites the new address |
+ * | SUSPENDED | SUSPENDED | the pause was about the person; RESUME invites |
+ * | NO_ACCESS, REVOKED | unchanged | nothing: the record is corrected |
+ *
+ * THE GATE IS THE RECORD'S (gate 4, C48), not the portal's: an address must be
+ * correctable with the portal switched off, and an old sign-in cut off. It
+ * opens nothing. Where an invitation is to follow, whether one may be sent is
+ * asked before anything is kept: a person signed out who cannot be asked in, for a
+ * day or for as long as the client is archived, is locked out, and "End access" is
+ * there for whoever must be out now.
+ *
+ * THE OLD ADDRESS IS TOLD, when it did open the portal (`address-notice.ts`): once
+ * the member has their answer, so the invitation does not wait for it.
+ *
+ * AN ACCEPTANCE AT THE SAME MOMENT that came first has made them ACTIVE, which
+ * is read after the wait (`holdContact`) and ended here; one that comes second
+ * finds its invitation revoked. The person's row is held `FOR UPDATE`, which a
+ * sign-in's own INSERT waits for (its foreign key), so a session being opened at
+ * this moment is either gone with the others or opened by somebody who is no
+ * longer ACTIVE — good for nothing, and swept away when the new address accepts.
+ */
+export type AddressChange = {
+  readonly changed: boolean;
+  readonly status: ContactPortalStatusName;
+  /** `PortalAccessOutcome`'s. */
+  readonly cancelledLinks: number;
+};
+
+export async function changeContactAddress(
+  ctx: ClientCtx,
+  contactId: string,
+  typed: string,
+): Promise<AddressChange> {
+  const email = contactAddress(typed);
+  let out: Awaited<ReturnType<typeof changeContactAddressOnce>>;
+  try {
+    out = await retryOnDeadlock(() => changeContactAddressOnce(ctx, contactId, email));
+  } catch (e) {
+    if (isDeadlock(e)) fail("CONTACT_ACCESS_BUSY", "deadlock");
+    throw e;
+  }
+  const { toOld, ...change } = out;
+  if (toOld) afterResponse(`[contact-access] the old address of ${contactId} was not told`, () => tellFormerAddress(toOld));
+  return change;
+}
+
+async function changeContactAddressOnce(
+  ctx: ClientCtx,
+  contactId: string,
+  email: string,
+): Promise<AddressChange & { readonly toOld: FormerAddressMail | null }> {
+  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
+    await authorizeContactRecordWrite(tx, ctx.actor);
+    await holdInvitations(tx, ctx.tenantId);
+    const where = { tenantId_id: { tenantId: ctx.tenantId, id: contactId } };
+    const found = await tx.contact.findUnique({
+      where,
+      select: { clientId: true, email: true, portalStatus: true, client: { select: { archivedAt: true } } },
+    });
+    if (!found) deny("NOT_FOUND");
+    const { clientId, client } = found!;
+    await assertInScope(tx, ctx.actor, { clientId, lifted: true });
+    // Also when a colleague has just made the same change: the invitation they
+    // sent to it stands.
+    if (found!.email === email) return { changed: false, status: found!.portalStatus, cancelledLinks: 0, toOld: null };
+
+    await withdrawInvitation(tx, ctx, contactId);
+    const was = await holdContact(tx, ctx, contactId);
+    // Or has made it while this waited for the row: their access had ended, and
+    // the address was an ordinary field of the record again (`updateContact`).
+    if (was.email === email) return { changed: false, status: was.portalStatus, cancelledLinks: 0, toOld: null };
+    const from = was.portalStatus;
+    const to = from === "ACTIVE" ? "INVITED" : from;
+    if (to === "INVITED" && (await hasAccess(tx, ctx.tenantId, ctx.actor, "client:manage_contacts"))) {
+      if (client.archivedAt !== null) fail("ARCHIVED", "client is archived");
+      await assertInviteBudget(tx, ctx.tenantId, ctx.actor.memberId);
+    }
+    try {
+      await tx.contact.update({ where, data: { email, emailVerified: false, portalStatus: to }, select: { id: true } });
+    } catch (e) {
+      if (isUniqueViolation(e)) fail("EMAIL_TAKEN");
+      throw e;
+    }
+    await tx.contactSession.deleteMany({ where: { contactId } });
+    await tx.contactAccount.deleteMany({ where: { contactId } });
+    // By `value`, the contact's id on every reset row (`setContactPortalAccess`
+    // tells the story). It is half of it: a request already in flight can still
+    // write its row after this, so the delivery reads the person again and
+    // sends only to the address it was asked for (`deliverPortalReset`).
+    await tx.contactVerification.deleteMany({ where: { value: contactId } });
+    const cancelledLinks = await revokeShareLinksTo(
+      tx,
+      ctx.tenantId,
+      { contactId, address: was.email },
+      ctx.actor.memberId,
+      "address_changed",
+    );
+
+    await record(tx, {
+      action: "contact.updated",
+      targetType: "Contact",
+      targetId: contactId,
+      metadata: { clientId, fields: ["email"] },
+    });
+    // A sign-in that worked has ended: said as every other end of access is.
+    if (from === "ACTIVE" || from === "SUSPENDED") {
+      await record(tx, {
+        action: "contact.access_revoked",
+        targetType: "Contact",
+        targetId: contactId,
+        metadata: { clientId, from, to, reason: "address_changed", releasedTasks: 0 },
+      });
+    }
+    const toOld = from === "ACTIVE" ? await formerAddressMail(tx, ctx.tenantId, was) : null;
+    return { changed: true, status: to, cancelledLinks, toOld };
   });
 }
