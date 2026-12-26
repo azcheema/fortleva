@@ -520,17 +520,19 @@ describe("scoping + zero portal rows", () => {
   });
 
   it("team lists need time:view_team and respect scope; ad-hoc rows are visible to any holder", async () => {
-    expect(await authzReason(listTeamEntries(employeeCtx(), { from: "2026-01-01", to: "2026-12-31" }))).toBe("FORBIDDEN");
+    // No end in sight: the ad-hoc row is today's, whatever year that is.
+    const range = { from: "2026-01-01", to: "2099-12-31" };
+    expect(await authzReason(listTeamEntries(employeeCtx(), range))).toBe("FORBIDDEN");
     // The manager template carries client:view_all (AUTHZ.md CMA): every project row is in
     // scope, ad-hoc rows too, and bill rates show (manager holds rate:view_bill).
-    const rows = await listTeamEntries(managerCtx(), { from: "2026-01-01", to: "2026-12-31" });
+    const rows = await listTeamEntries(managerCtx(), range);
     expect(rows.some((r) => r.projectId === null)).toBe(true);
     expect(rows.some((r) => r.projectId === acmeProject)).toBe(true);
     expect(rows.some((r) => r.billRate !== null)).toBe(true);
-    const scoped = await listTeamEntries(managerCtx(), { from: "2026-01-01", to: "2026-12-31", projectId: acmeProject });
+    const scoped = await listTeamEntries(managerCtx(), { ...range, projectId: acmeProject });
     expect(scoped.every((r) => r.projectId === acmeProject)).toBe(true);
     // The employee's own list carries no rates (no rate:view_bill).
-    const mine = await listMyEntries(employeeCtx(), { from: "2026-01-01", to: "2026-12-31" });
+    const mine = await listMyEntries(employeeCtx(), range);
     expect(mine.every((r) => r.billRate === null)).toBe(true);
   });
 

@@ -83,8 +83,8 @@ const S = {
   betaMilestone: `SENTINELBETA-${run}`,
 } as const;
 
-/** Fixed instants, so the rail's order is a fact and not a race. Midday, so a zone cannot move its day. */
-const UPCOMING_DUE = new Date("2027-03-10T12:00:00Z");
+/** Fixed instants, so the rail's order is a fact and not a race. Midday, so a zone cannot move its day; and the one to come far off, so it stays to come. */
+const UPCOMING_DUE = new Date("2099-03-10T12:00:00Z");
 const SHIPPED_AT = new Date("2026-06-15T10:00:00Z");
 const REACHED_DUE = new Date("2026-05-01T00:00:00Z");
 
@@ -329,12 +329,12 @@ describe("the project header's summary", () => {
     // instant: later on its own day the milestone is still next; from
     // the day after, nothing is, while the phase and the count stand.
     const sameDay = await readPortalProjectSummary(principal(carol), pOn, {
-      now: new Date("2027-03-10T20:00:00Z"),
+      now: new Date("2099-03-10T20:00:00Z"),
       timeZone: "UTC",
     });
     expect(sameDay.nextMilestone).toEqual(summary.nextMilestone);
     const later = await readPortalProjectSummary(principal(carol), pOn, {
-      now: new Date("2027-03-11T00:00:01Z"),
+      now: new Date("2099-03-11T00:00:01Z"),
       timeZone: "UTC",
     });
     expect(later.nextMilestone).toBeNull();
