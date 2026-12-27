@@ -396,20 +396,32 @@ describe("the database's pulse: readVitals", () => {
  * THE OPERATOR'S JOBS: each does something no request may ever cause, whoever
  * asks — lifts a block for every workspace (C71 (f)), sets the console's
  * password (C30e), makes somebody who may open the console, takes two-factor off
- * an account, hands out a link to a new password, tries production's own keys
- * (C118). Each is in a file of its own and NOTHING in `src` may import one but its
- * own database test: the one caller is the script of the operator, outside
- * `src`.
+ * an account, hands out a link to a new password, tries production's own keys,
+ * copies everything there is to a disk, brings it back, and signs everybody out
+ * afterwards (C118). Each is in a file of its own and NOTHING in `src` may import
+ * one but its own database test: the one caller is the script of the operator,
+ * outside `src`.
  */
 const OPERATOR_JOBS: Readonly<Record<string, readonly string[]>> = {
   "account-recovery": ["resetTwoFactor", "makePasswordLink"],
+  "after-restore": ["afterRestore"],
   "check-keys": ["checkKeys"],
   "first-accounts": ["makeFirstAccounts"],
   "lift-mail-block": ["liftMailBlock"],
+  "make-backup": ["makeBackup"],
   "reset-ops-password": ["resetOpsPassword"],
+  "restore-backup": ["restoreDatabase", "restoreFiles"],
 };
 const OPERATOR_JOB_NAMES = Object.values(OPERATOR_JOBS).flat();
 const OPERATOR_JOB_MODULE = new RegExp(`(?:^|/)(?:${Object.keys(OPERATOR_JOBS).join("|")})$`);
+
+/**
+ * WHAT A BACKUP IS MADE AND BROUGHT BACK WITH: a database's owner address taken
+ * apart, password and all, and other programs started with it. For those two jobs
+ * alone, and no request may ever reach either.
+ */
+const BACKUP_TOOL_MODULE = /(?:^|\/)(?:backup-postgres|database-address)$/;
+const BACKUP_TOOL_USERS = ["backup-postgres", "make-backup", "restore-backup"].map((file) => `jobs/${file}.ts`);
 
 const operatorJobUsagesIn = (source: string, fileName = "probe.ts"): string[] =>
   moduleRefsOf(source, fileName)
@@ -429,6 +441,17 @@ describe("what only the operator does", () => {
       for (const hit of operatorJobUsagesIn(readFileSync(join(SRC, rel), "utf8"), rel)) offenders.push(`${rel} → ${hit}`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("nor what a backup is made with, which only making one and bringing one back use", () => {
+    const users = walkSourceFiles(SRC).filter(
+      (rel) =>
+        !isTest(rel) &&
+        moduleRefsOf(readFileSync(join(SRC, rel), "utf8"), rel).some((ref) =>
+          [...(ref.computed ? candidatesOf(ref) : []), normalizeSpecifier(ref.specifier)].some((c) => BACKUP_TOOL_MODULE.test(c)),
+        ),
+    );
+    expect(users.sort()).toEqual(BACKUP_TOOL_USERS);
   });
 
   it("each of them exists under the name that is guarded", () => {

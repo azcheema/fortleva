@@ -271,6 +271,25 @@ jobs:
       # which applies it against the populated database.
       - run: pnpm exec prisma migrate deploy
       - run: pnpm exec tsx prisma/seed.ts
+      # PostgreSQL's own two programs, for `backup.dbtest.ts` (slice 148).
+      # The runner's image has older ones, and those refuse a newer server;
+      # the database's own image has the right ones, so they are run out of
+      # it. `/tmp` is where the test puts the list it hands pg_restore;
+      # `--init`, so that a program the test stops is really stopped. In CI
+      # that test FAILS without them: it is never quietly skipped here.
+      - name: PostgreSQL's own programs, in the server's version
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg18"
+          for program in pg_dump pg_restore; do
+            {
+              echo '#!/bin/sh'
+              echo "exec docker run --rm --init -i --network host -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGCONNECT_TIMEOUT postgres:18 $program \"\$@\""
+            } > "$RUNNER_TEMP/pg18/$program"
+            chmod +x "$RUNNER_TEMP/pg18/$program"
+            "$RUNNER_TEMP/pg18/$program" --version
+          done
+          echo "PG_PROGRAMS=$RUNNER_TEMP/pg18" >> "$GITHUB_ENV"
+        timeout-minutes: 2
       - run: pnpm test:db
 
   e2e:

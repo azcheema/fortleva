@@ -105,6 +105,16 @@ describe("the database a script is about to work on", () => {
     }
   });
 
+  it("refuses an owner's address of another database beside them: a trial's and production's in one window", () => {
+    const both = { DATABASE_URL: "postgresql://app_runtime:x@ep-live-pooler.neon.tech/neondb", PLATFORM_DATABASE_URL: "postgresql://app_platform:x@ep-live.neon.tech/neondb" };
+    expect(operatorTarget({ ...both, DIRECT_URL: "postgresql://neondb_owner:x@ep-live.neon.tech/neondb?sslmode=require" })).toMatchObject({ ok: true });
+    for (const DIRECT_URL of ["postgresql://neondb_owner:s3cret@ep-trial.neon.tech/neondb", "'postgresql://neondb_owner:s3cret@ep-live.neon.tech/neondb'"]) {
+      const answer = operatorTarget({ ...both, DIRECT_URL });
+      expect(answer).toMatchObject({ ok: false, message: expect.stringMatching(/left over from something else.*Open a new window/) });
+      expect(JSON.stringify(answer)).not.toContain("s3cret");
+    }
+  });
+
   it("NEVER GUESSES ONE THE WINDOW DOES NOT NAME, and says how to name it", () => {
     expect(refusalOf(undefined, undefined)).toMatch(/^this window does not say which database: DATABASE_URL and PLATFORM_DATABASE_URL are not set/);
     expect(refusalOf("", url("a.test"))).toMatch(/: DATABASE_URL is not set/);

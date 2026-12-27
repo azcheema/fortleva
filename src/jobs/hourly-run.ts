@@ -1,4 +1,5 @@
 import { runAgreementRenewals } from "./agreement-renewals";
+import { backupNotice, runBackupOverdue } from "./backup-overdue";
 import { runClientDigests } from "./client-digests";
 import { runContractPdfs } from "./contract-pdfs";
 import { runMemberDigests } from "./digests";
@@ -54,6 +55,8 @@ export const HOURLY_JOBS: readonly Job[] = [
   job("stuckMail", () => countStuckMail(), (r) => (r.stuck > 0 ? `${r.stuck} not sent after two hours of trying` : null)),
   // After the drain, which tells the owners itself: this is for the times it could not.
   job("givenUpNotices", () => runGivenUpNotices()),
+  // Reads two rows. It never fails for being overdue: that is a notice, like the full storage's.
+  job("backupOverdue", () => runBackupOverdue(), failedOf, backupNotice),
   // Second, so a post chosen for 09:00 goes out minutes after the hour; and
   // before the update reminders, so a post published now clears today's.
   job("scheduledUpdates", () => runScheduledUpdates()),

@@ -134,7 +134,7 @@ One event model, one capture mechanism, two audiences (brief §9):
 | Money | `contract.sent`, `contract.signed`, `contract.declined`, `invoice.issued`, `invoice.sent`, `invoice.paid`, `invoice.credited`, `series.created` [TENANT] |
 | Data egress | `export.requested`, `export.generated`, `export.downloaded` [TENANT] |
 | Continuity box | `continuity_box.sealed`, `.resealed`, `.beneficiary_changed`, `.trustee_changed`, `.open_requested`, `.request_withdrawn`, `.vetoed`, `.escalated`, `.opened` (the once), `.download_issued` (every presign), `.closed` [TENANT] |
-| Platform plane | `tenant.provisioned`, `tenant.suspended`, `tenant.offboarded`, `entitlements.changed`, `plan.changed`, `flag.changed`, `platform.tenant_access` (reason-logged support access, §7) [PLATFORM; `entitlements.changed`, `plan.changed`, `platform.tenant_access` mirrored TENANT] |
+| Platform plane | `tenant.provisioned`, `tenant.suspended`, `tenant.offboarded`, `entitlements.changed`, `plan.changed`, `flag.changed`, `platform.tenant_access` (reason-logged support access, §7) [PLATFORM; `entitlements.changed`, `plan.changed`, `platform.tenant_access` mirrored TENANT]; *(slice 148, C118 — as SYSTEM, by the operator's scripts:)* `platform.backup_made` and `platform.brought_back` [PLATFORM], and `tenant.brought_back` in every workspace's own log when the database was brought back as it was at an earlier time [TENANT] |
 
 *(rows below added 2026-08-16 — work-management plan; per-phase in PLAN.md. Routine field edits on a WorkItem are `WorkItemActivity` history, not audit — only privileged/state-changing operations are catalogued.)*
 

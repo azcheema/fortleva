@@ -8,7 +8,7 @@ import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
 /**
- * THE SHAPE OF THE OPERATOR'S SCRIPTS (RUNBOOK §8 and §11). They run on a real
+ * THE SHAPE OF THE OPERATOR'S SCRIPTS (RUNBOOK §4, §8 and §11). They run on a real
  * deployment, with its database's own password in the window, and take other
  * passwords and keys at the prompt; no test ever runs one there. So what must
  * hold is read off the source: what was typed after the command goes through the
@@ -16,14 +16,30 @@ import sv from "@/messages/sv.json";
  * and nothing secret is ever printed. Their jobs have tests of their own.
  */
 const SCRIPTS = [
+  "after-restore",
   "check-keys",
   "first-accounts",
   "lift-mail-block",
+  "make-backup",
   "new-password-link",
   "reset-ops-password",
   "reset-two-factor",
+  "restore-backup",
 ] as const;
-const PARSERS = ["parseOperatorArgs", "parseResetOpsArgs", "parseFirstAccountsArgs", "parseResetTwoFactorArgs", "parsePasswordLinkArgs"];
+const PARSERS = [
+  "parseOperatorArgs",
+  "parseAfterRestoreArgs",
+  "parseFirstAccountsArgs",
+  "parseMakeBackupArgs",
+  "parsePasswordLinkArgs",
+  "parseResetOpsArgs",
+  "parseResetTwoFactorArgs",
+  "parseRestoreBackupArgs",
+];
+/** The one thing hidden that has to be shown, and once: a key nobody has seen yet. */
+const SHOWN: Partial<Record<(typeof SCRIPTS)[number], string>> = { "make-backup": "console.log(made.secret)" };
+/** A backup that is only tried, or only its files brought back, touches no database: then none is asked for. */
+const ANNOUNCED = /if \((?:database && )?!announceTarget\(/;
 
 const textOf = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 const nodesOf = (rel: string): ts.Node[] => {
@@ -72,9 +88,10 @@ describe("the operator's scripts", () => {
         );
       }
       const dynamic = calls.filter((c) => c.expression.kind === ts.SyntaxKind.ImportKeyword);
-      expect(dynamic).toHaveLength(1);
-      expect(text.indexOf("if (!announceTarget(")).toBeGreaterThan(-1);
-      expect(text.indexOf("if (!announceTarget(")).toBeLessThan(dynamic[0]!.getStart());
+      expect(dynamic.length).toBeGreaterThan(0);
+      const announced = text.search(ANNOUNCED);
+      expect(announced).toBeGreaterThan(-1);
+      for (const loads of dynamic) expect(loads.getStart(), loads.getText()).toBeGreaterThan(announced);
     });
 
     it("prints nothing that was typed at a prompt", () => {
@@ -84,13 +101,12 @@ describe("the operator's scripts", () => {
           (c.expression.expression.getText() === "console" || c.expression.name.text === "write"),
       );
       expect(outputs.length).toBeGreaterThan(2);
-      for (const call of outputs) {
-        expect(call.arguments.flatMap(identifiersIn).filter((id) => SECRET.test(id)), call.getText()).toEqual([]);
-      }
+      const secret = outputs.filter((call) => call.arguments.flatMap(identifiersIn).some((id) => SECRET.test(id)));
+      expect(secret.map((call) => call.getText())).toEqual(SHOWN[script] === undefined ? [] : [SHOWN[script]]);
     });
 
     it("reads its database out of the window and out of no file", () => {
-      expect(text).not.toMatch(/dotenv|loadDevelopmentEnv|\.env/);
+      expect(text).not.toMatch(/dotenv|loadDevelopmentEnv|(?<!process)\.env/);
     });
 
     it("tells an agent to keep away", () => {
@@ -164,8 +180,28 @@ describe("the operator's scripts", () => {
     }
   });
 
-  it("the two that have a door for their own database test do not open it", () => {
+  it("after-restore asks whether the tables are this program's before it reads or ends anything", () => {
+    const text = textOf("scripts/after-restore.ts");
+    // …and stops when they are not.
+    const compared = text.search(/const (\w+) = refuseOtherVersion\(await compareChanges\(\)\);\s+if \(\1 !== null\) \{\n[^\n]+\n\s+return 1;\n\s+\}/);
+    expect(compared).toBeGreaterThan(-1);
+    expect(text.indexOf("await afterRestore(")).toBeGreaterThan(compared);
+    expect(text.indexOf("dryRun: false")).toBeGreaterThan(text.indexOf("await goAhead("));
+  });
+
+  it("restore-backup knows its storage before the yes, and says what comes next even when files are missing", () => {
+    const text = textOf("scripts/restore-backup.ts");
+    const order = ["getStorage()", "await goAhead(", "notBack = filesNotBack(outcome);", "of database ? AFTER_BRINGING_BACK", "return notBack === null ? 0 : refused(notBack);"];
+    const places = order.map((what) => {
+      expect(text.split(what), what).toHaveLength(2);
+      return text.indexOf(what);
+    });
+    expect(places).toEqual([...places].sort((x, y) => x - y));
+  });
+
+  it("the three that have a door for their own database test do not open it", () => {
     expect(textOf("scripts/first-accounts.ts")).not.toContain("besideOthers");
+    expect(textOf("scripts/after-restore.ts").match(/scope: [^,]+/g)).toEqual(['scope: "everybody"', 'scope: "everybody"']);
     const tried = nodesOf("scripts/check-keys.ts").filter(ts.isCallExpression).filter((c) => c.expression.getText() === "checkKeys");
     expect(tried.map((c) => c.arguments.length)).toEqual([1]);
   });

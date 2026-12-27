@@ -787,6 +787,11 @@ export const AUDIT_EVENTS = {
   "tenant.provisioned": PLATFORM,
   "tenant.suspended": PLATFORM,
   "tenant.offboarded": PLATFORM,
+  // Slice 148 (C118): the database was brought back as it was at an earlier time,
+  // in every workspace's own log, as SYSTEM (`src/jobs/after-restore.ts`).
+  // Metadata: from when it is, and which clients' people were paused for it.
+  // The platform's own row is `platform.brought_back`.
+  "tenant.brought_back": TENANT,
   "entitlements.changed": PLATFORM_MIRRORED,
   "plan.changed": PLATFORM_MIRRORED,
   "flag.changed": PLATFORM,
@@ -833,6 +838,13 @@ export const AUDIT_EVENTS = {
   // metadata names the parts that failed or found something, and those a mail went out about
   // (`src/jobs/job-alarm.ts`); `/api/health` looks for it too.
   "platform.jobs_finished": PLATFORM,
+  // Slice 148 (C118): the operator copied everything to a disk of their own
+  // (`src/jobs/make-backup.ts`), in numbers. `src/jobs/backup-overdue.ts` asks for
+  // the last one.
+  "platform.backup_made": PLATFORM,
+  // And the day it was needed: what was ended after a database was brought back,
+  // in numbers, with the workspaces' ids (`src/jobs/after-restore.ts`).
+  "platform.brought_back": PLATFORM,
   // Test-only event (used by the isolation and audit suites)
   "test.event": TENANT,
 } as const satisfies Record<string, EventSpec>;

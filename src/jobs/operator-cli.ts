@@ -141,7 +141,35 @@ export function operatorTarget(env: Readonly<Record<string, string | undefined>>
   if (app!.same !== platform!.same) {
     return refused("DATABASE_URL and PLATFORM_DATABASE_URL name two different databases. Take both from the same place.");
   }
+  // The owner's address stands beside them while a database is filled or brought
+  // back. One of another database: a trial's and production's in the same window.
+  const owner = env["DIRECT_URL"];
+  if (owner && databaseIn(owner)?.same !== app!.same) {
+    return refused(
+      "DIRECT_URL in this window is not the same database as the other two, so one of them is left over from something else. " +
+        "Open a new window, and set in it only the one you mean.",
+    );
+  }
   return { ok: true, name: platform!.name };
+}
+
+/**
+ * The same for the one script that fills an EMPTY database (`restore-backup`): the
+ * two roles are not in it yet, so it is the owner's address that names it.
+ */
+export function ownerTarget(env: Readonly<Record<string, string | undefined>>): OperatorTarget {
+  const raw = env["DIRECT_URL"];
+  if (!raw) {
+    return {
+      ok: false,
+      message:
+        "this window does not say which database: DIRECT_URL is not set in it. Set it to the NEW database's owner address, between single quotes (RUNBOOK §4).",
+    };
+  }
+  const database = databaseIn(raw);
+  return database === null
+    ? { ok: false, message: "DIRECT_URL is not a database address: it begins with postgresql:// and has no quotes of its own." }
+    : { ok: true, name: database.name };
 }
 
 /**

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
  * The hourly run's list (slice 146). Every workspace's reminders, drafts,
  * copies and deletions hang on it, so nothing may fall off it, and its order
  * carries reasons (`hourly-run.ts` gives them). A job of this list is never
- * started by a test: the six whose answer is worded here are stand-ins.
+ * started by a test: the seven whose answer is worded here are stand-ins.
  */
 
 // The jobs reach the database when they RUN. Should one ever be started from
@@ -20,11 +20,12 @@ vi.mock("@/db/client", () => ({
 }));
 
 const { answers, runJobs, finishRun } = vi.hoisted(() => ({
-  answers: { outbox: {}, stuckMail: {}, agreementRenewals: {}, websiteSpeed: {}, reportDrafts: {}, pushes: {} } as Record<string, object>,
+  answers: { outbox: {}, stuckMail: {}, backupOverdue: {}, agreementRenewals: {}, websiteSpeed: {}, reportDrafts: {}, pushes: {} } as Record<string, object>,
   runJobs: vi.fn(),
   finishRun: vi.fn(),
 }));
 vi.mock("./outbox-kick", () => ({ drainOutboxKick: async () => answers["outbox"], countStuckMail: async () => answers["stuckMail"] }));
+vi.mock("./backup-overdue", async (real) => ({ ...(await real<typeof import("./backup-overdue")>()), runBackupOverdue: async () => answers["backupOverdue"] }));
 vi.mock("./agreement-renewals", () => ({ runAgreementRenewals: async () => answers["agreementRenewals"] }));
 vi.mock("./website-speed", () => ({ runWebsiteSpeed: async () => answers["websiteSpeed"] }));
 vi.mock("./report-drafts", async (real) => ({ ...(await real<typeof import("./report-drafts")>()), runReportDrafts: async () => answers["reportDrafts"] }));
@@ -41,6 +42,7 @@ describe("the hourly run's list", () => {
       "outbox",
       "stuckMail",
       "givenUpNotices",
+      "backupOverdue",
       "scheduledUpdates",
       "timeSweep",
       "budgets",
@@ -96,6 +98,15 @@ describe("what counts as trouble, where it is more or less than `failed`", () =>
   ] as const)("%s, %j: %s", async (name, answer, trouble) => {
     answers[name] = answer;
     expect(await HOURLY_JOBS.find((j) => j.name === name)!.run()).toEqual({ result: answer, trouble, notice: null });
+  });
+
+  // Nothing broke when nobody made a backup: it is told of, and the run stays green.
+  it.each([
+    [{ days: 5, overdue: false }, null],
+    [{ days: 41, overdue: true }, { job: "backupOverdue", why: "the last backup on your own disk is 41 days old (RUNBOOK, chapter 4)" }],
+  ])("backupOverdue, %j: no trouble, and beside it %j", async (answer, notice) => {
+    answers["backupOverdue"] = answer;
+    expect(await HOURLY_JOBS.find((j) => j.name === "backupOverdue")!.run()).toEqual({ result: answer, trouble: null, notice });
   });
 
   // A storage can stay full for months: it must not stand for the job's own failure.

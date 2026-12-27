@@ -53,13 +53,15 @@ describe("audit event catalog (DATA_MODEL.md §3.1)", () => {
       "platform.first_accounts_made",
       "platform.two_factor_reset",
       "platform.password_link_made",
+      "platform.backup_made",
+      "platform.brought_back",
     ] as const) {
       expect(AUDIT_EVENTS[action]).toEqual({ visibility: "PLATFORM" });
     }
   });
 
-  it("what the operator does to a member is in the workspace's own log too (slice 147)", () => {
-    for (const action of ["member.two_factor_reset", "member.password_link_made"] as const) {
+  it("what the operator does to a member, or to everything, is in the workspace's own log too (slices 147, 148)", () => {
+    for (const action of ["member.two_factor_reset", "member.password_link_made", "tenant.brought_back"] as const) {
       expect(AUDIT_EVENTS[action]).toEqual({ visibility: "TENANT" });
     }
   });

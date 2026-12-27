@@ -10,7 +10,7 @@ import { createInterface } from "node:readline";
 
 import { config as loadEnv } from "dotenv";
 
-import { operatorTarget, refuseDatabaseOfTheWindow } from "../src/jobs/operator-cli";
+import { operatorTarget, refuseDatabaseOfTheWindow, type OperatorTarget } from "../src/jobs/operator-cli";
 import { applyKeystrokes } from "../src/jobs/reset-ops-password-policy";
 
 /**
@@ -30,8 +30,7 @@ export function loadDevelopmentEnv(script: string): void {
 }
 
 /** Says which database this is about to work on, or why it will not. Read the line it prints. */
-export function announceTarget(script: string, note = ""): boolean {
-  const target = operatorTarget(process.env);
+export function announceTarget(script: string, note = "", target: OperatorTarget = operatorTarget(process.env)): boolean {
   if (!target.ok) {
     console.error(`${script}: ${target.message}`);
     return false;
@@ -156,12 +155,15 @@ export async function withDatabase<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** How a script leaves things that failed on its way, and what to do then. True of all that write in one transaction. */
+const ALL_OR_NONE = "Nothing is ever half done here: all of it happened, or none. Run it again with --dry-run to see how things stand.";
+
 /**
  * Runs the script and leaves with its code; a failure is said without anything
  * hash-shaped. Not `process.exit` at once: on Windows the last line printed may
  * still be on its way, and here it can be a link that is shown only this time.
  */
-export function runOperatorScript(script: string, main: () => Promise<number>): void {
+export function runOperatorScript(script: string, main: () => Promise<number>, afterFailure = ALL_OR_NONE): void {
   const leave = (code: number): void => {
     process.exitCode = code;
     setTimeout(() => process.exit(code), 3000).unref();
@@ -169,7 +171,7 @@ export function runOperatorScript(script: string, main: () => Promise<number>): 
   main().then(leave, (error: unknown) => {
     if (process.stdin.isTTY) process.stdin.setRawMode(false);
     console.error(`${script}: failed — ${redacted(error)}`);
-    console.error("Nothing is ever half done here: all of it happened, or none. Run it again with --dry-run to see how things stand.");
+    console.error(afterFailure);
     leave(1);
   });
 }

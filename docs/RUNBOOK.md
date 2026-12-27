@@ -4,7 +4,7 @@
 
 ## 0. What you are running
 
-One Next.js 16 app (App Router, `src/app`) serving three planes on two hosts (`ARCHITECTURE.md` ARC-11): tenant + portal on `APP_URL`, the platform console on `OPS_URL`. Postgres (Neon today; any Postgres ≥ 15 with RLS works), S3-compatible object storage (Cloudflare R2, EU jurisdiction; any S3 works — the transport is `src/storage`), Better Auth for identity, next-intl for sv/en. No queue, no cache, no third daemon in v1. Jobs are plain functions under `src/jobs/` invoked by cron (Vercel Cron in production; `pnpm tsx` locally).
+One Next.js 16 app (App Router, `src/app`) serving three planes on two hosts (`ARCHITECTURE.md` ARC-11): tenant + portal on `APP_URL`, the platform console on `OPS_URL`. PostgreSQL 18 or newer (Neon today; the migrations use `uuidv7()`, which 17 has not), its clock at UTC, as Neon's is: times are written without a zone. S3-compatible object storage (Cloudflare R2, EU jurisdiction; any S3 works — the transport is `src/storage`), Better Auth for identity, next-intl for sv/en. No queue, no cache, no third daemon in v1. Jobs are plain functions under `src/jobs/` invoked by cron (Vercel Cron in production; `pnpm tsx` locally).
 
 ## 1. Environment variables
 
@@ -51,19 +51,197 @@ Local dev: copy the values into `.env.local` (git-ignored). `prisma.config.ts` l
 - **Migrate:** `pnpm prisma migrate deploy` (uses `DIRECT_URL`). Never `migrate reset` / `db push` against a database with data. Every migration is hand-reviewed SQL under `prisma/migrations/`; RLS policies, triggers and role grants live there, not in the schema file.
 - **Seed:** `pnpm prisma db seed` runs `prisma/seed.ts` — the permission catalog (~~**98** codes at TEMPLATE_VERSION 5~~ ~~**104** codes at TEMPLATE_VERSION 7 since 2026-10-01~~ ~~**108** codes at TEMPLATE_VERSION 9 since 2026-10-03 (105 / TV8 on 2026-10-02 — slice 84, which did not update this line)~~ ~~**109** codes at TEMPLATE_VERSION 10 since 2026-10-04 (slice 90, `credential:share` ✦ — it reaches the owner, manager and admin SYSTEM roles only, so until the seed runs on a tenant nobody there can make a share link)~~ **112** codes at TEMPLATE_VERSION 13 since 2026-10-06 (corrected by slice 95: slices 91 and 92 did not update this line — 110 / TV11 `credential:change_visibility`, 111 / TV12 `credential:unseal`; slice 95 adds `credential:export` ✦, owner template only, so until the seed runs on a tenant nobody there can export its logins), `src/authz/catalog.ts` — *corrected 2026-09-21; this said 63, the TV1 figure, three catalog bumps later. AUTHZ.md §3.2's running-count paragraph is normative and `catalog.test.ts` pins it*) and B3 additive template propagation into existing tenants' system roles (`runTemplatePropagation`). Idempotent. **THE SEED IS PART OF THE RELEASE, NOT A SETUP STEP — and since 2026-09-21 skipping it can make a SAFETY CONTROL unreachable.** A permission code exists only as a `Permission` row the seed upserts, and a role holds it only after `runTemplatePropagation` grants it at the current `TEMPLATE_VERSION`; there is no migration. Phase 3 slice 4 moved the portal master switch (`setPortalEnabled` — the emergency "stop showing this client our data" control, TENANCY.md §7.2) from `project:edit`, which every template holds, to the new `project:manage_portal`. **Between deploying that commit and running this seed, nobody in any tenant holds the code**, so the Portal tab is hidden and the switch throws FORBIDDEN. Nothing becomes newly visible to a client in that window — a project already sharing goes on sharing — but it cannot be stopped from the UI until the seed runs. CI runs it (`ci.yml`), so no gate can catch a deploy that does not: **run `pnpm exec tsx prisma/seed.ts` with every release that bumps `TEMPLATE_VERSION`, before announcing it.** **Tenant keys (Phase 3V, 2026-10-01): the seed back-fills an envelope key for every tenant that has none ONLY when asked — `TENANT_KEY_BACKFILL=1` — once, on the release that ships the vault, from a shell with the deployment's `DIRECT_URL`, `FIELD_ENCRYPTION_KEY` and `FIELD_ENCRYPTION_KEY_ID` exported.** It mints NOTHING unless this process's root keyring unwraps the newest tenant keys already in the database AND at least one of them is wrapped under this shell's ACTIVE root key id — the key a mint would use — which is the proof that the shell holds the deployment's key. Do not run it from a shell set up for a root-key rotation (new key active, old one as `_PREVIOUS`) before the deployment has the new key: it refuses, by design. So on a database with no tenant key yet it refuses by design: let the application mint the first one (any first credential, or a cost rate, in any tenant), then run it. A wrong key — a developer's `.env.local` against production, say — refuses before a single key is written. Never set the variable in CI or in `neon-smoke.yml`. Not running it costs no correctness: a tenant's key is minted on its first encrypt anyway, and a tenant with nothing encrypted has nothing a rotation or a re-wrap could touch. Close a PowerShell session you exported the key in afterwards (`$env:` variables live as long as it does). It does **not** create feature flags, and it does **not** create a tenant: a deployment's first two accounts and its workspace come from `scripts/first-accounts.ts` (§11 step 9), which refuses a database already in use. The development database's came from `scripts/seed-naxdor.ts`, which since slice 147 works on that one only. *(Corrected 2026-08-19 — this line previously claimed feature flags and tenant zero; `prisma/seed.ts` is 68 lines and does neither.)*
 - **Verify posture after any migration:** `pnpm test:db` (runs as the real `app_runtime` role; a superuser false-passes RLS). The registry posture test (`src/db/isolation.dbtest.ts`) fails if a tenant table lacks its policies; `src/db/model-registry.test.ts` fails if a model is unclassified; `src/export/manifest.test.ts` fails if a tenant model is missing from the export census.
-- **Neon specifics:** the pooler is PgBouncer in transaction mode — GUCs are set with `set_config(..., true)` (transaction-local) by `withTenant()`; do not add session-level `SET`s. Branching is fine for previews; production is the `main` branch. *(TODO: PITR window + how to restore a branch to a point in time.)*
-- **Any-Postgres restore** (`CONTINUITY_BOX.md` §10.2): `pg_dump` from Neon → `pg_restore` into the target → create the two roles → point the three URLs → `migrate deploy` (no-op if current) → seed (idempotent). *(TODO: rehearse once and record timings.)*
+- **Neon specifics:** the pooler is PgBouncer in transaction mode — GUCs are set with `set_config(..., true)` (transaction-local) by `withTenant()`; do not add session-level `SET`s. Branching is fine for previews; production is the root branch of a project of its own (§11 step 8). Going back in time: §4.
+- **To another PostgreSQL** (`CONTINUITY_BOX.md` §10.2): `scripts/make-backup.ts` out of the one, `scripts/restore-backup.ts` into the other, which has to be empty (§4, case B). It makes the two roles, sets the clock to UTC, and holds the result against what was copied, row counts and rules.
 
 ## 3. Storage: buckets, keys, migration to any S3
 
 - Two buckets are planned: general (documents, exports) and continuity (sealed boxes, bucket lock; Phase 8). Keys are opaque `<tenantId>/<fileObjectId>`; the DB row (`FileObject`) is the source of truth for existence, size, sha256, kind.
 - Uploads never pass through the app (presigned PUT with signed `Content-Length` + `Content-Type`, HEAD-verified on commit). Downloads are presigned GETs with `Content-Disposition: attachment`, off-origin. Server-produced blobs (tenant export zips) are written with `putObject()`.
-- **R2 → any S3:** copy objects key-for-key (`rclone sync`), point the four `R2_*` variables (and the endpoint builder in `src/config`) at the new endpoint. No key rewrite is needed; `FileObject.r2Key` is endpoint-agnostic.
+- **R2 → any S3:** point the endpoint builder in `src/config` and the four `R2_*` variables at the new storage, then `scripts/restore-backup.ts --only files` puts every file there (§4, case C); or copy them key for key with `rclone copy`, never `rclone sync`, which also DELETES at the target what the source has not. No key rewrite is needed; `FileObject.r2Key` is endpoint-agnostic.
 - Reconciliation: `src/jobs/expire-pending-uploads.ts` releases stale PENDING reservations — run by the hourly job (`/api/jobs/run`) since slice 122, for uploads presigned a day ago and never committed. *(Slice 146:)* its bytes, if any, are removed first, and the row becomes DELETED once they are gone, so what the storage refused is tried again the next hour; an upload that was refused at its end (no bytes yet, or not as many as announced) is left to this run too; and a document's cannot be finished later than 23 hours after it was begun, so the two never meet (`src/documents/upload-age.ts`). *(TODO: bucket↔DB orphan sweep once R2 env exists.)*
 
 ## 4. Backups and exports
 
-- **Platform backups:** Neon PITR + daily logical dump *(TODO: where the dump lands, retention, restore drill cadence)*.
+*(Rewritten 2026-12-27, slice 148, C118. Until then this chapter said that there was to be a backup.)*
+
+Three things stand between a mistake and a loss, each for another day:
+
+| What | Reaches back | For |
+|---|---|---|
+| Neon's own history | 7 days, to the second | a mistake that is noticed soon |
+| Neon's daily snapshot | 35 days | one that is noticed later |
+| **A backup on a disk of your own, once a month** | as long as the disk lies there | the day the database, the storage or your account with one of them is gone |
+
+The backup is also the only second copy of the files: Cloudflare keeps none of a file that was deleted there. The first two are switched on once (§11 step 8).
+
+### Making a backup
+
+**Once, before the first one:**
+
+1. PostgreSQL's own programs: the installer for **version 18** from `https://www.postgresql.org/download/windows/`. Tick only **Command Line Tools**.
+2. A USB disk with an empty folder on it, like `E:\Fortleva`. Everything of yours in it will be locked, so the disk itself needs no password.
+3. A secure note in the password manager, `PRODUCTION backup`, with these lines and the values filled in, each between single quotes. When one of them is replaced one day (§5), replace it here too:
+
+   ```powershell
+   cd D:\fortleva
+   Set-PSReadLineOption -HistorySaveStyle SaveNothing
+   $env:DATABASE_URL = '…'
+   $env:PLATFORM_DATABASE_URL = '…'
+   $env:R2_ACCOUNT_ID = '…'
+   $env:R2_ACCESS_KEY_ID = '…'
+   $env:R2_SECRET_ACCESS_KEY = '…'
+   $env:R2_BUCKET = 'fortleva-prod'
+   pnpm exec tsx scripts/make-backup.ts --to E:\Fortleva
+   ```
+
+**Once a month:** plug in the disk and open **Windows PowerShell from the Start menu** (never the terminal inside VS Code: Claude can read that one). Paste the note's first two lines and press Enter, then the rest. The name it prints after `database:` must begin with the word on the recovery sheet's back. It asks for the **backup key**, copies what is new, and then opens and reads everything it has just made. Let it: a backup nobody has tried may be none. It changes nothing in Fortleva. When it says **"Tried: all of it opens, and is what was copied."**, close the window, unplug the disk, and put it where neither the computer is nor the paper with the keys: the disk and that paper together open everything.
+
+**The first time**, press Enter where it asks for the key: it makes one and shows it once. Save it as `Fortleva backup key`, paste it back, and write it by hand beside the other two (§5). When all is done, unplug the disk, plug it in again, and run `pnpm exec tsx scripts/restore-backup.ts --from E:\Fortleva --check`: what was tried a moment ago may have come out of the computer's memory and not off the disk. The same on every new disk.
+
+What else it may say:
+
+- `NOT in the storage as it was uploaded: …`: the database names this file, and the storage does not have it, or has it with other contents (those are kept as well, with `.differs` behind the name). The rest is copied. Get a developer: something deleted or changed it there. Is it EVERY file, then `R2_BUCKET` names another storage: delete this backup, the folder with its date, set it right, and run it again.
+- `WRONG: …` while it tries: the disk is bad, or the copy is. Take another disk.
+- It broke off: run it again. What had arrived is not fetched a second time.
+- There is no such folder: Windows has given the disk another letter this time. Change the letter in the last line, and never make a new folder for it.
+- That is not the key of this folder: is it the right disk, and the right key? Then somebody has changed the folder. Make a new, empty one on another disk, and change the last line of the note.
+- **A mail on a Monday names `backupOverdue`**: the last backup is 38 days old or more, or there is none yet. It comes every Monday until there is one.
+
+**Was the disk in somebody else's hands?** Without the key nobody can read it, or change a backup without being found out. But run nothing that lies on it, the program neither. For the backups to come make a new, empty folder on another disk, and change the last line of the note.
+
+**Once a year make a new, empty folder** beside the old one, without a space in its name (`E:\Fortleva-2028`). Change the last line of the note, and paste the same key where it asks for one. Delete the old folder when the new one holds three backups. What was deleted in Fortleva, a person's name too, lives on in old backups for as long as they do.
+
+### Bringing a backup back
+
+**First look in Fortleva itself.** A client or a project that has left its list is archived: **Show archived** above the list, open it, **Restore client** or **Restore project**. A deleted task lies for 30 days under its project's Backlog → **Deleted tasks** → **Bring back**. A deleted login or file has no such button, but it is not gone at once either: get a developer before you turn everything back.
+
+**Then, which case is it?** Do no more than it needs: whatever was done after the moment you go back to is gone, in every workspace.
+
+- **A. Something was deleted or changed by mistake, and everything runs.** Neon's own way back.
+- **B. The database is gone**, or the account with it.
+- **C. The files are gone**, or the account with them.
+
+If A, first ask whether one thing can be typed in again by hand: on the page of step A2 Neon shows the database as it was, without changing it ("Query at timestamp", or "Preview data").
+
+**Before the commands of A3 and B3** type `git status` in that window. It must say `nothing to commit`. If it does not, somebody is in the middle of something in that folder, and the first of the commands would put it into production for good: make a fresh copy of the program, as the recovery sheet shows under "The computer is gone", and go on there.
+
+**A. Back to an earlier moment, at Neon**
+
+1. **Stop what runs by itself.** Vercel → the project → Settings → General → **Pause Project**; and Observability → Schedules → Cron Jobs → **Disable Cron Jobs**. Otherwise a mail that was waiting at that moment, a contract's perhaps, goes out a second time within five minutes.
+2. Neon → `fortleva-prod` → its branch → Postgres database → Backup & Restore → **Restore from history** → a time just before the mistake (write it down) → Next → Restore. (With "Enhanced view" on, the date and time stand at the top of that page, and Restore beside them.) Longer ago than the history reaches: the snapshot of that day → Restore → One-step restore. Neon keeps today's state as a branch of its own, with `old` in its name. Leave it there: it knows what was done since.
+3. A window prepared as §8 says, with the same two addresses, and beside them **`$env:DIRECT_URL = '…'`**, the same database's owner address. In this order:
+
+   ```powershell
+   pnpm exec prisma migrate deploy          # what the program has learned since that moment
+   pnpm exec prisma db seed
+   pnpm exec tsx scripts/check-keys.ts      # §5: the server's two keys open what came back
+   pnpm exec tsx scripts/after-restore.ts   # below. Leave the window open until you have gone through its list
+   ```
+
+   If it cannot sign in: a snapshot that goes onto a protected branch gives all three roles a new password, the owner too. Take the owner's address anew from Connect (§11 step 8) into the window, then `node scripts/set-role-passwords.mjs`, and the two addresses it prints into the window as well. All three go into the password manager and its note `PRODUCTION backup`, the two into Vercel.
+4. Vercel → **Resume Project**. Were there new addresses? Redeploy, Promote.
+5. **At once**, go through what `after-restore` has listed, from the top: until then a colleague you had taken out is back in. "What was done since", below, names nearly all of it.
+6. The cron jobs on again, last. A month later, when nobody misses anything any more, delete the branch with `old` in its name: it is a whole copy, with the passwords of its day.
+
+**B. Into a new database, from the disk**
+
+1. Vercel, as in A1. Neon, or another provider with PostgreSQL 18: a new project with a new, empty database (§11 step 8). Is the storage gone too, a new bucket (§11 step 10).
+2. A window as for a backup, but with **`$env:DIRECT_URL = '…'`**, the NEW database's owner address, instead of the first two, and the storage that is to have the files (the one you have, or the new one). Then
+
+   `pnpm exec tsx scripts/restore-backup.ts --from E:\Fortleva`
+
+   It takes the newest backup (`--backup "<date>"` for another one), asks for the backup key, and says what it found before it asks for a `yes`. The database comes back whole or not at all, is counted and compared with what was copied, table by table and rule by rule, and must say **"The database is back, and nothing is missing."** A file that the storage lacks, or has in another size, is put back; the others are left alone.
+3. In the same window, in this order (the script lists it too):
+
+   ```powershell
+   pnpm exec prisma migrate deploy          # what the program has learned since that backup
+   pnpm exec prisma db seed
+   node scripts/set-role-passwords.mjs      # prints the two new addresses: save them, as in §11 step 9
+   $env:DATABASE_URL = '…'
+   $env:PLATFORM_DATABASE_URL = '…'
+   pnpm exec tsx scripts/check-keys.ts      # §5: the server's two keys open what came back
+   pnpm exec tsx scripts/after-restore.ts   # below. Leave the window open until you have gone through its list
+   ```
+
+4. Vercel: the two new addresses, and the four `R2_` settings if the bucket is new. **Resume Project**, Redeploy, Promote. The same values into the note `PRODUCTION backup`, or the next backup copies the old database, and the database's new word, `ep-…`, onto the recovery sheet.
+5. **At once**, go through what `after-restore` has listed, from the top. Then the cron jobs on again, last.
+
+**C. The files alone**
+
+1. A new bucket with its CORS policy and token (§11 step 10). Is the bucket there, and only files in it are missing: leave out this step and step 3.
+2. A window as for a backup, with that bucket's four settings: `pnpm exec tsx scripts/restore-backup.ts --from E:\Fortleva --only files`. It puts back what the bucket lacks, or has in another size, and leaves the rest alone.
+3. Vercel: the four settings, Redeploy, Promote; and into the note `PRODUCTION backup`.
+
+A file uploaded after that backup is gone: Fortleva still shows its name, and opening it fails.
+
+**What `after-restore` does**, once, before anybody is let in. It says what it found and asks for a `yes` (`--dry-run` only says it):
+
+- It **pauses your clients' people**, everyone who could sign in. What was hidden from a client since then is marked as shown again, and a contract that was withdrawn could still be signed. Put a client's things right, then let its people in, one by one: the client → Contacts → **Resume access** (not for somebody you had paused since). The portal itself stays as it was, because a project's Portal tab and **End access** are there only while it is open. As long as nobody of a client is let in, the preview on that tab stays empty, and no monthly report is drafted for them.
+- It signs everybody out, ends the links, codes and invitations that were waiting, and stops links to a login that nobody has opened: share those again.
+- It holds back mail that had not gone out (Settings → Preferences lists it, with "Send again"), and takes the hour off progress updates that were waiting for theirs.
+
+Then it lists what only a person can put right, in the order to do it: a colleague's password, phone or address that was changed because somebody had it is the old one again; whoever was taken out since then is back in, and whoever got fewer rights has the old ones; the settings are those of then, the bank details too, and so are the passwords in the Vault; what somebody asked you to delete is there again. Then client by client: what was hidden from them is shown again, an invoice that was paid or credited looks unpaid, and a contract that was signed waits for its signature again; and only after that their people. Last the money: what was invoiced or booked since looks as if nobody had. It refuses a database whose tables are older or newer than the program, and says which it is. **Is the window with its list closed too early**, the same line with `--dry-run` behind it shows the list again and changes nothing. Without that it would also end what people have begun since, so it says first when it was run before.
+
+**What was done since.** After A, the state you left behind is still there, and in it Fortleva's own log. Neon → `fortleva-prod` → SQL Editor, on the branch **with `old` in its name**, with the moment you went back to in place of the one in here (`after-restore` names the last thing that was done before it, which does as well):
+
+```sql
+WITH named AS (
+  SELECT id, name FROM client UNION ALL SELECT id, name FROM project UNION ALL SELECT id, name FROM contact
+  UNION ALL SELECT id, name FROM document UNION ALL SELECT id, name FROM credential_item UNION ALL SELECT id, title FROM contract
+  UNION ALL SELECT id, title FROM work_item UNION ALL SELECT id, title FROM project_update UNION ALL SELECT id, name FROM milestone
+  UNION ALL SELECT id, name FROM service UNION ALL SELECT id, display_number FROM invoice UNION ALL SELECT id, title FROM time_report
+  UNION ALL SELECT id, version FROM project_version UNION ALL SELECT id, name FROM role UNION ALL SELECT id, name FROM "user"
+  UNION ALL SELECT m.id, u.name FROM member m JOIN "user" u ON u.id = m.user_id
+)
+SELECT to_char(e.created_at AT TIME ZONE 'Europe/Stockholm', 'YYYY-MM-DD HH24:MI') AS at,
+       coalesce(who.name, lower(e.actor_type::text)) AS who, e.action, coalesce(what.name, task.name) AS what, place.name AS place, e.metadata
+  FROM audit_event e
+  LEFT JOIN named who ON who.id = e.actor_id
+  LEFT JOIN named what ON what.id = e.target_id
+  LEFT JOIN named task ON task.id = e.metadata->>'workItemId'
+  LEFT JOIN named place ON place.id = coalesce(e.metadata->>'projectId', e.metadata->>'clientId', e.metadata->>'memberId')
+ WHERE e.created_at > '2027-01-31 09:05 Europe/Stockholm'
+   AND e.action !~ '^file\.|^job\.|_job$|jobs_|login_|viewed|reveal|copied|totp_|download|reminded|reminder_sent|alert|pdf_'
+ ORDER BY e.created_at;
+```
+
+It lists what was done after that moment, one line for each act: who (`system` is Fortleva itself), what (the word under `action`), to what, and where. What was only looked at is left out. So is a changed wording of a task or of one's own comment, which that log does not have: a remark you took out of one stands in it again, for the client too. After B there is no such list. Go through it in this order. Of two lines about the same person or the same thing, the later one counts.
+
+1. **A colleague was shut out, or changed a password or a phone.** Do it again at once: `member.suspended`, `role_removed`, `permission.revoked`, `client_removed`, `project_removed`, `password_changed`, `email_changed`, `factor_replaced`, `mfa_enabled`, `two_factor_reset`, `backup_codes_reissued`. (Was it one of a client's people who changed the password? That is step 6. An invitation you took back, `invite_revoked`, is withdrawn already: only do not send it again.)
+2. **Something was hidden from a client, or taken back.** Do it again before that client's people are let in or invited: `"to": "INTERNAL"`, `"visibility": "INTERNAL"` or `"shown": false` at the end of a line (`"from": "INTERNAL"` is the opposite); `portal_disabled`, `hours_sharing_changed`, `retracted`, `withdrawn`, `unpublished`, `archived`, `deleted`.
+3. **Money:** `issued`, `sent`, `paid`, `payment_undone`, `credited`. "Invoice numbers", below, comes first.
+4. **A client did something,** and has to be asked for it again: `signed`, `declined`, `approved`, `approval_decided`, `changes_requested`, `request_created`, `comment_created`, `task_completed`, `credential.submitted`. Whoever stopped the weekly summary (`summary_stopped`) can only do that again themselves, with the link in it.
+5. **A login was put in, or got another password:** `credential.created`, and `credential.updated` with `"secretChanged": true` or `"totpChanged": true` (the key its codes are made from) at the end of its line. The Vault has the old one again, or none: type it in.
+6. **A client's people, last,** when that client's things from steps 2 and 3 are right, because some of this lets them in. For each client in this order:
+   - `contact.access_revoked`: "End access" again. (With `"reason": "address_changed"` at the end of the line it is no end of access, but the new address below.)
+   - `contact.suspended`: do not let them in.
+   - `contact.updated` with `"portalProfile"` at the end: somebody became a Collaborator, who sees less.
+   - `contact.updated` with `"email"` at the end: somebody got a new address. With the old one, whoever has that mailbox could come in. For somebody who is only invited, changing it sends the invitation at once.
+   - `password_changed` by one of them, because somebody else had the old one: "End access", then "Invite to the portal".
+
+**Invoice numbers.** If an invoice went to a client after that moment, its number would be given out a second time. Had no invoice a number yet at that moment: Settings → Invoicing, and begin with the number AFTER the last one a client has got. Otherwise, before the next one is issued, in Neon → `fortleva-prod` → SQL Editor, on the branch the app runs on (not the one with `old` in its name), with the workspace's name, and that number in place of both `1049`:
+
+```sql
+BEGIN;
+ALTER TABLE invoice_series DISABLE TRIGGER invoice_series_guard;
+UPDATE invoice_series SET next_number = 1049, updated_at = now()
+ WHERE tenant_id = (SELECT id FROM tenant WHERE name = 'Naxdor') AND next_number < 1049
+RETURNING next_number;
+ALTER TABLE invoice_series ENABLE TRIGGER invoice_series_guard;
+COMMIT;
+```
+
+It must answer with one row that says `1049`. The invoices in between are no longer in Fortleva: put the copies your clients have with your bookkeeping, and look out for their payment yourself. An older invoice that was credited in between looks unpaid again, and asks your client for the money: credit it no second time, and get a developer. Until then let in and invite nobody of that client, and change no address there either: to somebody who is only invited, that would send the invitation.
+
+**Fortnox**, where it is connected: what was booked there since then would be booked a second time, by the first hourly run. So before the cron jobs are on again: Settings → Invoicing → Fortnox → **Disconnect** (that page is there while Invoicing is on in Settings → Preferences). Then compare, in Fortleva under Invoices → Bookkeeping, where **Waiting for you** lists what was not sent. An entry that Fortnox has gets **Booked by hand…** (under ⋯). One that is said to be there perhaps, and is not, gets **Not in Fortnox…**. What is left after that Fortnox lacks: **Download them…**, and import that file there, once, because a connection made later never sends it. What is new goes the same way: **Make file**, until it says "Nothing new" (one file holds one financial year), and import such a file only if Fortnox has none of it; otherwise type in there what it lacks. Then connect it again. Had Fortnox only been connected after that moment, it is not connected now, and connecting it again would send all of that a second time: so **Make file** first, in the same way.
+
+### Trying it for real
+
+`restore-backup.ts --from E:\Fortleva --check` opens and reads a whole backup, and needs nothing but its key and PostgreSQL's programs. **Once before the first client comes in, and then once a year, bring one back:** make a new project at Neon (`fortleva-drill`, version 18, Frankfurt), give a window its owner address as `$env:DIRECT_URL`, and run `pnpm exec tsx scripts/restore-backup.ts --from E:\Fortleva --only database`. It must say "The database is back, and nothing is missing." Then delete that project, and write the date on the recovery sheet. Nothing of it goes into Vercel or the password manager.
+
+### Exports
+
 - **Tenant exports (the continuity commitment):** any member holding `tenant:export` (✦, step-up) generates a full export at `/settings/export`: one JSONL per tenant table, `manifest.json` (`schemaVersion`, per-model row counts + sha256, file pointers), file bytes bundled when ≤ 200 MB, stored as an `EXPORT` document — listed, downloaded and deleted ONLY on `/settings/export`, and only by a holder of `tenant:export` (the download and the delete step up; a delete audits `document.deleted`, and the zip's bytes stay in storage — nothing reclaims a deleted document's bytes yet). *(Slice 136b: until then it was "downloadable like any file" — listed in Files to every holder of `document:view`, employees included, and downloadable there.)* Encrypted bank fields and wrapped DEKs never leave. Audit: `export.requested` / `export.generated` / `export.downloaded`. Reading an export needs nothing from Fortleva: `unzip`, then one JSON object per line. *(TODO Phase 8: scheduled exports pushed to a tenant-owned bucket, `CONTINUITY_BOX.md` §10.1.)*
 
 ## 5. Key material
@@ -85,6 +263,7 @@ Local dev: copy the values into `.env.local` (git-ignored). `prisma.config.ts` l
   - **No copy is right**: open the variable in Vercel (Settings → Environment Variables). If it can still be shown there, save it again from there, in both places. If it is marked Secret (Sensitive, in older ones) it cannot be. On the first evening, with nothing but a trial login in the vault, start over: two new keys and a new empty database (§11, steps 3 and 8). Later, change nothing, and get a developer: for as long as the server runs with the right key, everything can be locked again with a new one.
 
   Once after the first sign-in (§11 step 15), and whenever a copy was touched.
+- **The backup key** *(slice 148)*: `Fortleva backup key`, 77 characters from `AGE-SECRET-KEY-PQ-1` on. It opens every backup on the disk (§4) and proves that a backup is yours, and the server never has it. Keep it as you keep the other two: in the password manager, and by hand on paper. `make-backup` asks for it every time and tries the backup with it; once a year type it from the paper there. Lost: nothing but the old backups is shut. Make a new, empty folder, name it in the last line of the note (§4), and press Enter where the next backup asks for a key: it makes a new one. Known to somebody else: the same, and delete the old folder, because whoever gets the disk too reads everything on it.
 - **What production refuses to start with** *(slice 147; `src/crypto/root-key-settings.ts`)*: an encryption key that is missing, not whole or without a name; and either of the two when somebody else could have it: the throwaway ones in this repository's own workflows, a key that is not random, a `BETTER_AUTH_SECRET` under 32 characters or the same few over and over, a space, a quotation mark or a line break anywhere in them. The build stops and says which.
 - **Rotation:** set the new key as `FIELD_ENCRYPTION_KEY`/`_ID`, the old one as `FIELD_ENCRYPTION_KEY_PREVIOUS`, deploy, run the re-wrap job *(TODO: job not built yet — `SECURITY.md` §6 rotation lands with 3V)*, then drop `_PREVIOUS`.
 - **Better Auth secret (`BETTER_AUTH_SECRET`)** *(rewritten 2026-09-24, slice 58 — this line said "rotating signs everyone out; no data loss", which is false)*. Better Auth encrypts every TOTP secret and backup code under it, so it is key material, not just a signing secret.
@@ -162,6 +341,7 @@ Added 2026-08-17. The unit and DB suites cannot see a control that lies about th
      - **The database.** In Neon's project `fortleva-prod`: Postgres database → Roles. There are three, the owner, `app_runtime` and `app_platform`; one more is not ours, so give it a new password too, and get a developer. Each one's menu → **Reset password**; then Postgres database → Computes → its menu → **Restart compute**, because a connection somebody has open already stays open until then. The app stands still from here until the two app roles' new addresses (Connect, with the role chosen and connection pooling ON) are in Vercel and you have pressed Redeploy and Promote: on the version you last promoted yourself, not simply on the newest. All three, the owner's with pooling OFF, go into the password manager's `PRODUCTION …` entries as well, once the hour of step 1 is over: until then Neon shows them under Connect.
      - **Then `BETTER_AUTH_SECRET`**, as a leaked one (§5). It ends every second factor and every backup code: from the new secret until `scripts/reset-two-factor.ts` (above) has run for each of your two accounts, nobody with two-factor gets in, you neither. So first have a computer of your own that runs it (the recovery sheet, "The computer is gone"). While there is none, do the points below first, and as soon as the database is closed change the password of both accounts once more: a sign-in of yours that was read there would otherwise go on working for whoever has the old secret. While nobody but you has two-factor, the script does what §5's steps 2 and 3 do, and its steps 4 and 5 are left. Set your two-factor up again at once.
      - **New keys** for R2, Amazon SES, Upstash, `CRON_SECRET`, `JOBS_RUN_TOKEN` and `CRUX_API_KEY`, and Fortnox's secret once that is switched on (§10, 7); **and the old ones deleted where they were made**: at Cloudflare and Amazon an old key goes on working beside the new one. And a new VAPID pair, which silences every phone until its owner turns notifications on again.
+     - **The backup key**: a new, empty folder with a new key, and delete the old folder (§5). Is the disk gone too? Then all that was in Fortleva at the last backup counts as read, the files with it.
      - **The development database**, whose passwords stand in `.env.local`: the same at Neon in the development project, and the three addresses in GitHub's Actions secrets with it. Production's own stand in no file if §11's rule was kept.
      - **What may have been read until then**: with the old addresses the whole database, with R2's key the files, and with the encryption key every login in the vault. That key cannot be replaced yet (§5, Rotation), so count every login as read, and change them where they are used. `SECURITY.md` §9.5 says whom to tell: each workspace concerned within a day, and IMY within 72 hours.
      - **When all that is done, look inside Fortleva for whoever you did not invite:** under Members the people and the invitations nobody has used yet, and the contacts of each client. Suspend them, revoke them, end their access. An account that opens the console stands on no page: in Neon's SQL Editor, `SELECT email FROM "user" WHERE platform_role IS NOT NULL;` must name yours and no other. Is there another, get a developer.
@@ -246,6 +426,8 @@ Rename-Item .env.local .env.local.dev    # so nothing can fall back to the DEV d
 ### D. The production database — Neon, fresh
 
 8. **(you)** In Neon, create a **new project** `fortleva-prod`: **Postgres version 18** (the migrations use a function only Postgres 18 has — on 17 the first deploy stops halfway), region **AWS Europe Central 1 (Frankfurt)**, a paid plan with point-in-time restore. A separate project, not a branch of the dev one, so no test run or test credential can ever reach it. Copy its **owner** connection string with **connection pooling OFF** — the host must NOT contain `-pooler` — and keep it in the password manager as `PRODUCTION DIRECT_URL`: a release that changes the database needs it (§12). The word PRODUCTION in the name is what keeps it apart from the development database's.
+
+   **Then three settings in that project, so that a mistake can be taken back** (§4): Settings → Postgres → **History window**: 7 days, Save. The branch's Backup & Restore page → **Edit schedule** → Daily, kept 35 days. Branches → the branch → **Protect**: nobody deletes it then, nor the project with it, and a branch made from it gets passwords of its own.
 9. **(you)** In a PowerShell window (the rule above), from the repository folder:
 
    ```powershell
@@ -312,6 +494,8 @@ Rename-Item .env.local .env.local.dev    # so nothing can fall back to the DEV d
 16. **Smoke test** (§6, §9 step 9): upload a file to a task and open it; invite a third address of your own, like `you+test@…` (while SES is still in its sandbox, one verified in SES), never the console's, which is to belong to no workspace — the mail arrives, headers say `dkim=pass` for `mailer.fortleva.se`; then take the invitation back; Vercel → Cron Jobs shows `/api/jobs/outbox` every five minutes and `/api/jobs/run` hourly, each answering 200; `https://ops.fortleva.se/ops/login` shows the console sign-in, and `https://app.fortleva.se/ops` is a 404.
 17. **(you) Somebody outside who watches** *(slice 146)*. Fortleva mails you when a part of its hourly work keeps failing, but it cannot tell you that it is down, or that mail itself is what is broken. Make an account with an uptime service that can ask an address every few minutes and mail or text you when the answer is not 200, and give it `https://app.fortleva.se/api/health`. Let it write to an address that does not depend on Fortleva, and only at the second failed check in a row: a single slow answer is no outage. Fortleva's own mail goes to the address you sign in to the console with: while SES is still in its sandbox, verify that one there too, or no such mail can reach you. Nothing about your clients is sent to it or stands in the answer. **On the first day it says `jobs` until the first hourly run has finished**, up to an hour after the first deployment: switch the watching on after that. It has a line of its own on the recovery sheet's back: write it in, and put the sheet with your passport.
 
+18. **(you) The first backup, and the whole way back once** *(slice 148)*. Within the first week make a backup (§4, "Making a backup"), with its trial at the end; a mail reminds you of it on a Monday if there is none. Then bring it back once, so that the day it is needed is not the first time: in Neon a new project `trial` (version 18, Frankfurt), and there §4's case B, steps 2 and 3, down to `check-keys`. Use the storage you have: every file is in it already, so nothing is written there. It must say **"The database is back, and nothing is missing."** Then delete the project `trial`, and only that one, and write the date on the recovery sheet's back.
+
 ### G. What starts by itself once the timers run (switch off first what you do not want)
 
 The first three begin only when you switch on what they belong to: Client portal, Reports, Invoicing (step 9 leaves them off).
@@ -335,7 +519,7 @@ The first three begin only when you switch on what they belong to: Client portal
 Every push to `main` builds a production deployment on Vercel, and nothing serves it until it is promoted (§11 step 7). Claude says in each slice's report whether it carries a database migration or a new `TEMPLATE_VERSION`. The routine:
 
 1. **CI is green** on that commit (GitHub → Actions).
-2. **If the slice has a migration:** a PowerShell window (§11's rule) with `$env:DIRECT_URL` = the production owner URL → `pnpm exec prisma migrate status` (names production, lists the new migration) → `pnpm exec prisma migrate deploy`.
+2. **If the slice has a migration:** a PowerShell window (§11's rule) with `$env:DIRECT_URL` = the production owner URL → `pnpm exec prisma migrate status` (names production, lists the new migration) → `pnpm exec prisma migrate deploy`. Never while a backup is being made (§4): the change would wait for it, and everybody who works in Fortleva for the change.
 3. **If the slice raised `TEMPLATE_VERSION`** (a new permission code): in the same window, `pnpm exec prisma db seed` — until it runs, the new code is refused to everyone.
 4. **Promote** the deployment (Vercel → Deployments → it → Promote). A changed environment variable reaches nothing until a deployment is BUILT with it: Redeploy, then Promote.
 5. **If the release closes a security hole:** Deployments → that deployment's menu → **Skew Protection Threshold** → Set. The versions before it otherwise go on answering whoever names them, for as long as Skew Protection's maximum age (§11 step 5).

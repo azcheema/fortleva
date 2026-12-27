@@ -134,12 +134,18 @@ const DBTEST_PREFIXES = [
   // Slice 133, the Activity page's read — `src/modules/work/activity-feed.dbtest.ts`,
   // `setupTenant("af")`.
   "af-",
+  // Slice 148, after a database was brought back — `src/jobs/after-restore.dbtest.ts`,
+  // `setupTenant("aftres")` twice.
+  "aftres-",
   // Phase 4 slice 113, agreements' renewal dates — `src/services/agreement-renewals.dbtest.ts`,
   // `setupTenant("agren")`.
   "agren-",
   // Phase 3V slice 87, the asset registry — `src/modules/vault/assets.dbtest.ts`,
   // `setupTenant("assets")`.
   "assets-",
+  // Slice 148, a backup all the way round — `src/jobs/backup.dbtest.ts` (on a
+  // server of this computer's own alone), `setupTenant("backup")`.
+  "backup-",
   // Slice 126, the bin for deleted tasks — `src/modules/work/bin.dbtest.ts`,
   // `setupTenant("bin")`.
   "bin-",
