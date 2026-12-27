@@ -365,10 +365,18 @@ test.describe("signed out", () => {
 
   // No server action, but Better Auth's own client, which THROWS when nobody
   // answers: uncaught, the button stands on "Signing in…" for good.
-  test("a sign-in nobody answered says so, keeps what was typed and can be pressed again", async ({ page, context }) => {
+  test("a sign-in nobody answered, or that failed on our side, says so, keeps what was typed and can be pressed again", async ({
+    page,
+    context,
+  }) => {
     const email = page.locator('input[type="email"]');
     const password = page.locator('input[type="password"]');
     const button = page.getByRole("button", { name: "Sign in", exact: true });
+    const allStillThere = async () => {
+      await expect(button).toBeEnabled();
+      await expect(email).toHaveValue("nobody@test.invalid");
+      await expect(password).toHaveValue("not a password");
+    };
     // Not the console's page, which has the same guard: it is served on a host of
     // its own, and this harness has only the app's (`src/proxy.ts`).
     for (const path of ["/login", "/portal/login"]) {
@@ -383,9 +391,17 @@ test.describe("signed out", () => {
         await button.click();
         await expect(page.getByText(/The connection failed before we heard back/)).toBeVisible({ timeout: 5_000 });
       }).toPass({ timeout: 20_000 * SLOW });
-      await expect(button).toBeEnabled();
-      await expect(email).toHaveValue("nobody@test.invalid");
-      await expect(password).toHaveValue("not a password");
+      await allStillThere();
+
+      // What the server answers when its database does not. It read as a wrong password, and
+      // sent people with the right one off to make a new one.
+      await context.setOffline(false);
+      await page.route("**/sign-in/email", (route) => route.fulfill({ status: 500 }));
+      await button.click();
+      await expect(page.getByText(/Something went wrong on our side/)).toBeVisible({ timeout: 10_000 * SLOW });
+      await expect(page.getByText(/could not sign you in/)).toHaveCount(0);
+      await allStillThere();
+      await page.unroute("**/sign-in/email");
     }
   });
 });

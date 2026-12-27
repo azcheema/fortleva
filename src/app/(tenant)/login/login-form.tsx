@@ -50,6 +50,10 @@ import { SecondStep, type CodeFrom } from "./second-step";
  *    out — the network's or, since the per-address limit, the address's
  *    (`src/auth/rate-limit-hook.ts`): the second is a fact about whoever
  *    owns the address, and this page may be looking at a stranger.
+ *  - **a failure of ours** (500 and up) says that it was ours. It read as a
+ *    wrong password until slice 149, so that somebody with the right one was
+ *    sent off to make a new one whenever the database did not answer. It is no
+ *    fact about anybody: every refusal of a person is a 4xx.
  *  - **a network failure THROWS** out of the auth client — it is built
  *    without `catchAllError` — so both calls are wrapped; unwrapped, a
  *    dropped request left the button disabled on "Signing in…" for good
@@ -90,6 +94,7 @@ import { SecondStep, type CodeFrom } from "./second-step";
  */
 export function LoginForm({ cap, minutes }: { cap: number; minutes: number }) {
   const t = useTranslations("auth");
+  const tFailure = useTranslations("common.failure");
   const router = useRouter();
   const params = useSearchParams();
   // THROUGH THE GUARD, and this form is the reason it exists. `next`
@@ -130,7 +135,7 @@ export function LoginForm({ cap, minutes }: { cap: number; minutes: number }) {
         setUnconfirmedFor(email);
         return;
       }
-      setError(err.status === 429 ? t("login.tooMany") : t("login.invalid"));
+      setError(err.status === 429 ? t("login.tooMany") : err.status >= 500 ? tFailure("server") : t("login.invalid"));
       return;
     }
     if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {

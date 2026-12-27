@@ -34,6 +34,11 @@ import { safeNext } from "@/lib/safe-next";
  * belongs to nobody (`src/auth/rate-limit-hook.ts`), and the sentence
  * does not say which budget it was.
  *
+ * **AND EXCEPT A FAILURE OF OURS (500 and up), which says that it was
+ * ours** *(slice 149)*: told to check the password, a contact with the
+ * right one makes a new one because our database did not answer. It is no
+ * fact about anybody either, since every refusal of a person is a 4xx.
+ *
  * **NO SIGN-UP LINK** — `disableSignUp` is true on the instance and
  * invite-only is the invariant, so a link would advertise a door that is
  * welded shut. **NO SECOND FACTOR**: this instance registers no
@@ -47,6 +52,7 @@ import { safeNext } from "@/lib/safe-next";
  */
 export function PortalLoginForm() {
   const t = useTranslations("auth");
+  const tFailure = useTranslations("common.failure");
   const router = useRouter();
   const params = useSearchParams();
   // The proxy bounces every cookie-less `/portal/...` request here with
@@ -83,7 +89,8 @@ export function PortalLoginForm() {
     }
     setBusy(false);
     if (err) {
-      setError(err.status === 429 ? t("portal.tooMany") : t("portal.failed"));
+      const status = err.status ?? 0;
+      setError(status === 429 ? t("portal.tooMany") : status >= 500 ? tFailure("server") : t("portal.failed"));
       return;
     }
     router.push(next);
