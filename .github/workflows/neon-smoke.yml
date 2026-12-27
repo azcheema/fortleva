@@ -24,10 +24,13 @@ name: Neon fidelity smoke
 #   • migrations that carry DML. Against the container every backfill
 #     runs on an EMPTY database and touches zero rows, so a bad join or
 #     a unique violation that only real data provokes is invisible
-#     there. DISPATCH THIS JOB BEFORE PUSHING ANY MIGRATION WITH DML.
-#   • the seed and migration path under the REAL owner role, which is
-#     `app_migrate` (subject to FORCE RLS on DML) rather than the
-#     container's bootstrap superuser.
+#     there. DISPATCH THIS JOB RIGHT AFTER PUSHING ANY MIGRATION WITH DML
+#     (it runs from `main` alone).
+#   • the migrations, and the seed of the permission catalogue, under
+#     the REAL owner role, which is `app_migrate` (subject to FORCE RLS on
+#     DML) rather than the container's bootstrap superuser.
+#   • a database that was ASLEEP when somebody came (it had not answered
+#     after five seconds on 2026-12-27; `src/db/proven-host.ts`).
 #
 # WHAT IT DOES NOT BUY, stated so nobody assumes it: the exact 5 s
 # `maxWait` ceiling. This job runs over the same ~100 ms link the whole
@@ -36,11 +39,19 @@ name: Neon fidelity smoke
 # numbers. Nothing in either pipeline exercises the real budgets against
 # the real pooler; only a co-located runner would.
 #
-# THIS JOB WRITES TO THE SHARED DEV DATABASE — the permission-catalog
-# upsert and its template propagation touch every tenant in it, naxdor
-# included, and `migrate deploy` applies any migration pending ON `main`.
-# That is why it is manual, why it is pinned to `main`, and why the main
-# pipeline no longer does either of those things against a real database.
+# THIS JOB WRITES TO THE SHARED DEV DATABASE — `migrate deploy` applies
+# any migration pending ON `main`, the permission catalogue is brought up
+# to date, and the tests make throwaway workspaces of their own. That is
+# why it is manual, why it is pinned to `main`, and why the main pipeline
+# does none of it against a real database.
+#
+# APART FROM WHAT A PENDING MIGRATION CHANGES, IT LEAVES THE WORKSPACES
+# THAT WERE THERE ALONE (since 2026-12-27). Until then it ran the whole of
+# `prisma/seed.ts`, whose second half gives every workspace's roles the
+# codes they are still owed, naxdor's included. That half is the founder's
+# (OPEN_QUESTIONS C78 (b)), and a session that had started this job for its
+# tests did it by the way. It runs `scripts/seed-catalog.ts` now, and
+# `src/members/templates.test.ts` holds it to that.
 #
 # COORDINATION: do not run `pnpm test:db` or `pnpm test:e2e` locally
 # while this job is in flight. Local suites still use the dev database
@@ -147,8 +158,9 @@ jobs:
       - run: pnpm exec prisma migrate deploy
       # Required: every dbtest fixture refuses to start without the
       # catalog, and a cleanup hook that runs after a failed beforeAll is
-      # what destroyed real data on 2026-08-31.
-      - run: pnpm exec tsx prisma/seed.ts
+      # what destroyed real data on 2026-08-31. The catalogue and no more:
+      # never `prisma/seed.ts` (see the header).
+      - run: pnpm exec tsx scripts/seed-catalog.ts
       # Chosen for what they prove ABOUT THE DEPLOYMENT, not for coverage
       # (the container runs all 26 files on every push that reaches CI
       #  — note `paths-ignore` means a docs-only push reaches none):
@@ -157,7 +169,7 @@ jobs:
       #   with-user    — the GUC path, the one that would break first if
       #                  a pooled connection stopped being one backend
       #   counters     — 25 parallel transactions; pool behaviour
-      #   ordering     — 50 concurrent moves, and the work rank
+      #   ordering     — 20 concurrent moves, and the work rank
       #                  pg_advisory_xact_lock under the pooler
       #   time         — another advisory lock (tenant:member), plus
       #                  one-running-timer and the COST/DEK crypto path

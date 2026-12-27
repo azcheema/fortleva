@@ -33,6 +33,10 @@ export function provenHost(address: string): string {
  * `require` is encrypted and no more: a migration went to a server whose certificate
  * was made out to somebody else (measured with Prisma 7.10). `verify-full` they do not
  * know, and go on without encryption where there is none. `sslaccept=strict` they do.
+ *
+ * AND THEY WAIT HALF A MINUTE for an answer, not the five seconds they would by
+ * themselves: a database that had been asleep had not answered by then (2026-12-27),
+ * and all they said was that it could not be reached.
  */
 export function provenForMigrations(address: string): string {
   const proven = provenHost(address);
@@ -41,5 +45,6 @@ export function provenForMigrations(address: string): string {
   if (url.searchParams.get("sslmode") !== "verify-full") return proven;
   url.searchParams.set("sslmode", "require");
   if (!url.searchParams.has("sslaccept")) url.searchParams.set("sslaccept", "strict");
+  if (!url.searchParams.has("connect_timeout")) url.searchParams.set("connect_timeout", "30");
   return url.toString();
 }

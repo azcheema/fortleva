@@ -177,7 +177,7 @@ jobs:
       # NOT link compensation: counters.dbtest.ts's `timeoutMs: 20_000`
       # (25 parallel transactions need headroom to queue through a pool
       # of 20) and ordering.dbtest.ts's 240 s test timeout for its
-      # 50-concurrent property. STILL OUTSTANDING, and named so it is
+      # 20-concurrent property. STILL OUTSTANDING, and named so it is
       # not mistaken for done: four e2e specs (attachments, settings,
       # time, work) each carry `const SLOW = process.env["CI"] ? 3 : 1`,
       # which IS pure link compensation for a link that no longer
@@ -266,7 +266,7 @@ jobs:
       # migrations that carry DML — the review-stage backfill, the
       # review_guards statements, the phase2 core-domain data step — now
       # touch ZERO ROWS here, so a bad join or a unique violation that
-      # only real data would provoke is invisible to this job. Before
+      # only real data would provoke is invisible to this job. Right after
       # pushing a migration that contains DML, dispatch `neon-smoke.yml`,
       # which applies it against the populated database.
       - run: pnpm exec prisma migrate deploy

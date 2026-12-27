@@ -64,8 +64,8 @@ async function main() {
 
   // Phase 3V: every tenant holds an ACTIVE envelope key before the vault
   // ships (SECURITY.md §6.1) — ONLY WHEN THE RELEASE ASKS (RUNBOOK). This
-  // seed also runs in CI and in neon-smoke.yml, the latter against the
-  // SHARED dev database with a throwaway key. Even when asked, it mints
+  // seed also runs in CI with a throwaway key, and until 2026-12-27 it ran
+  // so against the SHARED dev database (neon-smoke.yml). Even when asked, it mints
   // nothing unless this process's root keyring unwraps keys the
   // application itself already wrote (`backfillTenantKeys`). The lazy
   // path mints a tenant's key on its first encrypt, so not running it

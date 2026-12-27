@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { PERMISSIONS, ROLE_TEMPLATES, permissionsForTemplate } from "@/authz/catalog";
@@ -31,5 +34,14 @@ describe("missingFrom (grant-subset arithmetic)", () => {
     expect(missingFrom(held, ["a:x"])).toEqual([]);
     expect(missingFrom(held, ["b:y", "c:z", "a:x", "d:w"])).toEqual(["c:z", "d:w"]);
     expect(missingFrom(new Set(), [])).toEqual([]);
+  });
+});
+
+describe("who gives the workspaces that are there their new codes", () => {
+  it("the founder, at a release: never the manual run against the shared development database", () => {
+    const job = readFileSync(join(process.cwd(), ".github/workflows/neon-smoke.yml"), "utf8");
+    const steps = job.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+    expect(steps).toContain("tsx scripts/seed-catalog.ts");
+    expect(steps).not.toMatch(/prisma\/seed|db seed/);
   });
 });

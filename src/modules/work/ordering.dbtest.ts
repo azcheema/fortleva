@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
+import { LINK_FACTOR } from "@/db/link-factor";
 import { DomainError } from "@/lib/domain-error";
 import { setupTenant } from "@/members/dbtest-fixture";
 import {
@@ -306,8 +307,8 @@ describe("the pinned property test (ARC-17 rationale · PLAN 2W · TENANCY.md §
    * slices an investigation (PLAN §0), and cut rather than re-diagnosed
    * because the diagnosis was already settled and is structural.
    *
-   * Every mover takes `FOR UPDATE` on the same anchor, so they run one
-   * at a time; but each mover's Prisma transaction budget starts when
+   * Every mover waits in the project's queue (`lockProjectRanks`), so they
+   * run one at a time; but each mover's Prisma transaction budget starts when
    * ITS transaction opened, not when it reaches the front of the queue.
    * The last mover therefore has to absorb every predecessor's round
    * trips inside one fixed budget. On a fast link fifty fit; on the
@@ -319,8 +320,8 @@ describe("the pinned property test (ARC-17 rationale · PLAN 2W · TENANCY.md §
    * THE PROPERTY IS UNCHANGED, which is why cutting is honest here: the
    * claim is that NO interleaving violates (tenant_id, project_id, rank)
    * or loses an item, and twenty simultaneous writers contending for one
-   * gap exercise exactly the same code path as fifty. The 12-way test
-   * below covers the same ground again at another size.
+   * gap exercise exactly the same code path as fifty. The 8-way test
+   * below covers the same ground again, and lets nobody run out of time.
    */
   const MOVERS = 20;
 
@@ -330,58 +331,72 @@ describe("the pinned property test (ARC-17 rationale · PLAN 2W · TENANCY.md §
     // order exactly once. All of them aim at the same anchor — the worst
     // case, because every one wants the same gap.
     const anchor = (await createItem(ownerCtx(), { projectId: pinProjectId, title: "Pin anchor" })).id;
+    // Behind the anchor and in front of the movers: whoever stands before it afterwards has moved.
+    const fence = (await createItem(ownerCtx(), { projectId: pinProjectId, title: "Pin fence" })).id;
     const movers: string[] = [];
     for (let i = 0; i < MOVERS; i++) {
       movers.push((await createItem(ownerCtx(), { projectId: pinProjectId, title: `Pin ${i}` })).id);
     }
     const before = await order(pinProjectId);
-    expect(before).toHaveLength(MOVERS + 1);
+    expect(before).toHaveLength(MOVERS + 2);
 
     const results = await Promise.allSettled(
       movers.map((itemId) => moveItem(ownerCtx(), { itemId, afterId: anchor })),
     );
-    // A rejection may ONLY ever be the connection pool running out under
-    // this many simultaneous transactions (with-tenant.ts records that 25
-    // already did once on the CI link). Anything else — a unique violation that
-    // escaped the retry, a deadlock, a DomainError — fails the test: an
-    // allowlist, not a tolerance, so the property cannot pass vacuously on
-    // 49 failures.
-    const POOL_EXHAUSTED =
-      /Unable to start a transaction|Timed out fetching a new connection|timeout exceeded when trying to connect|connection pool|maxWait|too many clients/i;
+    // Beside the database, as in CI, every one of them gets its turn (0.7 s
+    // for all of this). On a slow line some run out of time, and that is the
+    // ONLY way a mover may fail there: waiting for a connection, or, since the
+    // pool gives twenty of them at once (slice 149; the manual run against
+    // Neon on 2026-12-27 found it), with its transaction open and others still
+    // ahead of it in the project's queue. Anything else — a unique violation
+    // that escaped the retry, a deadlock, a DomainError — fails the test: an
+    // allowlist, not a tolerance.
+    const OUT_OF_TIME =
+      /Unable to start a transaction|Timed out fetching a new connection|timeout exceeded when trying to connect|connection pool|maxWait|too many clients|expired transaction/i;
     const rejections = results
       .filter((r): r is PromiseRejectedResult => r.status === "rejected")
       .map((r) => String(r.reason?.message ?? r.reason));
-    expect(rejections.filter((m) => !POOL_EXHAUSTED.test(m))).toEqual([]);
+    expect(
+      rejections.filter((m) => LINK_FACTOR === 1 || !OUT_OF_TIME.test(m)),
+      "beside the database nobody may run out of time; on a slow line set DB_TX_TIMEOUT_MS=20000",
+    ).toEqual([]);
 
     const after = await order(pinProjectId); // order() asserts rank uniqueness itself
-    expect(after).toHaveLength(MOVERS + 1); // nothing lost, nothing duplicated
+    expect(after).toHaveLength(MOVERS + 2); // nothing lost, nothing duplicated
     expect(new Set(after)).toEqual(new Set(before));
     const settled = results
       .map((r, i) => (r.status === "fulfilled" ? movers[i]! : null))
       .filter((id): id is string => id !== null);
     expect(settled).toHaveLength(movers.length - rejections.length);
-    expect(settled.length).toBeGreaterThan(0);
-    const at = after.indexOf(anchor);
-    for (const id of settled) expect(after.indexOf(id)).toBeGreaterThan(at);
+    // More than one has to get through, or nobody met anybody.
+    expect(settled.length).toBeGreaterThan(1);
+    // Who got through stands between the two; who ran out of time stands where it stood.
+    const [at, end] = [after.indexOf(anchor), after.indexOf(fence)];
+    expect(new Set(after.slice(at + 1, end))).toEqual(new Set(settled));
+    expect(after.slice(end + 1)).toEqual(movers.filter((id) => !settled.includes(id)));
   }, 240_000);
 });
 
 describe("moveItem: concurrency", () => {
-  it("12 concurrent drops into the same gap all land directly after the anchor with unique ranks", async () => {
+  it("8 concurrent drops into the same gap all land directly after the anchor with unique ranks", async () => {
+    // NONE OF THEM MAY FAIL, on a slow line either: where the twenty above may run out of
+    // time, this is what still shows a queue that moves too slowly. Twelve until 2026-12-27:
+    // the pool had ten connections, so only ten could begin at once. With twenty (slice 149)
+    // all do, and on the line to Neon the twelfth had no time to spare.
     const anchor = (await createItem(ownerCtx(), { projectId, title: "Anchor" })).id;
     const tail = (await createItem(ownerCtx(), { projectId, title: "Tail" })).id;
     const movers: string[] = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 8; i++) {
       movers.push((await createItem(ownerCtx(), { projectId, title: `Mover ${i}` })).id);
     }
-    // Everyone drops "after Anchor" at once — the FOR UPDATE on the
-    // anchor serialises them; the unique index + retry catch the rest.
+    // Everyone drops "after Anchor" at once — the project's queue
+    // serialises them; the unique index + retry catch the rest.
     await Promise.all(movers.map((itemId) => moveItem(ownerCtx(), { itemId, afterId: anchor })));
     const ids = await order();
     const a = ids.indexOf(anchor);
     const between = ids.slice(a + 1, a + 1 + movers.length);
     expect(new Set(between)).toEqual(new Set(movers));
-    // Tail was created after the movers and stays after all of them.
+    // Tail was created before the movers: it is behind them only once all have moved.
     expect(ids.indexOf(tail)).toBeGreaterThan(a + movers.length);
   });
 

@@ -27,10 +27,13 @@ export type TenantDb = Omit<
  * Prisma's `maxWait`, the time to be given a connection. Factor 1
  * wherever the variable is unset.
  *
- * THAT WAIT IS 5 s, up from 2 (slice 149): a database that has gone to
- * sleep takes "a few seconds" to wake (Neon's words), and the page that
- * wakes it has to outlast that. How many connections there are to be
- * given is `./pool`'s.
+ * THAT WAIT IS 5 s, up from 2 (slice 149): a connection may have to be
+ * made first. It is not meant for a database that has to wake, which takes
+ * a second or two, and once more than five (2026-12-27). Production's is
+ * kept awake (RUNBOOK §11 step 8), and a signed-in page has longer in any
+ * case: its first question, who is signed in, is asked outside a
+ * transaction, with the pool's ten seconds. How many connections there are
+ * to be given is `./pool`'s.
  *
  * WHO SETS IT (amended 2026-09-01): nothing in the ordinary CI pipeline
  * any more. Both db jobs run against a Postgres service container on

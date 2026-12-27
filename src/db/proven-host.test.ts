@@ -45,16 +45,17 @@ describe("whoever answers has to prove to be that host", () => {
 });
 
 describe("and to Prisma's own programs, in their words", () => {
-  it("strictly, unless the address says how", () => {
-    expect(provenForMigrations(`${THERE}${NEON}`)).toBe(`${THERE}${NEON}&sslaccept=strict`);
-    expect(provenForMigrations(THERE)).toBe(`${THERE}?sslmode=require&sslaccept=strict`);
-    expect(provenForMigrations(`${THERE}?sslaccept=accept_invalid_certs`)).toBe(`${THERE}?sslaccept=accept_invalid_certs&sslmode=require`);
+  it("strictly, and with time to wake, unless the address says how", () => {
+    expect(provenForMigrations(`${THERE}${NEON}`)).toBe(`${THERE}${NEON}&sslaccept=strict&connect_timeout=30`);
+    expect(provenForMigrations(THERE)).toBe(`${THERE}?sslmode=require&sslaccept=strict&connect_timeout=30`);
+    expect(provenForMigrations(`${THERE}?sslaccept=accept_invalid_certs`)).toBe(`${THERE}?sslaccept=accept_invalid_certs&sslmode=require&connect_timeout=30`);
+    expect(provenForMigrations(`${THERE}?connect_timeout=60`)).toBe(`${THERE}?connect_timeout=60&sslmode=require&sslaccept=strict`);
     for (const kept of ["", HERE, `${THERE}?sslmode=disable`, `${THERE}?sslmode=no-verify`]) expect(provenForMigrations(kept)).toBe(kept);
   });
 
   it("which are given it by their settings file", async () => {
     vi.stubEnv("DIRECT_URL", `${THERE}${NEON}`);
     const { default: settings } = await import("../../prisma.config");
-    expect(settings.datasource?.url).toBe(`${THERE}${NEON}&sslaccept=strict`);
+    expect(settings.datasource?.url).toBe(`${THERE}${NEON}&sslaccept=strict&connect_timeout=30`);
   });
 });

@@ -43,7 +43,7 @@ export async function provisionTenantIn(
   });
   const idByCode = new Map(permissionRows.map((p) => [p.code, p.id]));
   if (idByCode.size < PERMISSIONS.length) {
-    throw new Error("permission catalog not seeded — run prisma/seed.ts first");
+    throw new Error("permission catalog not up to date: for tests run scripts/seed-catalog.ts; a release runs the whole of prisma/seed.ts");
   }
 
   let ownerRoleId: string | null = null;

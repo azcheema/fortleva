@@ -70,7 +70,7 @@ export async function propagateTemplates(
   const idByCode = new Map(permissionRows.map((p) => [p.code, p.id]));
   const codeById = new Map(permissionRows.map((p) => [p.id, p.code]));
   if (idByCode.size < PERMISSIONS.length) {
-    throw new Error("permission catalog not seeded — run prisma/seed.ts first");
+    throw new Error("permission catalog not up to date: for tests run scripts/seed-catalog.ts; a release runs the whole of prisma/seed.ts");
   }
 
   let codesGranted = 0;

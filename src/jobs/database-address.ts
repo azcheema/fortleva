@@ -53,7 +53,8 @@ export function clientFor(at: DatabaseAddress): pg.Client {
     password: at.password,
     database: at.database,
     ssl: at.local ? false : { rejectUnauthorized: true },
-    // A sleeping database is awake in a second or two; a host that takes the call and says nothing never is.
+    // Time for a database that has to wake first, and an end all the same: a host that takes
+    // the call and says nothing would be waited for without one. The scripts then say to run them again.
     connectionTimeoutMillis: 15_000,
   });
   // A line that breaks is told to whoever asked last. With nobody listening here

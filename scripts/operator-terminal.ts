@@ -36,7 +36,7 @@ export function announceTarget(script: string, note = "", target: OperatorTarget
     return false;
   }
   console.error(`database: ${target.name}${note}`);
-  // A database nobody has asked for a while is asleep, and the operator's own
+  // A database nobody has asked for a while may be asleep, and the operator's own
   // line may be slow: five seconds to connect are the app's budget, not theirs.
   process.env["DB_TX_TIMEOUT_MS"] ??= "20000";
   return true;
