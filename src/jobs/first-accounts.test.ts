@@ -114,7 +114,7 @@ describe("the database", () => {
     for (const over of [{ users: 1 }, { workspaces: 1 }]) {
       const refusal = refuseUsedDatabase({ ...empty, ...over });
       expect(refusal).toMatch(/in use/);
-      expect(refusal).toContain("make a new empty database");
+      expect(refusal).toContain("make a new project with an empty database");
     }
   });
 });

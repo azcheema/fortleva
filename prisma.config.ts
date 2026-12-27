@@ -1,6 +1,8 @@
 import { defineConfig } from "prisma/config";
 import { config as loadEnv } from "dotenv";
 
+import { provenForMigrations } from "./src/db/proven-host";
+
 // Next.js loads .env.local itself at runtime; the Prisma CLI does not,
 // so migrations and studio need it loaded here. `quiet`: dotenv 17 prints
 // a banner to STDOUT by default, and `prisma migrate diff --script >
@@ -19,6 +21,6 @@ export default defineConfig({
   // runtime uses the restricted app_runtime role via DATABASE_URL in
   // src/db — never the other way around (TENANCY.md §6.1).
   datasource: {
-    url: process.env["DIRECT_URL"] ?? "",
+    url: provenForMigrations(process.env["DIRECT_URL"] ?? ""),
   },
 });

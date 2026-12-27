@@ -133,12 +133,12 @@ export function someOf(lines: readonly string[], most = 20): string[] {
  */
 export const AFTER_BRINGING_BACK = [
   "Now, in this same window (RUNBOOK §4 has each step):",
-  "  1. pnpm exec prisma migrate deploy           what the program has learned since that backup",
+  "  1. pnpm exec prisma migrate deploy                what the program has learned since that backup",
   "     pnpm exec prisma db seed",
-  "  2. node scripts/set-role-passwords.mjs       prints two new addresses, for this database alone",
+  "  2. pnpm exec tsx scripts/set-role-passwords.ts    two new addresses, for this database alone",
   "  3. $env:DATABASE_URL and $env:PLATFORM_DATABASE_URL = those two",
-  "  4. pnpm exec tsx scripts/check-keys.ts       the two keys, tried on what came back",
-  "  5. pnpm exec tsx scripts/after-restore.ts    ends what must not happen a second time, and lists what you must do",
+  "  4. pnpm exec tsx scripts/check-keys.ts            the two keys, tried on what came back",
+  "  5. pnpm exec tsx scripts/after-restore.ts         ends what must not happen a second time, and lists what you must do",
   "IS THIS A TRIAL? Then that was all: nothing of it goes into Vercel or the password manager.",
   "Is it for real? Save the two addresses in the password manager and give them to Vercel, Redeploy, Promote.",
 ] as const;

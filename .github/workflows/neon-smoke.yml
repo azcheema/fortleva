@@ -29,10 +29,10 @@ name: Neon fidelity smoke
 #     `app_migrate` (subject to FORCE RLS on DML) rather than the
 #     container's bootstrap superuser.
 #
-# WHAT IT DOES NOT BUY, stated so nobody assumes it: the exact 2 s
+# WHAT IT DOES NOT BUY, stated so nobody assumes it: the exact 5 s
 # `maxWait` ceiling. This job runs over the same ~100 ms link the whole
 # cost problem came from, so DB_TX_TIMEOUT_MS below is still 4× — which
-# makes maxWait 8 s. It proves pooler SEMANTICS, not production's
+# makes maxWait 20 s. It proves pooler SEMANTICS, not production's
 # numbers. Nothing in either pipeline exercises the real budgets against
 # the real pooler; only a co-located runner would.
 #
@@ -81,6 +81,10 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DIRECT_URL: ${{ secrets.DIRECT_URL }}
       PLATFORM_DATABASE_URL: ${{ secrets.PLATFORM_DATABASE_URL }}
+      # The suites refuse a database that is neither this machine's own nor
+      # `.env.local`'s (e2e/fixtures/test-env.ts). This job means the shared
+      # development database, and says so. Never set it anywhere else.
+      TESTS_MAY_WRITE_HERE: "1"
       # THROWAWAY, deliberately — the same literals ci.yml commits, not
       # the production secrets. Every file below creates its own
       # throwaway tenant and encrypts and decrypts within the run

@@ -183,7 +183,10 @@ if (r2Config) {
   contract("R2Transport", () => ({
     transport: new R2Transport(cfg),
     upload: async (url, headers, body) => {
-      const res = await fetch(url, { method: "PUT", headers, body: Buffer.from(body) });
+      // As a browser does: the length sent is the body's own. Node's fetch throws on a header that says another,
+      // before anything has left, so the refusal the contract asks for could never be R2's.
+      const sent = Object.fromEntries(Object.entries(headers).filter(([name]) => name !== "Content-Length"));
+      const res = await fetch(url, { method: "PUT", headers: sent, body: Buffer.from(body) });
       return res.status;
     },
     download: async (url) => {

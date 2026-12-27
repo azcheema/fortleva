@@ -115,13 +115,13 @@ export function refuseUsedDatabase(found: {
     return (
       `this database is in use (accounts: ${found.users}, workspaces: ${found.workspaces}). The first accounts are made once. ` +
       "To get back into one that is lost, see RUNBOOK §8. If nothing of yours is in it yet (an address was mistyped, or a stranger " +
-      "signed up first), make a new empty database and begin again there: RUNBOOK §11, part D."
+      "signed up first), make a new project with an empty database and begin again there: RUNBOOK §11, steps 8 and 9."
     );
   }
   if (found.permissions < found.permissionsNeeded) {
     return (
       `the list of permissions is not whole (${found.permissions} of ${found.permissionsNeeded}), and an owner made now could not do everything. ` +
-      "Run `pnpm exec prisma db seed` with this database's DIRECT_URL set in the window, then this again (RUNBOOK §11, part D)."
+      "Run `pnpm exec prisma db seed` with this database's DIRECT_URL set in the window, then this again (RUNBOOK §11 step 9)."
     );
   }
   return null;

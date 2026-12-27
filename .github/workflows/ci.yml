@@ -164,7 +164,7 @@ jobs:
       # (with-tenant.ts) because a caller 100 ms away blew the 5 s budget
       # on ordinary multi-statement work. The container is ~0.1 ms away,
       # so CI now runs the DEFAULT production transaction budgets: 5 s
-      # per transaction and 2 s maxWait (src/db/with-tenant.ts's
+      # per transaction and 5 s maxWait (src/db/with-tenant.ts's
       # BASE_TX_* are the shipped runtime values). That is a coverage
       # gain — those defaults were never exercised by CI before.
       #
@@ -176,7 +176,7 @@ jobs:
       # Two per-call overrides in the DB SUITE remain deliberate and are
       # NOT link compensation: counters.dbtest.ts's `timeoutMs: 20_000`
       # (25 parallel transactions need headroom to queue through a pool
-      # of 10) and ordering.dbtest.ts's 240 s test timeout for its
+      # of 20) and ordering.dbtest.ts's 240 s test timeout for its
       # 50-concurrent property. STILL OUTSTANDING, and named so it is
       # not mistaken for done: four e2e specs (attachments, settings,
       # time, work) each carry `const SLOW = process.env["CI"] ? 3 : 1`,

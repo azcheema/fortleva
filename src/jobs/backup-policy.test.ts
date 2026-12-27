@@ -73,6 +73,7 @@ describe("what the window has to say", () => {
       name: "ep-new.eu-central-1.aws.neon.tech/neondb",
     });
     expect(ownerTarget({})).toMatchObject({ ok: false, message: expect.stringMatching(/DIRECT_URL is not set/) });
+    expect(ownerTarget({ DIRECT_URL: "postgresql://ep-new.eu-central-1.aws.neon.tech/neondb" })).toMatchObject({ ok: false, message: expect.stringContaining("as whom to sign in") });
     const quoted = ownerTarget({ DIRECT_URL: "'postgresql://neondb_owner:s3cret@h/neondb'" });
     expect(quoted).toMatchObject({ ok: false });
     expect(JSON.stringify(quoted)).not.toContain("s3cret");

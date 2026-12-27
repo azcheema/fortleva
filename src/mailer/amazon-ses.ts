@@ -6,9 +6,9 @@ import type { MailMessage } from "./index";
 
 /**
  * THE AMAZON SES TRANSPORT (ARCHITECTURE.md ARC-09; Phase 5 slice 103, founder
- * decision C71) — the SESv2 API, never SMTP (ARC-09: the IAM policy that scopes
- * the key to our identity and From domain is what makes a leaked key useless
- * for anything else). `src/mailer/index.ts` chooses it (`mailTransportKind`,
+ * decision C71) — the SESv2 API, never SMTP (ARC-09: the IAM policy that lets the
+ * key send, only as an address at our mail domain, and nothing else is what makes a
+ * leaked one useless for anything else). `src/mailer/index.ts` chooses it (`mailTransportKind`,
  * src/config); nothing else in the product imports it (tests do).
  *
  * One message, one recipient, plain text (and HTML only if a caller ever gives

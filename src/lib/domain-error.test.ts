@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isDeadlock, isLockTimeout, isUniqueViolation } from "./domain-error";
+import { isDeadlock, isLockTimeout, isPoolTimeout, isUniqueViolation } from "./domain-error";
 
 /**
  * The two Prisma duck tests. Both exist because of the one-seam rule —
@@ -144,5 +144,18 @@ describe("isLockTimeout", () => {
     expect(isLockTimeout("lock timeout")).toBe(false);
     expect(isLockTimeout({ code: 2039 })).toBe(false);
     expect(isLockTimeout({})).toBe(false);
+  });
+});
+
+describe("isPoolTimeout", () => {
+  it("is a transaction that got no connection, in Prisma's words or the driver's", () => {
+    expect(isPoolTimeout({ code: "P2028", message: "Transaction API error: Unable to start a transaction in the given time." })).toBe(true);
+    expect(isPoolTimeout(new Error("timeout exceeded when trying to connect"))).toBe(true);
+  });
+
+  it("is not the same code for one that ran out of time, nor the old engine's, nor nothing at all", () => {
+    expect(isPoolTimeout({ code: "P2028", message: "Transaction API error: A query cannot be executed on an expired transaction." })).toBe(false);
+    expect(isPoolTimeout({ code: "P2024", message: "Timed out fetching a new connection from the connection pool." })).toBe(false);
+    for (const nothing of [null, undefined, "timeout exceeded when trying to connect", {}]) expect(isPoolTimeout(nothing)).toBe(false);
   });
 });

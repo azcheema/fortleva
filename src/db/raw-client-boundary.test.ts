@@ -62,8 +62,9 @@ const isGrandfathered = (rel: string): boolean =>
 
 /** `@/db/client`, `../db/client`, `@/db/client/../client`, … — matched on
  * the dot-segment-normalized specifier (the review slid a static
- * `../client` literal past a suffix-anchored regex). */
-const RAW_CLIENT = /(^|\/)db\/client$/;
+ * `../client` literal past a suffix-anchored regex). And `@/db/pool`, out of
+ * which anybody makes a client of their own. */
+const RAW_CLIENT = /(^|\/)db\/(?:client|pool)$/;
 
 /** ANY entry point of the generated client — `@/generated/prisma/client`,
  * `@/generated/prisma/internal/class` (exports the constructor),
@@ -158,6 +159,11 @@ import { runtimeClient } from "@/db/client";`;
     expect(clientImportsIn(`import "@/db/client";`)).toEqual(["@/db/client"]);
   });
 
+  it("catches the pool a client is made from", () => {
+    expect(clientImportsIn(`import { adapterFor, poolFor } from "@/db/pool";`)).toEqual(["@/db/pool"]);
+    expect(clientImportsIn(`const { poolFor } = await import("../db/pool");`)).toHaveLength(1);
+  });
+
   it("catches the backtick specifier, the spaced call and a concatenated specifier", () => {
     expect(clientImportsIn("const c = await import(`@/db/client`);")).toEqual(["dynamic @/db/client"]);
     expect(clientImportsIn(`const c = await import ("@/db/client");`)).toEqual(["dynamic @/db/client"]);
@@ -174,6 +180,7 @@ import { runtimeClient } from "@/db/client";`;
   it("catches the later-review evasions: dot segments, template substitution, escapes, empty braces", () => {
     expect(clientImportsIn(`import { runtimeClient } from "@/db/client/../client";`)).toHaveLength(1);
     expect(clientImportsIn(`import { runtimeClient } from "@/db/./client";`)).toHaveLength(1);
+    for (const ending of ["js", "ts", "mjs"]) expect(clientImportsIn(`import { runtimeClient } from "@/db/client.${ending}";`), ending).toHaveLength(1);
     expect(clientImportsIn("const c = await import(`@/db/${\"client\"}`);")).toHaveLength(1);
     expect(clientImportsIn(`const c = await import("@/db/" + "./client");`)).toHaveLength(1);
     // Escape sequences must survive into the probe text — the AST

@@ -793,7 +793,7 @@ export const FORTNOX_FAKE_CONSENT_PATH = "/settings/invoicing/fortnox/fake-conse
  * - `"live"` — Google itself; needs `CRUX_API_KEY` (it stops the boot
  *   without it). THE KEY IS A SECRET of the founder's Google project (free,
  *   but a quota someone else could spend; restricted to the one API, and to
- *   the server's address at go-live — RUNBOOK): read only by the live
+ *   no address, since the host's own change — RUNBOOK §1): read only by the live
  *   transport at the moment it sends a request, never logged, never in an
  *   error, never in a page.
  */

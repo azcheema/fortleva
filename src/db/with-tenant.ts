@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 import { getPlatformClient, runtimeClient } from "./client";
 import { isUuid, tenantContextStorage, type Principal } from "./context";
+import { DEFAULT_TX_TIMEOUT_MS, LINK_FACTOR, TX_MAX_WAIT_MS } from "./link-factor";
 
 /**
  * The unit-of-work seam (TENANCY.md §4). One interactive transaction on
@@ -20,12 +21,16 @@ export type TenantDb = Omit<
  * Interactive-transaction budgets. 5 s is right next to the database
  * (Vercel Frankfurt ↔ Neon EU); a caller 100 ms away per round trip
  * blows it on ordinary multi-statement work, so DB_TX_TIMEOUT_MS widens
- * it. Every budget scales by the same LINK FACTOR: the default, a
+ * it. Every budget scales by the same LINK FACTOR (`./link-factor`): the default, a
  * caller's explicit `timeoutMs` (stated for the fast path — LOCKED_TX
  * 15 s was 223 ms short for 8 serialised starts across that link), and
- * Prisma's `maxWait` (2 s to acquire a connection — 25 parallel
- * transactions exhaust it on the slow link). Factor 1 wherever the
- * variable is unset.
+ * Prisma's `maxWait`, the time to be given a connection. Factor 1
+ * wherever the variable is unset.
+ *
+ * THAT WAIT IS 5 s, up from 2 (slice 149): a database that has gone to
+ * sleep takes "a few seconds" to wake (Neon's words), and the page that
+ * wakes it has to outlast that. How many connections there are to be
+ * given is `./pool`'s.
  *
  * WHO SETS IT (amended 2026-09-01): nothing in the ordinary CI pipeline
  * any more. Both db jobs run against a Postgres service container on
@@ -34,13 +39,9 @@ export type TenantDb = Omit<
  * factor-4 values survive only in `.github/workflows/neon-smoke.yml`,
  * the manual job that still crosses the Atlantic to the real Neon.
  */
-const BASE_TX_TIMEOUT_MS = 5000;
-const BASE_TX_MAX_WAIT_MS = 2000;
-const DEFAULT_TX_TIMEOUT_MS = Number(process.env["DB_TX_TIMEOUT_MS"]) || BASE_TX_TIMEOUT_MS;
-const LINK_FACTOR = DEFAULT_TX_TIMEOUT_MS / BASE_TX_TIMEOUT_MS;
 export const txOptions = (timeoutMs?: number): { timeout: number; maxWait: number } => ({
   timeout: timeoutMs ? Math.round(timeoutMs * LINK_FACTOR) : DEFAULT_TX_TIMEOUT_MS,
-  maxWait: Math.round(BASE_TX_MAX_WAIT_MS * LINK_FACTOR),
+  maxWait: TX_MAX_WAIT_MS,
 });
 
 /**

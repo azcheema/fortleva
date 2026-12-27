@@ -329,7 +329,8 @@ export function launderedExportsOf(
  * Resolve `.` and `..` segments so `@/db/client/../client` and
  * `@/db/client` are the same specifier (leading `..` runs are kept).
  * Matchers must run on the normalized form — the review demonstrated a
- * dot-segment literal sliding past the suffix-anchored regexes.
+ * dot-segment literal sliding past the suffix-anchored regexes. A file's
+ * ending goes for the same reason: `@/db/client.js` is that file too.
  */
 export function normalizeSpecifier(spec: string): string {
   const out: string[] = [];
@@ -338,7 +339,7 @@ export function normalizeSpecifier(spec: string): string {
     if (seg === ".." && out.length > 0 && out.at(-1) !== "..") out.pop();
     else out.push(seg);
   }
-  return out.join("/");
+  return out.join("/").replace(/\.[cm]?[jt]sx?$/, "");
 }
 
 /** The walker's prune rule, exported so the tests can PIN it: `generated`

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,6 +8,7 @@ import {
   parseOperatorArgs,
   PASSWORD_ARGUMENT_REFUSED,
   pipedLines,
+  refuseDatabaseForTests,
   refuseDatabaseOfTheWindow,
 } from "./operator-cli";
 
@@ -137,5 +140,42 @@ describe("the database a script is about to work on", () => {
       expect(refusal).toContain(Object.keys(env)[0]);
       expect(refusal).not.toContain("s3cret-pass");
     }
+  });
+});
+
+describe("where the test suites may write", () => {
+  const here = "postgres://app_runtime@127.0.0.1:5432/fortleva";
+  const away = "postgresql://owner:s3cret-pass@ep-a-b-123.eu-central-1.aws.neon.tech/fortleva";
+
+  it("is a database on this computer, or the one the file names", () => {
+    expect(refuseDatabaseForTests({})).toBeNull();
+    expect(refuseDatabaseForTests({ DATABASE_URL: here, PLATFORM_DATABASE_URL: here, DIRECT_URL: "postgres://o@[::1]/x" })).toBeNull();
+  });
+
+  it("is no other one the window names, the owner's address least of all", () => {
+    for (const name of ["DATABASE_URL", "PLATFORM_DATABASE_URL", "DIRECT_URL"]) {
+      const refusal = refuseDatabaseForTests({ DATABASE_URL: here, PLATFORM_DATABASE_URL: here, DIRECT_URL: here, [name]: away });
+      expect(refusal).toContain(`(${name})`);
+      expect(refusal).not.toMatch(/s3cret-pass|neon/);
+    }
+    expect(refuseDatabaseForTests({ DIRECT_URL: "'not an address'" })).toContain("DIRECT_URL");
+  });
+
+  it("is another one only where the run says so", () => {
+    expect(refuseDatabaseForTests({ DIRECT_URL: away, TESTS_MAY_WRITE_HERE: "1" })).toBeNull();
+    expect(refuseDatabaseForTests({ DIRECT_URL: away, TESTS_MAY_WRITE_HERE: "" })).not.toBeNull();
+  });
+
+  it("is asked by everything that tests with a database, before it reads a file", () => {
+    for (const file of ["vitest.db.config.ts", "playwright.config.ts", "e2e/fixtures/seed-cli.ts"]) {
+      const text = readFileSync(file, "utf8");
+      expect(text, file).toMatch(/^loadTestEnv\(\);$/m);
+      expect(text, file).not.toMatch(/from "dotenv"/);
+    }
+    // And there the question comes first, and is not only written down.
+    const asks = readFileSync("e2e/fixtures/test-env.ts", "utf8").replace(/^import .*$/gm, "");
+    const at = ["refuseDatabaseForTests(process.env)", "throw new Error(refusal)", "loadEnv("].map((step) => asks.indexOf(step));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at).not.toContain(-1);
   });
 });

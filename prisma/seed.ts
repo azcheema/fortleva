@@ -7,18 +7,20 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PERMISSIONS } from "../src/authz/catalog";
 import { backfillTenantKeys } from "../src/crypto/tenant-key-backfill";
+import { provenHost } from "../src/db/proven-host";
 import { runTemplatePropagation } from "../src/members/templates";
 import { PrismaClient } from "../src/generated/prisma/client";
 
-loadEnv({ path: ".env.local" });
-loadEnv({ path: ".env" });
+// `quiet`: dotenv 17 otherwise prints a line of its own, tips included, on the evening somebody goes live.
+loadEnv({ path: ".env.local", quiet: true });
+loadEnv({ path: ".env", quiet: true });
 
 async function main() {
   const url = process.env["DIRECT_URL"];
   if (!url) throw new Error("DIRECT_URL missing");
 
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: url }),
+    adapter: new PrismaPg({ connectionString: provenHost(url) }),
   });
 
   for (const perm of PERMISSIONS) {

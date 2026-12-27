@@ -30,8 +30,8 @@ const RAW_CLIENT_PATTERNS = [
     allowTypeImports: true,
   },
   {
-    group: ["@/db/client", "**/db/client"],
-    message: "The base Prisma client is module-private to src/db.",
+    group: ["@/db/client", "**/db/client", "@/db/pool", "**/db/pool"],
+    message: "The base Prisma client and the pool under it are module-private to src/db.",
   },
 ];
 

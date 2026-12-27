@@ -30,6 +30,7 @@ import { config as loadEnv } from "dotenv";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PERMISSIONS } from "../src/authz/catalog";
+import { provenHost } from "../src/db/proven-host";
 import { PrismaClient } from "../src/generated/prisma/client";
 
 loadEnv({ path: ".env.local" });
@@ -38,7 +39,7 @@ loadEnv({ path: ".env" });
 async function main() {
   const url = process.env["DIRECT_URL"];
   if (!url) throw new Error("DIRECT_URL missing");
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: provenHost(url) }) });
 
   const existing = new Set(
     (await prisma.permission.findMany({ select: { code: true } })).map((p) => p.code),

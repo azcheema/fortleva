@@ -5,6 +5,7 @@ import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 
 import { absoluteUrl } from "@/config";
+import { txOptions } from "@/db";
 import { runtimeClient } from "@/db/client";
 import { OTHERS_STILL_IN } from "@/lib/second-step";
 import { send } from "@/mailer";
@@ -52,7 +53,7 @@ export const factorEnrolledPlugin = (): BetterAuthPlugin => ({
           if (!made || typeof answer?.token !== "string" || answer.token === made.session.token) return;
           let ended = true;
           try {
-            await runtimeClient.$transaction((tx) => endSessions(tx, made.user.id, made.session.id));
+            await runtimeClient.$transaction((tx) => endSessions(tx, made.user.id, made.session.id), txOptions());
           } catch (e) {
             ended = false;
             console.error(

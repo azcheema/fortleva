@@ -4,7 +4,7 @@ import { deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { requireAccess } from "@/entitlements/resolver";
 import { localDateString } from "@/lib/duration";
-import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
+import { fail, isDeadlock, isLockTimeout, isPoolTimeout } from "@/lib/domain-error";
 import { newId } from "@/lib/ids";
 import { retryOnContention } from "@/lib/retry";
 import { readPreferences } from "@/preferences/service";
@@ -260,6 +260,9 @@ export async function publishReport(ctx: ReportCtx, documentId: string, now = ne
   // which a make-private cascade or a portal switch may be locking in
   // another order. The transaction is database-only, so a re-run is the
   // whole remedy. An uploaded report takes no lock and never meets either.
+  // And the check's reads as the client borrow a SECOND connection while the
+  // flip holds its own with the locks, so many publishes at once can spend the
+  // pool: "try again" is the truth of that too.
   try {
     return await retryOnContention(() => publishReportOnce(ctx, documentId, now));
   } catch (e) {
@@ -267,15 +270,6 @@ export async function publishReport(ctx: ReportCtx, documentId: string, now = ne
     throw e;
   }
 }
-
-/**
- * The check's contact-principal reads borrow a SECOND connection while the
- * flip's holds its own with the locks (design §3.2) — many publishes at once
- * in one process can spend the pool, which Prisma reports as P2024. "Try
- * again" is the truth and the whole remedy, so it is BUSY, never a 500.
- */
-const isPoolTimeout = (e: unknown): boolean =>
-  typeof e === "object" && e !== null && (e as { code?: unknown }).code === "P2024";
 
 /** How long a made report's publish may wait for a row another writer holds, per statement. */
 const PUBLISH_LOCK_TIMEOUT_MS = 5_000;

@@ -1,5 +1,6 @@
 import { runtimeClient } from "./client";
 import { isUuid } from "./context";
+import { txOptions } from "./with-tenant";
 
 /**
  * Identity-scoped unit of work: sets ONLY app.user_id
@@ -18,5 +19,5 @@ export async function withUser<T>(
   return runtimeClient.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT set_config('app.user_id', ${userId}, true)`;
     return fn(tx as unknown as UserDb);
-  });
+  }, txOptions());
 }

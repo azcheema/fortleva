@@ -1,10 +1,10 @@
 import { defineConfig } from "vitest/config";
-import { config as loadEnv } from "dotenv";
 import { createECDH } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-loadEnv({ path: ".env.local" });
-loadEnv({ path: ".env" });
+import { loadTestEnv } from "./e2e/fixtures/test-env";
+
+loadTestEnv();
 
 // THE SUITE RUNS ON THE NO-OP LIMITER, AS IN CI — never on the founder's
 // dev Redis, which `.env.local` has named since 2026-10-01. Files here

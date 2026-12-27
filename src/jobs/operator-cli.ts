@@ -17,6 +17,8 @@
  *    developer's database, showed a familiar account, took the "yes" and said it
  *    was done, while production still asked for the code.
  */
+import { isLoopback } from "../config/loopback";
+
 export const PASSWORD_ARGUMENT_REFUSED =
   "a password on the command line is refused: it lands in your shell history and in every process listing while this runs. " +
   "Let the script prompt for it, or pipe it on stdin. If you already typed a real one there, do not use it — choose another.";
@@ -154,8 +156,9 @@ export function operatorTarget(env: Readonly<Record<string, string | undefined>>
 }
 
 /**
- * The same for the one script that fills an EMPTY database (`restore-backup`): the
- * two roles are not in it yet, so it is the owner's address that names it.
+ * The same for the two scripts that work as the database's OWNER, where the
+ * application's own two addresses do not exist yet or are about to end
+ * (`restore-backup`, `set-role-passwords`).
  */
 export function ownerTarget(env: Readonly<Record<string, string | undefined>>): OperatorTarget {
   const raw = env["DIRECT_URL"];
@@ -163,12 +166,13 @@ export function ownerTarget(env: Readonly<Record<string, string | undefined>>): 
     return {
       ok: false,
       message:
-        "this window does not say which database: DIRECT_URL is not set in it. Set it to the NEW database's owner address, between single quotes (RUNBOOK §4).",
+        "this window does not say which database: DIRECT_URL is not set in it. Set it to the address of that database's owner, between single quotes (RUNBOOK §4 and §11).",
     };
   }
   const database = databaseIn(raw);
-  return database === null
-    ? { ok: false, message: "DIRECT_URL is not a database address: it begins with postgresql:// and has no quotes of its own." }
+  if (database === null) return { ok: false, message: "DIRECT_URL is not a database address: it begins with postgresql:// and has no quotes of its own." };
+  return new URL(raw).username === ""
+    ? { ok: false, message: "DIRECT_URL does not say as whom to sign in. Take the whole address of the database's owner: at Neon, Connect shows it." }
     : { ok: true, name: database.name };
 }
 
@@ -185,4 +189,30 @@ export function refuseDatabaseOfTheWindow(env: Readonly<Record<string, string | 
   return named.length === 0
     ? null
     : `this is only for the development database, the one in .env.local, and this window names a database itself (${named.join(", ")}). Open a new window.`;
+}
+
+const onThisComputer = (address: string): boolean => {
+  try {
+    return isLoopback(new URL(address).hostname);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * For the test suites, which make workspaces up, delete them again and sweep up
+ * after older runs: a database on this computer, or `.env.local`'s. A window that
+ * names any other is refused, the owner's address like the other two: it is what a
+ * window looks like when somebody has just gone live in it. Asked BEFORE the files
+ * are read. `TESTS_MAY_WRITE_HERE=1` is how `neon-smoke.yml` means the database it
+ * names, and how a suite tells the programs it starts, which inherit the file's
+ * addresses, that the question has been asked (`e2e/fixtures/test-env.ts`).
+ */
+export function refuseDatabaseForTests(env: Readonly<Record<string, string | undefined>>): string | null {
+  if (env["TESTS_MAY_WRITE_HERE"] === "1") return null;
+  const elsewhere = [...ADDRESSES, "DIRECT_URL"].filter((name) => env[name] && !onThisComputer(env[name]));
+  return elsewhere.length === 0
+    ? null
+    : "the tests make workspaces up and delete them again, so they run on the development database, the one in .env.local, " +
+        `or on one on this computer. This window names another (${elsewhere.join(", ")}). Open a new window.`;
 }

@@ -25,6 +25,7 @@ const SCRIPTS = [
   "reset-ops-password",
   "reset-two-factor",
   "restore-backup",
+  "set-role-passwords",
 ] as const;
 const PARSERS = [
   "parseOperatorArgs",
@@ -35,9 +36,13 @@ const PARSERS = [
   "parseResetOpsArgs",
   "parseResetTwoFactorArgs",
   "parseRestoreBackupArgs",
+  "parseRolePasswordsArgs",
 ];
-/** The one thing hidden that has to be shown, and once: a key nobody has seen yet. */
-const SHOWN: Partial<Record<(typeof SCRIPTS)[number], string>> = { "make-backup": "console.log(made.secret)" };
+/** What is hidden everywhere else and has to be shown, once: a key and two addresses nobody has seen yet. */
+const SHOWN: Partial<Record<(typeof SCRIPTS)[number], string>> = {
+  "make-backup": "console.log(made.secret)",
+  "set-role-passwords": "console.log(`\\nDATABASE_URL\\n${newAddresses[0]}\\n\\nPLATFORM_DATABASE_URL\\n${newAddresses[1]}\\n`)",
+};
 /** A backup that is only tried, or only its files brought back, touches no database: then none is asked for. */
 const ANNOUNCED = /if \((?:database && )?!announceTarget\(/;
 
@@ -56,7 +61,7 @@ const identifiersIn = (node: ts.Node): string[] => {
   ts.forEachChild(node, (child) => void found.push(...identifiersIn(child)));
   return found;
 };
-const SECRET = /password|passwords|entry|typed|hash|secret|encryptionKey|saved|both|stdin/i;
+const SECRET = /password|passwords|entry|typed|hash|secret|encryptionKey|saved|both|stdin|addresses/i;
 
 describe("the operator's scripts", () => {
   it("are these: every script that announces the database it will work on", () => {
@@ -164,8 +169,11 @@ describe("the operator's scripts", () => {
       en.account.replace.open,
       en.account.password.submit,
       en.account.backupCodes.reissue,
+      en.clients.showArchived,
+      en.projects.showArchived,
+      en.projects.backlog.binLink,
     ];
-    expect(new Set(pressed.filter((name) => name !== "Promote"))).toEqual(new Set(names));
+    expect(new Set(pressed.filter((name) => name !== "Instant Rollback"))).toEqual(new Set(names));
     // Before anybody has signed in, the page speaks the browser's language.
     for (const name of [sv.auth.login.useBackup, sv.auth.login.forgot]) expect(sheet).toContain(name);
   });

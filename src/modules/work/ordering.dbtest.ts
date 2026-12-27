@@ -347,7 +347,7 @@ describe("the pinned property test (ARC-17 rationale · PLAN 2W · TENANCY.md §
     // allowlist, not a tolerance, so the property cannot pass vacuously on
     // 49 failures.
     const POOL_EXHAUSTED =
-      /Unable to start a transaction|Timed out fetching a new connection|connection pool|maxWait|too many clients/i;
+      /Unable to start a transaction|Timed out fetching a new connection|timeout exceeded when trying to connect|connection pool|maxWait|too many clients/i;
     const rejections = results
       .filter((r): r is PromiseRejectedResult => r.status === "rejected")
       .map((r) => String(r.reason?.message ?? r.reason));

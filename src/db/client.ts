@@ -1,7 +1,6 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-
 import { PrismaClient } from "@/generated/prisma/client";
 
+import { adapterFor, poolFor } from "./pool";
 import { undefinedWhereGuard } from "./undefined-where-guard";
 import { whereInjection } from "./where-injection";
 
@@ -56,7 +55,7 @@ const GLOBAL_OMIT = {
 
 const buildRuntimeClient = () =>
   new PrismaClient({
-    adapter: new PrismaPg({ connectionString: runtimeUrl() }),
+    adapter: adapterFor(poolFor(runtimeUrl())),
     omit: GLOBAL_OMIT,
   }).$extends(whereInjection);
 
@@ -70,7 +69,7 @@ export const runtimeClient = (globalThis.__fortlevaRuntimeClient ??= buildRuntim
  * the same shape-preserving cast withTenant() itself makes. */
 export const getPlatformClient = (): PrismaClient =>
   (globalThis.__fortlevaPlatformClient ??= new PrismaClient({
-    adapter: new PrismaPg({ connectionString: platformUrl() }),
+    adapter: adapterFor(poolFor(platformUrl())),
     omit: GLOBAL_OMIT,
   }).$extends(undefinedWhereGuard) as unknown as PrismaClient);
 
@@ -78,16 +77,16 @@ export const getPlatformClient = (): PrismaClient =>
  * THE TWO THE PULSE ASKS WITH (slice 146; `./health`, and nobody else): one
  * connection for each role, and every question ends within four seconds, whether
  * the database answers or not (it has a limit of its own there). The clients above
- * wait as long as it takes, so one connection that has died under a question would
- * have `/api/health` say "database" until the server is started again, however well
- * the database is. Here such a connection is closed as soon as a question put to it
- * has run out of time. One that was inside a transaction then comes back to the pool
+ * set an ANSWER no limit: a question put to a connection that had died already waits
+ * until the operating system gives it up, some fifteen minutes, and for as long
+ * `/api/health` would say "database", however well the database is. Here such a
+ * connection is closed as soon as a question put to it has run out of time. One that was inside a transaction then comes back to the pool
  * once more, and it is the NEXT question that finds it dead and closes it: which is
  * why a question that fails is asked a second time (`watch`, `src/lib/health.ts`).
  */
 const pulseClient = (connectionString: string) =>
   new PrismaClient({
-    adapter: new PrismaPg({ connectionString, max: 1, connectionTimeoutMillis: 4_000, query_timeout: 4_000 }),
+    adapter: adapterFor(poolFor(connectionString, { max: 1, connectionTimeoutMillis: 4_000, query_timeout: 4_000 })),
     omit: GLOBAL_OMIT,
   });
 export const getPulseClients = () =>

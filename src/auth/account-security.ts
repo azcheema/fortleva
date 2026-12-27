@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-imports -- sanctioned auth-layer consumer
    of the raw client (TENANCY.md §6.3): Session and Verification are
    AUTH-class rows. */
+import { txOptions } from "@/db";
 import { runtimeClient } from "@/db/client";
 import { absoluteUrl } from "@/config";
 import { send } from "@/mailer";
@@ -86,12 +87,12 @@ export async function signOutOwnDevice(
     if (count === 0) return false;
     await endMarks(tx, userId);
     return true;
-  });
+  }, txOptions());
 }
 
 /** "Sign out everywhere else" for the caller: the purge, keeping this session. */
 export const signOutOtherDevices = (userId: string, currentSessionId: string): Promise<number> =>
-  runtimeClient.$transaction((tx) => endSessions(tx, userId, currentSessionId));
+  runtimeClient.$transaction((tx) => endSessions(tx, userId, currentSessionId), txOptions());
 
 /** At or below this many unused backup codes, `/account` says to issue more. */
 export const LOW_BACKUP_CODES = 3;

@@ -411,17 +411,18 @@ const OPERATOR_JOBS: Readonly<Record<string, readonly string[]>> = {
   "make-backup": ["makeBackup"],
   "reset-ops-password": ["resetOpsPassword"],
   "restore-backup": ["restoreDatabase", "restoreFiles"],
+  "role-passwords": ["readRoles", "setRolePasswords", "tryAddresses"],
 };
 const OPERATOR_JOB_NAMES = Object.values(OPERATOR_JOBS).flat();
 const OPERATOR_JOB_MODULE = new RegExp(`(?:^|/)(?:${Object.keys(OPERATOR_JOBS).join("|")})$`);
 
 /**
- * WHAT A BACKUP IS MADE AND BROUGHT BACK WITH: a database's owner address taken
- * apart, password and all, and other programs started with it. For those two jobs
- * alone, and no request may ever reach either.
+ * WHAT WORKS WITH THE OWNER'S OWN ADDRESS, password and all, and starts other
+ * programs with it. For making a backup, bringing one back and the two roles' new
+ * passwords alone, and no request may ever reach either.
  */
-const BACKUP_TOOL_MODULE = /(?:^|\/)(?:backup-postgres|database-address)$/;
-const BACKUP_TOOL_USERS = ["backup-postgres", "make-backup", "restore-backup"].map((file) => `jobs/${file}.ts`);
+const OWNER_TOOL_MODULE = /(?:^|\/)(?:backup-postgres|database-address)$/;
+const OWNER_TOOL_USERS = ["backup-postgres", "make-backup", "restore-backup", "role-passwords"].map((file) => `jobs/${file}.ts`);
 
 const operatorJobUsagesIn = (source: string, fileName = "probe.ts"): string[] =>
   moduleRefsOf(source, fileName)
@@ -443,15 +444,15 @@ describe("what only the operator does", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("nor what a backup is made with, which only making one and bringing one back use", () => {
+  it("nor what works with the owner's own address, which three of those jobs use", () => {
     const users = walkSourceFiles(SRC).filter(
       (rel) =>
         !isTest(rel) &&
         moduleRefsOf(readFileSync(join(SRC, rel), "utf8"), rel).some((ref) =>
-          [...(ref.computed ? candidatesOf(ref) : []), normalizeSpecifier(ref.specifier)].some((c) => BACKUP_TOOL_MODULE.test(c)),
+          [...(ref.computed ? candidatesOf(ref) : []), normalizeSpecifier(ref.specifier)].some((c) => OWNER_TOOL_MODULE.test(c)),
         ),
     );
-    expect(users.sort()).toEqual(BACKUP_TOOL_USERS);
+    expect(users.sort()).toEqual(OWNER_TOOL_USERS);
   });
 
   it("each of them exists under the name that is guarded", () => {
@@ -465,6 +466,7 @@ describe("what only the operator does", () => {
     for (const [file, [name]] of Object.entries(OPERATOR_JOBS)) {
       expect(operatorJobUsagesIn(`import { ${name} } from "@/jobs/${file}";`), file).toHaveLength(1);
       expect(operatorJobUsagesIn(`const m = await import("@/jobs/${file}");`), file).toHaveLength(1);
+      expect(operatorJobUsagesIn(`import { x } from "@/jobs/${file}.js";`), file).toHaveLength(1);
       expect(operatorJobUsagesIn(`const m = await import("@/jobs/" + "${file}");`), file).toHaveLength(1);
       expect(operatorJobUsagesIn(`const m = await import(late ? "@/jobs/${file}" : "@/lib/ids");`), file).toHaveLength(1);
       expect(operatorJobUsagesIn(`export { ${name} } from "./somewhere";`), file).toHaveLength(1);

@@ -553,6 +553,22 @@ export const isLockTimeout = (e: unknown): boolean => {
   return /55P03|lock timeout/i.test(message);
 };
 
+/**
+ * NO CONNECTION TO BE HAD in the time a transaction waits for one: the pool's are all
+ * out (`src/db/pool.ts`). Prisma says P2028 for that, its code for EVERY trouble with
+ * a transaction, one that ran out of time in the middle of its work included, so its
+ * words decide. Where the pool's own patience ends first, the driver's plain error
+ * arrives as it is, without a code. Both are provoked in `src/db/pool.dbtest.ts`.
+ * (P2024, which the one place that asks looked for until slice 149, was the old
+ * engine's, and nothing sends it any more.)
+ */
+export const isPoolTimeout = (e: unknown): boolean => {
+  if (typeof e !== "object" || e === null) return false;
+  const { code, message } = e as { readonly code?: unknown; readonly message?: unknown };
+  const words = String(message ?? "");
+  return code === "P2028" ? words.includes("Unable to start a transaction in the given time") : words === "timeout exceeded when trying to connect";
+};
+
 export const isDeadlock = (e: unknown): boolean => {
   if (typeof e !== "object" || e === null) return false;
   const code = (e as { code?: unknown }).code;

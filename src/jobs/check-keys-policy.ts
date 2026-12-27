@@ -204,7 +204,7 @@ export function formatKeyCheck(check: KeyCheck): string[] {
   if (shut(check) > 0 && workspaceKeys.byItsName > 0) {
     lines.push(
       `WRONG: two different keys go by the name ${named([savedName])}. This copy is one of them; ${shut(check)} of the workspace keys need the other.`,
-      "Keep this copy and change nothing on the server. The other may be your other copy, or an earlier version of the entry in your password manager.",
+      "Keep this copy and change nothing on the server. The other may be your other copy, or an earlier password of its entry in your password manager.",
     );
   }
   if (twoSecrets(check)) {
@@ -227,7 +227,7 @@ export function formatKeyCheck(check: KeyCheck): string[] {
       "Run this once more and type slowly: one wrong character is enough, and you cannot see what you type.",
       // Named, because the lines above may send the operator to the server for the other one.
       `Wrong again? Then the server may be the only one that has ${wrongOnes.join(" and ")}. Do not change ${them} there until you have found ${them}:`,
-      "look at your other copy, and at the earlier versions of the entry in your password manager. RUNBOOK §5 has the rest.",
+      "look at your other copy, and at the earlier passwords of its entry in your password manager. RUNBOOK §5 has the rest.",
     );
   }
   if (verdictOf(check) === "right") {

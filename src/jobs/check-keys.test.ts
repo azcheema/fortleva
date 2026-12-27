@@ -57,7 +57,7 @@ describe("the saved copy of the two keys", () => {
     expect(text).toContain("WRONG: the encryption key you gave");
     expect(text.indexOf("type slowly")).toBeGreaterThan(-1);
     expect(text.indexOf("Then the server may be the only one that has the right encryption key. Do not change it there")).toBeGreaterThan(text.indexOf("type slowly"));
-    expect(text).toContain("look at your other copy, and at the earlier versions");
+    expect(text).toContain("look at your other copy, and at the earlier passwords");
     expect(text).not.toMatch(/Both are right|NOT proven|replaced on the server/);
 
     const secret = await read({ workspaceKeys: [wrapped()], authenticators: [othersAuthenticator] });
@@ -88,7 +88,7 @@ describe("the saved copy of the two keys", () => {
     expect(sameName.verdict).toBe("wrong");
     expect(sameName.text).toContain('WRONG: two different keys go by the name "k7"');
     expect(sameName.text).toContain("This copy is one of them; 1 of the workspace keys need the other");
-    expect(sameName.text).toContain("your other copy, or an earlier version");
+    expect(sameName.text).toContain("your other copy, or an earlier password");
     expect(sameName.text).toContain("change nothing on the server");
     expect(sameName.text).not.toMatch(/type slowly|is not the one in use|Both are right/);
 

@@ -1,14 +1,14 @@
 import { createECDH } from "node:crypto";
 
 import { defineConfig, devices } from "@playwright/test";
-import { config as loadEnv } from "dotenv";
+
+import { loadTestEnv } from "./e2e/fixtures/test-env";
 
 // The browser harness talks to the REAL app against the REAL database,
 // so it needs the same secrets the dev server and the DB suite use.
 // Loaded here because the config module is evaluated first in both the
 // runner and every worker, before any e2e file imports src/db.
-loadEnv({ path: ".env.local" });
-loadEnv({ path: ".env" });
+loadTestEnv();
 
 // AND THEN NOT THE RATE LIMITER'S REDIS (named in `.env.local` since
 // 2026-10-01): the harness runs on the no-op limiter, as CI does. Its
@@ -138,7 +138,7 @@ export default defineConfig({
     // token exists nowhere but that message. See src/config's own note:
     // this is the only place in the repository that sets it.
     // The two empty Upstash values, and the empty mail values: see the notes
-    // under `loadEnv` above.
+    // under `loadTestEnv` above.
     env: {
       APP_URL: BASE_URL,
       PORT: String(PORT),

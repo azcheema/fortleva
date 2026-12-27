@@ -123,7 +123,7 @@
         <div>
           <p>
             In a private window, at <code>app.fortleva.se</code>, each of the two accounts: the password,
-            <b>Use a backup code instead</b> (in Swedish: Använd en reservkod i stället), one code. Then <b>Account</b>,
+            <b>Use a backup code instead</b> (Använd en reservkod i stället), one code. Then <b>Account</b>,
             <b>Replace authenticator</b>: the password and one more code. Save the new codes: the old ones are dead. Only one
             left? Then the next box.
           </p>
@@ -175,8 +175,9 @@ cd fortleva; pnpm install; pnpm exec prisma generate</pre>
         <h3>The data is gone, or wrong</h3>
         <div>
           <p>
-            Change nothing more. Neon can go back to any minute of the last 7 days, or to a day of the last 35. The backup
-            disk has the rest, the files too. Each way has its order: first the runbook, part 4.
+            A client or project missing from its list is archived: <b>Show archived</b>. A deleted task: 30 days in its
+            project's Backlog, <b>Deleted tasks</b>. Otherwise change nothing more. Neon can go back to any minute of the last 7
+            days, or to a day of the last 35; the backup disk has the rest, the files too. First the runbook, part 4.
           </p>
         </div>
       </div>
@@ -186,8 +187,8 @@ cd fortleva; pnpm install; pnpm exec prisma generate</pre>
         <div>
           <p>
             Open <code>app.fortleva.se/api/health</code>. If it says <code>database</code>, look at Neon; <code>jobs</code>,
-            at Vercel, Cron Jobs; <code>mail</code>, at Amazon. If nothing works since a new version: Vercel, Deployments,
-            the version before it, <b>Promote</b>. The rest is in the runbook, part 8.
+            at Vercel, Observability, Schedules; <code>mail</code>, at Amazon. If nothing works since a new version: Vercel, Deployments,
+            the one before it, <b>Instant Rollback</b>. The rest is in the runbook, part 8.
           </p>
         </div>
       </div>
@@ -197,10 +198,10 @@ cd fortleva; pnpm install; pnpm exec prisma generate</pre>
         <li>
           Open Windows PowerShell from the Start menu, never the terminal inside VS Code: Claude can read that one. Then type
           this, on a new computer beginning with <code>cd fortleva</code>. It keeps what you paste out of a file:
-          <pre>cd D:\fortleva; Set-PSReadLineOption -HistorySaveStyle SaveNothing</pre>
+          <pre>cd D:\fortleva-live; Set-PSReadLineOption -HistorySaveStyle SaveNothing</pre>
         </li>
         <li>
-          Give it the database's two addresses, from the password manager's entries marked PRODUCTION, between single quotes:
+          Give it the database's two addresses, from the password manager's note PRODUCTION settings, between single quotes:
           <pre>$env:DATABASE_URL = '…'
 $env:PLATFORM_DATABASE_URL = '…'</pre>
         </li>
@@ -219,9 +220,9 @@ $env:PLATFORM_DATABASE_URL = '…'</pre>
 
       <h2>The password manager: everything else hangs on it</h2>
       <div class="fill">
-        <div class="blank">Which one</div>
+        <div class="blank">Which one, and its web address</div>
         <div class="blank">Signs in as</div>
-        <div class="blank wide">Its recovery code lies</div>
+        <div class="blank wide">Its recovery code, on paper, lies</div>
         <div class="blank">Emergency access: who</div>
         <div class="blank">After how many days</div>
       </div>
@@ -236,7 +237,7 @@ $env:PLATFORM_DATABASE_URL = '…'</pre>
           <tr><td>Console <small>(ops.fortleva.se)</small></td><td></td><td></td><td></td></tr>
         </tbody>
       </table>
-      <div class="blank">Production's database is called (the word after the @ in its address)&nbsp; ep-</div>
+      <div class="blank">Production's database is called (the word after the @ in its address, without -pooler)&nbsp; ep-</div>
 
       <h2>Three keys that can never be made again</h2>
       <p>
@@ -252,7 +253,7 @@ $env:PLATFORM_DATABASE_URL = '…'</pre>
         <div class="blank">My computer's disk is encrypted (yes or no)</div>
         <div class="blank">The password manager's was right on</div>
         <div class="blank">The paper's was right on</div>
-        <div class="blank">The backup disk lies</div>
+        <div class="blank">The backup disk lies (elsewhere)</div>
         <div class="blank">Brought back on trial on</div>
       </div>
 
