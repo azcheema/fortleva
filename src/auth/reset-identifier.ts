@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import type { Prisma } from "@/generated/prisma/client";
+
 import { MEMBER_RESET_STORED_PREFIX } from "./recovery-policy";
 
 /**
@@ -36,3 +38,17 @@ export const storedResetIdentifier = async (identifier: string): Promise<string>
 /** The stored identifier of the link carrying `token`. */
 export const storedResetIdentifierOf = (token: string): string =>
   storedResetIdentifierSync(`${RESET_IDENTIFIER_PREFIX}${token}`);
+
+/**
+ * Every reset link of `userId` — and nothing else in the table. In either stored
+ * form: the library would still redeem a plain one through its fallback, were one
+ * ever written (no code path of the member plane writes it).
+ */
+export const resetLinksOf = (userId: string) =>
+  ({
+    value: userId,
+    OR: [
+      { identifier: { startsWith: MEMBER_RESET_STORED_PREFIX } },
+      { identifier: { startsWith: RESET_IDENTIFIER_PREFIX } },
+    ],
+  }) satisfies Prisma.VerificationWhereInput;

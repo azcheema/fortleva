@@ -123,6 +123,9 @@ const EMAIL_DOMAIN = "@test.invalid";
  * the list.
  */
 const DBTEST_PREFIXES = [
+  // Slice 147, the operator lets somebody back in — `src/jobs/account-recovery.dbtest.ts`,
+  // `setupTenant("acrec")` twice.
+  "acrec-",
   // Slice 84, account recovery and "Your devices" — `src/auth/account-security.dbtest.ts`,
   // `setupTenant("acsec")` and two tenants built directly (`slug: \`acsec-self-…\``,
   // `slug: \`acsec-other-…\``), all under this one prefix.
@@ -157,6 +160,9 @@ const DBTEST_PREFIXES = [
   // directly; an earlier version of this comment claimed it applied
   // here and pointed at a `slug:` key that does not exist.)
   "cinv-",
+  // Slice 147, the saved copy of the two keys — `src/jobs/check-keys.dbtest.ts`,
+  // `setupTenant("chkeys")`.
+  "chkeys-",
   "clients-",
   // Phase 4 slice 112, contract templates and drafts — `src/modules/contracts/contracts.dbtest.ts`,
   // `setupTenant("cntr")`.
@@ -187,6 +193,9 @@ const DBTEST_PREFIXES = [
   // `setupTenant("expir")`.
   "expir-",
   "export-",
+  // Slice 147, the first two accounts — `src/jobs/first-accounts.dbtest.ts`, whose
+  // workspace the job itself makes; the test spells its `slug:` out.
+  "first-accounts-",
   // Phase 4 slice 114, the Fortnox connection — `src/modules/invoicing/fortnox-connection.dbtest.ts`,
   // `setupTenant("fnx")` and `setupTenant("fnxb")` (the second workspace, for one company across two).
   "fnx-",
@@ -490,6 +499,8 @@ const isRecoveryAddress = (email: string): boolean =>
  *   - `replaced-`   src/auth/replaced-session.dbtest.ts (slice 106)
  *   - `lasting-`    src/auth/lasting-cookie.dbtest.ts (slice 143)
  *   - `enrolled-`   src/auth/factor-enrolled.dbtest.ts (slice 143)
+ *   - `acrec-`      src/jobs/account-recovery.dbtest.ts (slice 147)
+ *   - `first-owner-`, `first-operator-`, `first-later-` src/jobs/first-accounts.dbtest.ts (slice 147)
  */
 export const DBTEST_USER_PREFIXES = [
   "plane-ep-",
@@ -501,6 +512,10 @@ export const DBTEST_USER_PREFIXES = [
   "replaced-",
   "lasting-",
   "enrolled-",
+  "acrec-",
+  "first-owner-",
+  "first-operator-",
+  "first-later-",
 ] as const;
 /** Single-line, machine-readable result channel (stdout also carries logs). */
 const MARKER = "__E2E_RESULT__";

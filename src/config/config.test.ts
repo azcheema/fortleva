@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -32,9 +34,13 @@ describe("INV-D2: single config module owns host, cookies, sender", () => {
  */
 async function configWith(env: Record<string, string>) {
   vi.resetModules();
-  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+  for (const [k, v] of Object.entries({ ...A_KEY, ...env })) vi.stubEnv(k, v);
   return import("./index");
 }
+
+/** Production does not start without either, whatever a case is about. */
+const A_KEY = { FIELD_ENCRYPTION_KEY: randomBytes(32).toString("base64"), FIELD_ENCRYPTION_KEY_ID: "k7", FIELD_ENCRYPTION_KEY_PREVIOUS: "" };
+const A_SECRET = randomBytes(32).toString("base64");
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -129,7 +135,7 @@ describe("the rate limiter's configuration", () => {
   });
 
   it("refuses an EMPTY Upstash value in production off loopback, and allows an absent one", async () => {
-    const prod = { NODE_ENV: "production", APP_URL: "https://os.example.test", BETTER_AUTH_SECRET: "s" };
+    const prod = { NODE_ENV: "production", APP_URL: "https://os.example.test", BETTER_AUTH_SECRET: A_SECRET };
     await expect(configWith({ ...prod, UPSTASH_REDIS_REST_URL: "" })).rejects.toThrow(/UPSTASH_REDIS_REST_URL/);
     vi.unstubAllEnvs();
     const absent = await configWith(prod);
@@ -140,11 +146,29 @@ describe("the rate limiter's configuration", () => {
     const c = await configWith({
       NODE_ENV: "production",
       APP_URL: "http://127.0.0.1:3457",
-      BETTER_AUTH_SECRET: "s",
+      BETTER_AUTH_SECRET: A_SECRET,
       UPSTASH_REDIS_REST_URL: "",
       UPSTASH_REDIS_REST_TOKEN: "",
     });
     expect(c.upstashConfig).toBeNull();
+  });
+});
+
+describe("the encryption key (slice 147)", () => {
+  const prod = { NODE_ENV: "production", APP_URL: "https://os.example.test", BETTER_AUTH_SECRET: A_SECRET };
+
+  it("a deployment does not start without the key, or without its name, and says which", async () => {
+    await expect(configWith({ ...prod, FIELD_ENCRYPTION_KEY: "" })).rejects.toThrow(/^FIELD_ENCRYPTION_KEY is not set/);
+    await expect(configWith({ ...prod, FIELD_ENCRYPTION_KEY_ID: "" })).rejects.toThrow(/^FIELD_ENCRYPTION_KEY_ID is not set/);
+    // Nor with one that somebody else could have (`src/crypto/root-key-settings.ts`).
+    await expect(configWith({ ...prod, BETTER_AUTH_SECRET: "s" })).rejects.toThrow(/^BETTER_AUTH_SECRET must be 32 characters/);
+    expect((await configWith(prod)).appUrl.hostname).toBe("os.example.test");
+  });
+
+  it("asks nothing of a developer's machine, nor of the browser tests' own production build", async () => {
+    const none = { FIELD_ENCRYPTION_KEY: "", FIELD_ENCRYPTION_KEY_ID: "", BETTER_AUTH_SECRET: "s" };
+    expect((await configWith({ ...none, APP_URL: "http://localhost:3000" })).isProduction).toBe(false);
+    expect((await configWith({ ...prod, ...none, APP_URL: "http://127.0.0.1:3457" })).isProduction).toBe(true);
   });
 });
 
@@ -169,7 +193,7 @@ describe("Amazon SES: which transport, where, and the feedback topic", () => {
   const prod = {
     NODE_ENV: "production",
     APP_URL: "https://os.example.test",
-    BETTER_AUTH_SECRET: "s",
+    BETTER_AUTH_SECRET: A_SECRET,
     MAIL_FROM_ADDRESS: "no-reply@mailer.naxdor.com",
     MAIL_SEND_TO_ANYONE: "1",
   };
@@ -320,7 +344,7 @@ describe("Amazon SES: which transport, where, and the feedback topic", () => {
  * build off loopback; Fortnox itself only with both keys.
  */
 describe("CRUX_TRANSPORT is off unless set, the fake never in a deployment, the key only with live (slice 118)", () => {
-  const unset = { CRUX_TRANSPORT: "", CRUX_API_KEY: "", BETTER_AUTH_SECRET: "s" };
+  const unset = { CRUX_TRANSPORT: "", CRUX_API_KEY: "", BETTER_AUTH_SECRET: A_SECRET };
 
   it("is off by default — in production and on a developer's machine — and anything but the two literals is off", async () => {
     for (const env of [
@@ -354,7 +378,7 @@ describe("CRUX_TRANSPORT is off unless set, the fake never in a deployment, the 
 
 describe("FORTNOX_TRANSPORT is off unless set, the fake never in a deployment", () => {
   // A production build needs its auth secret to load at all (the tests above).
-  const unset = { FORTNOX_TRANSPORT: "", FORTNOX_CLIENT_ID: "", FORTNOX_CLIENT_SECRET: "", BETTER_AUTH_SECRET: "s" };
+  const unset = { FORTNOX_TRANSPORT: "", FORTNOX_CLIENT_ID: "", FORTNOX_CLIENT_SECRET: "", BETTER_AUTH_SECRET: A_SECRET };
 
   it("is off by default — in production and on a developer's machine", async () => {
     for (const env of [

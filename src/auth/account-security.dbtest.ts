@@ -80,7 +80,8 @@ async function plantSignIn(userId: string, sessions = 2) {
       { identifier: `2fa-${tag}`, value: userId, expiresAt: FUTURE() },
       // An attempt counter carries a count, not the user: never matched.
       { identifier: `2fa-attempts-2fa-${tag}`, value: "0", expiresAt: FUTURE() },
-      // A reset link is not a sign-in: no reset or sign-out touches it.
+      // A link to a new password is no sign-in, so signing out leaves it. A
+      // two-factor reset does not: it would be the whole account by then.
       { identifier: `pwreset#${tag}`, value: userId, expiresAt: FUTURE() },
     ],
   });
@@ -601,8 +602,9 @@ describe("an owner's two verbs on a teammate's sign-in (C50)", () => {
       enrolled: false,
       factor: false,
       sessions: 0,
-      // A reset link and an attempt counter are not sign-ins.
-      marks: ["2fa-attempts-2fa-<tag>", "pwreset#<tag>"],
+      // The attempt counter alone, which is a count and nobody's. The link to a
+      // new password went too: with no second factor it would open the account.
+      marks: ["2fa-attempts-2fa-<tag>"],
     });
     const rows = await audit("member.two_factor_reset");
     expect(rows).toHaveLength(1);

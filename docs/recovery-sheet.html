@@ -1,0 +1,275 @@
+<!doctype html>
+<!--
+  THE RECOVERY SHEET (C118; RUNBOOK §5 and §11). One sheet of paper, two sides:
+  what to do when something is lost, and where everything lies, filled in by
+  hand. NOBODY FILLS IT IN HERE: this repository is public. When a script's
+  options, a button of the app or a service changes, it changes here too
+  (`src/jobs/operator-scripts.test.ts` holds the commands and the buttons to it).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fortleva: the way back in</title>
+    <style>
+      @page { size: A4; margin: 0; }
+      * { box-sizing: border-box; }
+      html { background: #e9e9ec; }
+      body {
+        margin: 0;
+        color: #18181b;
+        font: 9.1pt/1.36 system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .side {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 8mm auto;
+        padding: 10mm 12mm 8mm;
+        background: #fff;
+      }
+      h1 { margin: 0; font-size: 18pt; line-height: 1.15; letter-spacing: -0.01em; }
+      h2 { margin: 4mm 0 1.4mm; font-size: 11pt; line-height: 1.25; }
+      h3 { margin: 0; font-size: 9.4pt; line-height: 1.32; }
+      p { margin: 0 0 1mm; }
+      .lead { margin: 1.6mm 0 0; color: #3f3f46; }
+      .case {
+        display: grid;
+        grid-template-columns: 32mm 1fr;
+        gap: 4mm;
+        padding: 1.6mm 0;
+        border-top: 0.25mm solid #c9c9d0;
+        break-inside: avoid;
+      }
+      .case:last-of-type { border-bottom: 0.25mm solid #c9c9d0; }
+      .case p:last-child { margin-bottom: 0; }
+      code, pre { font-family: Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace; font-size: 8.2pt; }
+      code { overflow-wrap: anywhere; }
+      code.whole { white-space: nowrap; }
+      pre {
+        margin: 0.6mm 0 1.2mm;
+        padding: 1.1mm 2.2mm;
+        border-left: 0.7mm solid #18181b;
+        background: #f3f3f5;
+        line-height: 1.42;
+        white-space: pre-wrap;
+      }
+      pre:last-child { margin-bottom: 0; }
+      /* One command, typed off the paper as one line: it breaks between its options, never inside one. */
+      pre.one { padding-left: 8.2mm; text-indent: -6mm; }
+      pre.one span { white-space: nowrap; }
+      ol { margin: 0; padding-left: 4.6mm; }
+      li { margin-bottom: 0.9mm; }
+      li:last-child { margin-bottom: 0; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 1mm 2.5mm 1mm 0; text-align: left; vertical-align: bottom; }
+      th { color: #3f3f46; font-size: 8.2pt; font-weight: 600; }
+      td { height: 8.2mm; border-bottom: 0.25mm solid #8b8b95; }
+      td:first-child { padding-right: 4mm; white-space: nowrap; }
+      td small { color: #3f3f46; font-size: 8pt; }
+      .fill { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
+      .blank { display: flex; align-items: flex-end; gap: 2mm; height: 8.2mm; }
+      .blank::after { content: ""; flex: 1; border-bottom: 0.25mm solid #8b8b95; }
+      .wide { grid-column: 1 / -1; }
+      .screen-only { max-width: 210mm; margin: 6mm auto 0; padding: 0 14mm; }
+      @media print {
+        html { background: none; }
+        .screen-only { display: none; }
+        .side { margin: 0; min-height: 0; height: 296mm; break-after: page; }
+        .side:last-of-type { break-after: auto; }
+      }
+      @media screen and (max-width: 210mm) {
+        .side { width: auto; margin: 0 0 4mm; padding: 6mm 5mm; }
+        .case, .fill { grid-template-columns: 1fr; gap: 1mm; }
+      }
+    </style>
+  </head>
+  <body>
+    <p class="screen-only">Print this on both sides of one sheet (Ctrl+P), then fill in the back by hand. Do not type anything in here.</p>
+
+    <section class="side">
+      <h1>Fortleva: the way back in</h1>
+      <p class="lead">
+        Keep this with your passport, apart from the backup codes and the paper copy of the two keys. No password, code or
+        key belongs on it: the back says where they lie. Helping somebody else? Begin there, with the password manager.
+      </p>
+      <p class="lead">
+        You have two accounts: the daily one, for <code>app.fortleva.se</code>, and the console's, for
+        <code>ops.fortleva.se</code>. One phone has the codes of both: do for one what you do for the other. Phone and
+        computer both gone? First the password manager: the back.
+      </p>
+
+      <h2>What has happened?</h2>
+
+      <div class="case">
+        <h3>Phone or computer stolen: this first</h3>
+        <div>
+          <p>
+            A phone: first have its number blocked. Then, from any other device, in this order. The password manager: a new
+            password, and sign out everywhere; for an hour write what is new on paper only, since it may still stand open on
+            the stolen one. Your mailbox: the same, and away with any forwarding you did not set up. Each of the two accounts at
+            <code>app.fortleva.se</code> (without the phone, sign in as the next box says), <b>Account</b>:
+            <b>Change password</b>, which signs every other device out; then <b>Reissue backup codes</b> or, once you have a new phone,
+            <b>Replace authenticator</b>. GitHub, Vercel, Neon: a new password where there is one, and end every session, key
+            and passkey you find there. Then the runbook, part 8, at <code>github.com/azcheema/fortleva</code>, docs,
+            RUNBOOK.md: a computer holds keys that no new password ends, and if it stood open, more has been read.
+          </p>
+        </div>
+      </div>
+
+      <div class="case">
+        <h3>The phone is gone, the backup codes are not</h3>
+        <div>
+          <p>
+            In a private window, at <code>app.fortleva.se</code>, with each of the two accounts: the password,
+            <b>Use a backup code instead</b> (in Swedish: Använd en reservkod i stället), one code. Then <b>Account</b>,
+            <b>Replace authenticator</b>: the password and one more code. Save the new codes; the old ones are dead. Only one
+            code left? Then the next box.
+          </p>
+        </div>
+      </div>
+
+      <div class="case">
+        <h3>The phone and the backup codes are gone</h3>
+        <div>
+          <p>
+            If the password is forgotten, refused, or known to somebody else, that comes first: the next box. With a new
+            phone or another authenticator app at hand, give this command, as the foot of this page says:
+          </p>
+          <pre class="one"><span>pnpm exec tsx scripts/reset-two-factor.ts</span> <span>--email ADDRESS</span> <span>--reason "codes lost"</span></pre>
+          <p>
+            Then sign in at once and set up two-factor again: until you have, the password alone opens the account.
+            Where the app says to ask Fortleva support, that is you, with this command.
+          </p>
+        </div>
+      </div>
+
+      <div class="case">
+        <h3>The password is forgotten</h3>
+        <div>
+          <p>
+            The daily account: <b>Forgot your password?</b> (Glömt lösenordet?) on the sign-in page. If no mail comes, this
+            shows the link instead:
+          </p>
+          <pre class="one"><span>pnpm exec tsx scripts/new-password-link.ts</span> <span>--email ADDRESS</span> <span>--app https://app.fortleva.se</span> <span>--reason "forgotten"</span></pre>
+          <p>The console's account, which no mail can open:</p>
+          <pre class="one"><span>pnpm exec tsx scripts/reset-ops-password.ts</span> <span>--email ADDRESS</span> <span>--reason "forgotten"</span></pre>
+        </div>
+      </div>
+
+      <div class="case">
+        <h3>The computer is gone</h3>
+        <div>
+          <p>
+            Fortleva itself runs on. For the commands, on another computer of your own: install Node.js 22 or later
+            (nodejs.org) and Git (git-scm.com), open a new Windows PowerShell, and type:
+          </p>
+          <pre>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force; npm install --global pnpm
+git clone https://github.com/azcheema/fortleva
+cd fortleva; pnpm install; pnpm exec prisma generate</pre>
+        </div>
+      </div>
+
+      <div class="case">
+        <h3>Fortleva does not answer</h3>
+        <div>
+          <p>
+            Open <code>app.fortleva.se/api/health</code>. If it says <code>database</code>, look at Neon; <code>jobs</code>,
+            at Vercel, Cron Jobs; <code>mail</code>, at Amazon. If nothing works since a new version: Vercel, Deployments,
+            the version before it, <b>Promote</b>. The rest is in the runbook, part 8.
+          </p>
+        </div>
+      </div>
+
+      <h2>How to give one of these commands</h2>
+      <ol>
+        <li>
+          Open Windows PowerShell from the Start menu, never the terminal inside VS Code: Claude can read that one. Then type
+          this, on a new computer beginning with <code>cd fortleva</code>. It keeps what you paste out of a file:
+          <pre>cd D:\fortleva; Set-PSReadLineOption -HistorySaveStyle SaveNothing</pre>
+        </li>
+        <li>
+          Give it the database's two addresses, from the password manager's entries marked PRODUCTION, between single quotes:
+          <pre>$env:DATABASE_URL = '…'
+$env:PLATFORM_DATABASE_URL = '…'</pre>
+        </li>
+        <li>
+          Type the command, with ADDRESS as it stands on the back and <code class="whole">--dry-run</code> at the end. That
+          changes nothing. It prints <code>database:</code> and a name, which must begin as production's does on the back. If
+          it does not, stop. Then the same without <code class="whole">--dry-run</code>: read whose account it is, and type
+          <code>yes</code>.
+        </li>
+        <li>Close the window. Never put an address, a key, a password or a link in a chat, Claude's included.</li>
+      </ol>
+    </section>
+
+    <section class="side">
+      <h1>Where everything is</h1>
+      <p class="lead">Say where a thing lies, never what it is. When something moves, fill in a new sheet.</p>
+
+      <h2>The password manager: everything else hangs on it</h2>
+      <div class="fill">
+        <div class="blank">Which one</div>
+        <div class="blank">Signs in as</div>
+        <div class="blank wide">Its recovery code lies</div>
+        <div class="blank">Emergency access: who</div>
+        <div class="blank">After how many days</div>
+      </div>
+
+      <h2>Your two accounts in Fortleva</h2>
+      <table>
+        <thead>
+          <tr><th style="width: 45mm">Account</th><th>ADDRESS</th><th style="width: 36mm">Phone with the codes</th><th style="width: 48mm">Backup codes lie</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Daily <small>(app.fortleva.se)</small></td><td></td><td></td><td></td></tr>
+          <tr><td>Console <small>(ops.fortleva.se)</small></td><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <div class="blank">Production's database is called (the word after the @ in its address)&nbsp; ep-</div>
+
+      <h2>Two keys that can never be made again</h2>
+      <p>
+        The encryption key (<code>FIELD_ENCRYPTION_KEY</code>) with its name (<code>FIELD_ENCRYPTION_KEY_ID</code>), and the
+        sign-in secret (<code>BETTER_AUTH_SECRET</code>). Without the first, every login in the vault is lost for good. Without
+        the second, everybody's two-factor has to be set up again. They are in the password manager, and once more on paper.
+        Try each copy with <code>pnpm exec tsx scripts/check-keys.ts</code>, given as the front says, and write down when:
+      </p>
+      <div class="fill">
+        <div class="blank">The paper copy lies</div>
+        <div class="blank">My computer's disk is encrypted (yes or no)</div>
+        <div class="blank wide">The password manager's copy was right on</div>
+        <div class="blank wide">The paper copy was right on</div>
+      </div>
+
+      <h2>The services behind it</h2>
+      <table>
+        <thead>
+          <tr><th style="width: 62mm">Service</th><th>Signs in as</th><th style="width: 62mm">Its recovery code lies</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Vercel <small>(where it runs)</small></td><td></td><td></td></tr>
+          <tr><td>Neon <small>(the database)</small></td><td></td><td></td></tr>
+          <tr><td>Cloudflare <small>(the files)</small></td><td></td><td></td></tr>
+          <tr><td>Upstash <small>(limits on sign-in)</small></td><td></td><td></td></tr>
+          <tr><td>Amazon <small>(the mail it sends)</small></td><td></td><td></td></tr>
+          <tr><td>GitHub <small>(the program)</small></td><td></td><td></td></tr>
+          <tr><td>Domain name <small>(who sold it)</small></td><td></td><td></td></tr>
+          <tr><td>Uptime checks <small>(which service)</small></td><td></td><td></td></tr>
+          <tr><td>Your own mailbox</td><td></td><td></td></tr>
+        </tbody>
+      </table>
+
+      <h2>Who can help</h2>
+      <div class="fill">
+        <div class="blank">Name</div>
+        <div class="blank">Phone</div>
+        <div class="blank">Name</div>
+        <div class="blank">Phone</div>
+        <div class="blank">Filled in on</div>
+        <div class="blank">By</div>
+      </div>
+    </section>
+  </body>
+</html>

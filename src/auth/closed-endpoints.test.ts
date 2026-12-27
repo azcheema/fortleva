@@ -7,9 +7,9 @@ import {
   CLOSED_ENDPOINTS,
   isClosedEndpoint,
   isSignUpLink,
-  PORTAL_SERVER_ONLY_ENDPOINTS,
   refuseClosedEndpoint,
-  refusePortalServerOnlyOverHttp,
+  refuseServerOnlyOverHttp,
+  SERVER_ONLY_ENDPOINTS,
 } from "./closed-endpoints";
 
 /**
@@ -51,33 +51,29 @@ describe("what the member plane does not serve", () => {
   });
 });
 
-describe("the portal's password checks answer the server only (slice 91)", () => {
-  const request = new Request("https://app.example.test/api/portal-auth/verify-password", { method: "POST" });
+describe("what answers our own server and no request", () => {
+  const request = new Request("https://app.example.test/api/auth/anything", { method: "POST" });
 
-  it("pins exactly the two checks", () => {
-    expect([...PORTAL_SERVER_ONLY_ENDPOINTS].sort()).toEqual(["/change-password", "/verify-password"]);
+  it("is the portal's two password checks (slice 91) and a member's own name and language (slice 147)", () => {
+    expect([...SERVER_ONLY_ENDPOINTS.portal].sort()).toEqual(["/change-password", "/verify-password"]);
+    expect([...SERVER_ONLY_ENDPOINTS.member]).toEqual(["/update-user"]);
   });
 
-  it.each(["/verify-password", "/change-password"])("refuses %s over HTTP", (path) => {
-    expect(() => refusePortalServerOnlyOverHttp({ path, request })).toThrow();
-  });
-
-  it.each(["/verify-password", "/change-password"])("serves %s to a server-side call", (path) => {
-    expect(() => refusePortalServerOnlyOverHttp({ path })).not.toThrow();
+  it.each([
+    ["portal", "/verify-password"],
+    ["portal", "/change-password"],
+    ["member", "/update-user"],
+  ] as const)("%s: %s is refused over HTTP and served to a server-side call", (plane, path) => {
+    expect(() => refuseServerOnlyOverHttp({ path, request }, plane)).toThrow(expect.objectContaining({ statusCode: 404 }));
+    expect(() => refuseServerOnlyOverHttp({ path }, plane)).not.toThrow();
   });
 
   it.each(["/sign-in/email", "/sign-out", "/get-session", "/reset-password"])("leaves %s alone", (path) => {
-    expect(() => refusePortalServerOnlyOverHttp({ path, request })).not.toThrow();
+    for (const plane of ["member", "portal"] as const) expect(() => refuseServerOnlyOverHttp({ path, request }, plane)).not.toThrow();
   });
 
-  it("is wired first into the portal instance's hook", () => {
-    const source = readFileSync(join(__dirname, "portal.ts"), "utf8");
-    const hook = source.indexOf("before: createAuthMiddleware(");
-    expect(hook).toBeGreaterThan(-1);
-    const refuse = source.indexOf("refusePortalServerOnlyOverHttp(ctx)", hook);
-    const limit = source.indexOf("enforceAuthRateLimit(ctx", hook);
-    expect(refuse).toBeGreaterThan(hook);
-    expect(refuse).toBeLessThan(limit);
+  it("the member plane's /change-password is the form on /account, and stays open", () => {
+    expect(() => refuseServerOnlyOverHttp({ path: "/change-password", request }, "member")).not.toThrow();
   });
 });
 
@@ -88,6 +84,7 @@ describe("what the platform plane does not serve", () => {
     "/reset-password/:token",
     "/send-verification-email",
     "/verify-email",
+    "/update-user",
   ])("%s", (path) => {
     expect(isClosedEndpoint("platform", path)).toBe(true);
   });
@@ -107,6 +104,10 @@ describe("what the platform plane does not serve", () => {
 describe("what the portal does not serve", () => {
   it("/verify-email: accepting an invitation is what confirms a contact's address", () => {
     expect(isClosedEndpoint("portal", "/verify-email")).toBe(true);
+  });
+
+  it("/update-user: a contact's name is the agency's own note of who they are", () => {
+    expect(isClosedEndpoint("portal", "/update-user")).toBe(true);
   });
 
   it.each(["/sign-in/email", "/request-password-reset", "/reset-password", "/sign-out", "/get-session"])(
@@ -193,24 +194,27 @@ describe("every instance consults it, first", () => {
    * is migrated, if an instance stops calling the refusal or calls it
    * after work that a closed endpoint should never cost.
    */
+  const hookOf = (file: string): string => {
+    const source = readFileSync(join(process.cwd(), "src", "auth", file), "utf8");
+    // The first of its statements, without the comments between them.
+    const at = source.indexOf("before: createAuthMiddleware(async (ctx) => {");
+    expect(at, file).toBeGreaterThan(-1);
+    return source.slice(at, at + 900).replace(/^\s*\/\/.*$/gm, "").replace(/\s+/g, " ");
+  };
+
   it.each([
     ["member", "index.ts"],
-    ["platform", "platform.ts"],
-  ])("the %s instance refuses before its limiter", (plane, file) => {
-    const source = readFileSync(join(process.cwd(), "src", "auth", file), "utf8");
-    const hook =
-      /before:\s*createAuthMiddleware\(async \(ctx\) => \{\s*refuseClosedEndpoint\(ctx, "(\w+)"\);\s*await enforceAuthRateLimit\(ctx, "(\w+)"\);/.exec(
-        source,
-      );
-    expect(hook?.[1]).toBe(plane);
-    expect(hook?.[2]).toBe(plane);
+    ["portal", "portal.ts"],
+  ])("the %s instance refuses before its limiter, what is closed first and then what is the server's alone", (plane, file) => {
+    expect(hookOf(file)).toMatch(
+      new RegExp(
+        String.raw`\(ctx\) => \{ refuseClosedEndpoint\(ctx, "${plane}"\); refuseServerOnlyOverHttp\(ctx, "${plane}"\); await enforceAuthRateLimit\(ctx, "${plane}"\);`,
+      ),
+    );
   });
 
-  it("the portal instance refuses before its limiter, and before its server-only checks", () => {
-    const source = readFileSync(join(process.cwd(), "src", "auth", "portal.ts"), "utf8");
-    expect(source).toMatch(
-      /refuseClosedEndpoint\(ctx, "portal"\);\s*refusePortalServerOnlyOverHttp\(ctx\);\s*await enforceAuthRateLimit\(ctx, "portal"\);/,
-    );
+  it("the platform instance refuses before its limiter", () => {
+    expect(hookOf("platform.ts")).toMatch(/\(ctx\) => \{ refuseClosedEndpoint\(ctx, "platform"\); await enforceAuthRateLimit\(ctx, "platform"\);/);
   });
 
   it("the member instance checks sign-up input before the library branches, refuses a console principal's reset, and answers every sign-up alike", () => {

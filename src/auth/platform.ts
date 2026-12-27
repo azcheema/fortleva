@@ -126,8 +126,8 @@ export const platformAuth = betterAuth({
     // instance too, on the OPS host, where an account created by a
     // stranger would at least be a distinguishable
     // "email already registered" oracle against an invite-only product.
-    // Platform principals are made by the seed (scripts/seed-naxdor.ts),
-    // never by a request.
+    // Platform principals are made by the operator (scripts/first-accounts.ts;
+    // the development database's by scripts/seed-naxdor.ts), never by a request.
     disableSignUp: true,
     requireEmailVerification: true,
     // THE SAME FLOOR AS THE MEMBER PLANE (C30, `./recovery-policy`), because

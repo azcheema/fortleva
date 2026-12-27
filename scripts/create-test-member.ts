@@ -13,10 +13,10 @@
 // is refused (scripts/reset-ops-password.ts is the only path for those).
 import { randomInt } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { config as loadEnv } from "dotenv";
 
-loadEnv({ path: ".env.local" });
-loadEnv({ path: ".env" });
+import { loadDevelopmentEnv } from "./operator-terminal";
+
+loadDevelopmentEnv("create-test-member");
 
 const HELP = `create-test-member — dev-only member seeder
 

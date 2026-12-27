@@ -53,6 +53,21 @@ async function enterPassword(page: Page): Promise<void> {
   await page.locator('form button[type="submit"]').click();
 }
 
+/**
+ * The password, until the page goes on. Better Auth's own limiter refuses the
+ * fourth in a row, as in `devices.spec.ts`, and the harness's own sign-ins
+ * count: run by itself on a fast machine, this file met it in its second test.
+ */
+async function passwordUntil(page: Page, goneOn: () => Promise<void>): Promise<void> {
+  await expect(async () => {
+    await enterPassword(page);
+    await goneOn();
+  }).toPass({ timeout: 90_000 * SLOW, intervals: [4_000, 6_000, 8_000] });
+}
+
+const askedForCode = (page: Page): Promise<void> =>
+  passwordUntil(page, () => expect(page.locator("#totp")).toBeFocused({ timeout: 5_000 * SLOW }));
+
 /** The address an authenticator app is set up from, as the page writes it out for typing in. */
 async function appSecret(page: Page): Promise<string> {
   await page.getByText("Can't scan? Show the URI").click();
@@ -60,8 +75,8 @@ async function appSecret(page: Page): Promise<string> {
 }
 
 test("the backup codes are still there once the page has caught up", async ({ page }) => {
-  await enterPassword(page);
-  await page.waitForURL("**/home", { timeout: 30_000 * SLOW });
+  test.setTimeout(120_000 * SLOW);
+  await passwordUntil(page, () => page.waitForURL("**/home", { timeout: 15_000 * SLOW }));
 
   await page.goto("/account?notice=mfa_required&next=%2Fvault");
   await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Two-factor authentication");
@@ -88,11 +103,11 @@ test("the backup codes are still there once the page has caught up", async ({ pa
 });
 
 test("without the phone: one backup code signs in, another sets up the new phone", async ({ page, context }) => {
+  test.setTimeout(180_000 * SLOW);
   const field = page.getByLabel("Backup code");
   const verify = page.getByRole("button", { name: "Verify" });
 
-  await enterPassword(page);
-  await expect(page.locator("#totp")).toBeFocused({ timeout: 20_000 * SLOW });
+  await askedForCode(page);
   await page.getByRole("button", { name: "Use a backup code instead" }).click();
   await expect(field).toBeFocused();
   // As somebody copies it from paper: the hyphen left out.
@@ -122,8 +137,8 @@ test("without the phone: one backup code signs in, another sets up the new phone
 
   // From here on: the old codes open nothing, and the new phone's does.
   await context.clearCookies();
-  await enterPassword(page);
-  await page.getByRole("button", { name: "Use a backup code instead" }).click({ timeout: 20_000 * SLOW });
+  await askedForCode(page);
+  await page.getByRole("button", { name: "Use a backup code instead" }).click();
   await field.fill(backupCodes[2]!);
   await verify.click();
   await expect(page.getByText("That backup code didn't work.", { exact: false })).toBeVisible({ timeout: 20_000 * SLOW });
@@ -135,12 +150,6 @@ test("without the phone: one backup code signs in, another sets up the new phone
 
 test("asked for the code in two tabs: finished in one, the other goes on as well", async ({ page, context }) => {
   test.setTimeout(120_000 * SLOW);
-  /** Better Auth's own limiter refuses the fourth password in a row, as in `devices.spec.ts`. */
-  const askedForCode = (at: Page) =>
-    expect(async () => {
-      await enterPassword(at);
-      await expect(at.locator("#totp")).toBeFocused({ timeout: 5_000 * SLOW });
-    }).toPass({ timeout: 90_000 * SLOW, intervals: [4_000, 6_000, 8_000] });
   const verify = (at: Page) => at.getByRole("button", { name: "Verify" }).click();
 
   await askedForCode(page);

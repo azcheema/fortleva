@@ -320,6 +320,8 @@ describe("the reset itself", () => {
       const cookie = await signedIn(instance, user.email);
       const challenge = `2fa-${run}${plane}challenge0000`;
       const device = `trust-device-${run}${plane}device0000000000000`;
+      const link = `pwreset#${run}${plane}link`;
+      await db.verification.create({ data: { identifier: link, value: user.id, expiresAt: hour() } });
       await db.verification.create({ data: { identifier: challenge, value: user.id, expiresAt: hour() } });
       await db.verification.create({ data: { identifier: device, value: user.id, expiresAt: hour() } });
       // Between the library's two steps: the sessions have ended, and the old
@@ -340,7 +342,8 @@ describe("the reset itself", () => {
         expect(opened).toHaveBeenCalledTimes(1);
         const left = await db.session.findMany({ where: { userId: user.id }, select: { token: true } });
         expect(left).toEqual([{ token: changed.token }]);
-        // The sign-in that waited for its code went; the trusted device did not.
+        // The sign-in that waited for its code went, and the unused link to another
+        // password; the trusted device did not.
         const marks = await db.verification.findMany({ where: { value: user.id }, select: { identifier: true } });
         expect(marks.map((r) => r.identifier)).toEqual([device]);
       } finally {

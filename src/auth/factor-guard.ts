@@ -71,12 +71,11 @@ import { hasStepUpIntent } from "./step-up-intent";
  * REPLACED there, on the password plus proof of the current factor — a
  * live code, or an unused backup code when the phone is gone — through
  * the replacement marker (./replace-intent). A workspace owner can reset a
- * teammate's factor from Settings → Members (`./member-reset`), which is
- * the RUNBOOK reset below done by the app. Anything else — a sole owner,
- * a console principal, a member of more than one workspace — is the
- * operator's database reset, and it is
- * TWO statements at heart, which is worth stating exactly, because
- * getting it wrong bricks the account:
+ * teammate's factor from Settings → Members (`./member-reset`). Anything
+ * else — a sole owner, a console principal, a member of more than one
+ * workspace — is the operator's script (RUNBOOK §8;
+ * `src/jobs/account-recovery.ts`). Both are TWO statements at heart, which is
+ * worth stating exactly, because getting it wrong bricks the account:
  *
  *     DELETE FROM two_factor WHERE user_id = $1;
  *     UPDATE "user" SET two_factor_enabled = false WHERE id = $1;
@@ -90,9 +89,9 @@ import { hasStepUpIntent } from "./step-up-intent";
  * half-applied reset is refused `enable` too, because the flag still says
  * enrolled — slice 83; before that, it let whoever held the password
  * plant their own factor.) Clearing the flag returns the account to the
- * first-enrolment ramp. Neither statement writes an audit row: record the
- * reset by hand (RUNBOOK §8), since `/two-factor/disable`, the only path
- * that wrote `auth.mfa_disabled`, is refused to every request.
+ * first-enrolment ramp. Neither statement writes an audit row by itself: each
+ * of the two writes its own beside them, since `/two-factor/disable`, the only
+ * path that wrote `auth.mfa_disabled`, is refused to every request.
  */
 
 /**

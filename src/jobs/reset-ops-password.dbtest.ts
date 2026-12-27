@@ -12,7 +12,7 @@ import { RESET_OPS_PASSWORD_JOB, resetOpsPassword } from "./reset-ops-password";
 /**
  * THE OPERATOR'S CONSOLE-PASSWORD RESET (C30e) against the real schema: what
  * `resetOpsPassword` changes, what it must leave alone, and that a refusal or a
- * dry run changes nothing. The script around it is only plumbing; its shape is
+ * look changes nothing. The script around it is only plumbing; its shape is
  * pinned by `reset-ops-password.test.ts`.
  *
  * No tenant is created: every principal here is a bare `user`, like
@@ -200,20 +200,15 @@ describe("a refusal writes nothing", () => {
   });
 });
 
-describe("a dry run", () => {
+describe("a look, before there is a password", () => {
   it("reports what a reset would end, and changes nothing", async () => {
     const before = await stateOf(target.id);
 
-    const outcome = await resetOpsPassword({
-      email: target.email,
-      password: newPassword,
-      reason: reasonFor("dry-run"),
-      dryRun: true,
-    });
+    const outcome = await resetOpsPassword({ email: target.email, password: null, reason: reasonFor("look") });
 
     expect(outcome).toEqual({
       ok: true,
-      dryRun: true,
+      done: false,
       userId: target.id,
       email: target.email,
       credential: "replaced",
@@ -227,7 +222,7 @@ describe("a dry run", () => {
     expect(await passwordChangedOf(target.id)).toEqual([]);
     // Its only write is the seam's audit of the read — TENANCY.md §12's rule
     // that every `withPlatform` invocation is recorded, not this job's.
-    const seam = await seamRowsOf("dry-run");
+    const seam = await seamRowsOf("look");
     expect(seam).toHaveLength(1);
     expect(seam[0]).toMatchObject({
       tenantId: null,
@@ -240,9 +235,10 @@ describe("a dry run", () => {
 
   it("refuses what the real run would refuse", async () => {
     const before = await stateOf(member.id);
-    expect(
-      await resetOpsPassword({ email: member.email, password: newPassword, reason: reasonFor("dry-member"), dryRun: true }),
-    ).toEqual({ ok: false, refusal: "not_superadmin" });
+    expect(await resetOpsPassword({ email: member.email, password: null, reason: reasonFor("look-member") })).toEqual({
+      ok: false,
+      refusal: "not_superadmin",
+    });
     expect(await stateOf(member.id)).toEqual(before);
   });
 });
@@ -261,7 +257,7 @@ describe("the reset", () => {
 
     expect(outcome).toEqual({
       ok: true,
-      dryRun: false,
+      done: true,
       userId: target.id,
       email: target.email,
       credential: "replaced",

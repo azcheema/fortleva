@@ -6,6 +6,8 @@ import { createAuthMiddleware } from "better-auth/api";
 
 import { runtimeClient } from "@/db/client";
 
+import { resetLinksOf } from "./reset-identifier";
+
 const nameOf = (e: unknown): string => (e instanceof Error ? e.name : typeof e);
 
 /**
@@ -16,8 +18,10 @@ const nameOf = (e: unknown): string => (e instanceof Error ? e.name : typeof e);
  * (api/routes/update-user.mjs), so a sign-in with the old one that lands in
  * between keeps its session for a week. And one already past the old password
  * needs only its code: it never asks for the password again. So both end after
- * the change, all but the session it has just given this browser; a reset does
- * the same (`afterMemberPasswordReset`, `./member-recovery`).
+ * the change, all but the session it has just given this browser. SO DOES EVERY
+ * LINK TO A NEW PASSWORD that nobody has used: for the rest of its hour it would
+ * set yet another one. A reset does the same (`afterMemberPasswordReset`,
+ * `./member-recovery`).
  *
  * THE ANSWER SAYS WHETHER ANYTHING HAPPENED: it names that session only when
  * the password was changed and the other devices were to be signed out, which
@@ -43,9 +47,11 @@ export const passwordChangePlugin = (): BetterAuthPlugin => ({
           // and the second step ends it.
           try {
             // Never their attempt counters, whose `value` is a count.
-            await runtimeClient.verification.deleteMany({ where: { value: userId, identifier: { startsWith: "2fa-" } } });
+            await runtimeClient.verification.deleteMany({
+              where: { value: userId, OR: [{ identifier: { startsWith: "2fa-" } }, ...resetLinksOf(userId).OR] },
+            });
           } catch (e) {
-            console.error("[auth] waiting sign-ins not ended after a password change", nameOf(e));
+            console.error("[auth] waiting sign-ins and reset links not ended after a password change", nameOf(e));
           }
           try {
             await runtimeClient.session.deleteMany({ where: { userId, id: { not: kept.session.id } } });

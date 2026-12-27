@@ -212,13 +212,16 @@ describe("portal sign-in", () => {
  * did and both reviews caught).
  */
 describe("the portal's password checks answer the server only (Phase 3V slice 91)", () => {
-  it("refuses /verify-password and /change-password over HTTP with a live session — and still answers the server's own check", async () => {
+  it("refuses /verify-password, /change-password and a new name over HTTP with a live session — and still answers the server's own check", async () => {
+    const nameNow = async () => (await getPlatformClient().contact.findUniqueOrThrow({ where: { id: contactId } })).name;
+    const nameBefore = await nameNow();
     const res = await portalAuth.api.signInEmail({ body: { email: contactEmail, password }, asResponse: true });
     const value = cookieValueOf(res, "__Host-flv.portal");
     expect(value).toBeTruthy();
     for (const [path, body] of [
       ["verify-password", { password }],
       ["change-password", { currentPassword: password, newPassword: `${password}-next` }],
+      ["update-user", { name: "Somebody else" }],
     ] as const) {
       const http = await portalAuth.handler(
         new Request(`http://localhost:3000/api/portal-auth/${path}`, {
@@ -233,6 +236,7 @@ describe("the portal's password checks answer the server only (Phase 3V slice 91
       );
       expect(http.status, path).toBe(404);
     }
+    expect(await nameNow()).toBe(nameBefore);
     // The client's door asks through the server-side API, which carries no
     // request: answered — the right password passes, a wrong one does not.
     const headers = headersWith("__Host-flv.portal", value as string);

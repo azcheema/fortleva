@@ -2,6 +2,10 @@ import { createECDH, createHash } from "node:crypto";
 
 import { z } from "zod";
 
+import { guessableKeysFault, rootKeySettingsFault } from "@/crypto/root-key-settings";
+
+import { isLoopback } from "./loopback";
+
 /**
  * INV-D2 (ARCHITECTURE.md ARC-11): this module is the single owner of the
  * app host, cookie attributes, and mail sender identity. No other file may
@@ -161,9 +165,8 @@ export const trustedProxyHops = env.TRUSTED_PROXY_HOPS;
  * (`E2E_BASE_URL=http://127.0.0.1:<port>`), which is precisely the case
  * this exists for.
  */
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 export const allowDevMailOutbox =
-  env.MAIL_DEV_OUTBOX === "1" && LOOPBACK_HOSTS.has(new URL(env.APP_URL).hostname);
+  env.MAIL_DEV_OUTBOX === "1" && isLoopback(new URL(env.APP_URL).hostname);
 
 export const appUrl = new URL(env.APP_URL);
 /**
@@ -173,13 +176,13 @@ export const appUrl = new URL(env.APP_URL);
  * (Vercel starts the production deployment's only), which this cannot tell
  * apart: a preview's `/api/health` says `jobs`, and nobody is to watch one.
  */
-export const runsOnTimers = isProduction && !LOOPBACK_HOSTS.has(appUrl.hostname);
+export const runsOnTimers = isProduction && !isLoopback(appUrl.hostname);
 export const opsUrl = new URL(env.OPS_URL ?? env.APP_URL);
 
 /**
- * TWO THINGS A PRODUCTION PROCESS WILL NOT RUN WITH — both found by slice
- * 81's fresh reviews, both cheaper to refuse here than to explain after a
- * deploy. A throw at module load fails CLOSED but is not a crash of
+ * THREE THINGS A PRODUCTION PROCESS WILL NOT RUN WITH — two found by slice
+ * 81's fresh reviews, one by the whole-project review; all cheaper to refuse
+ * here than to explain after a deploy. A throw at module load fails CLOSED but is not a crash of
  * `next start`, which swallows module-load errors from its start-up
  * preload: `next build` stops, and a started server answers 500 to every
  * request that loads this module — which is every page and the proxy — and
@@ -206,6 +209,12 @@ export const opsUrl = new URL(env.OPS_URL ?? env.APP_URL);
  *    whose rate limiter would silently be the no-op. An ABSENT value is
  *    still allowed, logged — the documented state of a deployment without
  *    Upstash (RUNBOOK).
+ * 3. **An encryption key that is missing, unreadable or without a name**
+ *    (`src/crypto/root-key-settings.ts`), off loopback. Nothing uses it until
+ *    somebody saves a login, so a deployment without it looked healthy and
+ *    then failed in the vault; and one without `FIELD_ENCRYPTION_KEY_ID` ran,
+ *    marking everything it locked with a name nobody had chosen or kept. Nor,
+ *    off loopback, one of the two keys that somebody else could have.
  */
 if (isProduction && !env.BETTER_AUTH_SECRET) {
   throw new Error(
@@ -213,10 +222,14 @@ if (isProduction && !env.BETTER_AUTH_SECRET) {
   );
 }
 const blankUpstash = ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"].filter((k) => process.env[k] === "");
-if (isProduction && blankUpstash.length > 0 && !LOOPBACK_HOSTS.has(appUrl.hostname)) {
+if (isProduction && blankUpstash.length > 0 && !isLoopback(appUrl.hostname)) {
   throw new Error(
     `${blankUpstash.join(" and ")} set but EMPTY in production (src/config): unset it to run without the rate limiter, or give it a value`,
   );
+}
+const keysFault = rootKeySettingsFault(process.env) ?? guessableKeysFault(process.env);
+if (isProduction && keysFault !== null && !isLoopback(appUrl.hostname)) {
+  throw new Error(`${keysFault} (src/config; RUNBOOK §5)`);
 }
 
 /** The three session planes are separate identities by decision 6. */
@@ -330,7 +343,7 @@ if (!(EU_SES_REGIONS as readonly string[]).includes(sesRegion)) {
   );
 }
 const sesKeys = [env.AMAZON_SES_ACCESS_KEY_ID, env.AMAZON_SES_SECRET_ACCESS_KEY].filter((k) => k !== undefined).length;
-if (isProduction && sesKeys === 1 && !LOOPBACK_HOSTS.has(appUrl.hostname)) {
+if (isProduction && sesKeys === 1 && !isLoopback(appUrl.hostname)) {
   throw new Error(
     "AMAZON_SES_ACCESS_KEY_ID and AMAZON_SES_SECRET_ACCESS_KEY must be set together (src/config): with one alone, no mail can be sent",
   );
@@ -378,7 +391,7 @@ const devRecipients = new Set(
  * The harnesses strip the flags and the credentials too (`vitest.db.config.ts`,
  * `playwright.config.ts`, `e2e/fixtures/seed-cli.ts`).
  */
-const realDeployment = isProduction && !LOOPBACK_HOSTS.has(appUrl.hostname) && env.MAIL_SEND_TO_ANYONE === "1";
+const realDeployment = isProduction && !isLoopback(appUrl.hostname) && env.MAIL_SEND_TO_ANYONE === "1";
 if (env.MAIL_TRANSPORT === "amazon-ses" && !realDeployment && devRecipients.size === 0) {
   throw new Error(
     "MAIL_TRANSPORT=amazon-ses needs MAIL_DEV_RECIPIENTS (src/config): the addresses this machine may really mail, comma-separated",
@@ -551,7 +564,7 @@ export const webPushConfig: WebPushConfig | null =
  * `PUSH_TRANSPORT=dev` (`vitest.db.config.ts`, `playwright.config.ts`); the
  * dbtests also inject their own transport.
  */
-if (env.PUSH_TRANSPORT === "dev" && isProduction && !LOOPBACK_HOSTS.has(appUrl.hostname)) {
+if (env.PUSH_TRANSPORT === "dev" && isProduction && !isLoopback(appUrl.hostname)) {
   throw new Error("PUSH_TRANSPORT=dev on a production build off loopback (src/config): pushes would be written to a file, never sent");
 }
 export const pushTransportKind: "none" | "dev" | "web-push" =
@@ -696,7 +709,7 @@ export function payLinkUrl(raw: string): URL | null {
  */
 export const ecbDailyRatesUrl = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 export const ecbHistoryRatesUrl = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml";
-if (env.FX_TRANSPORT === "fixed" && isProduction && !LOOPBACK_HOSTS.has(appUrl.hostname)) {
+if (env.FX_TRANSPORT === "fixed" && isProduction && !isLoopback(appUrl.hostname)) {
   throw new Error("FX_TRANSPORT=fixed on a production build off loopback (src/config): invoices would print a made-up exchange rate");
 }
 export const fxTransportKind: "ecb" | "fixed" = env.FX_TRANSPORT === "fixed" ? "fixed" : "ecb";
@@ -735,7 +748,7 @@ export const absoluteUrl = (path: string): string =>
  *   sender skips rows not its own.
  */
 export type FortnoxTransportKind = "off" | "fake" | "live";
-if (env.FORTNOX_TRANSPORT === "fake" && isProduction && !LOOPBACK_HOSTS.has(appUrl.hostname)) {
+if (env.FORTNOX_TRANSPORT === "fake" && isProduction && !isLoopback(appUrl.hostname)) {
   throw new Error("FORTNOX_TRANSPORT=fake on a production build off loopback (src/config): entries would be 'sent' to a fake Fortnox");
 }
 if (env.FORTNOX_TRANSPORT === "live" && (!env.FORTNOX_CLIENT_ID || !env.FORTNOX_CLIENT_SECRET)) {
@@ -785,7 +798,7 @@ export const FORTNOX_FAKE_CONSENT_PATH = "/settings/invoicing/fortnox/fake-conse
  *   error, never in a page.
  */
 export type CruxTransportKind = "off" | "fake" | "live";
-if (env.CRUX_TRANSPORT === "fake" && isProduction && !LOOPBACK_HOSTS.has(appUrl.hostname)) {
+if (env.CRUX_TRANSPORT === "fake" && isProduction && !isLoopback(appUrl.hostname)) {
   throw new Error("CRUX_TRANSPORT=fake on a production build off loopback (src/config): clients would be shown invented speed numbers");
 }
 if (env.CRUX_TRANSPORT === "live" && !env.CRUX_API_KEY) {

@@ -6,12 +6,8 @@ import { safeNext } from "@/lib/safe-next";
 import { send, type SendOutcome } from "@/mailer";
 
 import { releaseAuthMail, reserveAuthMail } from "./mail-budget";
-import {
-  EMAIL_CONFIRMATION_TTL_SECONDS,
-  MEMBER_RESET_STORED_PREFIX,
-  MEMBER_RESET_TTL_SECONDS,
-} from "./recovery-policy";
-import { RESET_IDENTIFIER_PREFIX, storedResetIdentifierOf } from "./reset-identifier";
+import { EMAIL_CONFIRMATION_TTL_SECONDS, MEMBER_RESET_TTL_SECONDS } from "./recovery-policy";
+import { RESET_IDENTIFIER_PREFIX, resetLinksOf, storedResetIdentifierOf } from "./reset-identifier";
 
 /**
  * **MEMBER ACCOUNT RECOVERY** (OPEN_QUESTIONS C30) — everything that decides
@@ -64,17 +60,6 @@ const RESET_TOKEN_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
  */
 export const isConsolePrincipal = (platformRole: unknown): boolean =>
   typeof platformRole === "string" && platformRole !== "";
-
-/** Every reset link of `userId`, in either stored form — and nothing else in the table. */
-const resetRowsOf = (userId: string) => ({
-  value: userId,
-  OR: [
-    { identifier: { startsWith: MEMBER_RESET_STORED_PREFIX } },
-    // The plain form the library would still redeem through its fallback,
-    // were one ever written (no member-plane code path writes it).
-    { identifier: { startsWith: RESET_IDENTIFIER_PREFIX } },
-  ],
-});
 
 /**
  * The link in the reset mail — the new-password SCREEN, never Better Auth's
@@ -348,7 +333,7 @@ export async function refuseResetOfConsolePrincipal(ctx: {
   for (const userId of new Set(rows.map((r) => r.value))) {
     const user = await runtimeClient.user.findUnique({ where: { id: userId }, select: { platformRole: true } });
     if (isConsolePrincipal(user?.platformRole)) {
-      await runtimeClient.verification.deleteMany({ where: resetRowsOf(userId) });
+      await runtimeClient.verification.deleteMany({ where: resetLinksOf(userId) });
     }
   }
 }
@@ -383,7 +368,7 @@ export async function afterMemberPasswordReset(userId: string): Promise<void> {
       where: {
         value: userId,
         OR: [
-          ...resetRowsOf(userId).OR,
+          ...resetLinksOf(userId).OR,
           // `2fa-attempts-…` rows carry a count in `value`, not the user id,
           // so this matches the challenges and never their attempt counters.
           { identifier: { startsWith: "2fa-" } },

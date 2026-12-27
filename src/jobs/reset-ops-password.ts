@@ -1,8 +1,7 @@
 import { hashPassword } from "better-auth/crypto";
 
 import { platformAuditRow } from "@/audit/platform-record";
-import { MEMBER_RESET_STORED_PREFIX } from "@/auth/recovery-policy";
-import { RESET_IDENTIFIER_PREFIX } from "@/auth/reset-identifier";
+import { resetLinksOf } from "@/auth/reset-identifier";
 import { lockTimeoutSetting, withPlatform } from "@/db";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -50,9 +49,9 @@ import {
  *
  *  - **the second factor** — the `two_factor` row and `user.two_factor_enabled`.
  *    A forgotten password is not a lost authenticator; the console will ask
- *    for the same code as before. A lost factor has its own documented
- *    two-statement recovery (SECURITY.md §3.5), and folding it in here would
- *    turn "I forgot my password" into "the password alone opens the console".
+ *    for the same code as before. A lost factor has a script of its own
+ *    (`./account-recovery`), and folding it in here would turn "I forgot my
+ *    password" into "the password alone opens the console".
  *  - **trusted devices** (`trust-device-…`). Neither they nor the factor open
  *    the account without the new password; RUNBOOK §8 ends them all when that
  *    is what is wanted.
@@ -74,19 +73,21 @@ import {
  * which a refusal rolls back — the seam's own audit row with it, since
  * `withPlatform` writes that row only after `fn` returns.
  *
- * A DRY RUN is a READ-ONLY `withPlatform`, so it changes nothing — but like
- * every read through that seam it is audited, after commit, as a
- * `platform.system_job` row with `readOnly: true`. That row is the seam's rule
- * (TENANCY.md §12: every invocation is audited), not this job's choice.
+ * WITHOUT A PASSWORD IT ONLY LOOKS, a READ-ONLY `withPlatform`: the script asks
+ * for one after it has shown whose account it is and been told yes. A look
+ * changes nothing, but like every read through that seam it is audited, after
+ * commit, as a `platform.system_job` row with `readOnly: true`. That row is the
+ * seam's rule (TENANCY.md §12: every invocation is audited), not this job's
+ * choice.
  */
 
 export const RESET_OPS_PASSWORD_JOB = "reset-ops-password";
 
 export type ResetOpsPasswordInput = {
   readonly email: string;
-  readonly password: string;
+  /** Null asks what a reset would end, and changes nothing. */
+  readonly password: string | null;
   readonly reason: string;
-  readonly dryRun?: boolean;
 };
 
 /** Thrown inside the transaction to roll it back; never escapes this module. */
@@ -102,15 +103,6 @@ const challengesOf = (userId: string): Prisma.VerificationWhereInput => ({
   identifier: { startsWith: "2fa-" },
 });
 
-/** Every reset link of `userId`, in either stored form (`src/auth/recovery-policy.ts` says why both). */
-const resetLinksOf = (userId: string): Prisma.VerificationWhereInput => ({
-  value: userId,
-  OR: [
-    { identifier: { startsWith: MEMBER_RESET_STORED_PREFIX } },
-    { identifier: { startsWith: RESET_IDENTIFIER_PREFIX } },
-  ],
-});
-
 /**
  * An interactive transaction of about nine sequential statements, run from an
  * operator's machine that may be a long way from the database — so a wider
@@ -124,10 +116,10 @@ export async function resetOpsPassword(input: ResetOpsPasswordInput): Promise<Op
   const early = refuseOpsResetInput({ email, password: input.password, reason });
   if (early) return { ok: false, refusal: early };
 
-  if (input.dryRun) {
+  if (input.password === null) {
     return withPlatform(
       { type: "system", job: RESET_OPS_PASSWORD_JOB },
-      `operator password reset (dry run): ${reason}`,
+      `operator password reset (only looked): ${reason}`,
       async (tx): Promise<OpsResetOutcome> => {
         // Sequential, never a Promise.all: legs of one interactive
         // transaction share its one connection (AGENTS.md, standing traps).
@@ -143,7 +135,7 @@ export async function resetOpsPassword(input: ResetOpsPasswordInput): Promise<Op
         const resetLinksRevoked = await tx.verification.count({ where: resetLinksOf(user.id) });
         return {
           ok: true,
-          dryRun: true,
+          done: false,
           userId: user.id,
           email: user.email,
           credential: credentials === 0 ? "created" : "replaced",
@@ -218,7 +210,7 @@ export async function resetOpsPassword(input: ResetOpsPasswordInput): Promise<Op
 
         return {
           ok: true,
-          dryRun: false,
+          done: true,
           userId: user.id,
           email: user.email,
           credential: replaced.count === 0 ? "created" : "replaced",

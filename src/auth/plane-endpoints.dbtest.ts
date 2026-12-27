@@ -363,6 +363,36 @@ describe("the platform plane accepts no email-verification link", () => {
   });
 });
 
+describe("an account's name goes through /account, which checks it and writes it down (slice 147)", () => {
+  const renamed = { name: "Anna\n  opens the console: yes", image: "https://test.invalid/x.png" };
+
+  it.each([
+    ["the app", member],
+    ["the console", platform],
+  ])("%s refuses /update-user before it asks who is calling", async (_plane, call) => {
+    // The 404 is the refusal's own; without it this is the library's 401 for a missing session.
+    expect((await call("/update-user", renamed)).status).toBe(404);
+  });
+
+  it("and from somebody signed in: the request changes nothing, the server's own call does", async () => {
+    const db = getPlatformClient();
+    const { id, email } = await makeUser("named", true);
+    const signedIn = await member("/sign-in/email", { email, password });
+    expect(signedIn.status).toBe(200);
+    const cookie = signedIn.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const nameNow = async () => (await db.user.findUniqueOrThrow({ where: { id } })).name;
+
+    const asked = request(`${appUrl.origin}/api/auth`, "/update-user", renamed);
+    asked.headers.set("cookie", cookie);
+    asked.headers.set("origin", appUrl.origin);
+    expect((await auth.handler(asked)).status).toBe(404);
+    expect(await nameNow()).toBe("Plane named");
+
+    await auth.api.updateUser({ headers: new Headers({ cookie }), body: { name: "Anna Ek" } });
+    expect(await nameNow()).toBe("Anna Ek");
+  });
+});
+
 describe("what stays open", () => {
   it("both planes still answer a sign-in — the closure is a list, not a wall", async () => {
     // A stranger's address, so neither plane's audit hook has anybody to

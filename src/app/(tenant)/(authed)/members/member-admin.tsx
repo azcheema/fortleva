@@ -162,8 +162,8 @@ export function MemberRolesForm({
  * sign-in is the operator's.
  *
  * THE RESET ASKS IN A DIALOG, not in the row: its question is the one
- * thing the owner must do BEFORE answering — check who is asking by phone
- * or in person — and that does not fit a row. The menu item itself is
+ * thing the owner must do BEFORE answering — see who is asking, in person or on
+ * a video call — and that does not fit a row. The menu item itself is
  * plain (a `confirm` on it would be dead string — AGENTS.md's trap); the
  * dialog's destructive button is the confirmation. It opens after the
  * menu has gone (`afterClosingLayers`), and returns focus through

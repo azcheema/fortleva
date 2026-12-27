@@ -55,7 +55,12 @@ export async function switchLocaleAction(locale: string): Promise<void> {
 }
 
 const nameSchema = z.object({
-  name: z.string().trim().min(1).max(80),
+  // A tab or a line break that came with a paste is a space: others read this
+  // name on one line, the operator's own terminal among them.
+  name: z
+    .string()
+    .transform((typed) => typed.replace(/[\p{Cc}\s]+/gu, " ").trim())
+    .pipe(z.string().min(1).max(80)),
 });
 
 /**

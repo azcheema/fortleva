@@ -1,3 +1,8 @@
+// THE DEVELOPMENT DATABASE'S START, AND ONLY THAT: it refuses a database the
+// window names. A real deployment starts with scripts/first-accounts.ts
+// (RUNBOOK §11): two accounts instead of one that is both the workspace's owner
+// and the console's operator, and no password on the screen.
+//
 // Seeds Naxdor as tenant zero (PLAN.md Phase 1): founder user with
 // SUPERADMIN platform flag + the Naxdor tenant with system roles and
 // the founder seated as owner. Idempotent: skips whatever exists.
@@ -5,10 +10,10 @@
 // (owner-equivalent roles are MFA-mandatory, AUTHZ.md §7.5).
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { config as loadEnv } from "dotenv";
 
-loadEnv({ path: ".env.local" });
-loadEnv({ path: ".env" });
+import { loadDevelopmentEnv } from "./operator-terminal";
+
+loadDevelopmentEnv("seed-naxdor");
 
 const FOUNDER_EMAIL = "azcheema@gmail.com";
 const FOUNDER_NAME = "Ansar Cheema";

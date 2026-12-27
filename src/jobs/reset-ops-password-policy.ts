@@ -1,5 +1,7 @@
 import { MEMBER_MIN_PASSWORD_LENGTH } from "@/auth/recovery-policy";
 
+import { parseOperatorArgs } from "./operator-cli";
+
 /**
  * THE OPERATOR'S CONSOLE-PASSWORD RESET, AS PURE POLICY (OPEN_QUESTIONS C30e).
  *
@@ -15,7 +17,8 @@ import { MEMBER_MIN_PASSWORD_LENGTH } from "@/auth/recovery-policy";
  * connection string, and CI's unit job runs before any database exists. What
  * is refused, how a password is read and what the operator is told are the
  * interesting parts, so they are the parts testable with nothing running.
- * Imports only `@/auth/recovery-policy`, which imports nothing.
+ * Imports only `@/auth/recovery-policy` and `./operator-cli`, which import
+ * nothing.
  */
 
 /**
@@ -43,13 +46,13 @@ export type OpsResetRefusal = (typeof OPS_RESET_REFUSALS)[number];
 /**
  * What the job reports. NEVER the password, its hash, or a token: the CLI
  * prints this, and the dbtest pins that its serialisation contains neither.
- * On a dry run the counts are what WOULD be ended.
+ * Where it was only asked (`done: false`) the counts are what WOULD be ended.
  */
 export type OpsResetOutcome =
   | { readonly ok: false; readonly refusal: OpsResetRefusal }
   | {
       readonly ok: true;
-      readonly dryRun: boolean;
+      readonly done: boolean;
       readonly userId: string;
       readonly email: string;
       /** `created` when the account had no credential row (Better Auth's `/reset-password` does the same). */
@@ -73,21 +76,29 @@ const isControl = (ch: string): boolean => {
   const code = ch.codePointAt(0) ?? 0;
   return code < 32 || code === 127;
 };
+/** What is put where a pipe brought bytes that are no letter. Set as a password it would match nothing its owner types. */
+const LOST = 0xfffd;
+
+/** A password an operator's script may set for `email`, or why not (`./first-accounts` asks this too). */
+export type OpsPasswordRefusal = Extract<OpsResetRefusal, `password_${string}`>;
+export function refuseOpsPassword(email: string, password: string): OpsPasswordRefusal | null {
+  // `.length` in UTF-16 code units, exactly as Better Auth counts, so the
+  // floor here is the floor `/account` will apply to the next change.
+  if (password.length < MEMBER_MIN_PASSWORD_LENGTH) return "password_too_short";
+  if (password.length > OPS_PASSWORD_MAX_LENGTH) return "password_too_long";
+  if (Array.from(password).some((ch) => isControl(ch) || ch.codePointAt(0) === LOST)) return "password_has_control_characters";
+  if (password.trim().toLowerCase() === normaliseOpsAddress(email)) return "password_is_address";
+  return null;
+}
 
 /** The refusals that need no database: checked before anything connects or hashes. */
 export function refuseOpsResetInput(input: {
   readonly email: string;
-  readonly password: string;
+  readonly password: string | null;
   readonly reason: string;
 }): OpsResetRefusal | null {
   if (input.reason.trim() === "") return "reason_missing";
-  // `.length` in UTF-16 code units, exactly as Better Auth counts, so the
-  // floor here is the floor `/account` will apply to the next change.
-  if (input.password.length < MEMBER_MIN_PASSWORD_LENGTH) return "password_too_short";
-  if (input.password.length > OPS_PASSWORD_MAX_LENGTH) return "password_too_long";
-  if (Array.from(input.password).some(isControl)) return "password_has_control_characters";
-  if (input.password.trim().toLowerCase() === normaliseOpsAddress(input.email)) return "password_is_address";
-  return null;
+  return input.password === null ? null : refuseOpsPassword(input.email, input.password);
 }
 
 /**
@@ -115,7 +126,7 @@ export function refuseOpsResetTarget(
 
 /** The whole matrix, input first — what the job applies, as one function the tests can drive. */
 export function refuseOpsReset(
-  input: { readonly email: string; readonly password: string; readonly reason: string },
+  input: { readonly email: string; readonly password: string | null; readonly reason: string },
   user: { readonly platformRole?: string | null; readonly emailVerified?: boolean | null } | null,
 ): OpsResetRefusal | null {
   return refuseOpsResetInput(input) ?? refuseOpsResetTarget(user);
@@ -128,7 +139,7 @@ export const OPS_RESET_REFUSAL_TEXT: Record<OpsResetRefusal, string> = {
   password_too_short: `the new password is shorter than ${MEMBER_MIN_PASSWORD_LENGTH} characters — the floor /account and the member reset apply.`,
   password_too_long: `the new password is longer than ${OPS_PASSWORD_MAX_LENGTH} characters, the most the product ever sets; /account could never change it later.`,
   password_has_control_characters:
-    "the new password contains a line break, tab or other control character, which no sign-in form can type. If you piped it in, check that exactly one line went in.",
+    "the new password contains a line break, a tab or another character that no sign-in form can type, or a letter that was lost on its way through a pipe (ö, é). Type it at the prompt, or check that exactly one line went in.",
   password_is_address: "the new password is the account's own address.",
   no_such_user: "no account has that address (the match is exact, on the lowercase address).",
   not_superadmin:
@@ -194,78 +205,23 @@ export function applyKeystrokes(value: string, chunk: string): KeystrokeState {
   return { value: chars.join(""), outcome: "typing" };
 }
 
-/**
- * THE REFUSAL OF A PASSWORD ON THE COMMAND LINE, which fails closed and says
- * why: argv lands in shell history (bash, PowerShell's PSReadLine file) and in
- * every process listing — `ps`, Task Manager's command-line column — for as
- * long as the script runs, readable by any account on the machine.
- */
-export const PASSWORD_ARGUMENT_REFUSED =
-  "a password on the command line is refused: it lands in your shell history and in every process listing while this runs. " +
-  "Let the script prompt for it, or pipe it on stdin. If you already typed a real one there, do not use it — choose another.";
-
-/**
- * Anything that looks like a password flag, with or without `=value`. Checked
- * against EVERY argument, before `--help` and before any value is consumed, so
- * `--reason --password` and `--password=x --help` are refused as well.
- */
-const PASSWORD_FLAG = /^-{1,2}(?:p|pw|pwd|pass|passwd|password|new-password|newpassword|secret)(?:=|$)/i;
-
 export type OpsResetArgs =
   | { readonly kind: "help" }
-  | { readonly kind: "run"; readonly email: string; readonly reason: string; readonly dryRun: boolean }
+  | { readonly kind: "run"; readonly email: string; readonly reason: string; readonly dryRun: boolean; readonly yes: boolean }
   | { readonly kind: "error"; readonly message: string };
 
-/**
- * The command line: `--email <addr> --reason "<why>" [--dry-run]`, `--help`.
- * Unknown arguments FAIL rather than being ignored, and are never echoed: the
- * one most likely to be unknown is a password somebody typed as a positional.
- */
+/** The command line: `--email <addr> --reason "<why>" [--dry-run] [--yes]`, `--help` (`./operator-cli` has the rules). */
 export function parseResetOpsArgs(argv: readonly string[]): OpsResetArgs {
-  if (argv.some((arg) => PASSWORD_FLAG.test(arg))) {
-    return { kind: "error", message: PASSWORD_ARGUMENT_REFUSED };
-  }
-  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) return { kind: "help" };
-
-  let email: string | undefined;
-  let reason: string | undefined;
-  let dryRun = false;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    const eq = arg.indexOf("=");
-    const name = eq === -1 ? arg : arg.slice(0, eq);
-    const inline = eq === -1 ? undefined : arg.slice(eq + 1);
-    if (name === "--email" || name === "--reason") {
-      const value = inline ?? argv[i + 1];
-      if (inline === undefined) i += 1;
-      if (value === undefined || (inline === undefined && value.startsWith("--"))) {
-        return { kind: "error", message: `${name} needs a value.` };
-      }
-      if ((name === "--email" ? email : reason) !== undefined) {
-        return { kind: "error", message: `${name} is given twice.` };
-      }
-      if (name === "--email") email = value;
-      else reason = value;
-      continue;
-    }
-    if (name === "--dry-run" && inline === undefined) {
-      dryRun = true;
-      continue;
-    }
-    return {
-      kind: "error",
-      message:
-        `argument ${i + 1} is not one this script takes (--email, --reason, --dry-run, --help). ` +
-        "If it was a password, it is now in your shell history — do not use it.",
-    };
-  }
+  const parsed = parseOperatorArgs(argv, { values: ["email", "reason"], switches: ["dry-run", "yes"] });
+  if (parsed.kind !== "run") return parsed;
+  const { email, reason } = parsed.values;
   if (email === undefined || !email.includes("@")) {
     return { kind: "error", message: "--email is required, and must be the console account's address." };
   }
   if (reason === undefined || reason.trim() === "") {
     return { kind: "error", message: "--reason is required: it is written to the audit trail." };
   }
-  return { kind: "run", email, reason, dryRun };
+  return { kind: "run", email, reason, dryRun: parsed.switches.has("dry-run"), yes: parsed.switches.has("yes") };
 }
 
 /**
@@ -277,9 +233,9 @@ export function parseResetOpsArgs(argv: readonly string[]): OpsResetArgs {
 export function formatOpsResetOutcome(outcome: OpsResetOutcome): string[] {
   if (!outcome.ok) return [`refused: ${OPS_RESET_REFUSAL_TEXT[outcome.refusal]}`];
   const created = outcome.credential === "created";
-  const lines = outcome.dryRun
+  const lines = !outcome.done
     ? [
-        `DRY RUN — nothing was changed. Resetting the console password of ${outcome.email} would:`,
+        `This sets a new password for the console account ${outcome.email}, and would:`,
         `  end sessions (console and app):   ${outcome.sessionsEnded}`,
         `  cancel sign-ins awaiting a code:  ${outcome.challengesCancelled}`,
         `  revoke reset links:               ${outcome.resetLinksRevoked}`,
@@ -297,9 +253,9 @@ export function formatOpsResetOutcome(outcome: OpsResetOutcome): string[] {
   } else {
     lines.push(
       "  second factor: NOT ENROLLED. Until one is, the password alone opens the console.",
-      outcome.dryRun
-        ? "  After the real reset, sign in at /ops/login at once and enrol an authenticator there."
-        : "  Sign in at /ops/login NOW and enrol an authenticator on the page it shows you.",
+      outcome.done
+        ? "  Sign in at /ops/login NOW and enrol an authenticator on the page it shows you."
+        : "  After the reset, sign in at /ops/login at once and enrol an authenticator there.",
     );
   }
   lines.push("This is also the password for /login on the app: one credential serves both planes.");

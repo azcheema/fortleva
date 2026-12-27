@@ -76,6 +76,10 @@ export const AUDIT_EVENTS = {
   // Metadata: the sessions ended.
   "member.two_factor_reset": TENANT,
   "member.signed_out_everywhere": TENANT,
+  // Slice 147 (C118): the operator made a link to a new password for a member,
+  // because no mail went out (`src/jobs/account-recovery.ts`). As SYSTEM, in each
+  // of their workspaces, beside `platform.password_link_made`.
+  "member.password_link_made": TENANT,
   "role.created": TENANT,
   "role.updated": TENANT,
   "role.deleted": TENANT,
@@ -817,6 +821,12 @@ export const AUDIT_EVENTS = {
   "platform.factor_replaced": PLATFORM,
   "platform.backup_codes_reissued": PLATFORM,
   "platform.sessions_revoked": PLATFORM,
+  // Slice 147 (C118): what the operator's scripts do to accounts, as SYSTEM with
+  // `via: "operator"` — whoever is at a shell signed in to nothing the product
+  // knows. `platform.password_changed` is the fourth of them.
+  "platform.first_accounts_made": PLATFORM,
+  "platform.two_factor_reset": PLATFORM,
+  "platform.password_link_made": PLATFORM,
   "platform.tenant_access": PLATFORM_MIRRORED,
   "platform.system_job": PLATFORM,
   // Slice 146: the end of one hourly run of the timers' jobs, as SYSTEM. Its

@@ -6,11 +6,11 @@ import { describe, expect, it } from "vitest";
 
 import { MEMBER_MIN_PASSWORD_LENGTH } from "@/auth/recovery-policy";
 
+import { PASSWORD_ARGUMENT_REFUSED } from "./operator-cli";
 import {
   OPS_PASSWORD_MAX_LENGTH,
   OPS_RESET_REFUSALS,
   OPS_RESET_REFUSAL_TEXT,
-  PASSWORD_ARGUMENT_REFUSED,
   applyKeystrokes,
   formatOpsResetOutcome,
   normaliseOpsAddress,
@@ -33,7 +33,7 @@ import {
  */
 
 const ok = "correct horse battery"; // 21 characters, no control characters
-const input = (over: Partial<{ email: string; password: string; reason: string }> = {}) => ({
+const input = (over: Partial<{ email: string; password: string | null; reason: string }> = {}) => ({
   email: "ops@example.test",
   password: ok,
   reason: "forgot it",
@@ -72,6 +72,10 @@ describe("the refusal matrix", () => {
     for (const password of [withBreak, withTab, withDel, withNul]) {
       expect(refuseOpsResetInput(input({ password }))).toBe("password_has_control_characters");
     }
+    // What a pipe leaves of a letter it could not carry: set as a password, it would match nothing its owner types.
+    const lost = `lost${String.fromCodePoint(0xfffd)}letters`;
+    expect(refuseOpsResetInput(input({ password: lost }))).toBe("password_has_control_characters");
+    expect(OPS_RESET_REFUSAL_TEXT.password_has_control_characters).toContain("a letter that was lost");
     // Spaces and non-ASCII are ordinary characters.
     expect(refuseOpsResetInput(input({ password: "  spaced out  " }))).toBeNull();
     expect(refuseOpsResetInput(input({ password: "räksmörgås åäö" }))).toBeNull();
@@ -105,6 +109,12 @@ describe("the refusal matrix", () => {
   it("decides the input before the account, so a bad password is refused whoever it was for", () => {
     expect(refuseOpsReset(input({ password: "short" }), null)).toBe("password_too_short");
     expect(refuseOpsReset(input(), null)).toBe("no_such_user");
+  });
+
+  it("asks nothing of a password that was not given yet: that is a look, which still wants a reason and an account", () => {
+    expect(refuseOpsReset(input({ password: null }), superadmin)).toBeNull();
+    expect(refuseOpsReset(input({ password: null, reason: " " }), superadmin)).toBe("reason_missing");
+    expect(refuseOpsReset(input({ password: null }), null)).toBe("no_such_user");
   });
 
   it("normalises the address as Better Auth stores it", () => {
@@ -216,19 +226,22 @@ describe("the command line", () => {
     expect(parseResetOpsArgs(["--email", "a@b.test", "--reason", "x", "--dry-run=yes"]).kind).toBe("error");
   });
 
-  it("parses both spellings of a value and the dry-run switch", () => {
+  it("parses both spellings of a value and the two switches", () => {
     expect(parseResetOpsArgs(["--email", "Ops@Example.test", "--reason", "forgot it"])).toEqual({
       kind: "run",
       email: "Ops@Example.test",
       reason: "forgot it",
       dryRun: false,
+      yes: false,
     });
     expect(parseResetOpsArgs(["--dry-run", "--email=ops@example.test", "--reason=a=b"])).toEqual({
       kind: "run",
       email: "ops@example.test",
       reason: "a=b",
       dryRun: true,
+      yes: false,
     });
+    expect(parseResetOpsArgs(["--yes", "--email", "a@b.test", "--reason", "x"])).toMatchObject({ dryRun: false, yes: true });
   });
 
   it("requires an address and a non-blank reason, once each", () => {
@@ -245,7 +258,7 @@ describe("the command line", () => {
 describe("the report", () => {
   const done: OpsResetOutcome = {
     ok: true,
-    dryRun: false,
+    done: true,
     userId: "u1",
     email: "ops@example.test",
     credential: "replaced",
@@ -271,10 +284,13 @@ describe("the report", () => {
     expect(text).toContain("/ops/login");
   });
 
-  it("marks a dry run as having changed nothing", () => {
-    const text = formatOpsResetOutcome({ ...done, dryRun: true, credential: "created" }).join("\n");
-    expect(text).toMatch(/DRY RUN — nothing was changed/);
+  it("says whose account it is and what WOULD end, where it has only looked", () => {
+    const text = formatOpsResetOutcome({ ...done, done: false, credential: "created", secondFactorEnrolled: false }).join("\n");
+    expect(text).toMatch(/^This sets a new password for the console account ops@example\.test, and would:/);
+    expect(text).toMatch(/end sessions \(console and app\):\s+2/);
     expect(text).toMatch(/create one/);
+    expect(text).toContain("After the reset, sign in at /ops/login at once");
+    expect(text).not.toMatch(/ended|revoked:|is reset/);
   });
 
   it("explains a refusal", () => {
@@ -337,7 +353,22 @@ describe("scripts/reset-ops-password.ts — the shape that keeps the password of
       .filter(ts.isImportDeclaration)
       .map((d) => (d.moduleSpecifier as ts.StringLiteral).text);
     expect(staticSpecifiers.filter((s) => /src\/db|reset-ops-password$/.test(s))).toEqual([]);
-    expect(calls.filter((c) => calleeName(c) === "resetOpsPassword")).toHaveLength(1);
+  });
+
+  it("looks, asks for a yes, asks for the password, and only then does it", () => {
+    const steps = calls
+      .filter((c) => ["resetOpsPassword", "goAhead", "readNewPassword"].includes(calleeName(c)))
+      .sort((a, b) => a.getStart() - b.getStart())
+      .map((c) => c.getText());
+    expect(steps).toEqual([
+      "resetOpsPassword({ email, reason, password: null })",
+      "goAhead(SCRIPT, parsed.yes)",
+      "readNewPassword()",
+      "resetOpsPassword({ email, reason, password: newPassword })",
+    ]);
+    const text = source.getFullText();
+    // A dry run ends before anybody is asked for anything.
+    expect(text.indexOf("if (parsed.dryRun) {")).toBeLessThan(text.indexOf("goAhead(SCRIPT, parsed.yes)"));
   });
 
   it("uses the password binding only to test it for null and to hand it to the job", () => {

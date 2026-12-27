@@ -10,6 +10,7 @@ import { listMembershipsForUser } from "@/members/service";
 import { mailSignedOutByOwner, mailTwoFactorResetByOwner } from "./account-security";
 import { endSessions } from "./end-sessions";
 import { isConsolePrincipal } from "./member-recovery";
+import { resetLinksOf } from "./reset-identifier";
 
 /**
  * AN OWNER'S TWO VERBS ON A TEAMMATE'S SIGN-IN (slice 84, founder decision
@@ -22,12 +23,15 @@ import { isConsolePrincipal } from "./member-recovery";
  * transaction with its audit row: the factor row, the user's
  * `two_factor_enabled` flag (without it the account is locked for good —
  * `./factor-guard` says why), every session, every trusted-device mark and
- * every sign-in waiting for a code (`./end-sessions`). The
+ * every sign-in waiting for a code (`./end-sessions`), and every link to a
+ * new password that nobody has used: until the teammate has set two-factor up
+ * again, such a link is the whole account to whoever holds it. The
  * teammate is mailed and re-enrols at their next sign-in, from the
  * first-enrolment ramp. It is the answer for a member who lost the phone
  * AND every backup code — and it is only as safe as the owner's check of
- * who is asking, which is why the screen tells them to confirm by phone or
- * in person, never by email or chat (the mailbox may be the attacker's).
+ * who is asking, which is why the screen tells them to confirm in person or on
+ * a video call, never by email or chat (the mailbox may be the attacker's) and
+ * never on the number of the phone that is lost.
  *
  * WHAT IT REFUSES, and why:
  *  - **oneself** — an owner who has lost their own factor asks another
@@ -134,6 +138,7 @@ export async function resetMemberTwoFactor(input: Input): Promise<{ sessionsEnde
     // row deleted under a set flag is a lockout no request can undo.
     await tx.user.update({ where: { id: target.userId }, data: { twoFactorEnabled: false }, select: { id: true } });
     const sessionsEnded = await endSessions(tx, target.userId, null);
+    await tx.verification.deleteMany({ where: resetLinksOf(target.userId) });
     await record(tx, {
       action: "member.two_factor_reset",
       targetType: "Member",

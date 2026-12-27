@@ -12,7 +12,7 @@ import { runtimeClient } from "@/db/client";
 
 import { afterResponse } from "./after-response";
 import { auditPlugin, memberAuditSink, memberDatabaseHooks, onPasswordResetHook } from "./audit-hooks";
-import { refuseClosedEndpoint } from "./closed-endpoints";
+import { refuseClosedEndpoint, refuseServerOnlyOverHttp } from "./closed-endpoints";
 import { factorEnrolledPlugin } from "./factor-enrolled";
 import { guardFactorEndpoints } from "./factor-guard";
 import { lastingCookiePlugin } from "./lasting-cookie";
@@ -287,6 +287,7 @@ export const auth = betterAuth({
     // request costs no lookup.
     before: createAuthMiddleware(async (ctx) => {
       refuseClosedEndpoint(ctx, "member");
+      refuseServerOnlyOverHttp(ctx, "member");
       await enforceAuthRateLimit(ctx, "member");
       refuseUnsafeSignUp(ctx);
       await refuseResetOfConsolePrincipal(ctx);

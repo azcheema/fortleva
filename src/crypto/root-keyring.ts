@@ -17,6 +17,8 @@ export function rootKeyring(): Keyring {
   if (cachedKeyring) return cachedKeyring;
   const raw = process.env["FIELD_ENCRYPTION_KEY"];
   if (!raw) throw new Error("FIELD_ENCRYPTION_KEY is not set");
+  // "k1" is for a developer's machine: a deployment without the name does not
+  // start (`./root-key-settings`, asked by `src/config`).
   const activeKeyId = process.env["FIELD_ENCRYPTION_KEY_ID"] ?? "k1";
   const key = Buffer.from(raw, "base64");
   if (key.length !== 32) {
@@ -60,13 +62,16 @@ export function encryptField(plaintext: string): string {
   return [V1, activeKeyId, b64u(iv), b64u(ct), b64u(tag)].join(".");
 }
 
-export function decryptField(ciphertext: string): string {
+export const decryptField = (ciphertext: string): string => openField(ciphertext, rootKeyring().keys);
+
+/** The same with keys that are handed in, for the operator's saved copy (`src/jobs/check-keys-policy.ts`). */
+export function openField(ciphertext: string, keys: ReadonlyMap<string, Buffer>): string {
   const parts = ciphertext.split(".");
   if (parts.length !== 5 || parts[0] !== V1) {
     throw new Error("field ciphertext has an unknown format");
   }
   const [, keyId, ivB64, ctB64, tagB64] = parts as [string, string, string, string, string];
-  const key = rootKeyring().keys.get(keyId);
+  const key = keys.get(keyId);
   if (!key) throw new Error(`no key for keyId "${keyId}"`);
   const decipher = createDecipheriv(ALGO, key, fromB64u(ivB64));
   decipher.setAuthTag(fromB64u(tagB64));

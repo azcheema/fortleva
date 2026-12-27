@@ -1,12 +1,9 @@
-/* eslint-disable no-restricted-imports -- sanctioned auth-layer consumer
-   of the raw client (TENANCY.md §6.3): Session and Verification are
-   AUTH-class rows. Its TYPE alone: the caller brings the connection. */
-import type { runtimeClient } from "@/db/client";
+import type { Prisma } from "@/generated/prisma/client";
 
-/** The two delegates a purge touches — the raw client's, or a tenant transaction's. */
+/** What a purge does with the connection its caller brings: the raw client's, a tenant's or the platform's transaction. */
 export type SessionPurgeDb = {
-  readonly session: typeof runtimeClient.session;
-  readonly verification: typeof runtimeClient.verification;
+  readonly session: { deleteMany(args: { where: Prisma.SessionWhereInput }): PromiseLike<{ count: number }> };
+  readonly verification: { deleteMany(args: { where: Prisma.VerificationWhereInput }): PromiseLike<{ count: number }> };
 };
 
 /**

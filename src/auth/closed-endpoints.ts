@@ -69,6 +69,13 @@ import { APIError } from "better-auth/api";
  *    link. Until Better Auth 1.7 the endpoint also failed there by itself: it
  *    wrote by address, which the portal's client refuses. 1.7 moves an address
  *    by id, which that client allows.
+ *  - **`/update-user`**, on the PLATFORM plane and the PORTAL since slice 147 (its
+ *    security review). It writes the `name` and the `image` of whoever is signed in
+ *    exactly as they are sent: of any length, with line breaks and terminal
+ *    sequences, and nowhere on record. Nothing on those two planes calls it, and a
+ *    contact's name is the agency's own note of who they are. On the member plane
+ *    `/account` does call it, after checking, so there it answers the server alone
+ *    (`SERVER_ONLY_ENDPOINTS`).
  *
  * WHY A HOOK AND NOT `disabledPaths`. `disabledPaths` compares a concrete
  * pathname, so it cannot name the token route `/reset-password/:token` at
@@ -109,16 +116,19 @@ const RESET = ["/request-password-reset", "/reset-password", "/reset-password/:t
  */
 export const CLOSED_ENDPOINTS: Readonly<Record<ClosablePlane, ReadonlySet<string>>> = {
   member: new Set<string>(["/reset-password/:token", "/send-verification-email", "/change-email", "/verify-email"]),
-  platform: new Set<string>([...RESET, "/send-verification-email", "/verify-email"]),
-  portal: new Set<string>(["/verify-email"]),
+  platform: new Set<string>([...RESET, "/send-verification-email", "/verify-email", "/update-user"]),
+  portal: new Set<string>(["/verify-email", "/update-user"]),
 };
 
 export const isClosedEndpoint = (plane: ClosablePlane, path: string): boolean =>
   CLOSED_ENDPOINTS[plane].has(path);
 
 /**
- * **THE PORTAL'S PASSWORD CHECKS ARE SERVER-ONLY** (Phase 3V slice 91, its
- * security review's medium). Better Auth mounts `/verify-password` and
+ * **WHAT ANSWERS OUR OWN SERVER AND NO REQUEST.** The router hands an endpoint
+ * `ctx.request`; a server-side `auth.api.…({ headers })` carries none.
+ *
+ * **THE PORTAL'S PASSWORD CHECKS** (Phase 3V slice 91, its security review's
+ * medium). Better Auth mounts `/verify-password` and
  * `/change-password` on every instance and answers them over HTTP —
  * `scope: "server"` shapes only the typed client — so with a contact's
  * stolen session either one answers "was that the password?" as fast as the
@@ -129,17 +139,25 @@ export const isClosedEndpoint = (plane: ClosablePlane, path: string): boolean =>
  * that counts nothing would make the count decoration.
  *
  * So on the PORTAL plane both are refused when they arrive as an HTTP
- * REQUEST (the router hands the endpoint `ctx.request`; a server-side
- * `portalAuth.api.verifyPassword({ headers })` call carries none) — the
- * door's own check (`./portal-password.ts`) keeps working, and the portal
- * has no change-password screen to break. The member and console planes are
- * untouched: their `/change-password` is `/account`'s form.
+ * REQUEST — the door's own check (`./portal-password.ts`) keeps working, and
+ * the portal has no change-password screen to break. The member and console
+ * planes are untouched: their `/change-password` is `/account`'s form.
+ *
+ * **A MEMBER'S OWN NAME AND LANGUAGE** (slice 147). `/account` changes them
+ * through `auth.api.updateUser`, checked and written down; the endpoint checks
+ * nothing (the bullet above).
  */
-export const PORTAL_SERVER_ONLY_ENDPOINTS: ReadonlySet<string> = new Set(["/verify-password", "/change-password"]);
+export const SERVER_ONLY_ENDPOINTS = {
+  member: new Set<string>(["/update-user"]),
+  portal: new Set<string>(["/verify-password", "/change-password"]),
+} as const satisfies Partial<Record<ClosablePlane, ReadonlySet<string>>>;
 
-/** For the portal instance's `hooks.before`, first: an HTTP call to a server-only check is NOT_FOUND. */
-export function refusePortalServerOnlyOverHttp(ctx: { readonly path: string; readonly request?: Request | undefined }): void {
-  if (PORTAL_SERVER_ONLY_ENDPOINTS.has(ctx.path) && ctx.request !== undefined) throw new APIError("NOT_FOUND");
+/** For an instance's `hooks.before`, before its limiter: an HTTP call to one of them is NOT_FOUND. */
+export function refuseServerOnlyOverHttp(
+  ctx: { readonly path: string; readonly request?: Request | undefined },
+  plane: keyof typeof SERVER_ONLY_ENDPOINTS,
+): void {
+  if (SERVER_ONLY_ENDPOINTS[plane].has(ctx.path) && ctx.request !== undefined) throw new APIError("NOT_FOUND");
 }
 
 /**

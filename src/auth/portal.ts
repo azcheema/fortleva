@@ -3,7 +3,7 @@ import { createAuthMiddleware, APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 
 import { afterResponse } from "./after-response";
-import { refuseClosedEndpoint, refusePortalServerOnlyOverHttp } from "./closed-endpoints";
+import { refuseClosedEndpoint, refuseServerOnlyOverHttp } from "./closed-endpoints";
 import { auditPlugin, passwordResetHookFor } from "./audit-hooks";
 import { portalAuditSink } from "./portal-audit";
 
@@ -682,7 +682,7 @@ export const portalAuth = betterAuth({
       // the two password checks, which answer only the server's own calls
       // (`./closed-endpoints`, slice 91).
       refuseClosedEndpoint(ctx, "portal");
-      refusePortalServerOnlyOverHttp(ctx);
+      refuseServerOnlyOverHttp(ctx, "portal");
       await enforceAuthRateLimit(ctx, "portal");
       // After the limiter, so a refused request spends no lookup. The GET
       // callback `/reset-password/:token` has a different `ctx.path` and

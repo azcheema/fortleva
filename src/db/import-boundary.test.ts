@@ -63,6 +63,14 @@ const isAllowed = (rel: string): boolean =>
   PLATFORM_SEAM_ALLOWED_PREFIXES.some((p) => rel.startsWith(p)) ||
   (PLATFORM_SEAM_ALLOWED_FILES as readonly string[]).includes(rel);
 
+/**
+ * What a specifier that is put together may come to: its pieces squashed into one
+ * (a concatenation, a template), and every literal among them (a ternary's
+ * branches).
+ */
+const candidatesOf = (ref: { readonly specifier: string; readonly literalParts?: readonly string[] }): string[] =>
+  [ref.specifier.replace(/[\s"'`+(){}$]/g, ""), ...(ref.literalParts ?? [])].map(normalizeSpecifier);
+
 const SEAM_NAMES = new Set(["withPlatform", "getPlatformClient", "recordPlatformEvent"]);
 
 /** The modules a namespace/dynamic/require grab reaches the seam through:
@@ -75,13 +83,7 @@ export const seamUsagesIn = (source: string, fileName = "probe.ts"): string[] =>
   const hits: string[] = [];
   for (const ref of moduleRefsOf(source, fileName)) {
     if (ref.computed) {
-      // Same two nets as the raw belt: the squash (concat/template
-      // reassembly) and every string-literal fragment (ternary branches).
-      const squashed = ref.specifier.replace(/[\s"'`+(){}$]/g, "");
-      const candidates = [squashed, ...(ref.literalParts ?? [])];
-      if (candidates.some((c) => SEAM_MODULE.test(normalizeSpecifier(c)))) {
-        hits.push(`computed ${ref.kind} ${ref.specifier}`);
-      }
+      if (candidatesOf(ref).some((c) => SEAM_MODULE.test(c))) hits.push(`computed ${ref.kind} ${ref.specifier}`);
     } else if (!ref.bindsValue) {
       continue;
     } else if (ref.names.some((n) => SEAM_NAMES.has(n))) {
@@ -218,11 +220,7 @@ export const portalIdentityUsagesIn = (source: string, fileName = "probe.ts"): s
   for (const ref of moduleRefsOf(source, fileName)) {
     const spec = normalizeSpecifier(ref.specifier);
     if (ref.computed) {
-      const squashed = ref.specifier.replace(/[\s"'`+(){}$]/g, "");
-      const candidates = [squashed, ...(ref.literalParts ?? [])];
-      if (candidates.some((c) => PORTAL_SEAM_MODULE.test(normalizeSpecifier(c)))) {
-        hits.push(`computed ${ref.kind} ${ref.specifier}`);
-      }
+      if (candidatesOf(ref).some((c) => PORTAL_SEAM_MODULE.test(c))) hits.push(`computed ${ref.kind} ${ref.specifier}`);
       continue;
     }
     if (!ref.bindsValue) continue;
@@ -392,38 +390,63 @@ describe("the database's pulse: readVitals", () => {
   });
 });
 
-// ── Support's unblock (Phase 5 slice 103) ───────────────────────────
+// ── What only the operator does (Phase 5 slice 103; slice 147) ──────
 
 /**
- * `liftMailBlock` REMOVES an address from the global suppression list — for
- * every workspace (founder decision C71 (f): support only, never an agency).
- * It lives in its own file so that the public webhook's writer never sits
- * beside it (the security review's nit), and NOTHING in `src` may import it
- * but its own dbtest: the one caller is `scripts/lift-mail-block.ts`, outside
- * `src`, run by the operator.
+ * THE OPERATOR'S JOBS: each does something no request may ever cause, whoever
+ * asks — lifts a block for every workspace (C71 (f)), sets the console's
+ * password (C30e), makes somebody who may open the console, takes two-factor off
+ * an account, hands out a link to a new password, tries production's own keys
+ * (C118). Each is in a file of its own and NOTHING in `src` may import one but its
+ * own database test: the one caller is the script of the operator, outside
+ * `src`.
  */
-export const liftMailBlockUsagesIn = (source: string, fileName = "probe.ts"): string[] =>
+const OPERATOR_JOBS: Readonly<Record<string, readonly string[]>> = {
+  "account-recovery": ["resetTwoFactor", "makePasswordLink"],
+  "check-keys": ["checkKeys"],
+  "first-accounts": ["makeFirstAccounts"],
+  "lift-mail-block": ["liftMailBlock"],
+  "reset-ops-password": ["resetOpsPassword"],
+};
+const OPERATOR_JOB_NAMES = Object.values(OPERATOR_JOBS).flat();
+const OPERATOR_JOB_MODULE = new RegExp(`(?:^|/)(?:${Object.keys(OPERATOR_JOBS).join("|")})$`);
+
+const operatorJobUsagesIn = (source: string, fileName = "probe.ts"): string[] =>
   moduleRefsOf(source, fileName)
-    .filter(
-      (ref) =>
-        ref.bindsValue &&
-        (ref.names.includes("liftMailBlock") || /(?:^|\/)lift-mail-block$/.test(normalizeSpecifier(ref.specifier))),
+    .filter((ref) =>
+      ref.computed
+        ? candidatesOf(ref).some((c) => OPERATOR_JOB_MODULE.test(c))
+        : ref.bindsValue &&
+          (ref.names.some((name) => OPERATOR_JOB_NAMES.includes(name)) || OPERATOR_JOB_MODULE.test(normalizeSpecifier(ref.specifier))),
     )
     .map((ref) => `${ref.kind} ${ref.specifier}`);
 
-describe("support's unblock: liftMailBlock", () => {
-  it("no product code imports it — the operator's script is the one caller", () => {
+describe("what only the operator does", () => {
+  it("no product code imports one of the operator's jobs — a script is the one caller of each", () => {
     const offenders: string[] = [];
     for (const rel of walkSourceFiles(SRC)) {
-      if (rel === "jobs/lift-mail-block.ts" || isTest(rel)) continue;
-      for (const hit of liftMailBlockUsagesIn(readFileSync(join(SRC, rel), "utf8"), rel)) offenders.push(`${rel} → ${hit}`);
+      if (isTest(rel) || Object.keys(OPERATOR_JOBS).some((file) => rel === `jobs/${file}.ts`)) continue;
+      for (const hit of operatorJobUsagesIn(readFileSync(join(SRC, rel), "utf8"), rel)) offenders.push(`${rel} → ${hit}`);
     }
     expect(offenders).toEqual([]);
   });
 
-  it("catches the named import and the module grab", () => {
-    expect(liftMailBlockUsagesIn(`import { liftMailBlock } from "@/jobs/lift-mail-block";`)).toHaveLength(1);
-    expect(liftMailBlockUsagesIn(`const m = await import("@/jobs/lift-mail-block");`)).toHaveLength(1);
-    expect(liftMailBlockUsagesIn(`import { recordMailFeedback } from "@/jobs/mail-feedback";`)).toEqual([]);
+  it("each of them exists under the name that is guarded", () => {
+    for (const [file, names] of Object.entries(OPERATOR_JOBS)) {
+      const source = readFileSync(join(SRC, `jobs/${file}.ts`), "utf8");
+      for (const name of names) expect(source, file).toMatch(new RegExp(`export (?:async )?function ${name}\\b`));
+    }
+  });
+
+  it("catches the named import, the module grab and the module on its own", () => {
+    for (const [file, [name]] of Object.entries(OPERATOR_JOBS)) {
+      expect(operatorJobUsagesIn(`import { ${name} } from "@/jobs/${file}";`), file).toHaveLength(1);
+      expect(operatorJobUsagesIn(`const m = await import("@/jobs/${file}");`), file).toHaveLength(1);
+      expect(operatorJobUsagesIn(`const m = await import("@/jobs/" + "${file}");`), file).toHaveLength(1);
+      expect(operatorJobUsagesIn(`const m = await import(late ? "@/jobs/${file}" : "@/lib/ids");`), file).toHaveLength(1);
+      expect(operatorJobUsagesIn(`export { ${name} } from "./somewhere";`), file).toHaveLength(1);
+      expect(operatorJobUsagesIn(`import { x } from "@/jobs/${file}-policy";`), file).toEqual([]);
+    }
+    expect(operatorJobUsagesIn(`import { recordMailFeedback } from "@/jobs/mail-feedback";`)).toEqual([]);
   });
 });

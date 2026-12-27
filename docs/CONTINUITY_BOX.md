@@ -456,7 +456,7 @@ A maintained `SELF_HOSTING.md`: full env-var inventory, Neon→any-Postgres rest
 
 ### 10.3 Founder-credential succession (v1, operational not product)
 
-The Platform's own dead-man arrangement, eating our own cooking: all operational credentials (Vercel, Neon, Cloudflare, Stripe, registrar, GitHub) in a Bitwarden vault with [Emergency Access](https://bitwarden.com/help/emergency-access/) configured — named successor as grantee, short wait time — plus a written successor arrangement (who runs the wind-down, §10.4) and the founder's personal framtidsfullmakt **paired with a company-side arrangement** (suppleant/fullmakt per lawyer L3, since [framtidsfullmakt does not cover company functions](https://juristkompaniet.com/vanliga-fragor/galler-en-framtidsfullmakt-for-mitt-foretag/)).
+The Platform's own dead-man arrangement, eating our own cooking: all operational credentials (Vercel, Neon, Cloudflare, Upstash, Amazon, Stripe, registrar, GitHub) in a Bitwarden vault with [Emergency Access](https://bitwarden.com/help/emergency-access/) configured — named successor as grantee, short wait time — plus a written successor arrangement (who runs the wind-down, §10.4) and the founder's personal framtidsfullmakt **paired with a company-side arrangement** (suppleant/fullmakt per lawyer L3, since [framtidsfullmakt does not cover company functions](https://juristkompaniet.com/vanliga-fragor/galler-en-framtidsfullmakt-for-mitt-foretag/)). *(2026-12-27, slice 147:)* `docs/recovery-sheet.html` is what the successor starts from: one sheet of paper, printed, its back filled in by hand with where everything lies (never what it is).
 
 ### 10.4 ToS wind-down commitment (v1)
 

@@ -251,7 +251,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   p(
     "member:reset_two_factor",
     "core",
-    "Reset a teammate's two-factor or sign them out on every device — confirm who is asking by phone or in person first",
+    "Reset a teammate's two-factor or sign them out on every device — be sure who is asking first, in person or on a video call",
     C,
     true,
   ),
