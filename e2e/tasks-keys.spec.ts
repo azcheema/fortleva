@@ -187,6 +187,6 @@ test.describe("a refusal in the address is a code, never a sentence", () => {
     await expect(callout).toHaveCount(0);
 
     await page.goto("/files?error=domain.SIGNOFF_ALREADY_REQUESTED");
-    await expect(callout.filter({ hasText: "Sign-off has already been requested from the client." })).toBeVisible(WAIT);
+    await expect(callout.filter({ hasText: "The client has already been asked." })).toBeVisible(WAIT);
   });
 });
