@@ -168,7 +168,7 @@ describe("the member auth route", () => {
       "utf8",
     );
     expect(route).toMatch(
-      /export const POST = withResponseFloor\(\s*handlers\.POST,\s*isMemberFlooredRequest,\s*MEMBER_FLOOR_MS,?\s*\)/,
+      /export const POST = withSmallBody\(\s*withResponseFloor\(\s*handlers\.POST,\s*isMemberFlooredRequest,\s*MEMBER_FLOOR_MS,?\s*\),?\s*\)/,
     );
     expect(route.match(/export\s+(?:const|let|var|async\s+function|function)\s+POST\b/g)).toHaveLength(1);
     expect(route).not.toMatch(/export\s+const\s*\{[^}]*\bPOST\b/);
@@ -189,7 +189,7 @@ describe("the portal auth route", () => {
       "utf8",
     );
     expect(route).toMatch(
-      /export const POST = withResponseFloor\(\s*handlers\.POST,\s*isResetRequest,\s*RESET_REQUEST_FLOOR_MS,?\s*\)/,
+      /export const POST = withSmallBody\(\s*withResponseFloor\(\s*handlers\.POST,\s*isResetRequest,\s*RESET_REQUEST_FLOOR_MS,?\s*\),?\s*\)/,
     );
     expect(route.match(/export\s+(?:const|let|var|async\s+function|function)\s+POST\b/g)).toHaveLength(1);
     expect(route).not.toMatch(/export\s+const\s*\{[^}]*\bPOST\b/);
