@@ -452,6 +452,18 @@ describe("scope and the columns' own codes", () => {
     expect(names(filtered.rows)).toEqual(["Delta"]);
   });
 
+  it("says there is nothing to report on yet to a member who reaches no project — never because of a filter, nor while only finished ones are left", async () => {
+    // Slice 150: the page then draws one box instead of the table, its filter and the charts.
+    const codes = ["report:view_portfolio", "project:view"];
+    const lone = await f.platform.client.create({ data: { tenantId: f.tenantId, name: "Gamma" } });
+    const nothing = await customMember("noproject", codes, { clientId: lone.id });
+    expect(await readPortfolio(nothing, {}, T)).toMatchObject({ rows: [], clients: [], none: true });
+    const finishedOnly = await customMember("finishedonly", codes, { projectId: P["Golf"]! });
+    expect(await readPortfolio(finishedOnly, {}, T)).toMatchObject({ rows: [], none: false });
+    expect((await readPortfolio(finishedOnly, { finished: true }, T)).none).toBe(false);
+    expect((await readPortfolio(ctxOf("owner"), { clientId: beta }, T)).none).toBe(false);
+  });
+
   it("draws no last update, schedule, tasks or budget for a member without their codes — and an unseen late update moves no row", async () => {
     const p = await readPortfolio(scoped, {}, T);
     expect(p.show).toEqual({ updates: false, tasks: false, budget: false });
@@ -530,7 +542,7 @@ describe("the team charts (slice 117, C93)", () => {
       [null, 0, 0.5],
     ]);
     // NEVER per person (C93 (e)): an hour ranking is on the never-list.
-    expect(Object.keys(c.hours!).sort()).toEqual(["byProject", "total"]);
+    expect(Object.keys(c.hours!).sort()).toEqual(["byProject", "onlyLoose", "total"]);
     expect(c.hours!.total).toEqual({ billable: 5.5 * H, nonBillable: 1.5 * H });
 
     const acmeOnly = await readTeamCharts(ctxOf("owner"), { period: "this", clientId: acme });
@@ -540,6 +552,22 @@ describe("the team charts (slice 117, C93)", () => {
     // The last 3 months hold Foxtrot's hours of 40 days ago too.
     const three = await readTeamCharts(ctxOf("owner"), { period: "3m" });
     expect(three.hours!.byProject.find((b) => b.name === "Foxtrot")!.parts.billable / H).toBe(4);
+  });
+
+  it("tells a member who reaches no project that there are hours on none, whatever the period shows", async () => {
+    // Slice 150: with neither, `/reports` is one box and no period to choose.
+    const lone = await f.platform.client.create({ data: { tenantId: f.tenantId, name: "Omega" } });
+    const nobody = await customMember("looseonly", ["report:view_portfolio", "project:view", "time:view_team"], {
+      clientId: lone.id,
+    });
+    expect((await readTeamCharts(nobody, { period: "last" })).hours).toMatchObject({ byProject: [], onlyLoose: true });
+    expect((await readTeamCharts(nobody, { period: "last", clientId: lone.id })).hours!.onlyLoose).toBe(false);
+    expect((await readTeamCharts(ctxOf("owner"), { period: "last" })).hours!.onlyLoose).toBe(false);
+    // Hours older than the longest period one can choose would be four empty charts again,
+    // and so would an entry stopped in the second it was started.
+    const later = new Date(Date.now() + 130 * DAY);
+    await hours(null, 0, localDateString(later, "Europe/Stockholm"), false);
+    expect((await readTeamCharts(nobody, { period: "this" }, later)).hours).toMatchObject({ byProject: [], onlyLoose: false });
   });
 
   it("meters each running project's active budget, the most used first, as a percent", async () => {

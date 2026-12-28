@@ -43,6 +43,8 @@ export type CraftAudit = {
   doubleHairlines: string[];
   /** An inline-edit trigger that is not a named <button>. */
   badInlineEdits: string[];
+  /** Words touching the border of the box they stand in (slice 150). */
+  flushText: string[];
   /** Row actions in a cell — or under a header cell — that is not pinned (sticky). */
   unpinnedRowActions: string[];
   /**
@@ -151,12 +153,35 @@ export function tableOverflow(): TableOverflow[] {
 export function auditPage(): PageAudit {
   type Rgb = { r: number; g: number; b: number; a: number };
 
-  const parse = (value: string): Rgb | null => {
-    const match = /^rgba?\(([^)]+)\)$/.exec(value.trim());
-    if (!match) return null;
-    const parts = match[1]!.split(/[,/]/).map((p) => parseFloat(p));
-    if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return null;
-    return { r: parts[0]!, g: parts[1]!, b: parts[2]!, a: parts.length > 3 ? parts[3]! : 1 };
+  /**
+   * What the browser DRAWS for a colour, in whatever notation it reports it. The
+   * design tokens are oklch, and a computed style says so: `oklch(…)`, or `lab(…)`
+   * for Tailwind's own reds. This used to read `rgb(…)` alone, and answered null
+   * for every colour in the product, so the two rules that compare colours (text
+   * invisible against its backdrop, a solid red outside a question) passed over
+   * every element of every page (found in slice 150). A canvas of one pixel, never
+   * attached to the page, knows them all. It THROWS where it cannot say: a rule
+   * that cannot see must fail, never pass.
+   */
+  const pen = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", {
+    willReadFrequently: true,
+  });
+  const drawn = new Map<string, Rgb>();
+  const parse = (value: string): Rgb => {
+    const known = drawn.get(value);
+    if (known !== undefined) return known;
+    if (!pen) throw new Error("auditPage: no canvas to read colours with");
+    // A value the canvas does not take leaves the one before it standing.
+    pen.fillStyle = "#010203";
+    const before = pen.fillStyle;
+    pen.fillStyle = value;
+    if (pen.fillStyle === before) throw new Error(`auditPage: the canvas cannot draw "${value}"`);
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = pen.getImageData(0, 0, 1, 1).data;
+    const colour = { r, g, b, a: a / 255 };
+    drawn.set(value, colour);
+    return colour;
   };
 
   /** Composite `top` over `bottom` (both premultiplied-free sRGB). */
@@ -167,13 +192,13 @@ export function auditPage(): PageAudit {
     a: 1,
   });
 
-  /** What is actually behind an element once the stack is flattened. */
+  /** What an element's own words stand on once the stack is flattened: its own background first. */
   const backdrop = (el: Element): Rgb => {
     const stack: Rgb[] = [];
-    let node: Element | null = el.parentElement;
+    let node: Element | null = el;
     while (node) {
       const c = parse(getComputedStyle(node).backgroundColor);
-      if (c && c.a > 0) {
+      if (c.a > 0) {
         stack.push(c);
         if (c.a >= 0.999) break;
       }
@@ -185,10 +210,9 @@ export function auditPage(): PageAudit {
     return base;
   };
 
+  /** The same to any eye. A translucent colour comes back from the canvas a step or two off. */
   const near = (a: Rgb, b: Rgb): boolean =>
-    Math.round(a.r) === Math.round(b.r) &&
-    Math.round(a.g) === Math.round(b.g) &&
-    Math.round(a.b) === Math.round(b.b);
+    Math.abs(a.r - b.r) <= 2 && Math.abs(a.g - b.g) <= 2 && Math.abs(a.b - b.b) <= 2;
 
   const describe = (el: Element): string => {
     const cls = (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean).slice(0, 3).join(".");
@@ -221,7 +245,6 @@ export function auditPage(): PageAudit {
     if (!text || !visible(el)) continue;
     const style = getComputedStyle(el);
     const fg = parse(style.color);
-    if (!fg) continue;
     if (fg.a < 0.05) {
       invisibleText.push({ selector: describe(el), text: text.slice(0, 40), color: style.color, background: "—" });
       continue;
@@ -314,12 +337,12 @@ export function auditPage(): PageAudit {
   document.body.appendChild(probe);
   const destructive = parse(getComputedStyle(probe).backgroundColor);
   probe.remove();
-  if (destructive && destructive.a > 0) {
-    for (const el of Array.from(document.querySelectorAll("button, a, [role=button]"))) {
-      if (!visible(el) || inConfirm(el)) continue;
-      const bg = parse(getComputedStyle(el).backgroundColor);
-      if (bg && bg.a > 0.5 && near(bg, destructive)) destructiveFills.push(describe(el));
-    }
+  // A token that has been renamed leaves the probe see-through, and every button would pass.
+  if (destructive.a === 0) throw new Error("auditPage: --destructive draws nothing");
+  for (const el of Array.from(document.querySelectorAll("button, a, [role=button]"))) {
+    if (!visible(el) || inConfirm(el)) continue;
+    const bg = parse(getComputedStyle(el).backgroundColor);
+    if (bg.a > 0.5 && near(bg, destructive)) destructiveFills.push(describe(el));
   }
 
   // MANDATE 3: the OS file input never shows. `.sr-only` keeps it
@@ -384,6 +407,42 @@ export function auditPage(): PageAudit {
       return el.tagName !== "BUTTON" || name === "";
     })
     .map(describe);
+
+  // Words keep off the edge of their box. A card whose table runs from border
+  // to border has no padding of its own, and whatever stood in it INSTEAD of the
+  // table (an empty state, one sentence) stood flush against the border: some
+  // four pages, none of them seen, because the walk photographed only a
+  // workspace full of data. Asked of the TEXT, not of a class, so whoever ends
+  // up in such a card has to bring its own room. Boxes of a card's size only: a
+  // key hint and a badge are small on purpose. 8px is half the card's rhythm.
+  // Words that stand ON the border or outside it are not its business.
+  const flushText = new Set<string>();
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const text = (node.textContent ?? "").trim();
+    const parent = node.parentElement;
+    if (!text || !parent || !visible(parent) || ["SCRIPT", "STYLE", "NOSCRIPT", "OPTION"].includes(parent.tagName)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const words = range.getBoundingClientRect();
+    // Nothing drawn, or only for a screen reader (one pixel, clipped).
+    if (words.width < 4 || words.height < 4) continue;
+    for (let box: Element | null = parent; box && box !== document.body; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = parseFloat(style.borderLeftWidth);
+      const colour = parse(style.borderLeftColor);
+      const b = box.getBoundingClientRect();
+      // A scroller that has been scrolled has its content under its own edge, as it should.
+      if (box.scrollLeft !== 0) break;
+      if (b.width >= 160 && edge >= 0.5 && colour.a >= 0.05) {
+        const gap = words.left - b.left - edge;
+        if (gap > -1 && gap < 7.5) flushText.add(`"${text.slice(0, 40)}" ${Math.round(gap)}px from the edge of ${describe(box)}`);
+        break;
+      }
+      // A dialog and a side panel lie over the page: what is around them there is not around them here.
+      if (style.position === "fixed") break;
+    }
+  }
 
   // A table's row verbs live in its PINNED column (UI.md §10.12): a cell
   // holding them that is not sticky scrolls them away with the rest of the
@@ -455,6 +514,7 @@ export function auditPage(): PageAudit {
       unnamedScrollRegions,
       doubleHairlines,
       badInlineEdits,
+      flushText: Array.from(flushText),
       unpinnedRowActions: Array.from(unpinnedRowActions),
       tabBarCurrent,
       tabStrip,

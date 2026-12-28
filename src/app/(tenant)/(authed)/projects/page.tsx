@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  Building2Icon,
   ChartNoAxesGanttIcon,
   FolderKanbanIcon,
   GlobeIcon,
@@ -13,7 +12,6 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { isAuthorized } from "@/authz/authorize";
-import { listClients } from "@/clients/service";
 import {
   DataTable,
   EmptyState,
@@ -40,8 +38,9 @@ import { parseProjectsParams, projectsHref } from "@/lib/lineup-plan";
 import { requireTenantContext } from "@/members/tenant-context";
 // Off the barrel on purpose: the templates are one feature's service.
 import { listTemplateChoices } from "@/modules/work/templates/service";
-import { listProjects } from "@/projects/service";
+import { listProjectClients, listProjects } from "@/projects/service";
 
+import { NeedsClient } from "../clients/needs-client";
 import { CreateProjectForm } from "./create-project-form";
 import { ProjectsTimeline } from "./projects-timeline";
 
@@ -86,11 +85,12 @@ export default async function ProjectsPage({
       isAuthorized(tx, actor, "project:create"),
     ),
   ]);
-  // Creation needs a client directly in scope — the same scoped list the Clients page shows.
-  const clients = canCreate ? (await listClients(ctx)).map((c) => ({ id: c.id, name: c.name })) : [];
+  const clients = canCreate ? await listProjectClients(ctx) : [];
   // Slice 124: the templates the form offers, and today in the workspace's zone.
   const templates = canCreate ? await listTemplateChoices(ctx) : { choices: [], today: "" };
   const canCreateHere = canCreate && clients.length > 0;
+  // Nobody to make one for (slice 150): said where the form would stand, but for an empty list, whose own box says it.
+  const needsClient = canCreate && clients.length === 0 && (params.view === "timeline" || groups.length > 0);
 
   return (
     <Page width="wide">
@@ -145,17 +145,7 @@ export default async function ProjectsPage({
           <SectionCard>
             {canCreate ? (
               clients.length === 0 ? (
-                <EmptyState
-                  variant="empty"
-                  icon={Building2Icon}
-                  title={t("empty.noClients")}
-                  body={t("empty.noClientsDescription")}
-                  action={
-                    <Button asChild size="sm">
-                      <Link href="/clients">{tCommon("add")}</Link>
-                    </Button>
-                  }
-                />
+                <NeedsClient ctx={ctx} why="project" />
               ) : (
                 <EmptyState
                   variant="empty"
@@ -328,6 +318,12 @@ export default async function ProjectsPage({
               // (the slice-130 review's MEDIUM).
               autoFocus={params.view === "list" && groups.length === 0}
             />
+          </SectionCard>
+        </div>
+      ) : needsClient ? (
+        <div className="mt-8">
+          <SectionCard id="new-project" title={t("create.title")}>
+            <NeedsClient ctx={ctx} why="project" />
           </SectionCard>
         </div>
       ) : null}

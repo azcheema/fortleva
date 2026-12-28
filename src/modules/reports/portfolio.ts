@@ -67,6 +67,8 @@ export type Portfolio = {
   /** The clients the (unfiltered) list spans, by name — the filter's options. */
   readonly clients: readonly { readonly id: string; readonly name: string }[];
   readonly capped: boolean;
+  /** Not one project in the member's scope, the finished ones included: there is nothing to report on yet. */
+  readonly none: boolean;
   /** Which columns the viewer's codes draw — `updates` is the last update's date and its schedule. */
   readonly show: { readonly updates: boolean; readonly tasks: boolean; readonly budget: boolean };
 };
@@ -157,7 +159,10 @@ export async function readPortfolio(
     const capped = projects.length > PORTFOLIO_LIMIT;
     const page = projects.slice(0, PORTFOLIO_LIMIT);
     const ids = page.map((p) => p.id);
-    if (ids.length === 0) return { rows: [], clients, capped: false, show };
+    if (ids.length === 0) {
+      const any = clientId === null ? await tx.project.findFirst({ where: { AND: [{ tenantId }, scope] }, select: { id: true } }) : null;
+      return { rows: [], clients, capped: false, none: clientId === null && any === null, show };
+    }
 
     const prefs = await readPreferences(tx, tenantId);
 
@@ -241,6 +246,6 @@ export async function readPortfolio(
         budget: budget ? { percent: budget.burn.percent, partial: budget.burn.otherCurrencySeconds > 0 } : null,
       };
     });
-    return { rows: portfolioOrder(rows), clients, capped, show };
+    return { rows: portfolioOrder(rows), clients, capped, none: false, show };
   });
 }

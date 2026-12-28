@@ -100,20 +100,18 @@ export function TeamTable({
     <>
       <SectionCard title={t("hours.title")} description={t("hours.description")} contentClassName="p-0">
         {lines.length === 0 ? (
-          <div className="p-4">
-            <EmptyState
-              variant="empty"
-              icon={TimerIcon}
-              title={t("hours.empty")}
-              body={t("hours.emptyBody")}
-              action={
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/time">{t("goToMyTime")}</Link>
-                </Button>
-              }
-              className="mx-auto items-center py-6 text-center"
-            />
-          </div>
+          <EmptyState
+            variant="empty"
+            icon={TimerIcon}
+            title={t("hours.empty")}
+            body={t("hours.emptyBody")}
+            action={
+              <Button asChild size="sm" variant="outline">
+                <Link href="/time">{t("goToMyTime")}</Link>
+              </Button>
+            }
+            className="py-8"
+          />
         ) : (
           <DataTable flush scrollLabel={t("hours.scrollLabel")}>
             <Table>
@@ -218,20 +216,18 @@ export function TeamTable({
 
       <SectionCard title={t("shifts.title")} description={t("shifts.description")} contentClassName="p-0">
         {shiftMembers.length === 0 ? (
-          <div className="p-4">
-            <EmptyState
-              variant="empty"
-              icon={TimerIcon}
-              title={t("shifts.empty")}
-              body={t("shifts.emptyBody")}
-              action={
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/time">{t("goToMyTime")}</Link>
-                </Button>
-              }
-              className="mx-auto items-center py-6 text-center"
-            />
-          </div>
+          <EmptyState
+            variant="empty"
+            icon={TimerIcon}
+            title={t("shifts.empty")}
+            body={t("shifts.emptyBody")}
+            action={
+              <Button asChild size="sm" variant="outline">
+                <Link href="/time">{t("goToMyTime")}</Link>
+              </Button>
+            }
+            className="py-8"
+          />
         ) : (
           <DataTable flush density="compact" scrollLabel={t("shifts.scrollLabel")}>
             <Table>

@@ -2,7 +2,7 @@ import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, DownloadIcon, EyeOffIcon,
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 
-import { isAuthorized } from "@/authz/authorize";
+import { authorizedCodes } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { handleAuthzRedirect } from "@/authz/redirects";
 import { Callout, DataTable, EmptyState, MetricTile, SectionCard } from "@/components/semantic";
@@ -19,6 +19,7 @@ import { readPreferences } from "@/preferences/service";
 
 import { CurrencyNotice } from "../currency-notice";
 import { loadProject } from "../data";
+import { NoTimeInPeriod } from "../time/no-time";
 
 /**
  * /projects/[key]/money (PLAN.md 2T screens; UI.md rule 14): the
@@ -52,9 +53,10 @@ export default async function ProjectMoneyPage({
   // Held, not exercised: the export control shows for time:export holders; the route re-checks on use.
   // In sequence: a permission check is never a leg of a `Promise.all` on
   // one transaction's connection (AGENTS.md's trap; `authz-batches.test.ts`).
-  const [prefs, canExport] = await withTenant(membership.tenantId, { type: "member", id: membership.memberId }, async (tx) => {
+  const [prefs, canExport, canTrack] = await withTenant(membership.tenantId, { type: "member", id: membership.memberId }, async (tx) => {
     const preferences = await readPreferences(tx, membership.tenantId);
-    return [preferences, await isAuthorized(tx, actor, "time:export")] as const;
+    const held = await authorizedCodes(tx, actor, ["time:export", "time:track"]);
+    return [preferences, held.has("time:export"), held.has("time:track")] as const;
   });
   const today = localDateString(new Date(), timezone);
   const month = monthContaining(today);
@@ -341,10 +343,17 @@ export default async function ProjectMoneyPage({
         <Callout tone="caution" role="status">{t("currencyMismatch")}</Callout>
       ) : null}
 
-      {lineTable(t("byMember"), money.byMember, tTime("columns.member"))}
-      {lineTable(t("byEpic"), money.byEpic, tTime("columns.epic"))}
-      {lineTable(t("byItem"), money.byItem, tTime("columns.task"))}
-      {lineTable(t("byAgreement"), money.byAgreement, tTime("columns.agreement"))}
+      {/* Nobody logged anything in the period: one box says so, not four cards (slice 150). */}
+      {money.byMember.length === 0 && money.byItem.length === 0 ? (
+        <NoTimeInPeriod page="money" myTime={canTrack && project.status !== "ARCHIVED"} />
+      ) : (
+        <>
+          {lineTable(t("byMember"), money.byMember, tTime("columns.member"))}
+          {lineTable(t("byEpic"), money.byEpic, tTime("columns.epic"))}
+          {lineTable(t("byItem"), money.byItem, tTime("columns.task"))}
+          {lineTable(t("byAgreement"), money.byAgreement, tTime("columns.agreement"))}
+        </>
+      )}
     </div>
   );
 }

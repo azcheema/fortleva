@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -12,8 +13,15 @@ import {
 } from "./audit";
 import { driftFor, DRIFT_MAX_PX, DRIFT_MIN_PX, VOLATILE_STOPS } from "./fixtures/overflow";
 import { settle } from "./fixtures/settle";
-import { RUNG_WIDTHS, stops, VIEWPORTS, type Stop } from "./fixtures/stops";
-import { CONTACT_STORAGE_STATE, requireSeed, type E2ESeed } from "./fixtures/tenant";
+import { emptyStops, RUNG_WIDTHS, stops, VIEWPORTS, type Stop } from "./fixtures/stops";
+import {
+  CONTACT_STORAGE_STATE,
+  emptyWorkspaces,
+  removeWorkspaces,
+  requireSeed,
+  type E2ESeed,
+  type EmptyWorkspaces,
+} from "./fixtures/tenant";
 
 /**
  * The visual sweep: every route the app has, in both themes, at desktop
@@ -293,6 +301,9 @@ async function visit(
 
   // A table that scrolls must be reachable and named.
   expect.soft(craft.unnamedScrollRegions, `${at}: unnamed or unfocusable scroll region`).toEqual([]);
+
+  // Words keep off the edge of the card they stand in.
+  expect.soft(craft.flushText, `${at}: text flush against the edge of its box`).toEqual([]);
 
   // §10.15.1 — a bordered table inside a padded card is two hairlines.
   expect.soft(craft.doubleHairlines, `${at}: bordered DataTable inside a padded SectionCard`).toEqual([]);
@@ -601,3 +612,75 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+/**
+ * THE SAME PAGES WITH NOTHING ON THEM (slice 150): what somebody meets on their
+ * first day, and what a client meets on theirs. Light only: these are the same
+ * components the walks above photograph in both themes, and what goes wrong
+ * here is what is said and where it stands.
+ *
+ * Two workspaces of this test's own, made for the harness's person and removed
+ * again. Which workspace a page belongs to is the SESSION's, so each walk goes in
+ * through the workspace list and the afterEach goes back.
+ */
+test.describe("a workspace nobody has used yet", () => {
+  let made: EmptyWorkspaces | null = null;
+  const contactPassword = randomBytes(24).toString("base64url");
+
+  test.beforeAll(async () => {
+    made = await emptyWorkspaces(requireSeed().userId, contactPassword);
+  });
+  test.afterAll(async () => {
+    if (made) await removeWorkspaces([made.empty.tenantId, made.begun.tenantId]);
+  });
+
+  const into = async (page: Page, name: string) => {
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: `Open ${name}`, exact: true }).click();
+    await page.waitForURL("**/home");
+  };
+  test.afterEach(async ({ page }) => {
+    await page.setViewportSize(VIEWPORTS.desktop);
+    await into(page, requireSeed().tenantName);
+  });
+
+  for (const device of Object.keys(VIEWPORTS) as Device[]) {
+    test(`every page renders with nothing on it · ${device}`, async ({ page, browser, baseURL }) => {
+      test.setTimeout(process.env["CI"] ? 600_000 : 300_000);
+      const seed = requireSeed();
+      const all = emptyStops(made!);
+      const findings: Finding[] = [];
+      const trace = watch(page);
+      try {
+        for (const kind of ["empty", "begun"] as const) {
+          // In through the list at full width: on a phone the same button stands
+          // there, but one width keeps the way in out of what is being asked.
+          await page.setViewportSize(VIEWPORTS.desktop);
+          await into(page, made![kind].name);
+          await page.setViewportSize(VIEWPORTS[device]);
+          for (const stop of all[kind]) await visit(page, stop, "light", device, trace, findings, seed);
+        }
+        const contact = await browser.newContext({
+          baseURL,
+          viewport: VIEWPORTS[device],
+          colorScheme: "light",
+          locale: "en-US",
+          storageState: { cookies: [], origins: [] },
+        });
+        try {
+          const signIn = await contact.request.post("/api/portal-auth/sign-in/email", {
+            data: { email: made!.begun.contactEmail, password: contactPassword },
+          });
+          expect(signIn.ok(), "the client's person signs in").toBe(true);
+          const portal = await contact.newPage();
+          const portalTrace = watch(portal);
+          for (const stop of all.portal) await visit(portal, stop, "light", device, portalTrace, findings, seed);
+        } finally {
+          await contact.close();
+        }
+      } finally {
+        writeFileSync(join(SHOTS, `report-empty-${device}.json`), `${JSON.stringify(findings, null, 2)}\n`, "utf8");
+      }
+    });
+  }
+});

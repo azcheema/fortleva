@@ -20,21 +20,28 @@ export type MetricTileSpec = {
  * No directive: `UpdateView` is rendered by a client component (the
  * composer's preview) and `ProjectHours` is a server component, and
  * both may import this.
+ *
+ * How many stand side by side is decided by the BOX they stand in
+ * (`@container`), never by the window: the composer's preview is a side
+ * column, where the window's five made tiles of 60px (slice 150). Three
+ * from 36rem: a tile then has the 140px a sum of money needs.
  */
 export function MetricTiles({ tiles, className }: { tiles: readonly MetricTileSpec[]; className?: string }) {
   return (
-    <dl className={cn("grid grid-cols-2 gap-2 md:grid-cols-3", className)}>
-      {tiles.map((tile) => (
-        <div
-          key={tile.key}
-          data-metric={tile.key}
-          className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-background p-3"
-        >
-          <dt className="text-xs text-muted-foreground">{tile.label}</dt>
-          <dd className="num text-lg font-semibold text-foreground">{tile.value}</dd>
-          {tile.detail ? <dd className="text-xs text-muted-foreground">{tile.detail}</dd> : null}
-        </div>
-      ))}
-    </dl>
+    <div className="@container">
+      <dl className={cn("grid grid-cols-2 gap-2 @xl:grid-cols-3", className)}>
+        {tiles.map((tile) => (
+          <div
+            key={tile.key}
+            data-metric={tile.key}
+            className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-background p-3"
+          >
+            <dt className="text-xs text-muted-foreground">{tile.label}</dt>
+            <dd className="num text-lg font-semibold text-foreground">{tile.value}</dd>
+            {tile.detail ? <dd className="text-xs text-muted-foreground">{tile.detail}</dd> : null}
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { isActionPost } from "./actions";
 import { pressUntil } from "./keys";
-import type { E2ESeed } from "./tenant";
+import type { E2ESeed, EmptyWorkspaces } from "./tenant";
 
 /**
  * THE STOP LIST AND THE WIDTHS, in one place because there are now two
@@ -86,6 +86,101 @@ export type Stop = {
    * width walk shares this list.
    */
   drive?: (page: Page) => Promise<void>;
+};
+
+/**
+ * THE SAME PAGES WITH NOTHING ON THEM (slice 150): what somebody meets on their
+ * first day. `stops` above photographs a workspace full of data, and there an
+ * empty list never shows; the founder opened the timeline of a new project and
+ * found its words flush against the card's border, on four pages.
+ *
+ * Two workspaces, because a page is empty in two ways: nobody has made anything
+ * yet (`empty`), and there is one client with one project and nothing in it
+ * (`begun`), which is where the client's own first visit happens too. Only pages
+ * that LIST something, or lead somewhere from nothing; a form looks the same
+ * either way and the walk above has it.
+ */
+export const emptyStops = (w: EmptyWorkspaces): Record<"empty" | "begun" | "portal", Stop[]> => {
+  const client = `/clients/${w.begun.clientId}`;
+  const project = `/projects/${w.begun.projectKey}`;
+  const portal = `/portal/projects/${w.begun.projectKey}`;
+  const workspace: readonly (readonly [string, string])[] = [
+    ["home", "/home"],
+    ["inbox", "/inbox"],
+    ["search", "/search?q=Webbplats"],
+    ["projects", "/projects"],
+    ["projects-timeline", "/projects?view=timeline"],
+    ["tasks", "/tasks"],
+    ["calendar", "/calendar"],
+    ["calendar-week", "/calendar?view=week"],
+    ["time", "/time"],
+    ["time-team", "/time/team"],
+    ["activity", "/activity"],
+    ["clients", "/clients"],
+    ["clients-archived", "/clients?archived=1"],
+    ["files", "/files"],
+    ["vault", "/vault"],
+    ["expirations", "/expirations"],
+    ["invoices", "/invoices"],
+    ["invoices-bookkeeping", "/invoices/bookkeeping"],
+    ["contracts", "/contracts"],
+    ["reports", "/reports"],
+  ];
+  const named = (prefix: string, rows: readonly (readonly [string, string])[]): Stop[] =>
+    rows.map(([name, path]) => ({ name: `${prefix}-${name}`, path }));
+  return {
+    empty: named("empty", [
+      ...workspace,
+      ["members", "/members"],
+      ["settings-labels", "/settings/labels"],
+      ["settings-templates", "/settings/templates"],
+      ["settings-rates", "/settings/rates"],
+      ["settings-time", "/settings/time"],
+      ["settings-contracts", "/settings/contracts"],
+      ["settings-updates", "/settings/updates"],
+      ["settings-export", "/settings/export"],
+    ]),
+    begun: named("begun", [
+      ...workspace,
+      ["client", client],
+      ["client-projects", `${client}/projects`],
+      ["client-contacts", `${client}/contacts`],
+      ["client-files", `${client}/files`],
+      ["client-reports", `${client}/reports`],
+      ["client-agreements", `${client}/agreements`],
+      ["client-vault", `${client}/vault`],
+      ["client-assets", `${client}/assets`],
+      ["client-contracts", `${client}/contracts`],
+      ["invoices-ready", `/invoices/ready/${w.begun.clientId}`],
+      ["project", project],
+      ["project-board", `${project}/board`],
+      ["project-backlog", `${project}/backlog`],
+      ["project-triage", `${project}/triage`],
+      ["project-deleted", `${project}/deleted`],
+      ["project-timeline", `${project}/timeline`],
+      ["project-updates", `${project}/updates`],
+      ["project-update-new", `${project}/updates/new`],
+      ["project-files", `${project}/files`],
+      ["project-vault", `${project}/vault`],
+      ["project-time", `${project}/time`],
+      ["project-time-reports", `${project}/time/reports`],
+      ["project-money", `${project}/money`],
+      ["project-team", `${project}/team`],
+      ["project-portal", `${project}/portal`],
+    ]),
+    portal: named("begun-portal", [
+      ["home", "/portal"],
+      ["project", portal],
+      ["project-updates", `${portal}/updates`],
+      ["files", "/portal/files"],
+      ["company", "/portal/company"],
+      ["reports", "/portal/reports"],
+      ["invoices", "/portal/invoices"],
+      ["contracts", "/portal/contracts"],
+      ["logins", "/portal/logins"],
+      ["request-new", `/portal/requests/new?project=${w.begun.projectKey}`],
+    ]).map((stop) => ({ ...stop, session: "contact" as const })),
+  };
 };
 
 /** A route that does not exist, for the root 404. */

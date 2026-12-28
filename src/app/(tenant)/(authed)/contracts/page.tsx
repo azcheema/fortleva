@@ -17,6 +17,7 @@ import {
   type ContractListRow,
 } from "@/modules/contracts";
 
+import { NeedsClient } from "../clients/needs-client";
 import { ContractTable } from "./contract-table";
 import { NewContract } from "./new-contract";
 import { UploadContract } from "./upload-contract";
@@ -87,12 +88,12 @@ export default async function ContractsPage() {
         }
       />
       <div className="mt-6 flex flex-col gap-4">
-        {verbs.create ? (
+        {verbs.create && (clients.length > 0 || rows.length > 0) ? (
           <SectionCard id="new-contract" title={t("newTitle")}>
             {clients.length > 0 ? (
               <NewContract clients={clients} templates={templates} />
             ) : (
-              <p className="text-sm text-muted-foreground">{t("noClients")}</p>
+              <NeedsClient ctx={ctx} why="contract" />
             )}
           </SectionCard>
         ) : null}
@@ -110,6 +111,9 @@ export default async function ContractsPage() {
                   </Button>
                 }
               />
+            ) : verbs.create ? (
+              // A contract needs a client: the one box says so and leads to it (slice 150).
+              <NeedsClient ctx={ctx} why="contract" />
             ) : (
               <EmptyState variant="filtered" icon={FileSignatureIcon} title={t("empty")} />
             )

@@ -63,7 +63,7 @@ export async function MyWorkQueue({
               <Link href="/projects">{t("queueEmpty.action")}</Link>
             </Button>
           }
-          className="mx-auto items-center py-8 text-center"
+          className="py-8"
         />
       ) : (
         <div data-testid="home-queue">

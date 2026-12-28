@@ -353,6 +353,23 @@ export async function tasksWorkspace(tenantId: string): Promise<TasksWorkspace> 
   return runCli<TasksWorkspace>(["tasks-workspace", tenantId]);
 }
 
+/** Two workspaces nobody has used yet, for the picture test's walk over empty pages (slice 150). */
+export type EmptyWorkspaces = {
+  /** Nobody but its owner in it. */
+  empty: { tenantId: string; name: string };
+  /** One client, one project they can see, one person there who can sign in. */
+  begun: { tenantId: string; name: string; clientId: string; projectKey: string; contactEmail: string };
+};
+
+export async function emptyWorkspaces(userId: string, contactPassword: string): Promise<EmptyWorkspaces> {
+  return runCli<EmptyWorkspaces>(["empty-workspaces", userId], { E2E_CONTACT_PASSWORD: contactPassword });
+}
+
+/** Throwaway workspaces a test made for itself, gone when it is done. */
+export async function removeWorkspaces(tenantIds: readonly string[]): Promise<void> {
+  await runCli(["remove-workspaces", ...tenantIds]);
+}
+
 /** `move-task.spec.ts`'s client (slice 131): two projects, a task with one subtask in the first. */
 export type MoveWorkspace = { fromKey: string; toKey: string; toName: string; number: number; title: string };
 

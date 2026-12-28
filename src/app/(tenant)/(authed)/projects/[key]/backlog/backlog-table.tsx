@@ -54,6 +54,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { StaysOnceShown } from "@/components/stays-once-shown";
 import { useReach } from "@/components/use-reach";
 import { BulkBar } from "@/components/work-view/bulk-bar";
 import { CopyTaskDialog, type CopySubject } from "@/components/work-view/copy-task-dialog";
@@ -1292,17 +1293,21 @@ export function BacklogTable({
     // press until it has settled, and this tells assistive technology (and
     // the e2e) so. No visible cue — the toast and the glyph follow.
     <div className="flex flex-col gap-3" aria-busy={isPending || taskTimer.busy || undefined}>
-      <WorkFilterBar
-        states={visibleColumns(data.states, data.items)}
-        members={data.members}
-        // The unfiltered list, exactly as `visibleColumns` above takes
-        // it: what the filter OFFERS is decided by what this surface
-        // holds, never by what is left after the filter — or unticking
-        // the box would remove the box.
-        hasClientWork={data.items.some((i) => i.assigneeContactId)}
-        rollup={rollup}
-        savedView={{ projectId, openView }}
-      />
+      {/* A project with no task has nothing to filter, group or save a view of (slice 150) — unless a filter
+          came with the address: hidden, it would take the first task made out of sight at once. */}
+      <StaysOnceShown when={data.items.length > 0 || openView !== null || hasActiveFilters(filters)}>
+        <WorkFilterBar
+          states={visibleColumns(data.states, data.items)}
+          members={data.members}
+          // The unfiltered list, exactly as `visibleColumns` above takes
+          // it: what the filter OFFERS is decided by what this surface
+          // holds, never by what is left after the filter — or unticking
+          // the box would remove the box.
+          hasClientWork={data.items.some((i) => i.assigneeContactId)}
+          rollup={rollup}
+          savedView={{ projectId, openView }}
+        />
+      </StaysOnceShown>
       <DataTable flush scrollLabel={t("scrollLabel")}>
         <Table
           // NO `table-fixed`, and the reason is measured rather than

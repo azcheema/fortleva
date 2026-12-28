@@ -2,12 +2,13 @@ import { record } from "@/audit/record";
 import {
   assertInScope,
   authorize,
+  resolveScope,
   scopeWhere,
   type MemberActor,
 } from "@/authz/authorize";
 import { AuthzError, deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
-import { enforceLimit, heldAndAccessibleCodes, parseEntitlements, requireAccess } from "@/entitlements/resolver";
+import { accessibleCodes, enforceLimit, heldAndAccessibleCodes, parseEntitlements, requireAccess } from "@/entitlements/resolver";
 import type { ClientStatus, ProjectStatus, VatProfile } from "@/generated/prisma/enums";
 import { fail, isUniqueViolation } from "@/lib/domain-error";
 import { newId } from "@/lib/ids";
@@ -165,6 +166,43 @@ export async function listClients(
       })),
       updatedAt: r.updatedAt,
     }));
+  });
+}
+
+export type ClientNeeded = {
+  /** What gets THIS member a client to choose. */
+  readonly step: "add" | "restore" | "ask";
+  /** One they could choose is archived, and they may restore it: beside `add`, the second way. */
+  readonly restorable: boolean;
+};
+
+/**
+ * What helps a member who has no active client to choose, on a page that
+ * makes something for one (slice 150; `clients/needs-client.tsx` draws it):
+ *   - `add`: they may add one, and would see it. Somebody who sees only the
+ *     clients given to them would not, and would be led to the same box again
+ *     to add another;
+ *   - `restore`: adding one would not help them, but they may bring an archived one back;
+ *   - `ask`: a colleague has to. A button to a page that refuses the reader
+ *     is one more dead end.
+ */
+export async function clientNeeded(ctx: ClientCtx): Promise<ClientNeeded> {
+  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
+    const codes = await accessibleCodes(tx, ctx.tenantId, ctx.actor, ["client:view", "client:create", "client:delete"]);
+    // Both ways go through the clients' page.
+    if (!codes.has("client:view")) return { step: "ask", restorable: false };
+    const { all } = await resolveScope(tx, ctx.actor);
+    let restorable = false;
+    if (codes.has("client:delete")) {
+      const scope = await scopeWhere(tx, ctx.actor, { clientField: "id" });
+      const archived = await tx.client.findFirst({
+        where: { AND: [{ tenantId: ctx.tenantId, status: "ARCHIVED" }, scope] },
+        select: { id: true },
+      });
+      restorable = archived !== null;
+    }
+    if (codes.has("client:create") && all) return { step: "add", restorable };
+    return { step: restorable ? "restore" : "ask", restorable };
   });
 }
 

@@ -24,6 +24,7 @@ import {
 } from "@/modules/invoicing";
 import { readPreferences } from "@/preferences/service";
 
+import { NeedsClient } from "../clients/needs-client";
 import { InvoiceFilter } from "./invoice-filter";
 import { NewInvoice, type InvoiceableClient } from "./new-invoice";
 
@@ -102,6 +103,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       .map(([value, label]) => ({ value, label })),
   ];
   const rows = listed.rows;
+  // An invoice needs a client: until there is one, a single box says so and leads to it (slice 150). Beside
+  // older invoices, or while the list is narrowed to one client, the form's own card says it instead.
+  const nobodyToInvoice =
+    canCreate && clients.length === 0 && !clientFilter && rows.length === 0 && (ready?.length ?? 0) === 0;
 
   return (
     <Page>
@@ -138,16 +143,16 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
             </Callout>
           </div>
         ) : null}
-        {canCreate ? (
+        {canCreate && !nobodyToInvoice ? (
           <SectionCard id="new-invoice" title={t("newTitle")}>
             {clients.length > 0 ? (
               <NewInvoice clients={clients} initialClientId={clientFilter} />
             ) : (
-              <p className="text-sm text-muted-foreground">{t("noClients")}</p>
+              <NeedsClient ctx={ctx} why="invoice" />
             )}
           </SectionCard>
         ) : null}
-        {ready ? (
+        {ready && !nobodyToInvoice ? (
           <SectionCard
             id="ready-to-invoice"
             title={tReady("title")}
@@ -226,8 +231,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   </Button>
                 }
               />
+            ) : nobodyToInvoice ? (
+              <NeedsClient ctx={ctx} why="invoice" />
             ) : (
-              <EmptyState variant="filtered" icon={ReceiptTextIcon} title={t("empty")} />
+              <EmptyState variant="filtered" icon={ReceiptTextIcon} title={clientFilter ? t("emptyForClient") : t("empty")} />
             )
           ) : (
             <DataTable flush scrollLabel={t("listTitle")}>

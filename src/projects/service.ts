@@ -488,6 +488,24 @@ export type ProjectCreateInput = {
 };
 
 /**
+ * project:create — the clients a member may make a project for: the active
+ * ones DIRECTLY in their scope, `insertProject`'s own rule. The clients' page
+ * lists more, those they see only through a project (`listClients`): such a
+ * one could be chosen in the form, and was refused (slice 150).
+ */
+export async function listProjectClients(ctx: ProjectCtx): Promise<{ id: string; name: string }[]> {
+  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
+    await requireAccess(tx, ctx.tenantId, ctx.actor, "project:create");
+    const scope = await scopeWhere(tx, ctx.actor, { clientField: "id" });
+    return tx.client.findMany({
+      where: { AND: [{ tenantId: ctx.tenantId, status: "ACTIVE" }, scope] },
+      select: { id: true, name: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    });
+  });
+}
+
+/**
  * project:create; the client must be DIRECTLY in scope (a project-only
  * member does not spawn siblings). Whoever makes it LEADS it (slice 142,
  * C117), so a new project has a name on it and what its client does reaches

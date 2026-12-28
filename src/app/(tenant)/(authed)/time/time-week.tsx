@@ -168,7 +168,7 @@ export function TimeWeek({
               </Button>
             )
           }
-          className="mx-auto items-center py-8 text-center"
+          className="py-8"
         />
       </SectionCard>
     );

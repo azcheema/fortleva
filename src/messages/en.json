@@ -2647,8 +2647,8 @@
       }
     },
     "filters": {
-      "archived": "Archived clients only",
-      "clear": "Show active clients"
+      "archived": "Archived clients shown too",
+      "clear": "Hide them"
     },
     "agreements": {
       "title": "Agreements",
@@ -2668,6 +2668,18 @@
       "empty": "No contracts with this client yet",
       "emptyBody": "Write one in Fortleva, or put in one that was signed elsewhere.",
       "limited": "Showing the {count} most recently changed."
+    },
+    "needed": {
+      "title": "Add a client first",
+      "project": "Every project belongs to a client, a company you do work for.",
+      "invoice": "An invoice is made out to a client, a company you do work for.",
+      "contract": "A contract is written for a client, a company you do work for.",
+      "action": "Add a client",
+      "askTitle": "No client you can choose yet",
+      "askBody": "Ask a colleague to add one, or to give you access to one.",
+      "archivedTitle": "Every client you can choose is archived",
+      "archivedBody": "Open one and choose “Restore client” to go on.",
+      "archivedAction": "Show archived clients"
     }
   },
   "projects": {
@@ -2687,9 +2699,7 @@
       "title": "Create the first project",
       "description": "Pick a client, choose a short key (e.g. ACME) and a name — press Enter.",
       "scoped": "No projects in your scope",
-      "scopedDescription": "Ask a manager to assign you to a client or project.",
-      "noClients": "Add a client first",
-      "noClientsDescription": "Projects belong to a client."
+      "scopedDescription": "Ask a manager to assign you to a client or project."
     },
     "create": {
       "title": "New project",
@@ -3501,6 +3511,12 @@
           "title": "Preview — {title}",
           "description": "{from} – {to}"
         }
+      },
+      "noTime": {
+        "title": "No time in this period",
+        "body": "The hours your team logs on this project show here: by person, task and type of work.",
+        "moneyBody": "The hours your team logs on this project show here with what they are worth: by person, task and agreement.",
+        "action": "Log time"
       }
     },
     "money": {
@@ -6051,7 +6067,6 @@
       "description": "Your invoices, newest first. Drafts have no number until they are issued.",
       "noPermission": "Invoices are for people who handle the workspace's billing.",
       "newTitle": "New invoice",
-      "noClients": "There is no client you can invoice yet.",
       "listTitle": "All invoices",
       "filter": "Show",
       "allClients": "All clients",
@@ -6796,7 +6811,6 @@
       "listTitle": "All contracts",
       "empty": "No contracts yet",
       "emptyBody": "Start one from a template, or blank.",
-      "noClients": "There are no clients you can write a contract for.",
       "templates": "Templates",
       "limited": "Showing the {limit} most recently changed contracts.",
       "columns": {
@@ -7399,6 +7413,10 @@
         "over": "Over budget",
         "partial": "At least this much: some hours are priced in another currency and are not counted."
       }
+    },
+    "none": {
+      "title": "No projects to report on yet",
+      "body": "Once you have a project, this page shows how it is going: its health, the tasks done and the hours used."
     }
   },
   "websiteSpeed": {

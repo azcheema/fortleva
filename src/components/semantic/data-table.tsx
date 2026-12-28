@@ -75,8 +75,12 @@ export function DataTable({
           flush
             ? // Flush means the CARD owns the surface — and the card's
               // 16px padding, which the table must match or its first
-              // column hangs 8px left of the title above it.
-              "rounded-none border-0 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4"
+              // column hangs 8px left of the title above it. Where the first
+              // column steps aside (`priority="medium"`, below 38rem), or the
+              // first two do, the next one is the first a reader sees and takes
+              // the padding over: a project's list hung there on every phone
+              // (slice 150).
+              "rounded-none border-0 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 @max-[38rem]/data-table:[&_[data-priority=medium]:first-child+*]:pl-4 @max-[38rem]/data-table:[&_[data-priority=medium]:first-child+[data-priority=medium]+*]:pl-4"
             : "rounded-card border border-border",
           // THE ROW IS ITS --row-h, and cells are `align-middle`, so
           // vertical cell padding buys nothing visually — it only acts as

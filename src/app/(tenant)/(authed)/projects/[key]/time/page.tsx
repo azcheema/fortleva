@@ -18,6 +18,7 @@ import { readPreferences } from "@/preferences/service";
 
 import { CurrencyNotice } from "../currency-notice";
 import { loadProject } from "../data";
+import { NoTimeInPeriod } from "./no-time";
 import { BudgetCard } from "./budget-card";
 
 /**
@@ -68,14 +69,16 @@ export default async function ProjectTimePage({
   }
   // Held, not exercised: the controls show for holders; the route / action re-checks on use.
   let canExport = false;
+  let canTrack = false;
   if (rollup) {
     // One resolution for both codes, not two `isAuthorized` legs of a
     // `Promise.all` on one connection (AGENTS.md's trap).
     const held = await withTenant(membership.tenantId, { type: "member", id: membership.memberId }, (tx) =>
-      authorizedCodes(tx, actor, ["budget:manage", "time:export"]),
+      authorizedCodes(tx, actor, ["budget:manage", "time:export", "time:track"]),
     );
     canManageBudget = held.has("budget:manage");
     canExport = held.has("time:export");
+    canTrack = held.has("time:track");
   }
 
   if (!rollup) {
@@ -96,6 +99,9 @@ export default async function ProjectTimePage({
   const nextMonth = monthContaining(shiftMonth(range.from, 1));
   const estimateSeconds = rollup.totals.estimateMinutes !== null ? rollup.totals.estimateMinutes * 60 : null;
   const remaining = estimateSeconds !== null ? Math.max(0, estimateSeconds - rollup.totals.seconds) : null;
+
+  // Nobody logged anything in the period: one box says so, not five cards (slice 150).
+  const noTime = rollup.byMember.length === 0 && rollup.byItem.length === 0;
 
   // A render helper, not a component: called as a function so React keeps no state for it.
   const lineTable = (title: string, lines: RollupLine[], labelHeader: string) => (
@@ -238,49 +244,55 @@ export default async function ProjectTimePage({
         />
       ) : null}
 
-      <SectionCard title={t("byMember.title")} contentClassName="p-0">
-        {rollup.byMember.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">{t("noRows")}</p>
-        ) : (
-          <DataTable flush density="compact" scrollLabel={t("byMember.title")}>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("columns.member")}</TableHead>
-                  {weeks.map((w) => (
-                    <TableHead key={w} priority="low" className="num text-right">
-                      {w.slice(5)}
-                    </TableHead>
-                  ))}
-                  <TableHead className="w-[10ch] text-right">{t("columns.hours")}</TableHead>
-                  {rollup.totals.amounts !== null ? <TableHead priority="medium" className="w-[14ch] text-right">{t("columns.value")}</TableHead> : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rollup.byMember.map((m) => (
-                  <TableRow key={m.key}>
-                    <TableCell>{m.label}</TableCell>
-                    {weeks.map((w) => (
-                      <TableCell key={w} priority="low" className="num text-right text-muted-foreground">
-                        {m.weeks[w] ? fmt(m.weeks[w]) : "—"}
-                      </TableCell>
+      {noTime ? (
+        <NoTimeInPeriod page="time" myTime={canTrack && project.status !== "ARCHIVED"} />
+      ) : (
+        <>
+          <SectionCard title={t("byMember.title")} contentClassName="p-0">
+            {rollup.byMember.length === 0 ? (
+              <p className="p-4 text-sm text-muted-foreground">{t("noRows")}</p>
+            ) : (
+              <DataTable flush density="compact" scrollLabel={t("byMember.title")}>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("columns.member")}</TableHead>
+                      {weeks.map((w) => (
+                        <TableHead key={w} priority="low" className="num text-right">
+                          {w.slice(5)}
+                        </TableHead>
+                      ))}
+                      <TableHead className="w-[10ch] text-right">{t("columns.hours")}</TableHead>
+                      {rollup.totals.amounts !== null ? <TableHead priority="medium" className="w-[14ch] text-right">{t("columns.value")}</TableHead> : null}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rollup.byMember.map((m) => (
+                      <TableRow key={m.key}>
+                        <TableCell>{m.label}</TableCell>
+                        {weeks.map((w) => (
+                          <TableCell key={w} priority="low" className="num text-right text-muted-foreground">
+                            {m.weeks[w] ? fmt(m.weeks[w]) : "—"}
+                          </TableCell>
+                        ))}
+                        <TableCell className="num text-right font-semibold">{fmt(m.seconds)}</TableCell>
+                        {rollup.totals.amounts !== null ? (
+                          <TableCell priority="medium" className="num text-right whitespace-normal text-muted-foreground">{worth(m.amounts)}</TableCell>
+                        ) : null}
+                      </TableRow>
                     ))}
-                    <TableCell className="num text-right font-semibold">{fmt(m.seconds)}</TableCell>
-                    {rollup.totals.amounts !== null ? (
-                      <TableCell priority="medium" className="num text-right whitespace-normal text-muted-foreground">{worth(m.amounts)}</TableCell>
-                    ) : null}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </DataTable>
-        )}
-      </SectionCard>
+                  </TableBody>
+                </Table>
+              </DataTable>
+            )}
+          </SectionCard>
 
-      {lineTable(t("byItem.title"), rollup.byItem, t("columns.task"))}
-      {lineTable(t("byEpic.title"), rollup.byEpic, t("columns.epic"))}
-      {lineTable(t("byAgreement.title"), rollup.byAgreement, t("columns.agreement"))}
-      {lineTable(t("byWorkType.title"), rollup.byWorkType, t("columns.workType"))}
+          {lineTable(t("byItem.title"), rollup.byItem, t("columns.task"))}
+          {lineTable(t("byEpic.title"), rollup.byEpic, t("columns.epic"))}
+          {lineTable(t("byAgreement.title"), rollup.byAgreement, t("columns.agreement"))}
+          {lineTable(t("byWorkType.title"), rollup.byWorkType, t("columns.workType"))}
+        </>
+      )}
     </div>
   );
 }

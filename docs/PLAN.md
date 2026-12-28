@@ -10,7 +10,34 @@
 
 ## 0. Next session starts here *(amended 2026-08-21 after the review session; first written at the end of the 2T settings session — keep this section current)*
 
-**STATE, 2026-12-27 (latest): SLICE 149 IS BUILT — THE GO-LIVE LIST, IN TWO PARTS, AND WHAT IT LEANS ON (founder order C118, the third and last slice of "live for the founder alone"). NEXT = the founder goes live: RUNBOOK.md §11, part 1. Nothing of it waits for Amazon any more; what comes before the first client is part 2.** No migration, no permission code, no audit action. One new package, `@vercel/functions`. Commits and CI under "Gates (slice 149)" below.
+**STATE, 2026-12-28 (latest): SLICE 150 IS BUILT — THE PAGES WITH NOTHING ON THEM (founder orders C119 and C120, the first of eight slices). NEXT = slice 151, the client meets the agency (C119 (a), (d)).** No migration, no permission code, no audit action, no new package. Commits and CI under "Gates (slice 150)" below.
+
+**The order, 2026-12-27, and its eight slices.** The founder: **"go ahead and build what my first client needs … Make the UI/UX in such a way that user can understand the whole system. Right now things look complicated and need training of the users before they can start using it. Make a guide system too."** Eight questions were put and answered; the answers are C119 and C120 and are not asked again.
+- [x] **150** the pages with nothing on them.
+- [ ] **151** the client meets the agency: its name in the portal and on every mail to a client, a language of one's own, 30 days signed in, a first page that never says "nothing" when there is something (C119 (a), (d)).
+- [ ] **152** the client is told the same day, in one mail, and a sign-off works from start to end (C119 (c)).
+- [ ] **153** files from the client, and a new version of a file from the agency (C119 (b)).
+- [ ] **154** a budget by the month, invoices that can be found, a search that finds more.
+- [ ] **155** the menu in groups, Settings on a page of its own, the plain words in both languages (C120 (a), (c)).
+- [ ] **156** a project's eight tabs, an Overview that tells how it goes, and the pages that still ask too much of a newcomer (C120 (b)).
+- [ ] **157** the Guide, and the client's small one (C120 (d)); last, because it speaks in 155's words.
+
+**What slice 150 is** (UI.md §5.8, §10.14 and §10.15, pattern 1):
+- **The fault the founder sent a picture of:** on the projects' Timeline the words of the empty box stood against the card's border. The same on Tasks, Activity and Reports: in all four a table without side padding had been replaced by a box that relied on the table's. The card gives such a box its padding back now, wherever one stands.
+- **Nobody had looked.** Every photograph the picture test takes was of a workspace full of data. It now also walks through two that have just been made, one with nothing at all and one with a client and a project, 83 pages, at both widths; and it measures how far words stand from the left border of their box, on these pages and on all the others.
+- **That rule found two old faults in the full workspace as well:** on a phone, a list whose first column steps aside hung 8 px too far left (a project's list, on each of its six photographs), and a client's reports had a frame inside a frame.
+- **The rule about colours that vanish into their background had never seen a colour**, nor had the one about solid red: they read a notation this design has not used since its first week. Both see now, and named nothing on any of the pages.
+- **What a newcomer meets first says one thing at a time.** Projects, Invoices and Contracts lead to adding a client, or say whom to ask; a project's Time and Money pages say once that no hours were logged, where five and four empty cards stood; Reports says what will stand there, instead of four charts of nothing; Tasks and a project's list have no filters while there is nothing to filter. Six boxes in five files that were centred, one of them by half, stand left like the rest.
+- **The New project form offers the clients a project may be made for, and no others** (`listProjectClients`). It listed every client a member sees, those too they reach only through one of their projects, and saving refused such a one.
+- **Two smaller ones the pictures showed:** the numbers of a progress update were squeezed to 60 px each beside the editor, and the clients' list said "Archived clients only" while it showed both kinds.
+
+**Seen, and left for the slices that mend them:** on a phone an empty strip with a lone stopwatch stands under every page's header, and Home shows an arrow back (155); words such as "scope", "state" and "backlog" (155); My time opens with a page of text about how working time is recorded, before the week (156); a project's Overview is a form (156).
+
+**Reviews** (a fresh agent each time, read-only), three rounds. **The first:** no high, three medium: on a phone a client's reports put a marker over the "Private to team" badge; the one box on Reports could hide hours of another period; "Add a client first" sent somebody who sees only the clients given to them round in a circle, to add one after another they would never see. Twelve low. **The second:** one medium, three low, five nits. **The third:** two low, seven nits, one of them older than the slice (the New project form, above). All mended, but for a word on the clients' filter ("Hide them") that stays, and the number of pictures in AGENTS.md (590 now, not 424), which is changed at the founder's word. The mends of the third round are in front of slice 151's readers too.
+
+**Gates (slice 150):** type check, ESLint and the production build green; unit 3 785 (one test that times out beside other heavy work, `backup-code.test.ts`, passes alone); database tests of the files concerned on private copies: `clients` 17, `portfolio` 23, `projects` 14. In the browser: the three picture walks of the full workspace, the walk through the two empty ones, the Swedish widths, and 100 tests of the pages concerned (3 more are skipped for want of a file storage), those of the pages a mend touched run again after it. The whole database suite is CI's.
+
+**STATE, 2026-12-27: SLICE 149 IS BUILT — THE GO-LIVE LIST, IN TWO PARTS, AND WHAT IT LEANS ON (founder order C118, the third and last slice of "live for the founder alone"). NEXT = the founder goes live: RUNBOOK.md §11, part 1. Nothing of it waits for Amazon any more; what comes before the first client is part 2.** No migration, no permission code, no audit action. One new package, `@vercel/functions`. Commits and CI under "Gates (slice 149)" below.
 
 **What slice 149 is** (RUNBOOK.md §9, §11 and §12):
 - **The faults.** The list had been written in October for clients and founder at once, and read since by nobody who followed it. It could not be followed: the storage check in it failed on a storage that was set up right; `set-role-passwords`, run a second time, stopped production without a word; a domain moved to Vercel with its registrar's DNSSEC still on is found by nobody; and no step said that nothing at all is mailed until Amazon has agreed.

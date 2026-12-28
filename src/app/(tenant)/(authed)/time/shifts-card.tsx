@@ -72,7 +72,7 @@ export function ShiftsCard({
             title={t("empty")}
             body={t(canAdd ? "emptyBody" : "emptyBodyNotice")}
             action={add}
-            className="mx-auto items-center py-6 text-center"
+            className="py-8"
           />
         ) : (
           <DataTable flush scrollLabel={t("scrollLabel")}>

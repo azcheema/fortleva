@@ -207,7 +207,7 @@ function Metrics({ metrics }: { metrics: PortalSnapshot }) {
   return (
     <section data-slot="update-metrics" className="flex flex-col gap-2">
       <p className="eyebrow text-muted-foreground">{t("title")}</p>
-      <MetricTiles tiles={tiles} className="lg:grid-cols-5" />
+      <MetricTiles tiles={tiles} className="@3xl:grid-cols-5" />
       <p className="text-xs text-muted-foreground">
         {t("asOf", { date: format.dateTime(new Date(metrics.computedAt), DAY) })}
       </p>

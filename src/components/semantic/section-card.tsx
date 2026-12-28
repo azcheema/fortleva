@@ -5,6 +5,12 @@ import { cn } from "@/lib/utils";
  * uses and the hand-rolled `rounded-md border border-border` wrappers,
  * so every screen has exactly one surface language: --card fill, 1px
  * hairline, 10px radius, 16px rhythm (12px at size="sm"), no shadow.
+ *
+ * A FLUSH body (`contentClassName="p-0"`, for a table that runs edge to
+ * edge) gives an `EmptyState` standing directly in it the card's own side
+ * padding back: without one, the words that stood in the table's place
+ * were flush against the border on four pages (slice 150). The visual
+ * walk's `flushText` rule measures it.
  */
 export function SectionCard({
   id,
@@ -27,6 +33,7 @@ export function SectionCard({
   children?: React.ReactNode;
 }) {
   const pad = size === "sm" ? "p-3" : "p-4";
+  const flush = (contentClassName ?? "").split(/\s+/).includes("p-0");
   return (
     <section
       id={id}
@@ -59,7 +66,15 @@ export function SectionCard({
           {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
         </header>
       ) : null}
-      <div className={cn(pad, contentClassName)}>{children}</div>
+      <div
+        className={cn(
+          pad,
+          contentClassName,
+          flush && (size === "sm" ? "[&>[data-slot=empty-state]]:mx-3" : "[&>[data-slot=empty-state]]:mx-4"),
+        )}
+      >
+        {children}
+      </div>
     </section>
   );
 }

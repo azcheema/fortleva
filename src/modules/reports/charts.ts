@@ -1,6 +1,6 @@
 import { withTenant } from "@/db";
 import { accessibleCodes } from "@/entitlements/resolver";
-import { localDateString } from "@/lib/duration";
+import { dateColumn, localDateString } from "@/lib/duration";
 import type { DurationStyle } from "@/lib/format";
 import { activeBudgetBurns } from "@/modules/time/budgets";
 import { readPreferences } from "@/preferences/service";
@@ -81,6 +81,8 @@ export type TeamCharts = {
     readonly total: HourParts;
     /** Most hours first; `id` null is the hours on no project. */
     readonly byProject: readonly ProjectBar<HourParts>[];
+    /** The member reaches no project, and yet there are hours on none in one of the periods the page offers: something to show (slice 150). */
+    readonly onlyLoose: boolean;
   } | null;
   /** Running projects with an ACTIVE budget, the most used first; `partial` as on the table above it (`PortfolioRow.budget`). */
   readonly budgets:
@@ -221,12 +223,29 @@ export async function readTeamCharts(
         })
         .filter((b) => total(b.parts) > 0)
         .sort((a, b) => total(b.parts) - total(a.parts) || (a.name ?? "").localeCompare(b.name ?? ""));
+      // The longest period holds the other two (`periodRange`).
+      const longest = periodRange("3m", today);
+      const loose =
+        adhoc && allIds.length === 0
+          ? await tx.timeEntry.findFirst({
+              where: {
+                tenantId,
+                projectId: null,
+                deletedAt: null,
+                stoppedAt: { not: null },
+                durationSeconds: { gt: 0 },
+                localDate: { gte: dateColumn(longest.from), lte: dateColumn(today) },
+              },
+              select: { id: true },
+            })
+          : null;
       hours = {
         total: byProject.reduce((t, b) => ({ billable: t.billable + b.parts.billable, nonBillable: t.nonBillable + b.parts.nonBillable }), {
           billable: 0,
           nonBillable: 0,
         }),
         byProject,
+        onlyLoose: loose !== null,
       };
     }
 

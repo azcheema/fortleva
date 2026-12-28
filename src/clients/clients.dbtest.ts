@@ -3,12 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /* eslint-disable no-restricted-imports -- dbtest setup/cleanup uses the raw layer */
 import { getPlatformClient } from "@/db/client";
-import { setupTenant } from "@/members/dbtest-fixture";
+import { actorFor, setupTenant } from "@/members/dbtest-fixture";
+import { createProject, listProjectClients } from "@/projects/service";
 
 import { assignMemberToClient } from "./assignments";
 import { inviteContact, setContactPortalAccess } from "./contact-access";
 import {
   archiveClient,
+  clientNeeded,
   createClient,
   createContact,
   deleteContact,
@@ -34,6 +36,8 @@ let tenantId: string;
 let owner: ClientCtx;
 let manager: ClientCtx;
 let employee: ClientCtx;
+/** People made beside the fixture's four seats: their accounts are not the fixture's to remove. */
+const extraUsers: string[] = [];
 const ids: Record<"a" | "b" | "c", string> = { a: "", b: "", c: "" };
 
 const notFound = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ reason: "NOT_FOUND" });
@@ -58,9 +62,95 @@ afterAll(async () => {
   if (tenantId === undefined) return;
   const db = getPlatformClient();
   await db.contact.deleteMany({ where: { tenantId } });
+  await db.memberProject.deleteMany({ where: { tenantId } });
+  await db.project.deleteMany({ where: { tenantId } });
   await db.memberClient.deleteMany({ where: { tenantId } });
   await db.client.deleteMany({ where: { tenantId } });
+  await db.memberRole.deleteMany({ where: { tenantId, member: { userId: { in: extraUsers } } } });
+  await db.member.deleteMany({ where: { tenantId, userId: { in: extraUsers } } });
+  await db.user.deleteMany({ where: { id: { in: extraUsers } } });
   await t.cleanup();
+});
+
+describe("what helps a member who has no client to choose (slice 150)", () => {
+  /** One client of their own, `codes` through a role made for them, and no more. */
+  const customMember = async (label: string, codes: readonly string[], clientId: string): Promise<ClientCtx> => {
+    const db = getPlatformClient();
+    const email = `${label}-${randomUUID().slice(0, 8)}@test.invalid`;
+    const userId = randomUUID();
+    extraUsers.push(userId);
+    await db.user.create({ data: { id: userId, name: email, email } });
+    const member = await db.member.create({ data: { tenantId, userId } });
+    const role = await db.role.create({ data: { tenantId, name: `Needed ${label}` } });
+    const perms = await db.permission.findMany({ where: { code: { in: [...codes] } } });
+    expect(perms).toHaveLength(codes.length);
+    await db.rolePermission.createMany({ data: perms.map((p) => ({ tenantId, roleId: role.id, permissionId: p.id })) });
+    await db.memberRole.create({ data: { tenantId, memberId: member.id, roleId: role.id } });
+    await db.memberClient.create({ data: { tenantId, memberId: member.id, clientId } });
+    return { tenantId, actor: actorFor(member.id) };
+  };
+
+  it("nobody has made one yet: whoever may add one adds it, the others ask", async () => {
+    expect(await clientNeeded(owner)).toEqual({ step: "add", restorable: false });
+    expect(await clientNeeded(manager)).toEqual({ step: "add", restorable: false });
+    expect(await clientNeeded(employee)).toEqual({ step: "ask", restorable: false });
+  });
+
+  it("every one is archived: the owner may restore one too, a manager may only add", async () => {
+    // Made in the raw layer: the tests below count what the service has recorded.
+    const { id } = await getPlatformClient().client.create({
+      data: { tenantId, name: "Omega", status: "ARCHIVED", archivedAt: new Date() },
+    });
+    expect(await clientNeeded(owner)).toEqual({ step: "add", restorable: true });
+    // Restoring is `client:delete`, which the manager's role does not hold: no button to a page without the button.
+    expect(await clientNeeded(manager)).toEqual({ step: "add", restorable: false });
+
+    // Somebody who sees only the clients given to them would not see the one they add.
+    const adds = await customMember("adds", ["client:view", "client:create"], id);
+    expect(await clientNeeded(adds)).toEqual({ step: "ask", restorable: false });
+    const restores = await customMember("restores", ["client:view", "client:create", "client:delete"], id);
+    expect(await clientNeeded(restores)).toEqual({ step: "restore", restorable: true });
+    // …and one who may not see clients at all has no page to do either on.
+    const blind = await customMember("blind", ["client:create", "client:delete", "client:view_all"], id);
+    expect(await clientNeeded(blind)).toEqual({ step: "ask", restorable: false });
+
+    // Another's archived client is not one they could choose.
+    await getPlatformClient().memberClient.deleteMany({ where: { tenantId, clientId: id } });
+    expect(await clientNeeded(restores)).toEqual({ step: "ask", restorable: false });
+    // Out of the way of what the other tests count: nothing of it was in use.
+    await getPlatformClient().client.delete({ where: { tenantId_id: { tenantId, id } } });
+  });
+
+  it("a project may be made for the clients given to them, not for one they see through a project", async () => {
+    // In the raw layer again, and out of the way at the end.
+    const db = getPlatformClient();
+    const client = (name: string) => db.client.create({ data: { tenantId, name }, select: { id: true } });
+    const theirs = await client("Theirs");
+    const seen = await client("Seen");
+    const project = await db.project.create({
+      data: { tenantId, clientId: seen.id, key: "SEEN", name: "Seen" },
+      select: { id: true },
+    });
+    const makes = await customMember("makes", ["client:view", "project:view", "project:create"], theirs.id);
+    await db.memberProject.create({ data: { tenantId, memberId: makes.actor.memberId, projectId: project.id } });
+
+    expect((await listClients(makes)).map((c) => c.name)).toEqual(["Seen", "Theirs"]);
+    expect(await listProjectClients(makes)).toEqual([{ id: theirs.id, name: "Theirs" }]);
+    await notFound(createProject(makes, { clientId: seen.id, key: "MORE", name: "More" }));
+    expect((await listProjectClients(owner)).map((c) => c.name)).toEqual(["Seen", "Theirs"]);
+    await forbidden(listProjectClients(employee));
+
+    await db.client.update({
+      where: { tenantId_id: { tenantId, id: theirs.id } },
+      data: { status: "ARCHIVED", archivedAt: new Date() },
+    });
+    expect(await listProjectClients(makes)).toEqual([]);
+
+    await db.memberProject.deleteMany({ where: { tenantId } });
+    await db.project.deleteMany({ where: { tenantId } });
+    await db.memberClient.deleteMany({ where: { tenantId, clientId: theirs.id } });
+    await db.client.deleteMany({ where: { tenantId, id: { in: [theirs.id, seen.id] } } });
+  });
 });
 
 describe("create + list + scoping", () => {

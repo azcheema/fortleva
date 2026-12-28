@@ -3190,6 +3190,110 @@ async function tasksWorkspace(tenantId: string): Promise<void> {
 }
 
 /**
+ * TWO WORKSPACES NOBODY HAS USED YET, for the picture test's walk over empty
+ * pages (slice 150). Until then every photograph was of a workspace FULL of
+ * data, and what a new user meets first had never been looked at: on four pages
+ * an empty list's words stood flush against the edge of their card, and the
+ * founder found it.
+ *
+ *   empty: nobody but its owner. No client, no project.
+ *   begun: one client, one project the client can see, and one person there who
+ *          can sign in. Nothing else, so nearly every list in it is empty.
+ *
+ * Made through the real services as the owner, for the harness's own person, and
+ * removed by the test that asked for them (`remove-workspaces`); a run that is
+ * killed leaves them to `sweep`, by their `e2e-` slugs. The contact's password
+ * is the caller's, out of an env var, as the shared fixture's is.
+ */
+async function emptyWorkspaces(userId: string): Promise<void> {
+  if (!userId) throw new Error("empty-workspaces: a user id");
+  const contactPassword = process.env["E2E_CONTACT_PASSWORD"];
+  if (!contactPassword) throw new Error("E2E_CONTACT_PASSWORD is not set");
+  const { hashPassword } = await import("better-auth/crypto");
+  const { getPlatformClient } = await import("../../src/db/client");
+  const db = getPlatformClient();
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+  if (!user.email.endsWith(EMAIL_DOMAIN)) throw new Error("empty-workspaces: the harness's own person only");
+  const { provisionTenant } = await import("../../src/members/provisioning");
+  const { createClient, createContact } = await import("../../src/clients/service");
+  const { createProject, setPortalEnabled } = await import("../../src/projects/service");
+  const made: { readonly tenantId: string; readonly slug: string }[] = [];
+  const make = async (name: string, slug: string) => {
+    const workspace = await provisionTenant({ name, slug, ownerUserId: userId });
+    made.push({ tenantId: workspace.tenantId, slug });
+    return workspace;
+  };
+  try {
+    const run = randomUUID().slice(0, 8);
+    const emptyName = `E2E Empty ${run}`;
+    const empty = await make(emptyName, `${SLUG_PREFIX}${run}-empty`);
+    const begunName = `E2E Begun ${run}`;
+    const begun = await make(begunName, `${SLUG_PREFIX}${run}-begun`);
+    const ctx = { tenantId: begun.tenantId, actor: { memberId: begun.ownerMemberId, mfa: { enrolled: false, verifiedAt: null } } };
+    const { id: clientId } = await createClient(ctx, { name: "Lindqvist Bageri AB" });
+    const contactEmail = `begun-${run}${EMAIL_DOMAIN}`;
+    const { id: contactId } = await createContact(ctx, clientId, {
+      name: "Vera Lindqvist",
+      email: contactEmail,
+      portalProfile: "CONTACT_PRIMARY",
+    });
+    const project = await createProject(ctx, { clientId, key: "WEBB", name: "Ny webbplats" });
+    await setPortalEnabled(ctx, project.id, true);
+    // As the shared fixture's contact is let in: the row first, then the credential.
+    const now = Date.now();
+    await db.contact.update({
+      where: { tenantId_id: { tenantId: begun.tenantId, id: contactId } },
+      data: {
+        emailVerified: true,
+        portalStatus: "ACTIVE",
+        invitedAt: new Date(now - 60_000),
+        activatedAt: new Date(now),
+        invitedById: begun.ownerMemberId,
+      },
+    });
+    await db.contactAccount.create({
+      data: { contactId, accountId: contactId, providerId: "credential", password: await hashPassword(contactPassword) },
+    });
+    process.stdout.write(
+      `${MARKER}${JSON.stringify({
+        empty: { tenantId: empty.tenantId, name: emptyName },
+        begun: { tenantId: begun.tenantId, name: begunName, clientId, projectKey: project.key, contactEmail },
+      })}\n`,
+    );
+  } catch (error) {
+    // The caller was never told their ids. What cannot be taken away here is left to `sweep`, by its slug;
+    // what went wrong first is what is said.
+    for (const { tenantId, slug } of made) {
+      try {
+        await removeTenant(db, tenantId, slug);
+      } catch (left) {
+        process.stderr.write(`empty-workspaces: ${slug} was left behind: ${left instanceof Error ? left.name : "unknown"}\n`);
+      }
+    }
+    throw error;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+/** `remove-workspaces <tenant id>…`: throwaway workspaces a test made for itself, gone when it is done. */
+async function removeWorkspaces(tenantIds: readonly string[]): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  const db = getPlatformClient();
+  try {
+    for (const id of tenantIds) {
+      const tenant = await db.tenant.findUnique({ where: { id }, select: { slug: true } });
+      if (!tenant) continue;
+      await assertE2ETenant(db, id);
+      await removeTenant(db, id, tenant.slug);
+    }
+    process.stdout.write(`${MARKER}{"removed":${tenantIds.length}}\n`);
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+/**
  * A client of its own per run for `move-task.spec.ts` (slice 131), in a
  * throwaway workspace: two projects, and in the first a task with one
  * subtask — so the task's only other project is the second, and the Move
@@ -4832,6 +4936,8 @@ const main = async (): Promise<void> => {
   if (command === "calendar-workspace") return calendarWorkspace(argument!);
   if (command === "tasks-workspace") return tasksWorkspace(argument!);
   if (command === "move-workspace") return moveWorkspace(argument!);
+  if (command === "empty-workspaces") return emptyWorkspaces(argument!);
+  if (command === "remove-workspaces") return removeWorkspaces(process.argv.slice(3));
   if (command === "ready-invoicing") return readyInvoicing(argument!, process.argv[4]!);
   if (command === "forget-fortnox") return forgetFortnox(argument!);
   if (command === "fortnox-night-workspace") return fortnoxNightWorkspace(argument!);

@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { HIDE_FROM } from "@/components/ui/table-rungs";
+import { HIDE_FROM, SHOW_FROM } from "@/components/ui/table-rungs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
 import { useFormAction } from "@/components/use-reach";
@@ -84,8 +84,8 @@ export function ReportTable({
 }) {
   const t = useTranslations("clients.reports");
   return (
-    <div className="flex flex-col gap-2">
-    <DataTable scrollLabel={t("tableLabel")}>
+    <div>
+    <DataTable flush scrollLabel={t("tableLabel")}>
       <Table>
         <TableHeader>
           <TableRow>
@@ -120,7 +120,7 @@ export function ReportTable({
     </DataTable>
       {/* The legend is part of the safety system (the Files table's): both
           states in words, beside the exact chips the rows wear. */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pb-3 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-2">
           <VisibilityBadge value="INTERNAL" size="sm" />
           {t("legend.internal")}
@@ -228,8 +228,13 @@ function ReportRow({
           </span>
           {row.made ? (
             // The team's marker (slice 119, R5): the client's copy says nothing of
-            // Fortleva. "Drafted" when the job made it on the 1st (slice 120).
-            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" data-testid="report-made">
+            // Fortleva. "Drafted" when the job made it on the 1st (slice 120). It
+            // yields on a phone: it took the whole cell there, month and name with
+            // it, and ran into the badge that says who can see the report.
+            <span
+              className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", SHOW_FROM.medium)}
+              data-testid="report-made"
+            >
               {row.drafted ? t("drafted") : t("made")}
             </span>
           ) : null}

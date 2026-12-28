@@ -117,6 +117,31 @@ export default async function ReportsPage({
   }
   const tCharts = await getTranslations("reports.charts");
 
+  // No project yet, and no hours outside one either, in any period one can choose: one box that says where
+  // reports come from, not four empty charts under four zeros (slice 150).
+  if (portfolio.none && !charts?.hours?.onlyLoose) {
+    return (
+      <Page>
+        <PageHeader title={t("title")} description={t("description")} />
+        <div className="mt-6">
+          <SectionCard>
+            <EmptyState
+              variant="empty"
+              icon={ChartColumnIcon}
+              title={t("none.title")}
+              body={t("none.body")}
+              action={
+                <Button asChild size="sm">
+                  <Link href="/projects">{t("health.openProjects")}</Link>
+                </Button>
+              }
+            />
+          </SectionCard>
+        </div>
+      </Page>
+    );
+  }
+
   return (
     <Page width="wide">
       <PageHeader

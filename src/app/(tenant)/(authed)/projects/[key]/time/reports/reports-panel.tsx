@@ -1,5 +1,6 @@
 "use client";
 
+import { FileTextIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -115,9 +116,8 @@ export function ReportsPanel({
 
       <SectionCard title={t("listTitle")} contentClassName="p-0">
         {reports.length === 0 ? (
-          <div className="p-4">
-            <EmptyState variant="filtered" title={t("empty.title")} body={t("empty.body")} className="py-6 text-center" />
-          </div>
+          // The verb is the form above: no action of its own.
+          <EmptyState variant="filtered" icon={FileTextIcon} title={t("empty.title")} body={t("empty.body")} className="py-8" />
         ) : (
           <DataTable flush scrollLabel={t("listTitle")}>
             <Table>

@@ -56,7 +56,8 @@ export function PeekFocusReturn({
       role="region"
       aria-label={label}
       data-testid="tasks-region"
-      className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      // It stands between a flush card and the empty box: the side padding `SectionCard` gives one is passed on.
+      className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&>[data-slot=empty-state]]:mx-4"
     >
       {children}
     </div>

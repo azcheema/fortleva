@@ -7,6 +7,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { AuthzError } from "@/authz/errors";
 import { handleAuthzRedirect } from "@/authz/redirects";
 import { EmptyState, EntityTile, MemberAvatar, Page, PageHeader, PriorityGlyph, SectionCard, StatusIcon } from "@/components/semantic";
+import { StaysOnceShown } from "@/components/stays-once-shown";
 import { Button } from "@/components/ui/button";
 import { listDocuments, type DocumentListItem } from "@/documents/service";
 import { withTenant } from "@/db";
@@ -207,6 +208,9 @@ export default async function TasksPage({
     // The id breaks a tie, so two people with one name keep their places between loads.
     .sort((a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const filtered = hasTaskFilters(applied);
+  // A workspace with no open task and no filter on has nothing to narrow: seven controls over an empty box
+  // only ask a newcomer what they are for (slice 150).
+  const nothingToFilter = rows.length === 0 && !filtered && openView === null;
   const personName = (a: TaskAssignee) => (a.kind === "none" ? t("nobody") : a.name);
 
   const groupHeading = (key: string, sample: Row) => {
@@ -235,15 +239,17 @@ export default async function TasksPage({
 
       <div className="mt-6">
         <SectionCard contentClassName="p-0">
-          <TaskFilterBar
-            applied={applied}
-            projects={read.projects}
-            people={people}
-            openView={openView}
-            selfId={actor.memberId}
-            projectKnown={read.projectKnown}
-            personKnown={read.personKnown}
-          />
+          <StaysOnceShown when={!nothingToFilter}>
+            <TaskFilterBar
+              applied={applied}
+              projects={read.projects}
+              people={people}
+              openView={openView}
+              selfId={actor.memberId}
+              projectKnown={read.projectKnown}
+              personKnown={read.personKnown}
+            />
+          </StaysOnceShown>
           {read.truncated ? (
             <p className="border-b border-border px-4 py-2 text-sm text-muted-foreground" data-testid="tasks-truncated">
               {t("truncated", { count: TASK_LIST_CAP })}

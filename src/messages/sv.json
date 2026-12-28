@@ -2647,8 +2647,8 @@
       }
     },
     "filters": {
-      "archived": "Endast arkiverade kunder",
-      "clear": "Visa aktiva kunder"
+      "archived": "Även arkiverade kunder visas",
+      "clear": "Dölj dem"
     },
     "agreements": {
       "title": "Avtal",
@@ -2668,6 +2668,18 @@
       "empty": "Inga kontrakt med kunden än",
       "emptyBody": "Skriv ett i Fortleva, eller lägg in ett som undertecknats på annat håll.",
       "limited": "Visar de {count} senast ändrade."
+    },
+    "needed": {
+      "title": "Lägg till en kund först",
+      "project": "Varje projekt hör till en kund, ett företag ni arbetar åt.",
+      "invoice": "En faktura ställs till en kund, ett företag ni arbetar åt.",
+      "contract": "Ett kontrakt skrivs för en kund, ett företag ni arbetar åt.",
+      "action": "Lägg till en kund",
+      "askTitle": "Ingen kund att välja än",
+      "askBody": "Be en kollega lägga till en, eller ge dig tillgång till en.",
+      "archivedTitle": "Alla kunder du kan välja är arkiverade",
+      "archivedBody": "Öppna en och välj ”Återställ kund” för att gå vidare.",
+      "archivedAction": "Visa arkiverade kunder"
     }
   },
   "projects": {
@@ -2687,9 +2699,7 @@
       "title": "Skapa det första projektet",
       "description": "Välj kund, en kort nyckel (t.ex. ACME) och ett namn — tryck Enter.",
       "scoped": "Inga projekt i ditt omfång",
-      "scopedDescription": "Be en chef tilldela dig en kund eller ett projekt.",
-      "noClients": "Lägg till en kund först",
-      "noClientsDescription": "Projekt tillhör en kund."
+      "scopedDescription": "Be en chef tilldela dig en kund eller ett projekt."
     },
     "create": {
       "title": "Nytt projekt",
@@ -3501,6 +3511,12 @@
           "title": "Förhandsvisning — {title}",
           "description": "{from} – {to}"
         }
+      },
+      "noTime": {
+        "title": "Ingen tid i den här perioden",
+        "body": "Timmarna som teamet loggar på projektet visas här: per person, uppgift och typ av arbete.",
+        "moneyBody": "Timmarna som teamet loggar på projektet visas här tillsammans med vad de är värda: per person, uppgift och avtal.",
+        "action": "Logga tid"
       }
     },
     "money": {
@@ -6051,7 +6067,6 @@
       "description": "Era fakturor, nyaste först. Utkast får ett nummer först när de utfärdas.",
       "noPermission": "Fakturor är för dem som sköter arbetsytans fakturering.",
       "newTitle": "Ny faktura",
-      "noClients": "Det finns ännu ingen kund du kan fakturera.",
       "listTitle": "Alla fakturor",
       "filter": "Visa",
       "allClients": "Alla kunder",
@@ -6796,7 +6811,6 @@
       "listTitle": "Alla kontrakt",
       "empty": "Inga kontrakt än",
       "emptyBody": "Börja med en mall, eller med ett tomt kontrakt.",
-      "noClients": "Det finns inga kunder du kan skriva kontrakt för.",
       "templates": "Mallar",
       "limited": "Visar de {limit} senast ändrade kontrakten.",
       "columns": {
@@ -7399,6 +7413,10 @@
         "over": "Över budget",
         "partial": "Minst så mycket: vissa timmar är prissatta i en annan valuta och räknas inte med."
       }
+    },
+    "none": {
+      "title": "Inga projekt att rapportera om än",
+      "body": "När ni har ett projekt visar den här sidan hur det går: hälsan, klara uppgifter och använda timmar."
     }
   },
   "websiteSpeed": {
