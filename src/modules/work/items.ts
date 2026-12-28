@@ -1530,11 +1530,9 @@ export type ContactAssignmentCommitted = {
  * the name DATA_MODEL §6.14 puts on the portal-safe list, so on a
  * client-visible row the history row is client-visible too.
  *
- * NOBODY IS NOTIFIED. The assignee is a contact, and contacts have no
- * notification channel in v1 — inventing one here would mean designing
- * their whole email identity in passing (the same wall slice 6a hit
- * from the other side). The client learns they have been asked when
- * they open the portal.
+ * NOBODY IS NOTIFIED FROM HERE. The database stamps when the task was
+ * put to them (`contact_asked_at`), and by that they are told in their mail
+ * of the same day (slice 152, `src/jobs/client-news.ts`).
  *
  * **THE "SAME CLIENT" RULE IS THIS SERVICE'S, NOT THE DATABASE'S**, and
  * that is a residue rather than an oversight. `work_item`'s FK on the

@@ -55,6 +55,13 @@ export type PortalDocument = {
     readonly contentType: string;
   };
   /**
+   * When it became theirs to see as it is now (slice 152): the day it was shared, or
+   * the day of its newest version where that came later. A file is often uploaded,
+   * checked, and shared days after. For the mails that say what is new; one shared
+   * before the database kept the day has its version's.
+   */
+  readonly cameAt: Date;
+  /**
    * The sign-off ask on a DELIVERABLE, null on every other kind. Carries
    * the version number the ask was about beside the state, because the
    * newest version (above) may be later than what the client approved —
@@ -136,9 +143,11 @@ export async function listPortalDocuments(
         name: true,
         kind: true,
         approvalStatus: true,
+        approvalRequestedAt: true,
         approvalDecidedAt: true,
         approvalNote: true,
         approvalVersionNumber: true,
+        sharedAt: true,
         project: { select: { id: true, key: true, name: true } },
       },
       // THE CAP IS CUT BY `updatedAt`, which `addVersion` bumps, so a
@@ -188,10 +197,12 @@ export async function listPortalDocuments(
         sizeBytes: version.sizeBytes,
         contentType: version.contentType,
       },
+      cameAt: row.sharedAt !== null && row.sharedAt > version.at ? row.sharedAt : version.at,
       approval:
         row.kind === "DELIVERABLE"
           ? {
               status: row.approvalStatus,
+              askedAt: row.approvalRequestedAt,
               decidedAt: row.approvalDecidedAt,
               note: row.approvalNote,
               versionNumber: row.approvalVersionNumber,
@@ -217,8 +228,8 @@ export async function listPortalDocuments(
  *
  * EMPTY, NOT REFUSED, for a profile that cannot sign: the card lists
  * what the reader can DO, and a collaborator can do nothing here — the
- * ask is still visible to them on the files list, as the word "awaiting
- * review" with no control. Asked without throwing, so the home never
+ * files list still tells them that a main contact is being asked, with no
+ * control. Asked without throwing, so the home never
  * turns a profile into the plane's empty page over a card it would omit.
  *
  * The version facts are NOT read here — a row on the card says the
@@ -251,6 +262,8 @@ export async function listPortalPendingDeliverables(
         deletedAt: null,
         kind: "DELIVERABLE",
         approvalStatus: "PENDING",
+        // Set on every PENDING row (the CHECK); a term, so the type is honest below.
+        approvalRequestedAt: { not: null },
         ...(projectId
           ? { projectId, project: { archivedAt: null } }
           : { OR: [{ projectId: null }, { project: { archivedAt: null } }] }),
@@ -258,6 +271,7 @@ export async function listPortalPendingDeliverables(
       select: {
         id: true,
         name: true,
+        approvalRequestedAt: true,
         approvalVersionNumber: true,
         project: { select: { id: true, key: true, name: true } },
       },
@@ -272,6 +286,7 @@ export async function listPortalPendingDeliverables(
       // Non-null on every PENDING row (the CHECK); the fallback keeps the
       // type honest rather than asserted.
       versionNumber: row.approvalVersionNumber ?? 0,
+      askedAt: row.approvalRequestedAt!,
       project: row.project ? { id: row.project.id, key: row.project.key, name: row.project.name } : null,
     }));
   });

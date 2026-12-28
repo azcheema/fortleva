@@ -2,11 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 
+import { AuthzError } from "@/authz/errors";
 import { decidePortalDeliverable } from "@/documents/portal-signoff";
+import { fail } from "@/lib/domain-error";
 import { createPortalComment, setPortalTaskDone } from "@/modules/work";
 import { runPortalAction } from "@/portal/action";
 import { requirePortalContext } from "@/portal/context";
-import { parseSignoffInput, type SignoffDecision } from "@/portal/signoff-vocabulary";
+import type { SignoffResult } from "@/portal/signoff";
+import { parseSignoffInput, type SignoffDecision, type SignoffInput } from "@/portal/signoff-vocabulary";
 import { decidePortalVersion } from "@/projects/portal-signoff";
 
 /**
@@ -78,9 +81,9 @@ export async function setTaskDoneAction(
 }
 
 /**
- * SIGN OFF — approve, or request changes to, a shipped version or a
- * delivered file the agency asked the client to review (Phase 3,
- * decision #7). The same three rules as the tick above, for the same
+ * APPROVE, or ask for changes to, a version or a delivered file the
+ * agency asked the client about (Phase 3, decision #7; a version before
+ * its launch too since slice 152). The same three rules as the tick above, for the same
  * reasons: the principal is `requirePortalContext()`'s and nobody's
  * else; the ROW id is an argument and that is safe, because the writer
  * re-derives every identifying term from the principal and — unlike
@@ -88,11 +91,13 @@ export async function setTaskDoneAction(
  * itself refuses a row RLS does not show them; and `runPortalAction`
  * collapses every refusal into the plane's one sentence, except the
  * reader's own input (`INVALID_INPUT`: an unknown decision, a missing
- * or over-long note) and their own rate budget.
+ * or over-long note), their own rate budget, and a question that is not
+ * there any more (`stillAsked`).
  *
  * THE INPUT IS PARSED HERE, before the writer is called — a bad form
  * never opens a transaction, and the parse is the one shared function
- * both writers trust (`parseSignoffInput`).
+ * both writers trust (`parseSignoffInput`). `askedAt` is which ask the
+ * page in front of the reader shows, and the writer answers no other.
  *
  * `revalidatePath("/portal", "layout")`: the decision is drawn on the
  * home's card, the project page (twice — the card and the rail or the
@@ -106,15 +111,39 @@ type SignoffAnswer =
   | { ok: true; status: SignoffDecision; decidedAt: string; note: string | null; changed: boolean }
   | { ok: false; message: string };
 
+/**
+ * THE QUESTION THEY READ IS NOT THERE: taken back, asked again since, or out of
+ * this reader's sight. "Something went wrong" would have them press again and
+ * again, so this one is said — in one sentence for all of it, which gives
+ * nothing away about which.
+ *
+ * OR A COLLEAGUE WAS QUICKER, AND ANSWERED OTHERWISE. That answer stands, and
+ * shown in the place of theirs it would pass for theirs, with what they had
+ * written gone. The same answer is what a second press gets back, and is fine.
+ */
+async function stillAsked(answer: Promise<SignoffResult>, sent: SignoffInput): Promise<SignoffResult> {
+  let stands: SignoffResult;
+  try {
+    stands = await answer;
+  } catch (e) {
+    if (e instanceof AuthzError && e.reason === "NOT_FOUND") fail("SIGNOFF_CHANGED", e.detail);
+    throw e;
+  }
+  if (!stands.changed && (stands.status !== sent.decision || stands.note !== sent.note)) fail("SIGNOFF_CHANGED", "answered by a colleague");
+  return stands;
+}
+
 export async function decideVersionAction(
   versionId: string,
   decision: SignoffDecision,
   note: string | null,
+  askedAt: string | null,
 ): Promise<SignoffAnswer> {
   const { principal } = await requirePortalContext();
-  const result = await runPortalAction("decideVersion", async () =>
-    decidePortalVersion(principal, versionId, parseSignoffInput({ decision, note })),
-  );
+  const result = await runPortalAction("decideVersion", async () => {
+    const sent = parseSignoffInput({ decision, note, askedAt });
+    return stillAsked(decidePortalVersion(principal, versionId, sent), sent);
+  });
   if (!result.ok) return result;
   revalidatePath("/portal", "layout");
   const v = result.value;
@@ -125,11 +154,13 @@ export async function decideDeliverableAction(
   documentId: string,
   decision: SignoffDecision,
   note: string | null,
+  askedAt: string | null,
 ): Promise<SignoffAnswer> {
   const { principal } = await requirePortalContext();
-  const result = await runPortalAction("decideDeliverable", async () =>
-    decidePortalDeliverable(principal, documentId, parseSignoffInput({ decision, note })),
-  );
+  const result = await runPortalAction("decideDeliverable", async () => {
+    const sent = parseSignoffInput({ decision, note, askedAt });
+    return stillAsked(decidePortalDeliverable(principal, documentId, sent), sent);
+  });
   if (!result.ok) return result;
   revalidatePath("/portal", "layout");
   const v = result.value;

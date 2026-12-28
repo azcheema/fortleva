@@ -205,6 +205,10 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
           <CreateContactForm
             clientId={client.id}
             canInvite={can.invite}
+            // One whose access is paused or ended answers nothing.
+            hasMain={client.contacts.some(
+              (c) => c.portalProfile === "CONTACT_PRIMARY" && c.portalStatus !== "SUSPENDED" && c.portalStatus !== "REVOKED",
+            )}
             // Most clients speak the agency's language; the member says when one does not.
             language={membership.defaultLocale === "en" ? "en" : "sv"}
           />

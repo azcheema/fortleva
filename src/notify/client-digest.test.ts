@@ -1,6 +1,9 @@
+import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
+
+import { clientSummaryLinkKey } from "@/config";
 
 import {
   CLIENT_DIGEST_COUNTS,
@@ -10,7 +13,8 @@ import {
   readClientDigestCounts,
   renderContactDigest,
 } from "./client-digest";
-import { clientSummaryToken, readClientSummaryToken } from "./client-summary-token";
+import { clientMailToken, readClientMailToken } from "./client-mail-token";
+import { CLIENT_MAILS } from "./client-mails";
 
 /**
  * THE CLIENTS' WEEKLY SUMMARY EMAIL, its pure half (Phase 5 slice 101;
@@ -18,7 +22,18 @@ import { clientSummaryToken, readClientSummaryToken } from "./client-summary-tok
  */
 
 const LINKS = { portal: "https://app.example/portal", unsubscribe: "https://app.example/portal/unsubscribe/T" };
-const NONE = { updates: 0, reports: 0, replies: 0, files: 0, signoffs: 0, contracts: 0, tasks: 0, logins: 0 };
+const NONE = {
+  updates: 0,
+  reports: 0,
+  replies: 0,
+  answered: 0,
+  finished: 0,
+  files: 0,
+  signoffs: 0,
+  contracts: 0,
+  tasks: 0,
+  logins: 0,
+};
 
 describe("readClientDigestCounts", () => {
   it("keeps only known keys with positive whole numbers", () => {
@@ -78,6 +93,17 @@ describe("renderContactDigest", () => {
     expect(renderContactDigest("sv", { reports: 1 }, "Naxdor", LINKS)!.text).toContain("- 1 ny rapport");
   });
 
+  it("counts a request the agency answered, and one it finished, as NEW (slice 152)", () => {
+    const mail = renderContactDigest("en", { replies: 1, answered: 1, finished: 2 }, "Naxdor", LINKS)!;
+    expect(mail.text).toContain(
+      "New since your last summary:\n- 1 task with a new reply\n- 1 request answered\n- 2 things your company asked for are done",
+    );
+    expect(mail.text).not.toContain("Waiting for you");
+    expect(renderContactDigest("sv", { answered: 2, finished: 1 }, "Naxdor", LINKS)!.text).toContain(
+      "- 2 förfrågningar har fått svar\n- 1 sak som ni bett om är klar",
+    );
+  });
+
   it("writes Swedish for a Swedish reader", () => {
     const mail = renderContactDigest("sv", { updates: 2, logins: 1 }, "Naxdor", LINKS)!;
     expect(mail.subject).toBe("Naxdor: din veckosammanfattning");
@@ -105,49 +131,55 @@ describe("contactDigestKey", () => {
   });
 });
 
-describe("the unsubscribe link's token", () => {
+describe("the token of the link that stops a mail", () => {
   const tenantId = "0199b1a2-0000-7000-8000-000000000001";
   const contactId = "0199b1a2-0000-7000-8000-000000000002";
 
-  it("round-trips to the same two ids", () => {
-    expect(readClientSummaryToken(clientSummaryToken(tenantId, contactId))).toEqual({ tenantId, contactId });
+  it("round-trips to the same two ids, and to the mail it came with", () => {
+    for (const mail of CLIENT_MAILS) {
+      expect(readClientMailToken(clientMailToken(mail, tenantId, contactId))).toEqual({ mail, tenantId, contactId });
+    }
   });
 
-  it("is the same token every week (stateless: old mails' links keep working)", () => {
-    expect(clientSummaryToken(tenantId, contactId)).toBe(clientSummaryToken(tenantId, contactId));
+  it("is the same token every time (stateless: old mails' links keep working), and never the other mail's", () => {
+    expect(clientMailToken("summary", tenantId, contactId)).toBe(clientMailToken("summary", tenantId, contactId));
+    expect(clientMailToken("news", tenantId, contactId)).not.toBe(clientMailToken("summary", tenantId, contactId));
+    // The text the summary's is made over has been the same since slice 101.
+    const mac = createHmac("sha256", clientSummaryLinkKey).update(`client-summary:v1:${tenantId}:${contactId}`).digest("base64url");
+    expect(clientMailToken("summary", tenantId, contactId)).toBe(`${tenantId}.${contactId}.${mac}`);
   });
 
   it("refuses a token whose ids were swapped or edited", () => {
-    const token = clientSummaryToken(tenantId, contactId);
+    const token = clientMailToken("summary", tenantId, contactId);
     const mac = token.slice(74);
-    expect(readClientSummaryToken(`${contactId}.${tenantId}.${mac}`)).toBeNull();
+    expect(readClientMailToken(`${contactId}.${tenantId}.${mac}`)).toBeNull();
     const other = "0199b1a2-0000-7000-8000-000000000003";
-    expect(readClientSummaryToken(`${tenantId}.${other}.${mac}`)).toBeNull();
+    expect(readClientMailToken(`${tenantId}.${other}.${mac}`)).toBeNull();
   });
 
   it("refuses an edited mac, including another spelling of the same bytes", () => {
-    const token = clientSummaryToken(tenantId, contactId);
+    const token = clientMailToken("summary", tenantId, contactId);
     const last = token.at(-1)!;
     // Flip the last character to its neighbour: the same leading bits may
     // decode to the same bytes, but one link has one spelling.
     const swapped = token.slice(0, -1) + (last === "A" ? "B" : "A");
-    expect(readClientSummaryToken(swapped)).toBeNull();
+    expect(readClientMailToken(swapped)).toBeNull();
   });
 
   it("refuses every malformed shape without throwing", () => {
-    const token = clientSummaryToken(tenantId, contactId);
+    const token = clientMailToken("summary", tenantId, contactId);
     for (const raw of [null, 7, "", token.slice(1), `${token}x`, token.replace(".", "-"), token.toUpperCase()]) {
-      expect(readClientSummaryToken(raw)).toBeNull();
+      expect(readClientMailToken(raw)).toBeNull();
     }
   });
 
   it("will not mint a link for something that is not an id", () => {
-    expect(() => clientSummaryToken("acme", contactId)).toThrow();
-    expect(() => clientSummaryToken(tenantId, "")).toThrow();
+    expect(() => clientMailToken("summary", "acme", contactId)).toThrow();
+    expect(() => clientMailToken("news", tenantId, "")).toThrow();
   });
 });
 
-describe("nobody at the agency can start a person's summary again (C69)", () => {
+describe("nobody at the agency can start a mail again that a person has stopped (C69)", () => {
   // The rule is the application's, not the database's: `notification_preference`
   // is class A, so any tenant-principal code COULD write a CONTACT row (the
   // security review's low, recorded in SECURITY.md). This pins the writers: the
@@ -170,7 +202,7 @@ describe("nobody at the agency can start a person's summary again (C69)", () => 
       .filter((f) => WRITE.test(readFileSync(f, "utf8")))
       .map((f) => relative(SRC, f).split(sep).join("/"))
       .sort();
-    expect(writers).toEqual(["clients/service.ts", "notify/client-summary.ts", "notify/preferences.ts"]);
+    expect(writers).toEqual(["clients/service.ts", "notify/client-mail-choice.ts", "notify/preferences.ts"]);
     expect(readFileSync(join(SRC, "notify", "preferences.ts"), "utf8")).not.toMatch(/"CONTACT"/);
   });
 });

@@ -8,6 +8,7 @@ import {
 import { requireAccess, parseEntitlements } from "@/entitlements/resolver";
 import { assertInScope, scopeWhere, type MemberActor } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
+import { readApprovers, type Approver } from "@/clients/approvers";
 import { fail, isDeadlock } from "@/lib/domain-error";
 import { withTenant, type TenantDb } from "@/db";
 import { attachmentDisposition } from "@/lib/http-download";
@@ -505,7 +506,7 @@ export async function addVersion(
 }
 
 /**
- * ASK THE CLIENT TO SIGN A DELIVERABLE OFF (Phase 3, DATA_MODEL §6.8,
+ * ASK THE CLIENT TO APPROVE A DELIVERABLE (Phase 3, DATA_MODEL §6.8,
  * mirroring `requestVersionSignoff`): NOT_REQUESTED or CHANGES_REQUESTED
  * — or APPROVED at an OLDER version than the newest — → PENDING, with
  * `approvalVersionNumber` stamped to the newest COMMITTED version, so
@@ -519,11 +520,14 @@ export async function addVersion(
  * that is archived, or a file with no committed bytes yet. Refused as
  * already open on PENDING, and as nothing-to-ask when the newest version
  * is the one the client already approved.
+ *
+ * `approvers` is who can answer (slice 152): a client with nobody who may is
+ * asked all the same, and the member is told that nobody can.
  */
 export async function requestDocumentSignoff(
   ctx: DocumentCtx,
   documentId: string,
-): Promise<{ requestedAt: Date; versionNumber: number }> {
+): Promise<{ requestedAt: Date; versionNumber: number; approvers: Approver[] }> {
   return withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "document:edit");
     const doc = await tx.document.findFirst({
@@ -561,8 +565,8 @@ export async function requestDocumentSignoff(
       fail("SIGNOFF_ALREADY_APPROVED");
     }
     const requestedAt = new Date();
-    await tx.document.update({
-      where: { id: doc!.id },
+    const { count } = await tx.document.updateMany({
+      where: { id: doc!.id, approvalStatus: { not: "PENDING" } },
       data: {
         approvalStatus: "PENDING",
         approvalRequestedAt: requestedAt,
@@ -571,8 +575,9 @@ export async function requestDocumentSignoff(
         approvalNote: null,
         approvalVersionNumber: newest!,
       },
-      select: { id: true },
     });
+    // A colleague asked since the row was read.
+    if (count === 0) fail("SIGNOFF_ALREADY_REQUESTED");
     await record(tx, {
       action: "document.approval_requested",
       targetType: "Document",
@@ -584,7 +589,48 @@ export async function requestDocumentSignoff(
         previous: doc!.approvalStatus,
       },
     });
-    return { requestedAt, versionNumber: newest! };
+    // A shared file has a client (`changeVisibility`, and the row's own CHECK).
+    const approvers = doc!.clientId === null ? [] : await readApprovers(tx, ctx.tenantId, doc!.clientId);
+    return { requestedAt, versionNumber: newest!, approvers };
+  });
+}
+
+/**
+ * TAKE THE QUESTION BACK (slice 152): PENDING → NOT_REQUESTED. The file stays
+ * where the client sees it; there is nothing to answer about it any more. The
+ * twin of `withdrawVersionSignoff`, whose header says what a client who was
+ * quicker means. Audited `document.approval_withdrawn` — a word of its own,
+ * beside the `document.approval_voided` of a new version uploaded meanwhile.
+ */
+export async function withdrawDocumentSignoff(ctx: DocumentCtx, documentId: string): Promise<{ withdrawn: boolean }> {
+  return withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
+    await requireAccess(tx, ctx.tenantId, ctx.actor, "document:edit");
+    const doc = await tx.document.findFirst({
+      where: { id: documentId, deletedAt: null, kind: { notIn: [...NOT_A_FILE] } },
+      select: { id: true, clientId: true, projectId: true, approvalVersionNumber: true },
+    });
+    if (!doc) deny("NOT_FOUND");
+    await assertDocumentInScope(tx, ctx.actor, doc!);
+    const { count } = await tx.document.updateMany({
+      where: { id: doc!.id, approvalStatus: "PENDING" },
+      data: { approvalStatus: "NOT_REQUESTED", approvalRequestedAt: null, approvalVersionNumber: null },
+    });
+    if (count === 0) {
+      const now = await tx.document.findFirst({ where: { id: doc!.id }, select: { approvalStatus: true } });
+      if (now && now.approvalStatus !== "NOT_REQUESTED") fail("SIGNOFF_ALREADY_ANSWERED");
+      return { withdrawn: false };
+    }
+    await record(tx, {
+      action: "document.approval_withdrawn",
+      targetType: "Document",
+      targetId: doc!.id,
+      metadata: {
+        clientId: doc!.clientId,
+        projectId: doc!.projectId,
+        versionNumber: doc!.approvalVersionNumber,
+      },
+    });
+    return { withdrawn: true };
   });
 }
 

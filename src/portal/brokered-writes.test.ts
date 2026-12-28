@@ -647,11 +647,12 @@ describe("brokered portal writes", () => {
   // share-open.ts`).
   //
   // **THE THIRD ENTRY** (Phase 5 slice 101, 2026-10-07): the page a client
-  // person's weekly summary links to, to stop it — or start it again. Its
+  // person's weekly summary and mail of the same day (slice 152) link to, to stop
+  // one — or start it again. Its
   // visitor holds a mailbox and must never need a password to stop mail
   // (RFC 8058's spirit, C69). It reads only the token, whose signed ids name
-  // the workspace and the person (`src/notify/client-summary-token.ts`), and
-  // a boolean; it writes one setting of that one person.
+  // the workspace and the person (`src/notify/client-mail-token.ts`), which of
+  // the two mails, and a boolean; it writes one setting of that one person.
   const SESSIONLESS_ACTIONS: readonly string[] = [
     join("app", "(portal)", "portal", "invite", "[token]", "actions.ts"),
     join("app", "(portal)", "portal", "share", "[token]", "actions.ts"),

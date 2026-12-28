@@ -39,6 +39,7 @@ const names = HOURLY_JOBS.map((j) => j.name);
 describe("the hourly run's list", () => {
   it("holds these, each once, in this order", () => {
     expect(names).toEqual([
+      "clientNews",
       "outbox",
       "stuckMail",
       "givenUpNotices",

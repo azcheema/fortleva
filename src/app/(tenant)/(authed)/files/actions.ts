@@ -15,12 +15,14 @@ import {
   getDownloadUrl,
   requestDocumentSignoff,
   softDeleteDocument,
+  withdrawDocumentSignoff,
   type CreateUploadResult,
 } from "@/documents/service";
 import { domainBounceOf, downloadOrBounce } from "@/lib/bounce";
 import type { BounceCode } from "@/lib/bounce-code";
 import { DomainError } from "@/lib/domain-error";
 import type { DownloadAnswer } from "@/lib/download";
+import type { RowActionAnswer } from "@/lib/row-actions";
 import { safeNext } from "@/lib/safe-next";
 import { domainMessageKey, messageForError } from "@/lib/server-actions";
 import { requireTenantContext } from "@/members/tenant-context";
@@ -224,29 +226,51 @@ export async function downloadAction(formData: FormData): Promise<DownloadAnswer
   );
 }
 
-/** A press in a row's menu, answered in place: the page it is on may hold a file chosen for upload, or a line half typed. */
-async function fromRowMenu(returnTo: string, fn: () => Promise<unknown>): Promise<ActionResult> {
+/**
+ * A press in a row's menu, answered in place: the page it is on may hold a file
+ * chosen for upload, or a line half typed. `caution` is what a yes has to say
+ * that the row cannot.
+ */
+async function fromRowMenu<T>(
+  returnTo: string,
+  fn: () => Promise<T>,
+  caution: (value: T) => Promise<string | null> = async () => null,
+): Promise<RowActionAnswer> {
   const r = await guard(returnTo, fn);
   // After a refusal too: the file may be gone, or no longer the client's to
-  // sign, and the row that offered it still says otherwise.
+  // approve, and the row that offered it still says otherwise.
   revalidatePath(returnTo);
-  return r.ok ? { ok: true, value: undefined } : r;
+  if (!r.ok) return r;
+  const said = await caution(r.value);
+  return said === null ? { ok: true } : { ok: true, caution: said };
 }
 
 /**
- * Ask the client to sign a deliverable off (Phase 3, sign-off). The
+ * Ask the client to approve a deliverable (Phase 3). The
  * service's own refusals — not a DELIVERABLE, not shared, no committed
  * file, an open ask, a standing approval of the newest version — are
  * `domainErrors.*` sentences, which `guard` falls back to.
  */
-export async function requestDocumentSignoffAction(formData: FormData): Promise<ActionResult> {
+export async function requestDocumentSignoffAction(formData: FormData): Promise<RowActionAnswer> {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = returnToOf(formData);
   const { membership, actor } = await requireTenantContext();
-  return fromRowMenu(returnTo, () => requestDocumentSignoff({ tenantId: membership.tenantId, actor }, documentId));
+  return fromRowMenu(
+    returnTo,
+    () => requestDocumentSignoff({ tenantId: membership.tenantId, actor }, documentId),
+    async ({ approvers }) => (approvers.length > 0 ? null : (await getTranslations("files"))("nobodyCanApprove")),
+  );
 }
 
-export async function deleteDocumentAction(formData: FormData): Promise<ActionResult> {
+/** Take the question back, before the client has answered it (slice 152). */
+export async function withdrawDocumentSignoffAction(formData: FormData): Promise<RowActionAnswer> {
+  const documentId = String(formData.get("documentId") ?? "");
+  const returnTo = returnToOf(formData);
+  const { membership, actor } = await requireTenantContext();
+  return fromRowMenu(returnTo, () => withdrawDocumentSignoff({ tenantId: membership.tenantId, actor }, documentId));
+}
+
+export async function deleteDocumentAction(formData: FormData): Promise<RowActionAnswer> {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = returnToOf(formData);
   const { membership, actor } = await requireTenantContext();

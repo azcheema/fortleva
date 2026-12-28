@@ -6,6 +6,7 @@ import { accessibleCodes, requireAccess } from "@/entitlements/resolver";
 import { errorTag } from "@/lib/error-tag";
 
 import { CONTACT_DIGEST_MAIL } from "./client-digest";
+import { CLIENT_NEWS_MAIL } from "./client-news";
 import { MEMBER_DIGEST_MAIL } from "./digest";
 import { emit } from "./emit";
 import { mailsNow, NOT_SENT, type WhyNot } from "./late-mail";
@@ -22,15 +23,17 @@ import { WEEKLY_REMINDER_KIND } from "./weekly-reminder";
  * the workspace's OWNERS get a line in their inbox (`mail.given_up`), and
  * Settings → Preferences lists the mails, each with "Send again".
  *
- * NOT IN THE LIST, and told to nobody: the two summaries and the weekly
- * reminder to log one's time (`COMES_AGAIN`). The next one says the same.
+ * NOT IN THE LIST, and told to nobody (`COMES_AGAIN`): the two summaries and the
+ * weekly reminder to log one's time, for the next one says what still stands, and
+ * the client's mail of the same day, for Monday's summary says it. Whoever gets no
+ * summary finds it in the portal.
  *
  * WHO SEES IT: a holder of `settings:edit` who reaches every client. It shows
  * the addresses of colleagues and of clients' people, and what each was written
  * about, in the words of the subject such a mail has: never what it said.
  */
 
-export const COMES_AGAIN: readonly string[] = [MEMBER_DIGEST_MAIL, CONTACT_DIGEST_MAIL, WEEKLY_REMINDER_KIND];
+export const COMES_AGAIN: readonly string[] = [MEMBER_DIGEST_MAIL, CONTACT_DIGEST_MAIL, CLIENT_NEWS_MAIL, WEEKLY_REMINDER_KIND];
 
 /** Is a mail of this kind worth telling about once it is given up? */
 export const isTellable = (kind: string): boolean => !COMES_AGAIN.includes(kind);

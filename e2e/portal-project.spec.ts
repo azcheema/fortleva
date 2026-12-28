@@ -72,6 +72,9 @@ test.describe("portal project page", () => {
     // `portal-signoff.spec.ts`'s; this only reads the offer.
     await expect(events.nth(5).locator('[data-slot="portal-signoff"]')).toHaveAttribute("data-status", "PENDING");
     await expect(events.nth(5).getByTestId("portal-signoff-approve")).toBeVisible();
+    // …with the page to look at before answering, and where it leads said in words.
+    await expect(events.nth(5).getByRole("link", { name: "Look at it" })).toHaveAttribute("href", "https://staging.example.com/start");
+    await expect(events.nth(5)).toContainText("Opens staging.example.com in a new tab.");
     await expect(events.nth(6)).toHaveAttribute("data-kind", "version_shipped");
     await expect(events.nth(6)).toContainText(`Version ${seed.shippedVersion}`);
     await expect(events.nth(6)).toContainText("Sidmallar och navigation på plats");

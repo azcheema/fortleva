@@ -72,7 +72,7 @@ import { PortalTimeline } from "./project-timeline";
  *    off is on "Waiting on you" either way; its "Review" then leads to
  *    the Files page, where the same row carries the control, instead of
  *    to an anchor this page no longer draws.
- * A page left with NOTHING DRAWN — no section, no shipped version, no
+ * A page left with NOTHING DRAWN — no section, no version, no
  * hours, no request, and nothing waiting — is the plane's one empty page,
  * as a page with nothing shared is.
  */
@@ -169,13 +169,15 @@ export async function PortalProjectView({
   const events = timeline?.entries ?? [];
   const documents = files?.documents ?? [];
   const showFiles = project?.sections.files ?? false;
-  // THE ASKS THIS READER MAY ANSWER (the sign-off slice): the shipped
-  // versions and the deliverables whose `canDecide` the projections set
+  // THE ASKS THIS READER MAY ANSWER (the sign-off slice): the versions,
+  // launched or not, and the deliverables whose `canDecide` the projections set
   // — drawn from the same rows the rail and the files section draw, so
   // the card can never list an ask its row then offers no control for.
   // (With Files hidden the files section is not drawn here, and the ask
   // leads to the Files page's copy of the same row instead.)
-  const pendingVersions = events.flatMap((e) => (e.kind === "version_shipped" && e.approval.canDecide ? [e] : []));
+  const pendingVersions = events.flatMap((e) =>
+    (e.kind === "version_shipped" || e.kind === "version_asked") && e.approval.canDecide ? [e] : [],
+  );
   const pendingDeliverables = documents.filter((d) => d.approval?.canDecide);
   const asks = pendingVersions.length + pendingDeliverables.length;
   // THE EMPTY STATE IS FOR A PAGE WITH NO PLAN EITHER. A project whose
@@ -237,7 +239,7 @@ export async function PortalProjectView({
             <PortalTasksEmpty />
           ) : (
             <>
-              {/* 2. WHAT IS WAITING ON THE READER — the asks to sign off
+              {/* 2. WHAT IS WAITING ON THE READER — the asks to approve
                   first (a decision the agency is blocked on), then the
                   same task rows the category list below draws, with the
                   same tick. Listed first because "what do you need from

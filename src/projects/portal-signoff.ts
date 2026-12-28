@@ -11,16 +11,17 @@ import {
 import { allow } from "@/ratelimit";
 
 /**
- * THE CLIENT SIGNS A VERSION OFF — a CENSUS WRITE, under the contact's
- * own principal (Phase 3, decision #7 v1-lite; AUTHZ.md §8
+ * THE CLIENT APPROVES A VERSION, OR ASKS FOR CHANGES — a CENSUS WRITE, under
+ * the contact's own principal (Phase 3, decision #7 v1-lite; AUTHZ.md §8
  * `portal.version.approve`, CONTACT_PRIMARY only).
  *
  * THIS IS NOT A BROKER, and the difference is the whole design. A
  * broker authorizes under the contact and then writes as `system`,
  * restating the gate's terms in its own `where` because the database
  * no longer applies them. This function writes AS THE CONTACT, so the
- * database applies everything: `portal_gate` admits only a SHIPPED,
- * portal-enabled version of the contact's own client; the named
+ * database applies everything: `portal_gate` admits only a portal-enabled
+ * version of the contact's own client that is launched or that they were
+ * asked about; the named
  * `portal_approval_update` policy admits only a decision, by this
  * principal, dated; `portal_contact_columns_only` refuses a change to
  * any column but the four; `portal_approval_decision` refuses a row
@@ -35,6 +36,10 @@ import { allow } from "@/ratelimit";
  * matches nothing, re-reads the row and hands back the decision that
  * stands, `changed: false`. A double press on a slow link is the
  * ordinary way here, and the island adopts the row's true state.
+ *
+ * AND THE ASK THEY READ (slice 152). `approvalRequestedAt` is a term too:
+ * a question taken back, reworded and put again while the page stood open
+ * is another question, and the answer to the first does not reach it.
  *
  * THE AUDIT ROW IS IN THE SAME TRANSACTION, under the contact —
  * `record()` derives actor CONTACT from the principal and
@@ -64,8 +69,8 @@ export async function decidePortalVersion(
       principal,
       async (tx) => {
         // THE REF IS THE VERSION: `portal_gate` on `project_version`
-        // carries SHIPPED and the portal switch, so a ref that resolves
-        // has proved the contact may read this exact row.
+        // carries "launched, or put to them" and the portal switch, so a
+        // ref that resolves has proved the contact may read this exact row.
         await authorizePortal(tx, principal, "portal.version.approve", {
           kind: "project_version",
           versionId,
@@ -77,9 +82,9 @@ export async function decidePortalVersion(
             tenantId: principal.tenantId,
             clientId: principal.clientId,
             id: versionId,
-            status: "SHIPPED",
             portalEnabled: true,
             approvalStatus: "PENDING",
+            approvalRequestedAt: input.askedAt,
             project: { archivedAt: null },
           },
           data: {
@@ -106,10 +111,10 @@ export async function decidePortalVersion(
         });
         if (!row) return deny("NOT_FOUND", "version");
         if (row.approvalStatus !== "APPROVED" && row.approvalStatus !== "CHANGES_REQUESTED") {
-          // Nothing was asked, or the ask was withdrawn by a re-ship of
-          // the project's switch between render and press: the plane's
-          // uniform refusal, never a sentence about the agency.
-          return deny("NOT_FOUND", "no sign-off requested");
+          // Nothing was asked, the ask was taken back, or it is another ask
+          // than the one they read: the plane's uniform refusal, which the
+          // action puts into words (`stillAsked`).
+          return deny("NOT_FOUND", "not the ask that was read");
         }
         // Both non-null on a decided row (the CHECK); the guard keeps the
         // type honest rather than asserted.

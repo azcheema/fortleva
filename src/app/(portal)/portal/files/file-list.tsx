@@ -23,8 +23,8 @@ import { downloadDocumentAction } from "./actions";
  *
  * WHAT A ROW SAYS: the name, then one line of facts — which version,
  * how big, when it was shared — and the download. On a DELIVERABLE,
- * since the sign-off slice, the ask to sign it off: the approve /
- * request-changes control where the reader may answer, the state in
+ * since the sign-off slice, the ask to approve it: the approve /
+ * ask-for-changes control where the reader may answer, the state in
  * words otherwise, and the decision with the version it was about once
  * one stands (UI.md §4 item 6's other half). Nothing else: no uploader,
  * no tags, no visibility badge (on this plane everything is by
@@ -99,6 +99,7 @@ export function PortalFileList({
                         subject="deliverable"
                         id={d.id}
                         status={d.approval.status}
+                        askedAt={d.approval.askedAt?.toISOString() ?? null}
                         decidedAt={d.approval.decidedAt?.toISOString() ?? null}
                         note={d.approval.note}
                         canDecide={d.approval.canDecide}

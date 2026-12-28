@@ -29,7 +29,14 @@ import {
   type ProjectPatch,
 } from "@/projects/service";
 import { isPortalSection } from "@/projects/portal-sections";
-import { createVersion, requestVersionSignoff, shipVersion, updateVersion } from "@/projects/versions";
+import {
+  createVersion,
+  requestVersionSignoff,
+  shipVersion,
+  updateVersion,
+  withdrawVersionSignoff,
+  type VersionSeen,
+} from "@/projects/versions";
 
 /**
  * Server actions for /projects/[key]/*. Tenant + actor from the session;
@@ -442,39 +449,73 @@ export async function updateVersionAction(formData: FormData): Promise<FormResul
   return r;
 }
 
+const versionSeen = z.object({
+  version: z.string(),
+  title: z.string().nullable(),
+  releaseNotes: z.string().nullable(),
+  answeredAt: z.date().nullable(),
+});
+
 /**
- * Ask the client to sign a shipped version off (Phase 3, sign-off). The
- * service refuses a draft, a project whose portal is off, an open ask and
- * a standing approval, each with its own sentence.
+ * Ask the client to approve a version (Phase 3; before its launch too, and
+ * with a page to look at, since slice 152). `seen` is what the member had in
+ * front of them when they pressed: what the version said, and which answer of the
+ * client's. The service refuses any other, a project whose portal is off, an open
+ * ask, a standing approval and a link that is not one, each with its own sentence.
  */
 export async function requestVersionSignoffAction(
   versionId: string,
   key: string,
-  versionLabel: string,
+  seen: VersionSeen,
+  link: string,
 ): Promise<FormResult> {
-  if (!uuid.safeParse(versionId).success) return invalid();
+  const read = versionSeen.safeParse(seen);
+  if (!uuid.safeParse(versionId).success || !read.success || typeof link !== "string") return invalid();
   const ctx = await ctxOf();
   const t = await getTranslations("projects.timeline");
   const r = await runForm(projectPath(key, "/timeline"), async () => {
-    await requestVersionSignoff(ctx, versionId);
-    return t("signoffRequestedToast", { version: versionLabel });
+    await requestVersionSignoff(ctx, versionId, { seen: read.data, link });
+    return t("signoffRequestedToast", { version: read.data.version });
   });
-  if (r.ok) revalidateProject(key);
+  // After a refusal too: what a colleague did meanwhile is what it was refused for.
+  revalidateProject(key);
   return r;
 }
 
-export async function shipVersionAction(
+/**
+ * Take the question back, before the client has answered it (slice 152); or, with
+ * the answer the member has read, hide a version they sent back.
+ */
+export async function withdrawVersionSignoffAction(
   versionId: string,
   key: string,
   versionLabel: string,
+  answeredAt: Date | null,
 ): Promise<FormResult> {
-  if (!uuid.safeParse(versionId).success) return invalid();
+  const answer = z.date().nullable().safeParse(answeredAt);
+  if (!uuid.safeParse(versionId).success || !answer.success) return invalid();
   const ctx = await ctxOf();
   const t = await getTranslations("projects.timeline");
   const r = await runForm(projectPath(key, "/timeline"), async () => {
-    await shipVersion(ctx, versionId);
-    return t("shippedToast", { version: versionLabel });
+    await withdrawVersionSignoff(ctx, versionId, answer.data);
+    return t(answer.data === null ? "takenBackToast" : "hiddenToast", { version: versionLabel });
   });
-  if (r.ok) revalidateProject(key);
+  // After a refusal too: the client was quicker, and their answer is not on the page yet.
+  revalidateProject(key);
+  return r;
+}
+
+/** Mark a version as launched, as the member had it in front of them (`seen`): from here on the client reads it. */
+export async function shipVersionAction(versionId: string, key: string, seen: VersionSeen): Promise<FormResult> {
+  const read = versionSeen.safeParse(seen);
+  if (!uuid.safeParse(versionId).success || !read.success) return invalid();
+  const ctx = await ctxOf();
+  const t = await getTranslations("projects.timeline");
+  const r = await runForm(projectPath(key, "/timeline"), async () => {
+    await shipVersion(ctx, versionId, { seen: read.data });
+    return t("shippedToast", { version: read.data.version });
+  });
+  // After a refusal too, as the ask.
+  revalidateProject(key);
   return r;
 }

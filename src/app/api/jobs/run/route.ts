@@ -21,6 +21,9 @@ import { runHourly } from "@/jobs/hourly-run";
  * period, only in the hours after their own hour; the outbox key the guard)
  * and the clients' weekly summary (slice 101 — once per client person per ISO
  * week, Monday morning in the workspace's time; the outbox key the guard)
+ * and their mail of the same day (slice 152 — what the agency has put to them
+ * since the last one, 07:00–21:00 workspace time; one on its way per person the
+ * guard; the light kick makes it every five minutes)
  * and the progress-update reminders (slice 102 — the due day and the next
  * two working days, each once, 09:00–17:00 workspace time;
  * `ProjectUpdateReminderSent` the guard) and the inbox's housekeeping (slice

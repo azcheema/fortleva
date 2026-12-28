@@ -158,19 +158,33 @@ export type DomainErrorCode =
   | "ACCOUNT_IS_OPERATORS"
   | "ACCOUNT_IN_OTHER_WORKSPACE"
   | "TWO_FACTOR_NOT_ENROLLED"
-  // Sign-off (Phase 3 — src/projects/versions.ts, src/documents/service.ts).
-  // The member's three refusals when ASKING a client to sign off: the row
-  // is not something the client can see (a draft version, an INTERNAL or
-  // non-DELIVERABLE document, a project whose portal is off, a document
-  // with no committed bytes); the ask is already open; or the client has
-  // already approved and there is nothing left to ask. Each is a fact
-  // about the member's own tenant and earns a sentence. The CONTACT'S
-  // side raises none of these: a decision on a row that is not PENDING
-  // is answered with the row's current state, and everything else is
-  // the plane's uniform NOT_FOUND.
+  // Approvals (Phase 3 — src/projects/versions.ts, src/documents/service.ts).
+  // The member's three refusals when ASKING a client to approve: it is not
+  // something the client can be shown (an INTERNAL or non-DELIVERABLE
+  // document, a project whose portal is off, a document with no committed
+  // bytes); the ask is already open; or the client has already approved and
+  // there is nothing left to ask. Each is a fact about the member's own
+  // tenant and earns a sentence. The CONTACT'S side raises none of these: a
+  // decision on a row that is not PENDING is answered with the row's current
+  // state, and everything else is the plane's uniform NOT_FOUND.
   | "SIGNOFF_NOT_SHAREABLE"
   | "SIGNOFF_ALREADY_REQUESTED"
   | "SIGNOFF_ALREADY_APPROVED"
+  // …and since slice 152: the client answered before the question was taken
+  // back; a link nobody could open; a version that says something else now than
+  // the member read before they asked; and the words of one the client is being
+  // asked about, or has approved, which stand as they are, as does the name of
+  // one they have answered.
+  | "SIGNOFF_ALREADY_ANSWERED"
+  | "APPROVAL_LINK_INVALID"
+  | "VERSION_CHANGED"
+  | "VERSION_ASKED"
+  | "VERSION_APPROVED"
+  | "VERSION_NAME_STANDS"
+  // The one the CONTACT is told (src/portal/action.ts): the agency took the
+  // question back and asked again since this page was opened, so the answer
+  // was about something they have not read.
+  | "SIGNOFF_CHANGED"
   // Work tree (2W — trigger tokens map 1:1 in src/modules/work/db-errors.ts)
   | "HAS_VISIBLE_CHILDREN" // make-private refused while client-visible subtasks/comments/attachments live
   // The sharing UI (Phase 3 slice 72 — src/modules/work/visibility.ts): a

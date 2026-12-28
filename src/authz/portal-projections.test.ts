@@ -290,6 +290,10 @@ const PORTAL_SURFACES_BY_NAME = [
   // contact read is an explicit select of standing and address, and what it
   // counts is `weekly-summary.ts`'s, which both tiers already read.
   join("jobs", "client-digests.ts"),
+  // Slice 152: the mail of the same day, for the same reason. What it counts is
+  // `src/portal/day-news.ts`'s; the job reads the moments of what was put to
+  // clients, and their people's addresses.
+  join("jobs", "client-news.ts"),
 ];
 
 /**

@@ -166,7 +166,7 @@ const CONFIRM_EMAIL_PREFIX = "/confirm-email/";
 const REPLY_ADDRESS_PREFIX = "/reply-address/";
 /**
  * A CLIENT PERSON STOPS THEIR WEEKLY SUMMARY (Phase 5 slice 101, founder
- * decision C69; RFC 8058) — two doors, both without a session, because
+ * decision C69; RFC 8058), or their mail of the same day (slice 152) — two doors, both without a session, because
  * stopping mail must never need a password. The PAGE the mail's body links to
  * (`/portal/unsubscribe/<token>`), which changes nothing on GET and whose one
  * action flips the setting; and the ONE-CLICK address in the mail's
@@ -176,7 +176,7 @@ const REPLY_ADDRESS_PREFIX = "/reply-address/";
  * **THESE OPEN THE PAGE'S SERVER ACTION AND THE ROUTE'S POST TOO**: both trust
  * nothing but the token — an HMAC over the workspace and the person, checked
  * before anything else — and all a token can ever do is stop or start that
- * one person's summary. The page's renders and presses are limited per
+ * one person's two mails. The page's renders and presses are limited per
  * network, the one-click POST per person (`src/ratelimit/index.ts`). Prefixes,
  * segment-anchored, for the reason above; below the host/plane branches, so
  * the ops host never serves either.

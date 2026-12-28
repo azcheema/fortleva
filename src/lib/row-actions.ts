@@ -17,8 +17,8 @@ export type RowActionTone = "default" | "danger";
 
 export type RowActionHidden = { name: string; value: string };
 
-/** A refusal is toasted by the menu; a yes shows on the page. */
-export type RowActionAnswer = { ok: true } | { ok: false; message: string };
+/** A refusal is toasted by the menu; a yes shows on the page, and what the page cannot show is its `caution`. */
+export type RowActionAnswer = { ok: true; caution?: string } | { ok: false; message: string };
 
 type RowActionBase = {
   key: string;

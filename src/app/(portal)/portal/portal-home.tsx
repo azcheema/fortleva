@@ -15,6 +15,7 @@ import {
 } from "@/modules/work";
 import { portalReadOrNull, type PortalPrincipal } from "@/portal";
 import type { PortalPendingApproval } from "@/portal/signoff";
+import { fileAnchor, versionAnchor } from "@/portal/signoff-vocabulary";
 import { listPortalPendingVersions, listPortalProjectCards, listPortalProjects } from "@/projects/portal";
 
 import { contractsShown } from "./contracts-shown";
@@ -144,9 +145,10 @@ export async function PortalHome({
   // THIS reader's decision, two more sequential reads under the same
   // rule as those above. Each answers empty, not refused, for a
   // profile that cannot sign, so a collaborator's home simply has no
-  // card. The row names the thing and links to the project page, where
-  // the control sits beside what it is about; a company-level
-  // deliverable links to the files page.
+  // card. The row names the thing and leads straight to where the
+  // control sits beside what it is about (slice 152): a version's place on
+  // its project's rail, a file's row on the files page — which has every
+  // file, whatever the project's page is set to show.
   const pendingVersions = await portalReadOrNull("listPortalPendingVersions", () =>
     listPortalPendingVersions(principal),
   );
@@ -285,7 +287,10 @@ export async function PortalHome({
                   </li>
                 ) : null}
                 {asks.map((ask) => {
-                  const href = ask.project ? `/portal/projects/${ask.project.key}` : "/portal/files";
+                  const href =
+                    ask.kind === "version"
+                      ? `/portal/projects/${ask.project.key}#${versionAnchor(ask.id)}`
+                      : `/portal/files#${fileAnchor(ask.id)}`;
                   return (
                     <li
                       key={`${ask.kind}-${ask.id}`}

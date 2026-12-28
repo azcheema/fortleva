@@ -1113,8 +1113,9 @@ enum ApprovalStatus {
 
 /// What shipped when, with release notes (the version timeline).
 /// Structural-status gate (DATA_MODEL.md §6.5): no visibility column —
-/// SHIPPED ⇒ client-visible; portal_gate = client match AND
-/// status = 'SHIPPED' AND portal_enabled. The four decision columns are
+/// SHIPPED, or put to the client by an ask (slice 152) ⇒ client-visible;
+/// portal_gate = client match AND (status = 'SHIPPED' OR approval_status <>
+/// 'NOT_REQUESTED') AND portal_enabled. The four decision columns are
 /// CONTACT-writable under RLS since migration 20260927120000 (sign-off).
 model ProjectVersion {
   id                  String               @id @default(uuid(7))
@@ -1132,6 +1133,8 @@ model ProjectVersion {
   approvalDecidedAt   DateTime?            @map("approval_decided_at") @db.Timestamptz(6)
   approvalByContactId String?              @map("approval_by_contact_id") // attribution, no FK
   approvalNote        String?              @map("approval_note")
+  /// The page the client is asked to look at (slice 152): only with an ask (CHECK), and drawn in the portal while it is open.
+  approvalUrl         String?              @map("approval_url")
   createdByMemberId   String?              @map("created_by_member_id") // attribution, no FK
   createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1266,6 +1269,8 @@ model ProjectUpdate {
   portalEnabled       Boolean             @default(false) @map("portal_enabled") // trigger-maintained
   authorMemberId      String              @map("author_member_id") // attribution, no FK
   publishedAt         DateTime?           @map("published_at") @db.Timestamptz(6)
+  /// When the client could first read it (slice 152; trigger): as it was published, or when it was shown to them afterwards. NULL while it is private.
+  sharedAt            DateTime?           @map("shared_at") @db.Timestamptz(6)
   publishedByMemberId String?             @map("published_by_member_id") // attribution, no FK
   editNote            String?             @map("edit_note") @db.VarChar(500) // a note added AFTER publish — the one text that may change
   pdfDocumentId       String?             @map("pdf_document_id") // → Document(kind REPORT); reserved, nothing writes it yet
@@ -2338,6 +2343,10 @@ model Document {
   // 20261022090000; written only by `src/documents/reports.ts`.
   reportMonth        DateTime?       @map("report_month") @db.Date
   reportPublishedAt  DateTime?       @map("report_published_at") @db.Timestamptz(6)
+  // When it was last shown to the client (slice 152, 20261228121000) — not when
+  // it was uploaded. Kept by the trigger `document_shared_stamp`; null while
+  // INTERNAL, and on a file shared before it.
+  sharedAt           DateTime?       @map("shared_at") @db.Timestamptz(6)
   createdByMemberId  String?         @map("created_by_member_id") // attribution, no FK
   createdByContactId String?         @map("created_by_contact_id") // attribution, no FK
   deletedAt          DateTime?       @map("deleted_at") @db.Timestamptz(6)
@@ -2529,6 +2538,7 @@ model FileVersion {
 
   @@unique([tenantId, documentId, versionNumber])
   @@index([tenantId, fileObjectId])
+  @@index([tenantId, createdAt])
   @@map("file_version")
 }
 
@@ -2852,6 +2862,14 @@ model WorkItem {
   // clears `assigneeContactId` clears this too. Cleared also when the
   // item reaches a DONE or CANCELLED category — the agency has answered.
   contactCompletedAt  DateTime?        @map("contact_completed_at") @db.Timestamptz(6)
+  // WHEN IT WAS PUT TO THE CLIENT (slice 152, 20261228121000), for the mail
+  // the same day: given to the contact who holds it now, or opened again while
+  // it was theirs; and the agency's answer to a REQUEST. Kept by the trigger
+  // `work_item_to_client_stamp`, which replaces a value written by hand; null
+  // on every row from before it. The migration owns their partial indexes.
+  // Never leaves a portal projection.
+  contactAskedAt      DateTime?        @map("contact_asked_at") @db.Timestamptz(6)
+  requestAnsweredAt   DateTime?        @map("request_answered_at") @db.Timestamptz(6)
   source              WorkItemSource   @default(IN_APP)
   checklistTotal      Int              @default(0) @map("checklist_total") // denormalised from description on save
   checklistDone       Int              @default(0) @map("checklist_done")
@@ -3180,6 +3198,8 @@ model Comment {
   bodyText        String             @map("body_text") // extracted text (search feed, email, previews)
   visibility      Visibility         @default(INTERNAL) // contact-authored forced CLIENT_VISIBLE
   portalEnabled   Boolean            @default(false) @map("portal_enabled") // trigger-maintained (TRUE when projectId NULL)
+  /// When it was shown to the client, if it was the team's first (slice 152; trigger). NULL: private, or theirs to read since `createdAt`.
+  sharedAt        DateTime?          @map("shared_at") @db.Timestamptz(6)
   editedAt        DateTime?          @map("edited_at") @db.Timestamptz(6)
   deletedAt       DateTime?          @map("deleted_at") @db.Timestamptz(6) // soft delete keeps the thread shape
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)

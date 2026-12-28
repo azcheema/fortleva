@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
 
 import { appUrl } from "@/config";
-import { setClientSummary } from "@/notify/client-summary";
-import { readClientSummaryToken } from "@/notify/client-summary-token";
+import { readCappedText } from "@/lib/capped-body";
+import { setClientMail } from "@/notify/client-mail-choice";
+import { readClientMailToken } from "@/notify/client-mail-token";
 import { allowStrict } from "@/ratelimit";
 
 /**
- * THE CLIENTS' WEEKLY SUMMARY'S ONE-CLICK UNSUBSCRIBE (Phase 5 slice 101;
- * founder decision C69; RFC 8058) — the address in the mail's
- * `List-Unsubscribe` header.
+ * THE ONE-CLICK UNSUBSCRIBE of a client person's Monday summary (Phase 5 slice
+ * 101; founder decision C69; RFC 8058) and of their mail of the same day (slice
+ * 152, C119 (c)) — the address in the mail's `List-Unsubscribe` header.
  *
- * **POST STOPS IT**, with no person in front of it: a mailbox provider sends
+ * **POST STOPS THE MAIL IT CAME WITH**, and not the other, with no person in front of it: a mailbox provider sends
  * `List-Unsubscribe=One-Click` here when the reader presses its own
  * Unsubscribe button, and RFC 8058 §3.2 says that must work without a
  * cookie, a redirect or a page. The body is REQUIRED to say exactly that
@@ -38,11 +39,15 @@ const empty = (status: number): Response =>
   new NextResponse(null, { status, headers: { "Cache-Control": "no-store" } });
 
 const ONE_CLICK = "One-Click";
+/** One short line, however it is wrapped; whoever sends more is no provider. */
+const MAX_BODY_BYTES = 4_096;
 
-/** Does the body say `List-Unsubscribe=One-Click`? Anything unreadable says no. */
+/** Does the body say `List-Unsubscribe=One-Click`? Anything unreadable, or longer than that takes, says no. */
 async function isOneClick(request: Request): Promise<boolean> {
   try {
-    const form = await request.formData();
+    const body = await readCappedText(request, MAX_BODY_BYTES);
+    if (body === null) return false;
+    const form = await new Response(body, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData();
     return form.get("List-Unsubscribe") === ONE_CLICK;
   } catch {
     return false;
@@ -51,17 +56,17 @@ async function isOneClick(request: Request): Promise<boolean> {
 
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }): Promise<Response> {
   const { token } = await params;
-  const who = readClientSummaryToken(token);
+  const who = readClientMailToken(token);
   if (who === null) return empty(404);
   if (!(await isOneClick(request))) return empty(400);
   if (!(await allowStrict("mail.client_summary_one_click", `${who.tenantId}:${who.contactId}`))) return empty(429);
-  await setClientSummary(token, false, "one_click");
+  await setClientMail(token, who.mail, false, "one_click");
   return empty(200);
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }): Promise<Response> {
   const { token } = await params;
-  if (readClientSummaryToken(token) === null) return empty(404);
+  if (readClientMailToken(token) === null) return empty(404);
   return NextResponse.redirect(new URL(`/portal/unsubscribe/${token}`, appUrl), {
     status: 303,
     headers: { "Cache-Control": "no-store" },

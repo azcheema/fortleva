@@ -253,15 +253,29 @@ export function TimePreferencesForm({ prefs, editable }: { prefs: TenantPreferen
 }
 
 /**
- * Phase 5 slice 101 — mail to the workspace's CLIENTS (founder decision C69
- * (d)): the weekly summary each person with portal access gets on Monday
- * morning, ON by default. Off stops every client's summary; it cannot start
- * one a person stopped themselves (`src/notify/client-summary.ts`).
+ * Mail to the workspace's CLIENTS: the one that tells them the same day
+ * (slice 152; founder decision C119 (c)), and the weekly summary each person
+ * with portal access gets on Monday morning (Phase 5 slice 101; C69 (d)). Both
+ * ON by default. Off stops every client's; neither switch can start one a
+ * person stopped themselves (`src/notify/client-mail-choice.ts`).
  */
 export function ClientMailPreferencesForm({ prefs, editable }: { prefs: TenantPreferences; editable: boolean }) {
   const t = useTranslations("settings.preferences.clientMail");
   return (
     <AutoForm action={updatePreferencesAction} className="flex flex-col gap-4">
+      <div className="flex items-start gap-2">
+        <NativeCheckbox
+          id="p-mail-clientNews"
+          name="mail.clientNews"
+          defaultChecked={prefs.mail.clientNews}
+          disabled={!editable}
+          className="mt-0.5"
+        />
+        <div className="flex flex-col">
+          <Label htmlFor="p-mail-clientNews">{t("news")}</Label>
+          <span className="text-xs text-muted-foreground">{t("newsHint")}</span>
+        </div>
+      </div>
       <div className="flex items-start gap-2">
         <NativeCheckbox
           id="p-mail-clientSummary"

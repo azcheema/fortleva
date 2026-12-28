@@ -247,7 +247,7 @@ describe("the workspace and its portal", () => {
     await setTenant(state);
     try {
       const from = Date.now();
-      expect(await drain()).toEqual({ sent: 1, skipped: 0, suppressed: 0, failed: 0, dead: 0, held: 1 });
+      expect(await drain()).toEqual({ sent: 1, skipped: 0, suppressed: 0, failed: 0, dead: 0, held: 1, released: 0 });
       expect(await stand(ours)).toEqual([WENT]);
       const row = await rowOf(theirs);
       expect(row).toMatchObject({ status: "QUEUED", attempts: 0, lockedAt: null, lastError: NOT_SENT.closed });

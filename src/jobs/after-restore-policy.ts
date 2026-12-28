@@ -230,7 +230,7 @@ export function afterAfterRestore(found: Restored, ended = true): string[] {
           "      * A contract that was signed since then has to be signed once more.",
           "    Then, in that client's Contacts and in this order:",
           '      * "End access" for whoever was taken out since then.',
-          "      * Whoever was made a Collaborator is a Primary contact again, who sees more: set that again.",
+          "      * Whoever was made a Collaborator is a Main contact again, who sees more: set that again.",
           "      * Change again an address that was changed, or whoever has the old one can come in. For somebody who is only",
           "        invited, that sends the invitation at once.",
         ]

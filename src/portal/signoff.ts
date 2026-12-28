@@ -10,7 +10,7 @@ export type { SignoffSubject } from "./signoff-announce";
  * what a decision is, what a contact may type with it, what a
  * projection says about an ask, and how the agency is told.
  *
- * The two writers — `src/projects/portal-signoff.ts` for a shipped
+ * The two writers — `src/projects/portal-signoff.ts` for a
  * version, `src/documents/portal-signoff.ts` for a shared deliverable —
  * are census writes, not brokers: each runs under the CONTACT principal
  * through `withCensusWrite`, and it is `portal_gate`, the named
@@ -24,15 +24,17 @@ export type { SignoffSubject } from "./signoff-announce";
  */
 
 /**
- * WHERE AN ASK STANDS, as a contact reads it on a shipped version or a
+ * WHERE AN ASK STANDS, as a contact reads it on a version or a
  * shared deliverable — the projections' shape (`listPortalTimeline`,
  * `listPortalDocuments`). `canDecide` is a boolean about the READER:
  * the ask is open AND this contact's profile holds the verb — so a
- * collaborator, who may read the rail but not sign anything, sees the
- * word "awaiting review" and no control. Never who was asked.
+ * collaborator, who may read the rail but not sign anything, sees
+ * where it stands and no control. Never who was asked.
  */
 export type PortalApprovalState = {
   readonly status: "NOT_REQUESTED" | "PENDING" | "APPROVED" | "CHANGES_REQUESTED";
+  /** When they were asked, as the row has it: the answer names it (`SignoffInput.askedAt`). Null before an ask. */
+  readonly askedAt: Date | null;
   readonly decidedAt: Date | null;
   /** The deciding contact's own words, read back to every contact of the client. */
   readonly note: string | null;
@@ -50,6 +52,7 @@ export type PortalPendingApproval =
       readonly id: string;
       readonly version: string;
       readonly title: string | null;
+      readonly askedAt: Date;
       readonly project: { readonly id: string; readonly key: string; readonly name: string };
     }
   | {
@@ -57,6 +60,7 @@ export type PortalPendingApproval =
       readonly id: string;
       readonly name: string;
       readonly versionNumber: number;
+      readonly askedAt: Date;
       /** Null for a deliverable shared with the company itself. */
       readonly project: { readonly id: string; readonly key: string; readonly name: string } | null;
     };

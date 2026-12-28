@@ -355,7 +355,7 @@
       "requestReceived": "A client sent a request",
       "completedByContact": "A client marked their task as done",
       "clientCommented": "A client commented on a task",
-      "approvalDecided": "A client answered a sign-off request",
+      "approvalDecided": "A client answered a request for approval",
       "assetDue": "A renewal is coming up",
       "agreementEnding": "An agreement is ending",
       "loginsExpiring": "Logins are expiring",
@@ -1181,6 +1181,8 @@
       "clientMail": {
         "title": "Emails to your clients",
         "description": "What Fortleva emails the people at your clients who have portal access.",
+        "news": "Email your clients the same day",
+        "newsHint": "When you have answered somebody, asked them for something or put something in their portal, they get one email about all of it about half an hour later, between 07:00 and 21:00 your workspace's time. It says how many things there are, with a link, and never what a project or a task is called. Each person can stop their own.",
         "summary": "Send a weekly summary every Monday morning",
         "summaryHint": "Each person gets an email at 08:00 your workspace's time when something in their portal is new or waiting for them. It says how many things there are, with a link, and never what a project or a task is called. Each person can stop their own."
       },
@@ -2023,7 +2025,9 @@
     "downloadName": "Download {name}",
     "deleteConfirm": "Delete {name}?",
     "deliverable": "Deliverable",
-    "requestSignoff": "Request sign-off",
+    "requestSignoff": "Ask for approval",
+    "withdrawSignoff": "Take the question back",
+    "nobodyCanApprove": "Asked, but nobody at this client can answer yet. Only a main contact who has been invited to the portal can.",
     "signoffVersion": "v{number}",
     "signoffBy": "{name}, {date}",
     "clientNote": "The client wrote:"
@@ -2041,7 +2045,7 @@
     "ask": {
       "checking": "Checking what else the client can see…",
       "handedOver": "{count, plural, one {# task is} other {# tasks are}} handed to someone at the client and will come off their list. Sharing again later does not hand anything back.",
-      "signoff": "{count, plural, one {# file is} other {# files are}} waiting for the client's sign-off. The request is hidden with the file, not withdrawn.",
+      "signoff": "{count, plural, one {# file is} other {# files are}} waiting for the client's approval. The question is hidden with the file, not taken back.",
       "frozen": "Time reports and updates already published keep what they said.",
       "portalOff": "This project's portal is off, so the client sees none of this either way."
     },
@@ -2056,7 +2060,7 @@
     "EMAIL_INVALID": "That email address does not look right.",
     "EMAIL_TAKEN": "A contact with that email already exists.",
     "VERSION_TAKEN": "That version already exists in this project.",
-    "ALREADY_SHIPPED": "This version has already shipped.",
+    "ALREADY_SHIPPED": "This version has already been launched.",
     "ARCHIVED": "This record is archived — restore it first.",
     "CLIENT_MISMATCH": "The project does not belong to that client.",
     "INVALID_INPUT": "Invalid input.",
@@ -2144,9 +2148,16 @@
     "VAULT_BUSY": "The vault is busy right now. Try again in a moment.",
     "COMMENT_RATE_LIMITED": "You have sent several comments in a short time. Wait a few minutes and try again.",
     "DOWNLOAD_BUSY": "That file could not be fetched just now. Try again in a moment.",
-    "SIGNOFF_NOT_SHAREABLE": "The client cannot see this yet. Share it first: a shipped version on a project with the portal on, or a shared deliverable with an uploaded file.",
-    "SIGNOFF_ALREADY_REQUESTED": "Sign-off has already been requested from the client.",
+    "SIGNOFF_NOT_SHAREABLE": "The client can't be asked about this yet. The project's portal has to be on, and a file has to be a shared deliverable with something uploaded.",
+    "SIGNOFF_ALREADY_REQUESTED": "The client has already been asked.",
     "SIGNOFF_ALREADY_APPROVED": "The client has already approved this.",
+    "SIGNOFF_ALREADY_ANSWERED": "The client has already answered, so nothing was changed. What they said is shown here now.",
+    "APPROVAL_LINK_INVALID": "Write a web address the client can open, such as https://staging.example.com, without a name or a password in it.",
+    "VERSION_CHANGED": "This page was not up to date. Now it shows the version as it is. Read it, then try again.",
+    "VERSION_ASKED": "The client is being asked about this version as it is. Take the question back before you change it.",
+    "VERSION_APPROVED": "The client has approved this version as it is. Add a new version for changes.",
+    "VERSION_NAME_STANDS": "The client has answered about this version by this name. Hide it from the client before you rename it.",
+    "SIGNOFF_CHANGED": "This has changed since you opened the page, so your answer was not sent. Copy anything you have written, then load the page again.",
     "ACCOUNT_IS_YOURS": "That is your own account. Manage your sign-in on your Account page.",
     "ACCOUNT_IS_OPERATORS": "This person's sign-in is managed by Fortleva's operator, not from here.",
     "ACCOUNT_IN_OTHER_WORKSPACE": "This person also belongs to another Fortleva workspace, so their two-factor cannot be reset from here. Fortleva support can do it.",
@@ -2410,9 +2421,10 @@
       "phone": "Phone",
       "profile": "Portal profile",
       "profiles": {
-        "CONTACT_PRIMARY": "Primary contact",
+        "CONTACT_PRIMARY": "Main contact",
         "CONTACT_COLLABORATOR": "Collaborator"
       },
+      "profilesHint": "A main contact can approve and sign, and sees invoices, contracts and shared logins. A collaborator follows the work and writes to you.",
       "language": {
         "label": "Language",
         "names": {
@@ -3019,32 +3031,61 @@
       "dueOn": "due {date}",
       "versions": "Versions",
       "versionsEmpty": "Add the first version",
-      "versionsEmptyDescription": "What shipped when — a version label and release notes; ship it when it is live.",
+      "versionsEmptyDescription": "What you launch and when: a version, what is new in it, and the day it went live.",
       "addVersion": "Add version",
       "version": "Version",
       "versionPlaceholder": "1.0",
       "versionTitle": "Title",
-      "releaseNotes": "Release notes",
-      "ship": "Ship",
-      "shipConfirm": "Mark as shipped?",
-      "shipped": "Shipped {date}",
+      "releaseNotes": "What is new",
+      "ship": "Mark as launched",
+      "shipConfirm": "Is it live now?",
+      "shipConfirmAsked": "The client has not answered yet. Is it live anyway?",
+      "shipConfirmChanges": "The client asked for changes. Once the version is launched they read it as it stands here. Is it live?",
+      "shipped": "Launched {date}",
       "draft": "Draft",
-      "shippedToast": "Shipped {version}",
-      "shippedVisibleHint": "Shipped versions are visible to the client once the portal is enabled.",
-      "requestSignoff": "Request sign-off",
-      "requestSignoffConfirm": "Ask the client to sign off version {version}?",
-      "signoffRequestedToast": "Sign-off requested for {version}",
-      "signoffRequestedOn": "Sign-off requested {date}",
+      "shippedToast": "Version {version} is marked as launched",
+      "shippedVisibleHint": "The client sees a version once it is launched, or once you ask them to approve it, while the project's portal is on.",
+      "requestSignoff": "Ask for approval",
+      "askAgain": "Ask again",
+      "signoffRequestedToast": "The client has been asked about version {version}",
+      "signoffRequestedOn": "Asked {date}",
+      "askedToLookAt": "The client was asked to look at <link>{host}</link>",
+      "takeBack": "Take the question back",
+      "takeBackConfirm": {
+        "draft": "The client then no longer sees this version. Take the question back?",
+        "shipped": "The client can then no longer answer. Take the question back?"
+      },
+      "takenBackToast": "The question about version {version} is taken back",
+      "hide": "Hide from the client",
+      "hideConfirm": "The client then no longer sees this version, and what they wrote about it is gone. Hide it?",
+      "hiddenToast": "The client no longer sees version {version}",
+      "wordsAsked": "The client is reading this as it is. To change it, take the question back first.",
+      "wordsApproved": "The client approved this as it is. For changes, add a new version.",
+      "wordsSentBack": "The client does not see your changes until you ask again or mark the version as launched.",
+      "ask": {
+        "title": "Ask the client to approve version {version}",
+        "description": "This is what they see in their portal as soon as you ask:",
+        "named": "Version {version}",
+        "link": "Page to look at",
+        "linkHint": "A button beside the question, until they have answered. Leave it empty if there is no page.",
+        "nothing": "There is nothing for them to look at yet. Add a page above, or write what is new in the version first.",
+        "who": "{names} can answer.",
+        "whoInvited": "{names} can answer after their first sign-in.",
+        "mailed": "They get an email about it, unless they have turned these emails off, and see it on the first page of their portal.",
+        "nobody": "Nobody at this client can answer yet. Only a main contact who has been invited to the portal can. <link>Open the client's contacts</link>",
+        "submit": "Ask for approval",
+        "submitting": "Asking…"
+      },
       "approvedBy": "Approved by {name} {date}",
-      "changesBy": "Changes requested by {name} {date}",
+      "changesBy": "{name} asked for changes {date}",
       "approvedOn": "Approved {date}",
-      "changesOn": "Changes requested {date}",
+      "changesOn": "Asked for changes {date}",
       "clientNote": "The client wrote:",
       "more": "More actions",
       "title": "Timeline",
-      "description": "Milestones in plan order, with each shipped version placed where it landed.",
+      "description": "Milestones in plan order, with each launched version placed where it landed.",
       "milestonesHint": "Phases of the project in order — design, build, launch.",
-      "versionsHint": "What shipped, and the notes that went with it.",
+      "versionsHint": "What you launch. Ask the client to approve it first, then mark it as launched when it is live.",
       "setDate": "Set date"
     },
     "lineup": {
@@ -4045,7 +4086,7 @@
         "include": {
           "tasks": "Tasks",
           "milestones": "Milestones",
-          "versions": "Releases",
+          "versions": "Launches",
           "requests": "Requests",
           "hours": "Hours"
         },
@@ -4055,7 +4096,7 @@
         "changesEmpty": "Nothing recorded in this window yet.",
         "changesDone": "Finished tasks",
         "changesMilestones": "Milestones reached",
-        "changesVersions": "Shipped",
+        "changesVersions": "Launched",
         "changesRequests": "New requests",
         "addLine": "Add “{title}” to Done",
         "addAllShared": "Add every shared line to Done",
@@ -4417,8 +4458,8 @@
     "actionItems": {
       "title": "Waiting on you",
       "description": "Things {agency} has asked you to do or decide, and replies waiting for you.",
-      "signoffVersion": "Sign off version {version}",
-      "signoffDeliverable": "Sign off {name} (version {number})",
+      "signoffVersion": "Approve version {version}",
+      "signoffDeliverable": "Approve {name} (version {number})",
       "review": "Review",
       "task": "To do: {title}",
       "taskIn": "{project} · due {date}",
@@ -4436,13 +4477,17 @@
       "contractsOpen": "Open"
     },
     "signoff": {
-      "awaitingYou": "Waiting for your sign-off",
-      "awaitingReview": "Awaiting review",
+      "awaitingYou": "{agency} asks you to approve this.",
+      "awaitingReview": "Waiting for a main contact at your company to answer.",
+      "look": "Look at it",
+      "lookOpens": "Opens {host} in a new tab.",
       "approve": "Approve",
-      "requestChanges": "Request changes",
+      "approveQuestion": "You approve it as it is now, and {agency} is told at once.",
+      "approveYes": "Yes, approve",
+      "requestChanges": "Ask for changes",
       "noteLabel": "What should change?",
       "notePlaceholder": "Tell {agency} what to change.",
-      "noteHint": "{agency} reads this. It is required when you request changes.",
+      "noteHint": "{agency} reads this, and needs it to know what to change.",
       "sendChanges": "Send",
       "cancel": "Cancel",
       "approved": "Approved",
@@ -4452,14 +4497,15 @@
     },
     "timeline": {
       "title": "Timeline",
-      "description": "Updates, milestones, releases, deliverables and your sign-offs, newest first.",
+      "description": "Updates, milestones, new versions, files and your answers, newest first.",
       "truncated": "Showing the {count} most recent events.",
       "updateNumber": "Update #{seq}",
       "published": "Published {date}",
       "milestoneReached": "Milestone reached {date}",
       "milestoneDue": "Milestone due {date}",
       "version": "Version {version}",
-      "released": "Released {date}",
+      "released": "Launched {date}",
+      "asked": "Not launched yet · approval asked for {date}",
       "deliverable": "Deliverable: {name}",
       "report": "Report: {name}",
       "fileVersion": "Version {number}",
@@ -4484,6 +4530,7 @@
       "label": "About this portal",
       "write": "Questions? Write to <mail>{email}</mail>",
       "reach": "Questions? Get in touch with {agency}.",
+      "emails": "Emails you get",
       "privacy": "Privacy policy",
       "by": "Client portal by Fortleva"
     },
@@ -4506,7 +4553,7 @@
       "errors": {
         "download": "That file could not be downloaded just now. Try again, or get in touch with {agency}."
       },
-      "approvalVersion": "Sign-off concerns version {number}"
+      "approvalVersion": "The approval is about version {number}"
     },
     "reports": {
       "title": "Reports",
@@ -4883,13 +4930,13 @@
     },
     "versionStatus": {
       "DRAFT": "Draft",
-      "SHIPPED": "Shipped"
+      "SHIPPED": "Launched"
     },
     "approvalStatus": {
-      "NOT_REQUESTED": "Not requested",
-      "PENDING": "Awaiting review",
+      "NOT_REQUESTED": "Not asked",
+      "PENDING": "Waiting for the client",
       "APPROVED": "Approved",
-      "CHANGES_REQUESTED": "Changes requested"
+      "CHANGES_REQUESTED": "Wants changes"
     },
     "memberStatus": {
       "ACTIVE": "Active",
@@ -5531,7 +5578,7 @@
       "milestones": "Milestones",
       "milestonesValue": "{done} of {total}",
       "milestonesHit": "Reached this period: {names}",
-      "versions": "Releases this period",
+      "versions": "Launched this period",
       "versionsNone": "None",
       "requests": "Open requests",
       "requestsAccepted": "{count, plural, =0 {0 accepted this period} =1 {1 accepted this period} other {# accepted this period}}",
@@ -6085,22 +6132,30 @@
     "tooManyTitle": "Too many tries",
     "tooMany": "Too many attempts from your network. Wait a few minutes and try again."
   },
-  "clientSummary": {
-    "metaTitle": "Weekly summary emails",
-    "onTitle": "You get a weekly summary",
-    "on": "Every Monday morning we email you what's new in {agency}'s client portal and what's waiting for you.",
-    "offTitle": "Your weekly summary is stopped",
-    "off": "You won't get these emails any more. You can still sign in to your client portal whenever you like.",
-    "stop": "Stop these emails",
-    "stopping": "Stopping…",
-    "start": "Start them again",
-    "starting": "Starting…",
-    "unavailableTitle": "This link doesn't work",
-    "unavailable": "It may come from an old email. If you still get the weekly summary, use the link in the newest one.",
+  "clientEmails": {
+    "title": "Which emails do you want?",
+    "lead": "Choose which emails {agency} sends you.",
+    "news": {
+      "title": "News the same day",
+      "hint": "One email, about half an hour after {agency} has answered you, asked you for something or put something in your portal."
+    },
+    "summary": {
+      "title": "A summary every Monday",
+      "hint": "What's new in your portal, and what's waiting for you."
+    },
+    "stopped": "You don't get this email.",
+    "notSent": "{agency} doesn't send this email at the moment.",
+    "stop": "Stop",
+    "stopThis": "Stop: {email}",
+    "start": "Start again",
+    "startThis": "Start again: {email}",
+    "always": "Contracts, invoices, reports and questions about a login always come by email.",
+    "signInToStart": "Only you can start it again: sign in to your client portal, and you'll come back here.",
+    "signIn": "Sign in",
+    "deadTitle": "This link doesn't work",
+    "dead": "It may come from an old email. Use the link in the newest one, or sign in to your client portal and choose there.",
     "tooManyTitle": "Too many tries",
-    "tooMany": "Wait a few minutes and try again.",
-    "signInToStart": "Only you can start them again: sign in to your client portal, and you'll come back here.",
-    "signIn": "Sign in"
+    "tooMany": "Wait a few minutes and try again."
   },
   "push": {
     "title": "Fortleva"
@@ -7280,7 +7335,7 @@
       "updateShared": "<who>{actor}</who> sent <link>{update}</link> to the client",
       "updateInternal": "<who>{actor}</who> posted <link>{update}</link> for the team",
       "milestoneDone": "Milestone <link>{milestone}</link> reached",
-      "versionShipped": "Version <link>{version}</link> shipped",
+      "versionShipped": "Version <link>{version}</link> was launched",
       "versionApproved": "<who>{actor}</who> approved version <link>{version}</link>",
       "versionChanges": "<who>{actor}</who> asked for changes to version <link>{version}</link>"
     }

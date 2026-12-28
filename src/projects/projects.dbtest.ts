@@ -292,13 +292,15 @@ describe("versions", () => {
     const v = await createVersion(employee, { projectId: p1, version: "1.0", title: "Launch" });
     await domain(createVersion(employee, { projectId: p1, version: "1.0" }), "VERSION_TAKEN");
     await updateVersion(employee, v.id, { releaseNotes: "First public release." });
+    const seen = { version: "1.0", title: "Launch", releaseNotes: "First public release.", answeredAt: null };
+    await domain(shipVersion(employee, v.id, { seen: { ...seen, releaseNotes: null } }), "VERSION_CHANGED");
     const before = Date.now();
-    const shipped = await shipVersion(employee, v.id);
+    const shipped = await shipVersion(employee, v.id, { seen });
     expect(shipped.shippedAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
     const row = (await getProjectByKey(owner, "ACME")).versions.find((x) => x.id === v.id)!;
     expect(row.status).toBe("SHIPPED");
     expect(row.shippedAt).toBeInstanceOf(Date);
-    await domain(shipVersion(employee, v.id), "ALREADY_SHIPPED");
+    await domain(shipVersion(employee, v.id, { seen }), "ALREADY_SHIPPED");
     await domain(updateVersion(employee, v.id, { version: "1.0.1" }), "ALREADY_SHIPPED");
     expect((await t.audits("project_version.shipped"))[0]?.metadata).toMatchObject({ projectId: p1, version: "1.0" });
   });

@@ -1,6 +1,7 @@
 import { entitlementsSchema, type Entitlements } from "@/entitlements/resolver";
 import { LOCALES, type AppLocale } from "@/i18n/config";
 import { normalized } from "@/lib/unicode";
+import { webAddress } from "@/lib/web-address";
 
 /**
  * Preference vocabulary + pure materialisation (no database import so
@@ -263,14 +264,22 @@ export type MailPreferences = {
    * that does not want Fortleva emailing its clients switches it off).
    * `settings:edit` both ways (AUTHZ.md §5: a behavioural key). Off stops
    * every client's; each person may also stop their own, and nobody at the
-   * agency can start a person's again (`src/notify/client-summary.ts`).
+   * agency can start a person's again (`src/notify/client-mail-choice.ts`).
    */
   clientSummary: boolean;
+  /**
+   * One mail about half an hour after the agency has answered somebody at a
+   * client, asked them for something or put something in their portal (slice
+   * 152; founder decision C119 (c): ON by default). Off stops every client's,
+   * and each person may stop their own, as above.
+   */
+  clientNews: boolean;
 };
 export const MAIL_PREF_KEYS: Readonly<Record<keyof MailPreferences, string>> = {
   clientSummary: "mail.clientSummary",
+  clientNews: "mail.clientNews",
 };
-export const MAIL_DEFAULTS: MailPreferences = { clientSummary: true };
+export const MAIL_DEFAULTS: MailPreferences = { clientSummary: true, clientNews: true };
 
 /** What a workspace shows its clients about itself besides its name (slice 151; founder decision C119 (a)). */
 export type PortalPreferences = {
@@ -284,25 +293,10 @@ export const PORTAL_PREF_KEYS: Readonly<Record<keyof PortalPreferences, string>>
 const PRIVACY_URL_MAX = 500;
 /**
  * The address of a privacy page, as it is linked for clients, or null for
- * anything else: https, on a named host, with nobody's name or password in it.
- * An address written as people write one, "naxdor.se/integritet", is given its
- * https here. Read at the write and again at every read, so that a value stored
- * some other way is a link that is not drawn.
+ * anything else (`webAddress`). Read at the write and again at every read, so
+ * that a value stored some other way is a link that is not drawn.
  */
-export function privacyPageUrl(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const written = raw.trim();
-  if (written === "" || written.length > PRIVACY_URL_MAX) return null;
-  let url: URL;
-  try {
-    url = new URL(/^[a-z][a-z0-9+.-]{0,20}:/i.test(written) ? written : `https://${written}`);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || !url.hostname.includes(".")) return null;
-  // As it is stored: what was written can grow ("ö" is six signs there), and is read here again.
-  return url.href.length > PRIVACY_URL_MAX ? null : url.href;
-}
+export const privacyPageUrl = (raw: unknown): string | null => webAddress(raw, { max: PRIVACY_URL_MAX });
 
 export const WORKSPACE_NAME_MAX = 60;
 /** What is looked at in the first place: a form may send a megabyte. */
@@ -444,7 +438,10 @@ export function materializePreferences(
       sealedWaitDays: intIn(VAULT_PREF_KEYS.sealedWaitDays, VAULT_SEALED_WAIT_DAYS_RANGE, VAULT_DEFAULTS.sealedWaitDays),
       allowContactSubmission: bool(VAULT_PREF_KEYS.allowContactSubmission, VAULT_DEFAULTS.allowContactSubmission),
     },
-    mail: { clientSummary: bool(MAIL_PREF_KEYS.clientSummary, MAIL_DEFAULTS.clientSummary) },
+    mail: {
+      clientSummary: bool(MAIL_PREF_KEYS.clientSummary, MAIL_DEFAULTS.clientSummary),
+      clientNews: bool(MAIL_PREF_KEYS.clientNews, MAIL_DEFAULTS.clientNews),
+    },
     portal: { privacyUrl: privacyPageUrl(map.get(PORTAL_PREF_KEYS.privacyUrl)) },
     reports: { draftMonthly: bool(REPORT_PREF_KEYS.draftMonthly, REPORT_DEFAULTS.draftMonthly) },
     onboarding: { checklist: bool(ONBOARDING_PREF_KEYS.checklist, ONBOARDING_DEFAULTS.checklist) },

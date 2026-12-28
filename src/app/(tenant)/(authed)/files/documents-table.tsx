@@ -18,7 +18,12 @@ import { bytesParts } from "@/lib/format";
 import { TONE_CHIP } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 
-import { deleteDocumentAction, downloadAction, requestDocumentSignoffAction } from "./actions";
+import {
+  deleteDocumentAction,
+  downloadAction,
+  requestDocumentSignoffAction,
+  withdrawDocumentSignoffAction,
+} from "./actions";
 import { VisibilitySelect } from "./visibility-select";
 
 /**
@@ -53,8 +58,9 @@ export async function DocumentsTable({
   canChangeVisibility: boolean;
   /**
    * `document:edit` (and, where the page knows it, the project's portal
-   * switch): "Request sign-off" is offered on a shared DELIVERABLE with a
-   * version, outside an open ask. REQUIRED, never defaulted — state a
+   * switch): "Ask for approval" is offered on a shared DELIVERABLE with a
+   * version, outside an open ask, and "Take the question back" while one is
+   * open. REQUIRED, never defaulted — state a
    * shared component must reflect is a required prop (AGENTS.md), and
    * the tenant-wide Files page had silently lost the verb behind a
    * `= false` (code review). The service repeats every check.
@@ -114,7 +120,7 @@ export async function DocumentsTable({
             {documents.map((d) => {
               const size = bytesParts(locale, d.sizeBytes);
               const download = t("downloadName", { name: d.name });
-              // SIGN-OFF (Phase 3): the ask on a deliverable, and the menu
+              // THE APPROVAL (Phase 3): the ask on a deliverable, and the menu
               // item that opens one. Offered on a shared DELIVERABLE with
               // a version, no open ask — and after "changes requested",
               // or after an approval of an OLDER version than the newest,
@@ -136,6 +142,19 @@ export async function DocumentsTable({
                         key: "signoff",
                         label: t("requestSignoff"),
                         formAction: requestDocumentSignoffAction,
+                        hidden: [
+                          { name: "documentId", value: d.id },
+                          { name: "returnTo", value: returnTo },
+                        ],
+                      } satisfies RowAction,
+                    ]
+                  : []),
+                ...(canRequestSignoff && d.approvalStatus === "PENDING"
+                  ? [
+                      {
+                        key: "withdraw",
+                        label: t("withdrawSignoff"),
+                        formAction: withdrawDocumentSignoffAction,
                         hidden: [
                           { name: "documentId", value: d.id },
                           { name: "returnTo", value: returnTo },

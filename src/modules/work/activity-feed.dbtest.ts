@@ -146,7 +146,7 @@ async function everyKind(projectId: string, clientId: string, contactId: string,
   const m = await createMilestone(ownerCtx(), { projectId, name: `Design ${tag}` });
   await completeMilestone(ownerCtx(), m.id);
   const v = await createVersion(ownerCtx(), { projectId, version: `1.0-${tag}` });
-  await shipVersion(ownerCtx(), v.id);
+  await shipVersion(ownerCtx(), v.id, { seen: { version: `1.0-${tag}`, title: null, releaseNotes: null, answeredAt: null } });
   await f.platform.projectVersion.update({
     where: { id: v.id },
     data: { approvalStatus: "CHANGES_REQUESTED", approvalRequestedAt: new Date(Date.now() - 60_000), approvalDecidedAt: new Date(), approvalByContactId: contactId },

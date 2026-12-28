@@ -81,6 +81,7 @@ export function RowActions({ label, primary, items, className }: RowActionsProps
     startTransition(async () => {
       const r = await reach(() => action(fd));
       if (!r.ok) toast.error(r.message);
+      else if (r.caution) toast.warning(r.caution);
     });
   };
 

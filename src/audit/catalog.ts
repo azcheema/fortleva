@@ -128,6 +128,7 @@ export const AUDIT_EVENTS = {
   "project_version.updated": TENANT,
   "project_version.shipped": TENANT,
   "project_version.approval_requested": TENANT,
+  "project_version.approval_withdrawn": TENANT,
   "project_version.approved": TENANT,
   "project_version.changes_requested": TENANT,
   "milestone.created": TENANT,
@@ -164,6 +165,9 @@ export const AUDIT_EVENTS = {
   // (`one_click` from the mail's header, `page` from the link's page).
   "contact.summary_stopped": TENANT,
   "contact.summary_started": TENANT,
+  // Slice 152 (C119 (c)): the same of their mail of the same day.
+  "contact.news_stopped": TENANT,
+  "contact.news_started": TENANT,
   // Files & visibility
   "document.created": TENANT,
   "document.renamed": TENANT,
@@ -188,6 +192,7 @@ export const AUDIT_EVENTS = {
   // `approval_decided`), and a catalog action is immutable once
   // emitted, so neither family is renamed to match the other.
   "document.approval_requested": TENANT,
+  "document.approval_withdrawn": TENANT,
   "document.approval_decided": TENANT,
   // A new version uploaded while an ask was open: the ask is voided (the
   // client must not approve bytes they never saw), and the vanishing is

@@ -212,7 +212,7 @@ It lists what was done after that moment, one line for each act: who (`system` i
 1. **A colleague was shut out, or changed a password or a phone.** Do it again at once: `member.suspended`, `role_removed`, `permission.revoked`, `client_removed`, `project_removed`, `password_changed`, `email_changed`, `factor_replaced`, `mfa_enabled`, `two_factor_reset`, `backup_codes_reissued`. (Was it one of a client's people who changed the password? That is step 6. An invitation you took back, `invite_revoked`, is withdrawn already: only do not send it again.)
 2. **Something was hidden from a client, or taken back.** Do it again before that client's people are let in or invited: `"to": "INTERNAL"`, `"visibility": "INTERNAL"` or `"shown": false` at the end of a line (`"from": "INTERNAL"` is the opposite); `portal_disabled`, `hours_sharing_changed`, `retracted`, `withdrawn`, `unpublished`, `archived`, `deleted`.
 3. **Money:** `issued`, `sent`, `paid`, `payment_undone`, `credited`. "Invoice numbers", below, comes first.
-4. **A client did something,** and has to be asked for it again: `signed`, `declined`, `approved`, `approval_decided`, `changes_requested`, `request_created`, `comment_created`, `task_completed`, `credential.submitted`. Whoever stopped the weekly summary (`summary_stopped`) can only do that again themselves, with the link in it.
+4. **A client did something,** and has to be asked for it again: `signed`, `declined`, `approved`, `approval_decided`, `changes_requested`, `request_created`, `comment_created`, `task_completed`, `credential.submitted`. Whoever stopped the weekly summary or the mail of the same day (`summary_stopped`, `news_stopped`) can only do that again themselves, with the link in one, or in the portal under "Emails you get".
 5. **A login was put in, or got another password:** `credential.created`, and `credential.updated` with `"secretChanged": true` or `"totpChanged": true` (the key its codes are made from) at the end of its line. The Vault has the old one again, or none: type it in.
 6. **A client's people, last,** when that client's things from steps 2 and 3 are right, because some of this lets them in. For each client in this order:
    - `contact.access_revoked`: "End access" again. (With `"reason": "address_changed"` at the end of the line it is no end of access, but the new address below.)
@@ -628,8 +628,9 @@ PowerShell otherwise writes every line you type, secrets too, to a file that sta
 
 ### What starts by itself
 
-The first three begin only when you switch on what they belong to: Client portal, Reports, Invoicing (step 9 leaves them off).
+The first four begin only when you switch on what they belong to: Client portal (the first two), Reports, Invoicing (step 9 leaves them off).
 
+- **A mail to your clients' people the same day**, about half an hour after you have answered them, asked them for something or shared something, one for all of it, and only between 07:00 and 21:00: ON by default (Settings → Preferences). Switching on a client's portal sends one too, about what you put there in the last day.
 - **The weekly summary to your clients' people**, Monday morning: ON by default (Settings → Preferences).
 - **A monthly report drafted for each client on the 1st**: ON by default, PRIVATE until you publish it (Settings → Preferences).
 - **Renewal invoice drafts** 14 days before a recurring agreement renews.

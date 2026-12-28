@@ -522,7 +522,7 @@ export type PortalTaskListOptions = {
    * `where`, so it can only ever return FEWER of the rows the list returns;
    * the cap then applies to the window's tasks alone.
    */
-  readonly doneWithin?: { readonly from: Date; readonly to: Date };
+  readonly doneWithin?: PortalWindow;
   /**
    * Only what waits on the READER: `isWaitingOnYou`'s set, less the tasks they
    * have already said are done (slice 151). For the front page's "Waiting on
@@ -530,7 +530,24 @@ export type PortalTaskListOptions = {
    * read for itself, so that a long list can never cut one of them off.
    */
   readonly waitingOnYou?: boolean;
+  /**
+   * With `waitingOnYou`: only what was handed to the reader in `[from, to)`. This
+   * and the two below are the mails' (slice 152): each narrows by a moment the
+   * portal does not show, which stays in the `where` and never leaves.
+   */
+  readonly askedWithin?: PortalWindow;
+  /**
+   * Only the client's requests that the agency said yes or no to in `[from, to)`.
+   * One that is finished by now is not here: that it is done says more
+   * (`doneWithin` with `requestsOnly`).
+   */
+  readonly requestsAnsweredWithin?: PortalWindow;
+  /** Only the client's own requests, by the same term as `followSectionSwitches`. */
+  readonly requestsOnly?: boolean;
 };
+
+/** From a moment, and up to another. */
+type PortalWindow = { readonly from: Date; readonly to: Date };
 
 /**
  * THE CLIENT-VISIBLE TASK LIST — the portal's first projection.
@@ -648,6 +665,17 @@ export async function listPortalTasks(
           // Theirs to do, agreed to, and not yet ticked.
           ...(opts?.waitingOnYou
             ? [{ assigneeContactId: principal.contactId, contactCompletedAt: null, stateCategory: { not: "TRIAGE" as const } }]
+            : []),
+          ...(opts?.askedWithin ? [{ contactAskedAt: { gte: opts.askedWithin.from, lt: opts.askedWithin.to } }] : []),
+          ...(opts?.requestsOnly ? [{ kind: "REQUEST" as const }] : []),
+          ...(opts?.requestsAnsweredWithin
+            ? [
+                {
+                  kind: "REQUEST" as const,
+                  requestAnsweredAt: { gte: opts.requestsAnsweredWithin.from, lt: opts.requestsAnsweredWithin.to },
+                  stateCategory: { not: "DONE" as const },
+                },
+              ]
             : []),
         ],
       },
@@ -939,7 +967,7 @@ export type PortalAgencyReply = {
   readonly taskId: string;
   readonly title: string;
   readonly project: { readonly key: string; readonly name: string };
-  /** When the agency's comment — the task's newest the client can see — was written. */
+  /** Since when the client can read the agency's comment, the newest on the task: as it was written, or when it was shown to them. */
   readonly repliedAt: Date;
 };
 
@@ -957,6 +985,11 @@ export type PortalAgencyReply = {
  * is invisible here (RLS and the restated terms), so it neither raises
  * the notice nor clears it; a reply the agency later made private, or a
  * task made private (C37), simply stops counting.
+ *
+ * NEWEST IS BY WHEN IT COULD BE READ (slice 152). A comment the agency wrote for
+ * itself and showed the client on Friday is news on Friday, and nothing they
+ * wrote on Thursday answers it. Their own words count from when they wrote them:
+ * a task made private and shared again shows those anew too.
  *
  * NEVER WHO at the agency: the member author column is not selected —
  * "is the contact author column empty" is the whole question
@@ -980,7 +1013,6 @@ export async function listPortalAgencyReplies(
       projectId ? { kind: "project", projectId } : undefined,
     );
     const since = new Date(Date.now() - PORTAL_REPLY_WINDOW_DAYS * 86_400_000);
-    // Newest first, so the first row seen per task IS its newest comment.
     const recent = await tx.comment.findMany({
       where: {
         tenantId: principal.tenantId,
@@ -989,18 +1021,21 @@ export async function listPortalAgencyReplies(
         visibility: "CLIENT_VISIBLE",
         portalEnabled: true,
         deletedAt: null,
-        createdAt: { gte: since },
+        OR: [{ createdAt: { gte: since } }, { sharedAt: { gte: since } }],
         ...(projectId ? { projectId } : {}),
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: PORTAL_REPLY_SCAN,
-      select: { subjectId: true, authorContactId: true, createdAt: true },
+      select: { subjectId: true, authorContactId: true, createdAt: true, sharedAt: true },
     });
     const newest = new Map<string, { readonly byAgency: boolean; readonly at: Date }>();
     for (const c of recent) {
-      if (!newest.has(c.subjectId)) newest.set(c.subjectId, { byAgency: c.authorContactId === null, at: c.createdAt });
+      const byAgency = c.authorContactId === null;
+      const at = byAgency ? (c.sharedAt ?? c.createdAt) : c.createdAt;
+      const known = newest.get(c.subjectId);
+      if (!known || at > known.at) newest.set(c.subjectId, { byAgency, at });
     }
-    const awaiting = [...newest].filter(([, v]) => v.byAgency);
+    const awaiting = [...newest].filter(([, v]) => v.byAgency).sort(([, a], [, b]) => b.at.getTime() - a.at.getTime());
     if (awaiting.length === 0) return [];
 
     // Only tasks the portal SHOWS — the list's rule, the project term a
@@ -1056,6 +1091,8 @@ export type PortalUpdate = {
   readonly periodStart: Date | null;
   readonly periodEnd: Date | null;
   readonly publishedAt: Date;
+  /** Since when the client can read it: as it was published, or when it was shown to them afterwards (slice 152). */
+  readonly cameAt: Date;
   /** `{ sections, metrics }` as `readUpdateBody` reads it — a stored, normalised body. */
   readonly body: unknown;
   /** The frozen portal-safe numbers, or null for a post published without any. */
@@ -1080,10 +1117,12 @@ export type PortalUpdateListOptions = {
    */
   readonly followSectionSwitches?: boolean;
   /**
-   * Only the posts published at or after this moment — the clients' weekly
-   * summary counts what is NEW (Phase 5 slice 101). A narrowing in the same
-   * `where`, so it can only ever return fewer of the rows the list returns.
+   * Only the posts the client could first read at or after this moment (`cameAt`):
+   * what is NEW, for the mails that count it (slices 101 and 152). A narrowing in
+   * the same `where`, so it can only ever return fewer of the rows the list returns.
    */
+  readonly cameSince?: Date;
+  /** Only the posts published at or after this moment, the same way. */
   readonly publishedSince?: Date;
   /**
    * Only the posts published BEFORE this moment — `publishedSince`'s twin,
@@ -1155,6 +1194,9 @@ export async function listPortalUpdates(
         // The Updates section's switch (C47), as an `AND` beside the
         // project literal rather than a spread into it.
         ...(opts?.followSectionSwitches ? { AND: [{ project: { portalShowUpdates: true } }] } : {}),
+        ...(opts?.cameSince
+          ? { OR: [{ sharedAt: { gte: opts.cameSince } }, { sharedAt: null, publishedAt: { gte: opts.cameSince } }] }
+          : {}),
       },
       select: {
         id: true,
@@ -1164,6 +1206,7 @@ export async function listPortalUpdates(
         periodStart: true,
         periodEnd: true,
         publishedAt: true,
+        sharedAt: true,
         body: true,
         portalSnapshot: true,
         editNote: true,
@@ -1189,6 +1232,7 @@ export async function listPortalUpdates(
         periodStart: row.periodStart,
         periodEnd: row.periodEnd,
         publishedAt: row.publishedAt,
+        cameAt: row.sharedAt ?? row.publishedAt,
         body: row.body,
         metrics:
           row.portalSnapshot !== null && typeof row.portalSnapshot === "object" && !seesHours
@@ -1227,6 +1271,17 @@ export async function listPortalUpdates(
  *                       sign-off slice, where its ask stands
  *                       (`approval`), which is what puts the approve /
  *                       request-changes control on the entry.
+ *
+ *  - `version_asked`    a version the client is asked to approve BEFORE it
+ *                       is launched (slice 152), dated by the ask, with the
+ *                       same facts and the same control. The gate shows a
+ *                       draft from the ask on and never before it. Once the
+ *                       client has sent it back the agency is rewriting it,
+ *                       so its title and its notes are left out until they are
+ *                       asked again: they read what was put to them, never what
+ *                       is being typed. Its name stands all the while
+ *                       (`project_version_words_stand`). Launched, it is a
+ *                       `version_shipped`.
  *
  *  - `document_version`  a version of a CLIENT_VISIBLE deliverable or
  *                       report — "we delivered v2 of the design" — dated
@@ -1271,14 +1326,19 @@ export type PortalTimelineEntry =
   | { readonly kind: "milestone_done"; readonly id: string; readonly at: Date; readonly name: string }
   | { readonly kind: "milestone_due"; readonly id: string; readonly at: Date; readonly name: string }
   | {
-      readonly kind: "version_shipped";
+      readonly kind: "version_shipped" | "version_asked";
       readonly id: string;
       readonly at: Date;
       readonly version: string;
       readonly title: string | null;
       readonly releaseNotes: string | null;
-      /** Where the sign-off ask stands, and whether THIS reader may answer it. */
-      readonly approval: PortalApprovalState;
+      /**
+       * Where the ask stands, and whether THIS reader may answer it. `link` is
+       * the page the agency asks them to look at, handed out while the question
+       * is open and not after: a site that is being built shows the next work in
+       * progress a week later.
+       */
+      readonly approval: PortalApprovalState & { readonly link: string | null };
     }
   | {
       readonly kind: "document_version";
@@ -1313,12 +1373,13 @@ export type PortalTimeline = {
 
 /**
  * The most events one read returns after the merge. Each branch is read
- * to the same cap, so the merge is over at most four times this many
- * rows and the cut is taken on the merged order — a project with a
+ * to the same cap, and the cut is taken on the merged order — a project with a
  * hundred shipped versions and one update still shows the update where
- * it belongs. Materialising into a table is the spec's answer if this
- * is ever measured slow; at agency scale a project has a few dozen of
- * these in its whole life.
+ * it belongs. A QUESTION THAT IS STILL OPEN IS NOT CUT from what was read:
+ * the home page and the mail lead here to answer it. (Only a hundred
+ * launches after the version it is about would keep it out of the read.)
+ * Materialising into a table is the spec's answer if this is ever measured
+ * slow; at agency scale a project has a few dozen of these in its whole life.
  */
 export const PORTAL_TIMELINE_LIMIT = 100;
 
@@ -1326,10 +1387,11 @@ export const PORTAL_TIMELINE_LIMIT = 100;
 const TIMELINE_KIND_ORDER: Record<PortalTimelineEntry["kind"], number> = {
   update: 0,
   approval_decided: 1,
-  version_shipped: 2,
-  document_version: 3,
-  milestone_done: 4,
-  milestone_due: 5,
+  version_asked: 2,
+  version_shipped: 3,
+  document_version: 4,
+  milestone_done: 5,
+  milestone_due: 6,
 };
 
 const isDecided = (status: string): status is "APPROVED" | "CHANGES_REQUESTED" =>
@@ -1345,6 +1407,10 @@ const TIMELINE_DOCUMENT_KINDS = ["DELIVERABLE", "REPORT"] as const;
 const isTimelineDocumentKind = (kind: string): kind is (typeof TIMELINE_DOCUMENT_KINDS)[number] =>
   (TIMELINE_DOCUMENT_KINDS as readonly string[]).includes(kind);
 
+/** A version they have been asked about and nobody has answered. */
+const isOpenQuestion = (e: PortalTimelineEntry): boolean =>
+  (e.kind === "version_shipped" || e.kind === "version_asked") && e.approval.status === "PENDING";
+
 const byNewest = (a: PortalTimelineEntry, b: PortalTimelineEntry): number =>
   b.at.getTime() - a.at.getTime() ||
   TIMELINE_KIND_ORDER[a.kind] - TIMELINE_KIND_ORDER[b.kind] ||
@@ -1355,7 +1421,7 @@ const byNewest = (a: PortalTimelineEntry, b: PortalTimelineEntry): number =>
  *
  * `portal.timeline.view` on the project (steps 3–4 of the pipeline: the
  * project must be reachable under `portal_gate`, which is client
- * ownership AND `portal_enabled`), then five SEQUENTIAL reads on the one
+ * ownership AND `portal_enabled`), then its reads, SEQUENTIAL on the one
  * connection (AGENTS.md's `Promise.all` trap). The update branch also
  * asks `portal.update.view`, without throwing: a profile that may read
  * the timeline but not the posts gets a rail with no posts on it, and
@@ -1384,7 +1450,7 @@ const byNewest = (a: PortalTimelineEntry, b: PortalTimelineEntry): number =>
  * take an option, because the rail has one consumer and it IS a section
  * of the page: Updates hidden drops the update branch, Milestones hidden
  * both milestone branches, Files hidden the document branch and with it
- * a deliverable's sign-off answer. Shipped versions have no switch. Each
+ * a deliverable's sign-off answer. Versions have no switch. Each
  * is an `AND` term on the branch's own read, so a hidden branch returns
  * nothing from Postgres and the cut below is taken over what is drawn —
  * filtering after the merge could have cut the rail short on entries the
@@ -1407,7 +1473,7 @@ export async function listPortalTimeline(
       seesUpdates = false;
     }
     // MAY THIS READER SIGN A VERSION OFF — asked once, without throwing,
-    // for every `version_shipped` entry's `canDecide`. A collaborator
+    // for every version entry's `canDecide`. A collaborator
     // reads the ask's state and gets no control; the refusal is decided
     // here, never in a page (rule 4 above). The contact row behind the
     // check is the transaction's memoised one, so this is free.
@@ -1482,6 +1548,9 @@ export async function listPortalTimeline(
       entries.push({ kind: "milestone_due", id: m.id, at: m.dueAt, name: m.name });
     }
 
+    // Launched ones by the day they were launched, and the ones put to the
+    // client before that by the day they were asked. Two reads, because each
+    // is cut at `take` on its own date.
     const shipped = await tx.projectVersion.findMany({
       where: { ...scope, status: "SHIPPED", shippedAt: { not: null } },
       select: {
@@ -1491,26 +1560,49 @@ export async function listPortalTimeline(
         releaseNotes: true,
         shippedAt: true,
         approvalStatus: true,
+        approvalRequestedAt: true,
+        approvalUrl: true,
         approvalDecidedAt: true,
         approvalNote: true,
       },
       orderBy: [{ shippedAt: "desc" }, { id: "asc" }],
       take,
     });
-    for (const v of shipped) {
-      if (v.shippedAt === null) continue;
+    const asked = await tx.projectVersion.findMany({
+      where: { ...scope, status: "DRAFT", approvalStatus: { not: "NOT_REQUESTED" }, approvalRequestedAt: { not: null } },
+      select: {
+        id: true,
+        version: true,
+        title: true,
+        releaseNotes: true,
+        shippedAt: true,
+        approvalStatus: true,
+        approvalRequestedAt: true,
+        approvalUrl: true,
+        approvalDecidedAt: true,
+        approvalNote: true,
+      },
+      orderBy: [{ approvalRequestedAt: "desc" }, { id: "asc" }],
+      take,
+    });
+    for (const v of [...shipped, ...asked]) {
+      const at = v.shippedAt ?? v.approvalRequestedAt;
+      if (at === null) continue;
+      const beingRewritten = v.shippedAt === null && v.approvalStatus === "CHANGES_REQUESTED";
       entries.push({
-        kind: "version_shipped",
+        kind: v.shippedAt ? "version_shipped" : "version_asked",
         id: v.id,
-        at: v.shippedAt,
+        at,
         version: v.version,
-        title: v.title,
-        releaseNotes: v.releaseNotes,
+        title: beingRewritten ? null : v.title,
+        releaseNotes: beingRewritten ? null : v.releaseNotes,
         approval: {
           status: v.approvalStatus,
+          askedAt: v.approvalRequestedAt,
           decidedAt: v.approvalDecidedAt,
           note: v.approvalNote,
           canDecide: mayApproveVersions && v.approvalStatus === "PENDING",
+          link: v.approvalStatus === "PENDING" ? v.approvalUrl : null,
         },
       });
       // The fifth branch, from the same row: the client's answer, dated
@@ -1613,5 +1705,5 @@ export async function listPortalTimeline(
 
   entries.sort(byNewest);
   const truncated = entries.length > PORTAL_TIMELINE_LIMIT;
-  return { entries: truncated ? entries.slice(0, PORTAL_TIMELINE_LIMIT) : entries, truncated };
+  return { entries: truncated ? entries.filter((e, i) => i < PORTAL_TIMELINE_LIMIT || isOpenQuestion(e)) : entries, truncated };
 }

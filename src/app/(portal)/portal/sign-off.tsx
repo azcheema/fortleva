@@ -13,15 +13,20 @@ import { SIGNOFF_NOTE_MAX, type SignoffDecision } from "@/portal/signoff-vocabul
 import { decideDeliverableAction, decideVersionAction } from "./actions";
 
 /**
- * SIGN-OFF — the client's approve / request-changes control (Phase 3,
+ * APPROVE, OR ASK FOR CHANGES — the client's control (Phase 3,
  * decision #7 v1-lite; UI.md §4 items 4 and 6), and what it says once
- * a decision stands. One component for a shipped version on the rail
+ * a decision stands. One component for a version on the rail
  * and a delivered file on the files list, because the decision means
  * the same thing on both and UI.md §12 forbids a second implementation.
  *
  * **THREE STATES, drawn from the projection's `approval`:**
  *  - the ask is open and the reader may answer (`canDecide`): two
- *    buttons. "Approve" acts at once. "Request changes" first asks for
+ *    buttons, and neither counts on the first press. "Approve" asks once
+ *    more (slice 152): an answer cannot be taken back from here, and a thumb
+ *    on a phone finds a button without meaning to. The question stands on a
+ *    line of its own where the buttons stood, so the second press of a
+ *    double one lands on words, and it takes the focus, so that a key held
+ *    down does too. "Ask for changes" first asks for
  *    the words — a note is REQUIRED on that path, because an ask to
  *    change something that says nothing is not something the agency can
  *    act on, and the server refuses it too (`parseSignoffInput`);
@@ -43,6 +48,14 @@ import { decideDeliverableAction, decideVersionAction } from "./actions";
  * A decision is final on this plane (only the agency can ask again), so
  * unlike the tick there is no optimistic flip to unwind: the buttons
  * stay until the server answers.
+ *
+ * THE ANSWER SAYS WHICH ASK IT ANSWERS (`askedAt`, slice 152): one the agency
+ * has taken back, or put again in other words, since this page was drawn is
+ * refused with a sentence that says so. So is one a colleague of theirs has
+ * answered otherwise meanwhile, and what the reader wrote is still there.
+ *
+ * WHILE IT IS SENT nothing is `disabled`: the button just pressed would lose the
+ * focus to `<body>` for as long as that takes.
  *
  * A NOTE NOT SENT IS STILL THERE, and open, when the reader comes back to
  * the page (`useKeptText`) — until they send it, empty it or cancel.
@@ -78,6 +91,7 @@ export function PortalSignOff({
   subject,
   id,
   status,
+  askedAt,
   decidedAt,
   note,
   canDecide,
@@ -85,6 +99,8 @@ export function PortalSignOff({
   subject: "version" | "deliverable";
   id: string;
   status: "NOT_REQUESTED" | "PENDING" | "APPROVED" | "CHANGES_REQUESTED";
+  /** ISO, or null — which ask this is, handed back with the answer. */
+  askedAt: string | null;
   /** ISO, or null — the canonical value from the projection. */
   decidedAt: string | null;
   note: string | null;
@@ -102,11 +118,14 @@ export function PortalSignOff({
   // Stored already, when only the answer was lost: not to be sent again with the next ask.
   const kept = useKeptText<string>(`signoff/${id}`, null, (words) => words.trim() === note);
   const [asking, setAsking] = useState(kept.words !== null);
+  const [confirming, setConfirming] = useState(false);
   const [draft, setDraft] = useState(kept.words ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const changesRef = useRef<HTMLButtonElement>(null);
+  const approveRef = useRef<HTMLButtonElement>(null);
+  const questionRef = useRef<HTMLSpanElement>(null);
   const decidedRef = useRef<HTMLSpanElement>(null);
   // WHERE FOCUS GOES WHEN THE BUTTONS UNMOUNT. A decision replaces the
   // control with the decided line; without this, focus fell to `<body>`
@@ -138,7 +157,9 @@ export function PortalSignOff({
     setBusy(true);
     setError(null);
     void reach(() =>
-      subject === "version" ? decideVersionAction(id, decision, text) : decideDeliverableAction(id, decision, text),
+      subject === "version"
+        ? decideVersionAction(id, decision, text, askedAt)
+        : decideDeliverableAction(id, decision, text, askedAt),
     ).then((r) => {
       setBusy(false);
       if (r.ok) {
@@ -152,6 +173,13 @@ export function PortalSignOff({
       }
       setError(r.message);
     });
+  };
+
+  const leaveQuestion = () => {
+    if (busy) return;
+    setConfirming(false);
+    setError(null);
+    queueMicrotask(() => approveRef.current?.focus());
   };
 
   const day = (iso: string) =>
@@ -224,7 +252,7 @@ export function PortalSignOff({
             rows={3}
             placeholder={t("notePlaceholder")}
             aria-describedby={`${noteId}-hint`}
-            disabled={busy}
+            readOnly={busy}
           />
           <span id={`${noteId}-hint`} className="text-2xs text-muted-foreground">
             {t("noteHint")}
@@ -234,7 +262,8 @@ export function PortalSignOff({
               type="button"
               size="sm"
               variant="destructive"
-              disabled={busy || draft.trim().length === 0}
+              disabled={draft.trim().length === 0}
+              aria-disabled={busy}
               onClick={() => decide("CHANGES_REQUESTED", draft.trim())}
               data-testid="portal-signoff-send"
             >
@@ -244,8 +273,9 @@ export function PortalSignOff({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
+              aria-disabled={busy}
               onClick={() => {
+                if (busy) return;
                 setAsking(false);
                 setError(null);
                 // Back to the button that opened the note, once it is
@@ -257,13 +287,52 @@ export function PortalSignOff({
             </Button>
           </span>
         </span>
+      ) : confirming ? (
+        <span
+          role="group"
+          aria-labelledby={`${noteId}-question`}
+          className="flex flex-col gap-2"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") leaveQuestion();
+          }}
+        >
+          {/* As tall as the buttons it stands in for, so that a second press
+              in the same place is a press on it. */}
+          <span
+            id={`${noteId}-question`}
+            ref={questionRef}
+            tabIndex={-1}
+            className="flex min-h-8 items-center rounded-md text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {t("approveQuestion")}
+          </span>
+          <span className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              aria-disabled={busy}
+              onClick={() => decide("APPROVED", null)}
+              data-testid="portal-signoff-approve-yes"
+            >
+              <CheckIcon aria-hidden="true" />
+              {t("approveYes")}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" aria-disabled={busy} onClick={leaveQuestion}>
+              {t("cancel")}
+            </Button>
+          </span>
+        </span>
       ) : (
         <span className="flex flex-wrap items-center gap-2">
           <Button
+            ref={approveRef}
             type="button"
             size="sm"
-            disabled={busy}
-            onClick={() => decide("APPROVED", null)}
+            onClick={() => {
+              setConfirming(true);
+              setError(null);
+              queueMicrotask(() => questionRef.current?.focus());
+            }}
             data-testid="portal-signoff-approve"
           >
             <CheckIcon aria-hidden="true" />
@@ -274,7 +343,6 @@ export function PortalSignOff({
             type="button"
             size="sm"
             variant="outline"
-            disabled={busy}
             onClick={() => {
               setAsking(true);
               setError(null);

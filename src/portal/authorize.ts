@@ -156,9 +156,9 @@ export type PortalScopeRef =
   /**
    * `project_version` PAID ITS DEBT WITH THE SIGN-OFF SLICE (2026-09-27).
    * Its `portal_gate` is the status-structural form — client match AND
-   * `status = 'SHIPPED'` AND `portal_enabled` — so a ref that resolves
-   * has proved the contact may read that exact shipped version, which
-   * is the row the decision lands on.
+   * launched, or put to the client for approval (slice 152), AND
+   * `portal_enabled` — so a ref that resolves has proved the contact may
+   * read that exact version, which is the row the decision lands on.
    */
   | { readonly kind: "project_version"; readonly versionId: string }
   /**
@@ -346,8 +346,8 @@ export async function authorizePortal(
     });
     if (!row) deny("NOT_FOUND", "document");
   } else if (ref?.kind === "project_version") {
-    // Tenant, client, SHIPPED and the project's switch are all
-    // `portal_gate`'s on this table (the status-structural form); there
+    // Tenant, client, "launched, or put to them" and the project's switch
+    // are all `portal_gate`'s on this table (the status-structural form); there
     // is no soft delete on a version. The project term is restated as
     // for a task (above).
     const row = await tx.projectVersion.findFirst({

@@ -69,13 +69,11 @@ import {
  *      (20260922120000) makes a reasonless DECLINED row unwritable by
  *      anything, including a future import or a hand-written UPDATE.
  *
- * WHAT IS NOT HERE, so nobody goes looking. No notification: the
- * submitting contact is not told, because contacts have no notification
- * channel in v1 (no `ContactNotificationPreference`, no SES production
- * access — PLAN §0) and inventing one in a triage slice would mean
- * designing the contact's whole email identity in passing. The client
- * learns the answer from the portal, which is what this slice makes
- * truthful. Recorded as owed in PLAN §0 rather than half-built.
+ * WHAT IS NOT HERE, so nobody goes looking. No notification: a client's
+ * people have no inbox. They read the answer in the portal, and hear of it
+ * the same day (slice 152): the database stamps `request_answered_at`,
+ * whoever answers, and their mail of the day tells of it
+ * (`src/portal/day-news.ts`).
  */
 
 /**

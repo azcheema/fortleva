@@ -6,10 +6,10 @@ import { setupTenant } from "@/members/dbtest-fixture";
 import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 import { cancelMilestone, completeMilestone, createMilestone, setMilestoneStatus } from "@/projects/milestones";
 import { readPortalProjectSummary } from "@/projects/portal";
-import { createVersion, shipVersion } from "@/projects/versions";
+import { createVersion, requestVersionSignoff, shipVersion } from "@/projects/versions";
 
 import { changeItemVisibility, createItem } from "./items";
-import { listPortalTasks, listPortalTimeline, type PortalTimelineEntry } from "./portal";
+import { listPortalTasks, listPortalTimeline, PORTAL_TIMELINE_LIMIT, type PortalTimelineEntry } from "./portal";
 import { archiveUpdate, createUpdateDraft, publishUpdate } from "./updates";
 
 /**
@@ -194,7 +194,8 @@ beforeAll(async () => {
   await cancelMilestone(owner, cancelled);
 
   const shipped = (await createVersion(owner, { projectId: pOn, version: SHOWN.version, title: SHOWN.versionTitle, releaseNotes: SHOWN.notes })).id;
-  await shipVersion(owner, shipped, { shippedAt: SHIPPED_AT });
+  const shippedWords = { version: SHOWN.version, title: SHOWN.versionTitle, releaseNotes: SHOWN.notes, answeredAt: null };
+  await shipVersion(owner, shipped, { seen: shippedWords, shippedAt: SHIPPED_AT });
   await createVersion(owner, { projectId: pOn, version: `2.${run.slice(0, 3)}`, title: S.draftVersion });
 
   sharedUpdateId = await draftOn(pOn, SHOWN.update);
@@ -373,5 +374,40 @@ describe("the task list's project group", () => {
     expect(Object.keys(group).sort()).toEqual(["projectId", "projectKey", "projectName", "tasks"]);
     expect(group).toMatchObject({ projectId: pOn, projectKey: `PTL${run.slice(0, 3).toUpperCase()}` });
     expect(group.tasks.map((t) => t.id)).toEqual([shared]);
+  });
+});
+
+/** Last in the file: it fills the rail. */
+describe("a rail longer than it is drawn", () => {
+  it("is cut at its hundredth event, but for a question the client has not answered", async () => {
+    const owner = ctxOf("owner");
+    const words = { version: `3.${run.slice(0, 3)}`, title: `Asked long ago ${run}`, releaseNotes: null };
+    const asked = (await createVersion(owner, { projectId: pOn, version: words.version, title: words.title })).id;
+    await requestVersionSignoff(owner, asked, { seen: { ...words, answeredAt: null } });
+    const from = Date.now() + 60_000;
+    const by = f.seats.owner.memberId;
+    await f.platform.projectUpdate.createMany({
+      data: Array.from({ length: PORTAL_TIMELINE_LIMIT }, (_, i) => ({
+        tenantId: f.tenantId,
+        clientId: acme,
+        projectId: pOn,
+        seq: 100 + i,
+        health: "ON_TRACK" as const,
+        body: { sections: [] },
+        bodyText: "update",
+        portalSnapshot: { version: 1 },
+        status: "PUBLISHED" as const,
+        visibility: "CLIENT_VISIBLE" as const,
+        authorMemberId: by,
+        publishedAt: new Date(from + i),
+        publishedByMemberId: by,
+      })),
+    });
+    const { entries, truncated } = await listPortalTimeline(principal(carol), { projectId: pOn });
+    expect(truncated).toBe(true);
+    expect(entries).toHaveLength(PORTAL_TIMELINE_LIMIT + 1);
+    // What is to come stands first, as ever; the question last; what happened before it is cut.
+    expect(entries.filter((e) => e.kind !== "update").map((e) => e.id)).toEqual([upcomingId, asked]);
+    expect(entries.at(-1)).toMatchObject({ kind: "version_asked", title: words.title, approval: { status: "PENDING", canDecide: true } });
   });
 });

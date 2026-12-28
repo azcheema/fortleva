@@ -11,7 +11,7 @@ export type SignoffDecision = "APPROVED" | "CHANGES_REQUESTED";
 
 /**
  * THE ANCHORS a "Waiting on you" row jumps to — the rail entry of a
- * shipped version and the file row of a deliverable, where the ONE
+ * version and the file row of a deliverable, where the ONE
  * sign-off control for that subject lives (`project-view.tsx` says why
  * the card links rather than draws it). Deterministic, so the View-as
  * twin renders the same bytes.
@@ -20,9 +20,10 @@ export const versionAnchor = (versionId: string): string => `version-${versionId
 export const fileAnchor = (documentId: string): string => `file-${documentId}`;
 
 /**
- * The remount key for the portal's sign-off island — the decision as
- * the server last rendered it, so a revalidation that answers an ask
- * replaces the island's local state (`sign-off.tsx` says why). It lives
+ * The remount key for the portal's sign-off island — the ask and the
+ * decision as the server last rendered them, so a revalidation that
+ * answers an ask, or brings another one, replaces the island's local
+ * state (`sign-off.tsx` says why). It lives
  * HERE, in a module with no directive, because the server components
  * that key the island CALL it: a function exported from the island's
  * own `"use client"` file would reach them as a client reference and
@@ -30,8 +31,9 @@ export const fileAnchor = (documentId: string): string => `file-${documentId}`;
  */
 export const signOffKey = (
   id: string,
-  approval: { readonly status: string; readonly decidedAt: Date | null },
-): string => `${id}:${approval.status}:${approval.decidedAt?.toISOString() ?? ""}`;
+  approval: { readonly status: string; readonly askedAt: Date | null; readonly decidedAt: Date | null },
+): string =>
+  `${id}:${approval.askedAt?.toISOString() ?? ""}:${approval.status}:${approval.decidedAt?.toISOString() ?? ""}`;
 
 /**
  * The most a contact may write with a decision. A note is the client's
@@ -44,6 +46,13 @@ export type SignoffInput = {
   readonly decision: SignoffDecision;
   /** Required on CHANGES_REQUESTED, optional on APPROVED; trimmed; null when empty. */
   readonly note: string | null;
+  /**
+   * WHICH ASK THIS ANSWERS (slice 152): the moment it was made, as the page in
+   * front of the reader has it. An ask can be taken back, its words changed and
+   * the question put again while that page stands open, and an answer to the
+   * first must never count for the second.
+   */
+  readonly askedAt: Date;
 };
 
 const DECISIONS: ReadonlySet<string> = new Set<SignoffDecision>(["APPROVED", "CHANGES_REQUESTED"]);
@@ -59,12 +68,18 @@ const DECISIONS: ReadonlySet<string> = new Set<SignoffDecision>(["APPROVED", "CH
  * something the agency can act on, and the control asks for the words
  * before it offers the button.
  */
-export function parseSignoffInput(raw: { readonly decision: unknown; readonly note: unknown }): SignoffInput {
+export function parseSignoffInput(raw: {
+  readonly decision: unknown;
+  readonly note: unknown;
+  readonly askedAt: unknown;
+}): SignoffInput {
   const decision =
     typeof raw.decision === "string" && DECISIONS.has(raw.decision) ? (raw.decision as SignoffDecision) : null;
   if (!decision) fail("INVALID_INPUT", "decision");
   const text = typeof raw.note === "string" ? raw.note.trim() : "";
   if (text.length > SIGNOFF_NOTE_MAX) fail("INVALID_INPUT", "note too long");
   if (decision === "CHANGES_REQUESTED" && text.length === 0) fail("INVALID_INPUT", "note required");
-  return { decision: decision!, note: text.length > 0 ? text : null };
+  const askedAt = typeof raw.askedAt === "string" ? new Date(raw.askedAt) : null;
+  if (!askedAt || Number.isNaN(askedAt.getTime())) fail("INVALID_INPUT", "asked at");
+  return { decision: decision!, note: text.length > 0 ? text : null, askedAt: askedAt! };
 }

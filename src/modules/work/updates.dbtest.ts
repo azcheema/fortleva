@@ -216,7 +216,7 @@ beforeAll(async () => {
 
   // One shipped version, one open request from the contact.
   const v = (await createVersion(ctxOf("owner"), { projectId: pOn, version: S.version })).id;
-  await shipVersion(ctxOf("owner"), v);
+  await shipVersion(ctxOf("owner"), v, { seen: { version: S.version, title: null, releaseNotes: null, answeredAt: null } });
   await createPortalRequest(principal(carol), { projectId: pOn, title: `Request ${run}`, body: null });
 
   // One closed hour of the owner's, planted as the row the summary
@@ -438,7 +438,7 @@ describe("what the contact reads", () => {
       expect(serialised, sentinel).not.toContain(sentinel);
     }
     expect(Object.keys(seen[0]!).sort()).toEqual(
-      ["body", "editNote", "health", "id", "metrics", "periodEnd", "periodStart", "projectId", "projectKey", "projectName", "publishedAt", "seq", "title"].sort(),
+      ["body", "cameAt", "editNote", "health", "id", "metrics", "periodEnd", "periodStart", "projectId", "projectKey", "projectName", "publishedAt", "seq", "title"].sort(),
     );
     expect(foreignPortalSnapshotKeys(seen[0]!.metrics)).toEqual([]);
     // Narrowed to one project, and latest-only, agree with the full read.

@@ -1,4 +1,3 @@
-import { AuthzError } from "@/authz/errors";
 import { listPortalDocuments, listPortalPendingDeliverables, listPortalReports } from "@/documents/portal";
 import { countPortalContractsToSign } from "@/modules/contracts/portal";
 import { countPortalLoginAsks } from "@/modules/vault";
@@ -7,9 +6,10 @@ import type { ClientDigestCounts } from "@/notify/client-digest";
 import { listPortalPendingVersions } from "@/projects/portal";
 
 import type { PortalPrincipal } from "./authorize";
+import { quietReads } from "./quiet-reads";
 
 /** How many projections a summary reads — all refused means the person sees no portal at all. */
-const READS = 9;
+const READS = 11;
 
 /**
  * WHAT ONE CLIENT PERSON'S WEEKLY SUMMARY COUNTS (Phase 5 slice 101; founder
@@ -29,8 +29,7 @@ const READS = 9;
  *
  * A REFUSAL COUNTS ZERO. `authorizePortal` refuses an area the person may not
  * see (a collaborator's sign-offs, the vault module switched off), and "you
- * may not see it" is, for a count, "there is none". Only `AuthzError` is
- * swallowed: a dead connection must fail the run, never mail a zero. And when
+ * may not see it" is, for a count, "there is none" (`./quiet-reads.ts`). And when
  * EVERY read is refused — the person paused, or the portal module switched
  * off, since the job — the answer is NULL, not zeros (the code review's low):
  * that summary is no longer wanted, and must not pass for one with nothing to
@@ -44,22 +43,13 @@ export async function countClientSummary(
   since: Date,
   until: Date,
 ): Promise<ClientDigestCounts | null> {
-  let refused = 0;
-  /** A projection's answer, or null when the person may not see that area. */
-  const quiet = async <T>(read: () => Promise<T>): Promise<T | null> => {
-    try {
-      return await read();
-    } catch (e) {
-      if (!(e instanceof AuthzError)) throw e;
-      refused += 1;
-      return null;
-    }
-  };
+  const { quiet, refused } = quietReads();
+  const within = { from: since, to: until };
   const inWindow = (at: Date): boolean => at.getTime() >= since.getTime() && at.getTime() < until.getTime();
 
   // NEW: the updates the home's cards would show (the Updates switch
-  // followed, C47), published since the last summary.
-  const updates = await quiet(() => listPortalUpdates(principal, { followSectionSwitches: true, publishedSince: since }));
+  // followed, C47), published since the last summary, or shown to them since.
+  const updates = await quiet(() => listPortalUpdates(principal, { followSectionSwitches: true, cameSince: since }));
   // NEW: reports the agency published since the last summary (slice 115, C91
   // (c)) — by when each was published, not when its bytes arrived: a report is
   // uploaded, checked, then published, often days apart. The Reports page's
@@ -71,10 +61,12 @@ export async function countClientSummary(
   // summary whose chain reaches further back — last week's dropped unsent —
   // counts only the replies the card itself still shows, which is the rule.
   const replies = await quiet(() => listPortalAgencyReplies(principal));
-  // NEW: files whose newest committed version arrived since the last summary
-  // — a new file or a new version. A file made visible long after its upload
-  // is not "new" here: the list knows when its bytes arrived, not when it was
-  // shared (recorded in DATA_MODEL §6.18 item 9).
+  // NEW: their company's requests that were answered, or are done (slice 152).
+  // The mail of the same day tells of both, and counts on from this one.
+  const answered = await quiet(() => listPortalTasks(principal, { requestsAnsweredWithin: within }));
+  const finished = await quiet(() => listPortalTasks(principal, { doneWithin: within, requestsOnly: true }));
+  // NEW: files shared since the last summary, or with a new version since
+  // (`cameAt`).
   const files = await quiet(() => listPortalDocuments(principal));
   // WAITING: what is asked of THIS person's decision — empty, not refused,
   // for a profile that cannot sign (the projections' own rule).
@@ -89,13 +81,15 @@ export async function countClientSummary(
   // (d)) — the home's count, which joins the contract's own status: a
   // withdrawn contract's pending row is never counted.
   const contracts = await quiet(() => countPortalContractsToSign(principal));
-  if (refused === READS) return null;
+  if (refused() === READS) return null;
 
   return {
-    updates: (updates ?? []).filter((u) => inWindow(u.publishedAt)).length,
+    updates: (updates ?? []).filter((u) => inWindow(u.cameAt)).length,
     reports: (reports ?? []).filter((r) => inWindow(r.publishedAt)).length,
     replies: (replies ?? []).filter((r) => inWindow(r.repliedAt)).length,
-    files: (files?.documents ?? []).filter((d) => inWindow(d.version.at)).length,
+    answered: answered?.shown ?? 0,
+    finished: finished?.shown ?? 0,
+    files: (files?.documents ?? []).filter((d) => inWindow(d.cameAt)).length,
     signoffs: (versions?.length ?? 0) + (deliverables?.length ?? 0),
     contracts: contracts ?? 0,
     tasks: tasks?.shown ?? 0,

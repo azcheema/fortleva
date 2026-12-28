@@ -9,9 +9,9 @@ import { setupTenant } from "@/members/dbtest-fixture";
 import { synthesiseContactPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
 
-import { CONTACT_DIGEST_MAIL } from "./client-digest";
-import { readClientSummaryLink, setClientSummary } from "./client-summary";
-import { clientSummaryToken } from "./client-summary-token";
+import { CONTACT_DIGEST_MAIL, readClientDigestCounts } from "./client-digest";
+import { readClientMailChoice, setClientMail } from "./client-mail-choice";
+import { clientMailToken } from "./client-mail-token";
 import { digestPeriod } from "./digest";
 
 /**
@@ -55,6 +55,9 @@ const T = new Date(MONDAY.getTime() - 86_400_000);
 /** A summary's window, as the job would set it for a first summary. */
 const SINCE = new Date(MONDAY.getTime() - 7 * 86_400_000 - 60_000);
 const UNTIL = new Date(NOW.getTime() - 60_000);
+
+/** What a summary counts for somebody with nothing new and nothing waiting. */
+const NONE = readClientDigestCounts({});
 
 let f: Awaited<ReturnType<typeof setupTenant>>;
 let restoreTransport: MailTransport | null = null;
@@ -164,29 +167,46 @@ async function agencyComment(input: {
   });
 }
 
+/** What the database writes for itself, or keeps as it is, may be written by whoever says that this is a repair. */
+async function repaired(write: (tx: Parameters<Parameters<typeof f.platform.$transaction>[0]>[0]) => Promise<unknown>): Promise<void> {
+  await f.platform.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.work_maintenance', 'on', true)`;
+    await write(tx);
+  });
+}
+
 async function update(input: {
   clientId: string;
   projectId: string;
   visibility: "INTERNAL" | "CLIENT_VISIBLE";
   publishedAt: Date;
-}) {
-  await f.platform.projectUpdate.create({
-    data: {
-      tenantId: f.tenantId,
-      clientId: input.clientId,
-      projectId: input.projectId,
-      seq: seq++,
-      health: "ON_TRACK",
-      body: { sections: [] },
-      bodyText: "update",
-      portalSnapshot: { version: 1 },
-      status: "PUBLISHED",
-      visibility: input.visibility,
-      authorMemberId: f.seats.owner.memberId,
-      publishedAt: input.publishedAt,
-      publishedByMemberId: f.seats.owner.memberId,
-    },
-  });
+  /** Kept to the team until then. */
+  shownAt?: Date;
+}): Promise<string> {
+  const id = randomUUID();
+  // Its moment goes in with it: once an update is published, not even a repair rewrites one (`UPDATE_IMMUTABLE`).
+  await repaired((tx) =>
+    tx.projectUpdate.create({
+      data: {
+        id,
+        tenantId: f.tenantId,
+        clientId: input.clientId,
+        projectId: input.projectId,
+        seq: seq++,
+        health: "ON_TRACK",
+        body: { sections: [] },
+        bodyText: "update",
+        portalSnapshot: { version: 1 },
+        status: "PUBLISHED",
+        visibility: input.visibility,
+        authorMemberId: f.seats.owner.memberId,
+        publishedAt: input.publishedAt,
+        publishedByMemberId: f.seats.owner.memberId,
+        sharedAt: input.shownAt ?? null,
+      },
+    }),
+  );
+  return id;
 }
 
 async function file(input: { clientId: string; projectId: string; visibility: "INTERNAL" | "CLIENT_VISIBLE" }) {
@@ -203,16 +223,20 @@ async function file(input: { clientId: string; projectId: string; visibility: "I
       committedAt: T,
     },
   });
-  await f.platform.document.create({
-    data: {
-      tenantId: f.tenantId,
-      clientId: input.clientId,
-      projectId: input.projectId,
-      name: `File ${randomUUID().slice(0, 6)}`,
-      visibility: input.visibility,
-      versions: { create: { versionNumber: 1, fileObjectId: objectId, createdAt: T } },
-    },
-  });
+  await repaired((tx) =>
+    tx.document.create({
+      data: {
+        tenantId: f.tenantId,
+        clientId: input.clientId,
+        projectId: input.projectId,
+        name: `File ${randomUUID().slice(0, 6)}`,
+        visibility: input.visibility,
+        ...(input.visibility === "CLIENT_VISIBLE" ? { sharedAt: T } : {}),
+        versions: { create: { versionNumber: 1, fileObjectId: objectId, createdAt: T } },
+      },
+      select: { id: true },
+    }),
+  );
 }
 
 async function pendingSignOff(clientId: string, projectId: string) {
@@ -349,12 +373,8 @@ afterAll(async () => {
   await db.notificationPreference.deleteMany({ where: { tenantId: f.tenantId } });
   await db.tenantPreference.deleteMany({ where: { tenantId: f.tenantId } });
   await db.comment.deleteMany({ where: { tenantId: f.tenantId } });
-  // A published update is immutable outside the maintenance switch
-  // (`UPDATE_IMMUTABLE`) — the updates suite's own cleanup.
-  await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.work_maintenance', 'on', true)`;
-    await tx.projectUpdate.deleteMany({ where: { tenantId: f.tenantId } });
-  });
+  // A published update is immutable but for a repair (`UPDATE_IMMUTABLE`).
+  await repaired((tx) => tx.projectUpdate.deleteMany({ where: { tenantId: f.tenantId } }));
   await db.projectVersion.deleteMany({ where: { tenantId: f.tenantId } });
   await db.fileVersion.deleteMany({ where: { tenantId: f.tenantId } });
   await db.document.deleteMany({ where: { tenantId: f.tenantId } });
@@ -381,7 +401,7 @@ beforeEach(async () => {
 describe("what a person's summary counts — the portal's own projections, as that person", () => {
   it("counts only what this main contact's portal shows: nothing INTERNAL, nothing on a project whose portal is off, nothing older, nothing of another client", async () => {
     const counts = await countClientSummary(await principalOf(ids.anna, ids.acme), SINCE, UNTIL);
-    expect(counts).toEqual({ updates: 1, reports: 0, replies: 1, files: 1, signoffs: 1, contracts: 0, tasks: 1, logins: 0 });
+    expect(counts).toEqual({ ...NONE, updates: 1, replies: 1, files: 1, signoffs: 1, tasks: 1 });
   });
 
   it("a helper who may not sign is told of no sign-offs, and of no task given to somebody else", async () => {
@@ -393,30 +413,29 @@ describe("what a person's summary counts — the portal's own projections, as th
 
   it("another client's person counts their own client's news only", async () => {
     const counts = await countClientSummary(await principalOf(ids.bo, ids.beta), SINCE, UNTIL);
-    expect(counts).toEqual({ updates: 1, reports: 0, replies: 0, files: 0, signoffs: 0, contracts: 0, tasks: 0, logins: 0 });
+    expect(counts).toEqual({ ...NONE, updates: 1 });
+  });
+
+  it("an update the team kept to itself is news in the week it was shown to them (slice 152)", async () => {
+    const bo = await principalOf(ids.bo, ids.beta);
+    const kept = await update({
+      clientId: ids.beta,
+      projectId: ids.pBeta,
+      visibility: "CLIENT_VISIBLE",
+      publishedAt: new Date(SINCE.getTime() - 5 * 86_400_000),
+      shownAt: T,
+    });
+    try {
+      expect(await countClientSummary(bo, SINCE, UNTIL)).toEqual({ ...NONE, updates: 2 });
+      expect((await countClientSummary(bo, SINCE, T))?.updates).toBe(0);
+    } finally {
+      await repaired((tx) => tx.projectUpdate.delete({ where: { id: kept }, select: { id: true } }));
+    }
   });
 
   it("a person with nothing shared counts zeros; one with only an old sign-off counts it as waiting", async () => {
-    expect(await countClientSummary(await principalOf(ids.quinn, ids.quiet), SINCE, UNTIL)).toEqual({
-      updates: 0,
-      reports: 0,
-      replies: 0,
-      files: 0,
-      signoffs: 0,
-      contracts: 0,
-      tasks: 0,
-      logins: 0,
-    });
-    expect(await countClientSummary(await principalOf(ids.will, ids.waits), SINCE, UNTIL)).toEqual({
-      updates: 0,
-      reports: 0,
-      replies: 0,
-      files: 0,
-      signoffs: 1,
-      contracts: 0,
-      tasks: 0,
-      logins: 0,
-    });
+    expect(await countClientSummary(await principalOf(ids.quinn, ids.quiet), SINCE, UNTIL)).toEqual(NONE);
+    expect(await countClientSummary(await principalOf(ids.will, ids.waits), SINCE, UNTIL)).toEqual({ ...NONE, signoffs: 1 });
   });
 
   it("refused EVERYWHERE — the portal switched off for the workspace — is no answer at all, never zeros", async () => {
@@ -494,7 +513,9 @@ describe("the job's enqueue", () => {
   });
 
   it("not a person who stopped their own, nor a suppressed address", async () => {
-    await setClientSummary(clientSummaryToken(f.tenantId, ids.dora), false, "page");
+    await setClientMail(clientMailToken("summary", f.tenantId, ids.dora), "summary", false, "page");
+    // Anna's other mail, stopped: their summary goes on (slice 152).
+    await setClientMail(clientMailToken("news", f.tenantId, ids.anna), "news", false, "page");
     await f.platform.emailSuppression.create({ data: { email: emailOf("bo"), reason: "HARD_BOUNCE", source: "manual" } });
     expect(await enqueueClientDigests(f.tenantId, NOW)).toBe(3);
     expect((await summaries()).map((r) => r.receiverId).sort()).toEqual([ids.anna, ids.carl, ids.will].sort());
@@ -547,7 +568,7 @@ describe("the outbox's send", () => {
     // The two names in it are the agency's and the reader's own first one (slice 151).
     expect(mail.text.startsWith("Hi anna,\n")).toBe(true);
     for (const name of [NAMES.acme, NAMES.beta, NAMES.project, NAMES.task]) expect(mail.text + mail.html!).not.toContain(name);
-    const token = clientSummaryToken(f.tenantId, ids.anna);
+    const token = clientMailToken("summary", f.tenantId, ids.anna);
     expect(mail.text).toContain(`/portal/unsubscribe/${token}`);
     expect(mail.listUnsubscribe).toMatch(new RegExp(`/api/client-summary/unsubscribe/${token}$`));
     const ownerEmail = (await f.platform.user.findUniqueOrThrow({ where: { id: f.seats.owner.userId } })).email;
@@ -573,7 +594,7 @@ describe("the outbox's send", () => {
 
   it("is dropped, tagged, when the person stopped it, was paused, changed address or their workspace switched it off since", async () => {
     await queued("anna");
-    await setClientSummary(clientSummaryToken(f.tenantId, ids.anna), false, "one_click");
+    await setClientMail(clientMailToken("summary", f.tenantId, ids.anna), "summary", false, "one_click");
     await queued("carl");
     await f.platform.contact.update({ where: { id: ids.carl }, data: { portalStatus: "SUSPENDED" } });
     await queued("bo", { toEmail: `old-${emailOf("bo")}` });
@@ -612,45 +633,47 @@ describe("the outbox's send", () => {
 });
 
 describe("the link that stops it", () => {
-  const token = () => clientSummaryToken(f.tenantId, ids.dora);
+  const token = () => clientMailToken("summary", f.tenantId, ids.dora);
+  const wants = async () => (await readClientMailChoice(token()))?.wants;
 
   it("stops once and records once — a second stop, even at the same moment, changes nothing (idempotent)", async () => {
     const before = (await f.audits("contact.summary_stopped")).length;
     const results = await Promise.all([
-      setClientSummary(token(), false, "one_click"),
-      setClientSummary(token(), false, "page"),
+      setClientMail(token(), "summary", false, "one_click"),
+      setClientMail(token(), "summary", false, "page"),
     ]);
     expect(results).toEqual(["done", "done"]);
-    expect(await setClientSummary(token(), false, "one_click")).toBe("done");
+    expect(await setClientMail(token(), "summary", false, "one_click")).toBe("done");
     const stopped = await f.audits("contact.summary_stopped");
     expect(stopped.length - before).toBe(1);
     expect(stopped.at(-1)!.targetId).toBe(ids.dora);
-    expect(await readClientSummaryLink(token())).toEqual({ on: false });
+    // The other mail goes on until they stop that one too.
+    expect(await wants()).toEqual({ news: true, summary: false });
   });
 
   it("starts again only for the person themselves, signed in — never for whoever holds the link", async () => {
-    await setClientSummary(token(), false, "page");
-    expect(await setClientSummary(token(), true, "page")).toBe("signIn");
-    expect(await setClientSummary(token(), true, "page", ids.anna)).toBe("signIn");
-    expect(await readClientSummaryLink(token())).toEqual({ on: false });
+    await setClientMail(token(), "summary", false, "page");
+    expect(await setClientMail(token(), "summary", true, "page")).toBe("signIn");
+    expect(await setClientMail(token(), "summary", true, "page", ids.anna)).toBe("signIn");
+    expect(await wants()).toEqual({ news: true, summary: false });
     const before = (await f.audits("contact.summary_started")).length;
-    expect(await setClientSummary(token(), true, "page", ids.dora)).toBe("done");
-    expect(await readClientSummaryLink(token())).toEqual({ on: true });
+    expect(await setClientMail(token(), "summary", true, "page", ids.dora)).toBe("done");
+    expect(await wants()).toEqual({ news: true, summary: true });
     expect((await f.audits("contact.summary_started")).length - before).toBe(1);
   });
 
   it("refuses a forged or foreign link, and reads nothing for it", async () => {
     const forged = `${token().slice(0, -1)}${token().endsWith("A") ? "B" : "A"}`;
-    expect(await setClientSummary(forged, false, "page")).toBe("dead");
-    expect(await readClientSummaryLink(forged)).toBeNull();
+    expect(await setClientMail(forged, "summary", false, "page")).toBe("dead");
+    expect(await readClientMailChoice(forged)).toBeNull();
     // A well-signed link to a person who is not in that workspace.
-    const stranger = clientSummaryToken(f.tenantId, randomUUID());
-    expect(await setClientSummary(stranger, false, "page")).toBe("dead");
-    expect(await readClientSummaryLink(stranger)).toBeNull();
+    const stranger = clientMailToken("summary", f.tenantId, randomUUID());
+    expect(await setClientMail(stranger, "summary", false, "page")).toBe("dead");
+    expect(await readClientMailChoice(stranger)).toBeNull();
   });
 
   it("goes with the person: deleting a contact removes their stopped summary too", async () => {
-    await setClientSummary(clientSummaryToken(f.tenantId, ids.nell), false, "page");
+    await setClientMail(clientMailToken("summary", f.tenantId, ids.nell), "summary", false, "page");
     expect(await f.platform.notificationPreference.count({ where: { receiverId: ids.nell } })).toBe(1);
     await deleteContact({ tenantId: f.tenantId, actor: f.seats.owner.actor }, ids.nell);
     expect(await f.platform.notificationPreference.count({ where: { receiverId: ids.nell } })).toBe(0);

@@ -561,6 +561,8 @@ export const stops = (seed: E2ESeed): Stop[] => {
     // with the seed's published report and its download; the draft nowhere.
     { name: "portal-reports", path: "/portal/reports", session: "contact" },
     { name: "portal-company", path: "/portal/company", session: "contact" },
+    // Which emails the person signed in gets, linked at the foot of every page (slice 152, C119 (c)).
+    { name: "portal-emails", path: "/portal/emails", session: "contact" },
     // Phase 4 slice 112b2 (C85): Astrid's contracts — the ones
     // `contracts.spec.ts` sent her and she signed or declined, when it ran
     // first; else the empty state. (The contract's own page needs an id the

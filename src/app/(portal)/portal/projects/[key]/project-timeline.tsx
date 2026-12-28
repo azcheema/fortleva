@@ -1,9 +1,12 @@
+import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { HealthChip, StatusIcon, Timeline, TimelineItem } from "@/components/semantic";
+import { Button } from "@/components/ui/button";
 import { STATUS_MAP } from "@/lib/enum-map";
 import { formatDay } from "@/lib/format";
+import { hostOf } from "@/lib/web-address";
 import type { PortalTimelineEntry } from "@/modules/work";
 
 import { signOffKey, versionAnchor } from "@/portal/signoff-vocabulary";
@@ -17,11 +20,12 @@ import { PortalSignOff } from "../../sign-off";
  * newest first, with anything still to come above everything that has
  * happened.
  *
- * FOUR KINDS OF ENTRY, and the node says which before any hue is read:
+ * THE NODE SAYS WHAT KIND OF ENTRY IT IS before any hue is read:
  * a published update wears its health's own glyph and tone, a reached
- * milestone the filled success check, a shipped version the filled
+ * milestone the filled success check, a launched version the filled
  * package, and a milestone still due the outlined dashed circle — open,
- * like the milestone it stands for. Filled means it happened; outlined
+ * like the milestone it stands for — as is a version the client is asked
+ * about before its launch. Filled means it happened; outlined
  * means it is the plan. That is the whole vocabulary, and it is the
  * member Timeline's vocabulary too (`STATUS_MAP.milestoneStatus`,
  * `versionStatus`), so a client who is ever shown the agency's screen
@@ -29,7 +33,7 @@ import { PortalSignOff } from "../../sign-off";
  *
  * WHAT A ROW SAYS: a name (or the post's title, or "Update #4" when it
  * has none), then one dated sentence — published, reached, due,
- * released. Release notes, when the agency wrote any, follow as prose.
+ * launched, asked for. Release notes, when the agency wrote any, follow as prose.
  * Nothing else: no author, no status word on an open milestone (the
  * projection does not carry one — `listPortalTimeline`), no link into
  * the agency's own application. A post links to the project's updates
@@ -52,6 +56,29 @@ export function PortalTimeline({
         <TimelineEntry key={`${entry.kind}-${entry.id}`} entry={entry} projectKey={projectKey} last={i === entries.length - 1} />
       ))}
     </Timeline>
+  );
+}
+
+/**
+ * THE PAGE THEY ARE ASKED TO LOOK AT, above the buttons that ask what they
+ * think of it (slice 152) — for everybody at the client who reads the rail,
+ * whether or not they are the one who answers. It says where it goes: it is
+ * the one link here that leaves the portal.
+ */
+function PageToLookAt({ link }: { link: string }) {
+  const t = useTranslations("portal.signoff");
+  return (
+    <span data-slot="portal-signoff-link" className="flex flex-col items-start gap-1 py-1">
+      <Button asChild size="sm" variant="outline">
+        <a href={link} target="_blank" rel="noopener noreferrer">
+          <ExternalLinkIcon aria-hidden="true" />
+          {t("look")}
+        </a>
+      </Button>
+      <span className="text-xs wrap-anywhere text-muted-foreground">
+        {t("lookOpens", { host: hostOf(link) })}
+      </span>
+    </span>
   );
 }
 
@@ -144,13 +171,15 @@ function TimelineEntry({
         </TimelineItem>
       );
     }
+    case "version_asked":
     case "version_shipped": {
-      const spec = STATUS_MAP.versionStatus.SHIPPED;
+      const launched = entry.kind === "version_shipped";
+      const spec = STATUS_MAP.versionStatus[launched ? "SHIPPED" : "DRAFT"];
       return (
         <TimelineItem
           node={<StatusIcon name={spec.icon} className="size-3.5" />}
           tone={spec.tone}
-          filled
+          filled={launched}
           last={last}
           contentClassName="flex flex-col gap-1"
         >
@@ -164,12 +193,14 @@ function TimelineEntry({
               {t("version", { version: entry.version })}
               {entry.title ? ` · ${entry.title}` : null}
             </span>
-            <span className="text-xs text-muted-foreground">{t("released", { date: when })}</span>
+            <span className="text-xs text-muted-foreground">
+              {launched ? t("released", { date: when }) : t("asked", { date: when })}
+            </span>
             {entry.releaseNotes ? (
               <p className="text-sm whitespace-pre-wrap text-muted-foreground">{entry.releaseNotes}</p>
             ) : null}
-            {/* THE SIGN-OFF CONTROL, on the entry the ask is about (PLAN
-                §0: "on a `version_shipped` rail entry"). Offered only
+            {entry.approval.link ? <PageToLookAt link={entry.approval.link} /> : null}
+            {/* THE CONTROL, on the entry the ask is about. Offered only
                 where it would work — `canDecide` is the projection's
                 boolean about the reader — and drawn as the standing
                 decision otherwise. The decision ALSO gets an entry of
@@ -180,6 +211,7 @@ function TimelineEntry({
               subject="version"
               id={entry.id}
               status={entry.approval.status}
+              askedAt={entry.approval.askedAt?.toISOString() ?? null}
               decidedAt={entry.approval.decidedAt?.toISOString() ?? null}
               note={entry.approval.note}
               canDecide={entry.approval.canDecide}

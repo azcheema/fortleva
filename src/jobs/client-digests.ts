@@ -13,6 +13,7 @@ import {
   digestChainFloor,
   digestSince,
   periodDueNow,
+  summaryThatTold,
 } from "@/notify/digest";
 import { synthesiseContactPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
@@ -29,7 +30,7 @@ import { readPreferences } from "@/preferences/service";
  * and invited, `authorizePortal`'s own admission (C69 (b)), at a client the
  * agency has not archived — who has not
  * stopped their own summary (`NotificationPreference` CONTACT, cadence NONE,
- * `src/notify/client-summary.ts`), whose address is not suppressed, in a
+ * `src/notify/client-mail-choice.ts`), whose address is not suppressed, in a
  * workspace still sending whose switch (`mail.clientSummary`, C69 (d)) is on.
  *
  * WHEN: Monday 08:00 in the WORKSPACE's time zone (C68 (b)), and only in the
@@ -215,10 +216,7 @@ export async function enqueueClientDigests(
             // `distinct` runs in memory, so without this every past summary
             // of every person would be read (the code review's nit).
             createdAt: { gte: digestChainFloor(period.previousAt, "WEEKLY") },
-            OR: [
-              { status: { in: ["QUEUED", "SENDING", "FAILED", "SENT"] } },
-              { status: "SKIPPED", lastError: null },
-            ],
+            ...summaryThatTold(),
           },
           select: { receiverId: true, createdAt: true },
           orderBy: [{ createdAt: "desc" }],

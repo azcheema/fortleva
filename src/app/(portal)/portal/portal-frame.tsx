@@ -51,7 +51,16 @@ import { PortalSignOut } from "./sign-out";
  * link gives: on the member plane a prefetch of a portal-gated route
  * carries a member cookie and is refused, on every render.
  */
-export type PortalNav = "home" | "files" | "reports" | "company" | "logins" | "invoices" | "contracts";
+export type PortalNav =
+  | "home"
+  | "files"
+  | "reports"
+  | "company"
+  | "logins"
+  | "invoices"
+  | "contracts"
+  /** Not one of the pages at the top: a setting, linked at the foot (slice 152). */
+  | "emails";
 
 const HOME = { key: "home", href: "/portal" } as const;
 const FILES = { key: "files", href: "/portal/files" } as const;
@@ -116,7 +125,7 @@ export async function PortalFrame({
   const t = await getTranslations("portal");
   const agency = await agencyFace(principal.tenantId);
   // In sequence — each ask is its own contact transaction.
-  const entries: readonly { readonly key: PortalNav; readonly href: string }[] = [
+  const entries: readonly { readonly key: Exclude<PortalNav, "emails">; readonly href: string }[] = [
     HOME,
     FILES,
     ...((await reportsShown(principal)) ? [REPORTS] : []),
@@ -188,6 +197,11 @@ export async function PortalFrame({
                     </a>
                   ),
                 })}
+          </p>
+          <p>
+            <Link className={FOOT_LINK} href="/portal/emails" prefetch={false} aria-current={nav === "emails" ? "page" : undefined}>
+              {t("foot.emails")}
+            </Link>
           </p>
           {agency.privacyUrl === null ? null : (
             <p>

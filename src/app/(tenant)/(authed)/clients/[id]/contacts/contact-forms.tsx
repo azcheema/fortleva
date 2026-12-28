@@ -435,6 +435,7 @@ export function ContactRowForm({
 export function CreateContactForm({
   clientId,
   canInvite,
+  hasMain,
   language,
 }: {
   clientId: string;
@@ -444,6 +445,11 @@ export function CreateContactForm({
    * added, and the tick is not offered: `inviteContact` would refuse it.
    */
   canInvite: boolean;
+  /**
+   * Whether the client has a main contact already. Without one nobody there can
+   * approve or sign anything, so the first person is proposed as it.
+   */
+  hasMain: boolean;
   /** The workspace's own, chosen until the member says otherwise. */
   language: (typeof LANGUAGES)[number];
 }) {
@@ -475,9 +481,11 @@ export function CreateContactForm({
       </Field>
       <Field label={t("profile")} htmlFor="ct-profile">
         <NativeSelect
+          // Drawn again when the answer changes: a select keeps the choice it was drawn with.
+          key={hasMain ? "another" : "first"}
           id="ct-profile"
           name="portalProfile"
-          defaultValue="CONTACT_COLLABORATOR"
+          defaultValue={hasMain ? "CONTACT_COLLABORATOR" : "CONTACT_PRIMARY"}
           disabled={pending}
         >
           {PROFILES.map((p) => (
@@ -496,6 +504,7 @@ export function CreateContactForm({
           ))}
         </NativeSelect>
       </Field>
+      <p className="col-span-2 text-xs text-muted-foreground sm:col-span-3">{t("profilesHint")}</p>
       <div className="col-span-2 flex flex-wrap items-center justify-between gap-3 sm:col-span-3">
         {/*
           THE SHORTCUT FOR THE COMMON CASE (founder decision, 2026-09-23).

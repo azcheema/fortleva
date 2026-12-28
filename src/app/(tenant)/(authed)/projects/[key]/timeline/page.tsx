@@ -4,9 +4,12 @@ import { getTranslations } from "next-intl/server";
 
 import { Callout, EmptyState, SectionCard, Timeline } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import type { MilestoneRow, VersionRow } from "@/projects/service";
+import { requireTenantContext } from "@/members/tenant-context";
+import type { MilestoneRow, ProjectDetail, VersionRow } from "@/projects/service";
+import { readProjectAsk } from "@/projects/versions";
 
 import { loadProject } from "../data";
+import type { AskContext } from "./ask-approval";
 import { CreateMilestoneForm, CreateVersionForm, MilestoneItem, VersionItem } from "./timeline-forms";
 
 /**
@@ -22,8 +25,8 @@ import { CreateMilestoneForm, CreateVersionForm, MilestoneItem, VersionItem } fr
  * milestone dates run backwards cannot make releases jump around. The
  * milestone sequence the user sees is therefore exactly the rank
  * sequence the arrows act on; only releases are interleaved.
- * Unshipped drafts have no date, so they collect at the foot of the
- * rail, which is also where they belong: next up.
+ * Versions not launched yet have no date, so they collect at the foot of
+ * the rail, which is also where they belong: next up.
  */
 type Entry =
   | { kind: "milestone"; milestone: MilestoneRow; index: number }
@@ -55,6 +58,24 @@ function buildRail(milestones: MilestoneRow[], versions: VersionRow[]): Entry[] 
   return entries;
 }
 
+/**
+ * What the dialog says before a client is asked (slice 152): read only where
+ * there is a version to ask about, and null where the client could see none.
+ */
+async function loadAsk(project: ProjectDetail): Promise<AskContext | null> {
+  if (!project.portalEnabled) return null;
+  if (!project.versions.some((v) => v.approvalStatus === "NOT_REQUESTED" || v.approvalStatus === "CHANGES_REQUESTED")) {
+    return null;
+  }
+  const { membership, actor } = await requireTenantContext();
+  return {
+    clientId: project.client.id,
+    stagingUrl: project.stagingUrl,
+    productionUrl: project.productionUrl,
+    ...(await readProjectAsk({ tenantId: membership.tenantId, actor }, project.id)),
+  };
+}
+
 export default async function ProjectTimelinePage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
   const project = await loadProject(key);
@@ -62,6 +83,7 @@ export default async function ProjectTimelinePage({ params }: { params: Promise<
   const editable = project.caps.manageVersions && project.status !== "ARCHIVED";
   const siblings = project.milestones.map((m) => ({ id: m.id, name: m.name }));
   const entries = buildRail(project.milestones, project.versions);
+  const ask = editable ? await loadAsk(project) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -112,6 +134,7 @@ export default async function ProjectTimelinePage({ params }: { params: Promise<
                   version={entry.version}
                   editable={editable}
                   portalEnabled={project.portalEnabled}
+                  ask={ask}
                   last={i === entries.length - 1}
                 />
               ),

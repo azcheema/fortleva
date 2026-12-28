@@ -311,13 +311,13 @@ export async function listPortalProjects(
 }
 
 /**
- * THE VERSIONS WAITING ON THIS READER — every shipped version of the
- * client's portal-enabled projects whose sign-off is PENDING, for the
- * home's "Waiting on you" card. Empty, not refused, for a profile that
- * cannot sign (`listPortalPendingDeliverables` says why). Tenant,
- * client, SHIPPED and the portal switch are `portal_gate`'s on this
- * table; the project's archive is the projection's own term, as
- * everywhere on this plane.
+ * THE VERSIONS WAITING ON THIS READER — every version of the client's
+ * portal-enabled projects they are being asked to approve, launched or
+ * not (slice 152), for the home's "Waiting on you" card. Empty, not
+ * refused, for a profile that cannot sign (`listPortalPendingDeliverables`
+ * says why). Tenant, client and the portal switch are `portal_gate`'s on
+ * this table, which shows a draft once it was put to them; the project's
+ * archive is the projection's own term, as everywhere on this plane.
  *
  * `projectId` narrows the READ to one project, for the agency's preview of
  * it: a member may reach that one alone (`PortalTaskListOptions`).
@@ -339,9 +339,10 @@ export async function listPortalPendingVersions(
       where: {
         tenantId: principal.tenantId,
         clientId: principal.clientId,
-        status: "SHIPPED",
         portalEnabled: true,
         approvalStatus: "PENDING",
+        // Set on every PENDING row (the CHECK); a term, so the type is honest below.
+        approvalRequestedAt: { not: null },
         project: { archivedAt: null },
         ...(projectId ? { projectId } : {}),
       },
@@ -349,6 +350,7 @@ export async function listPortalPendingVersions(
         id: true,
         version: true,
         title: true,
+        approvalRequestedAt: true,
         project: { select: { id: true, key: true, name: true } },
       },
       // Oldest ask first: the one the agency has been waiting on longest.
@@ -360,6 +362,7 @@ export async function listPortalPendingVersions(
       id: row.id,
       version: row.version,
       title: row.title,
+      askedAt: row.approvalRequestedAt!,
       project: { id: row.project.id, key: row.project.key, name: row.project.name },
     }));
   });

@@ -85,6 +85,8 @@ delete process.env["AMAZON_SES_SECRET_ACCESS_KEY"];
 delete process.env["AMAZON_SES_FEEDBACK_TOPIC_ARN"];
 
 const SLUG_PREFIX = "e2e-";
+/** The page the seeded client is asked to look at before they approve: a name nobody owns, and no test opens it. */
+const PENDING_VERSION_PAGE = "https://staging.example.com/start";
 const EMAIL_DOMAIN = "@test.invalid";
 
 /**
@@ -170,6 +172,9 @@ const DBTEST_PREFIXES = [
   // `setupTenant("chkeys")`.
   "chkeys-",
   "clients-",
+  // Slice 152, the clients' mail of the same day — `src/notify/client-news.dbtest.ts`,
+  // `setupTenant("cnews")`.
+  "cnews-",
   // Phase 4 slice 112, contract templates and drafts — `src/modules/contracts/contracts.dbtest.ts`,
   // `setupTenant("cntr")`.
   "cntr-",
@@ -561,9 +566,9 @@ export type E2ESeed = {
   readonly upcomingMilestoneName: string;
   readonly shippedVersion: string;
   /**
-   * The sign-off fixture (Phase 3): a SECOND shipped version whose
-   * sign-off the seed REQUESTS, so the contact's home carries a "Waiting
-   * on you" card and the rail an approve / request-changes control —
+   * The approval fixture (Phase 3): a SECOND launched version the seed ASKS
+   * the client to approve, with a page to look at, so the contact's home
+   * carries a "Waiting on you" card and the rail the control —
    * and so `e2e/portal-signoff.spec.ts` has something to decide. The
    * shared deliverable below is asked about too. Both are put back to
    * PENDING by that spec's teardown (`resetSignoffs`), so the walks that
@@ -1218,13 +1223,13 @@ async function provision(seedFile: string): Promise<void> {
     visibility: "CLIENT_VISIBLE",
   });
   const shippedVersion = "1.0";
-  const { id: shippedVersionId } = await createVersion(ctx, {
-    projectId,
+  const shippedWords = {
     version: shippedVersion,
     title: "Staging",
     releaseNotes: "Sidmallar och navigation på plats. Formulär och sök återstår.",
-  });
-  await shipVersion(ctx, shippedVersionId, { shippedAt: new Date(Date.now() - 7 * day) });
+  };
+  const { id: shippedVersionId } = await createVersion(ctx, { projectId, ...shippedWords });
+  await shipVersion(ctx, shippedVersionId, { seen: { ...shippedWords, answeredAt: null }, shippedAt: new Date(Date.now() - 7 * day) });
   // The sign-off fixture: a second version, shipped two days ago, whose
   // sign-off is REQUESTED — one more `version_shipped` entry on the rail
   // (between the deliverable's versions and 1.0) with the control on it,
@@ -1233,13 +1238,14 @@ async function provision(seedFile: string): Promise<void> {
   // after the portal switch above, because the service refuses an ask the
   // client could not see.
   const pendingVersion = "1.1";
-  const { id: pendingVersionId } = await createVersion(ctx, {
-    projectId,
+  const pendingWords = {
     version: pendingVersion,
     title: "Formulär och sök",
     releaseNotes: "Kontaktformulär och sökfunktion på plats. Vänligen granska.",
-  });
-  await shipVersion(ctx, pendingVersionId, { shippedAt: new Date(Date.now() - 2 * day) });
+  };
+  const { id: pendingVersionId } = await createVersion(ctx, { projectId, ...pendingWords });
+  const pendingSeen = { ...pendingWords, answeredAt: null };
+  await shipVersion(ctx, pendingVersionId, { seen: pendingSeen, shippedAt: new Date(Date.now() - 2 * day) });
   // The two ASKS are made further down, once the portal switch is on:
   // the service refuses an ask the client could not see.
 
@@ -1461,7 +1467,7 @@ async function provision(seedFile: string): Promise<void> {
   // The sign-off fixture's two ASKS, now that the client can see the rows
   // (the service refuses an ask on a portal-off project): version 1.1,
   // shipped above, and the shared deliverable at its second version.
-  await requestVersionSignoff(ctx, pendingVersionId);
+  await requestVersionSignoff(ctx, pendingVersionId, { seen: pendingSeen, link: PENDING_VERSION_PAGE });
   await requestDocumentSignoff(ctx, deliverableDocId);
 
   // ONE PUBLISHED PROGRESS UPDATE (Phase 3, DATA_MODEL §6.16), through
@@ -2822,6 +2828,8 @@ async function resetSignoffs(tenantId: string): Promise<void> {
     approvalNote: null,
   };
   const decided = { in: ["APPROVED", "CHANGES_REQUESTED"] as ("APPROVED" | "CHANGES_REQUESTED")[] };
+  // The version that spec makes itself, to ask about before its launch.
+  await db.projectVersion.deleteMany({ where: { tenantId, version: "2.0" } });
   const versions = await db.projectVersion.updateMany({
     where: { tenantId, approvalStatus: decided },
     data: cleared,
@@ -4767,22 +4775,22 @@ async function clearLoginAsks(tenantId: string, contactEmail: string): Promise<v
 }
 
 /**
- * THE FIXTURE CONTACT'S WEEKLY-SUMMARY LINK (Phase 5 slice 101): their summary
- * set back ON (their own setting removed — no row is the default) and the
- * link that stops it printed, minted with the server's own key from the same
+ * THE FIXTURE CONTACT'S WEEKLY-SUMMARY LINK (Phase 5 slice 101): both of their
+ * mails set back ON (their own setting removed — no row is the default) and the
+ * link in a summary printed, minted with the server's own key from the same
  * environment. `client-summary.spec.ts` opens it signed in as nobody, then as
  * the person. The link can only ever stop or start this one throwaway
- * contact's summary.
+ * contact's two mails.
  */
 async function clientSummaryLink(tenantId: string, contactEmail: string): Promise<void> {
   const { getPlatformClient } = await import("../../src/db/client");
-  const { clientSummaryToken } = await import("../../src/notify/client-summary-token");
+  const { clientMailToken } = await import("../../src/notify/client-mail-token");
   const db = getPlatformClient();
   await assertE2ETenant(db, tenantId);
   const contact = await db.contact.findFirstOrThrow({ where: { tenantId, email: contactEmail }, select: { id: true } });
   await db.notificationPreference.deleteMany({ where: { tenantId, receiverType: "CONTACT", receiverId: contact.id } });
   await db.$disconnect();
-  process.stdout.write(`${MARKER}${JSON.stringify({ token: clientSummaryToken(tenantId, contact.id) })}\n`);
+  process.stdout.write(`${MARKER}${JSON.stringify({ token: clientMailToken("summary", tenantId, contact.id) })}\n`);
 }
 
 /**

@@ -534,8 +534,8 @@ export async function clearLoginAsks(tenantId: string, contactEmail: string): Pr
 }
 
 /**
- * The fixture contact's weekly-summary link, their summary set back on first
- * (client-summary.spec's tests, Phase 5 slice 101).
+ * The link in the fixture contact's weekly summary, both of their mails set back
+ * on first (client-summary.spec's tests, Phase 5 slice 101).
  */
 export async function clientSummaryLink(tenantId: string, contactEmail: string): Promise<string> {
   const { token } = await runCli<{ token: string }>(["client-summary-link", tenantId, contactEmail]);

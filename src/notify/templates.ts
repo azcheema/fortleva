@@ -93,8 +93,8 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   },
   "approval.decided": {
     en: {
-      subject: "A client answered a sign-off request",
-      body: "A client has approved, or asked for changes to, something you asked them to sign off. Open the project to see their answer.",
+      subject: "A client answered a request for approval",
+      body: "A client has approved, or asked for changes to, something you asked them about. Open the project to see their answer.",
     },
     sv: {
       subject: "En kund har svarat på en begäran om godkännande",

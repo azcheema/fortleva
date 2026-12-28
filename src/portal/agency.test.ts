@@ -31,6 +31,7 @@ describe("the agency as its clients are shown it", () => {
         moduleRefsOf(read(f), f).some((ref) => ref.bindsValue && ref.specifier === "@/portal/agency"),
     );
     expect(askers.sort()).toEqual([
+      "app/(portal)/portal/emails/page.tsx",
       "app/(portal)/portal/invite/[token]/page.tsx",
       "app/(portal)/portal/portal-frame.tsx",
       "app/(portal)/portal/reset-password/[token]/page.tsx",

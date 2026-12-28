@@ -7,12 +7,14 @@ import { isMailRefusal, isRecipientRefusal, isUnanswered, send, type SendOutcome
 import { sendToClient, type FromAgency } from "@/mailer/client-mail";
 import { isEmailLevel, isNotificationKind, NOTIFICATION_KINDS } from "@/notify/catalog";
 import { CONTACT_DIGEST_MAIL, renderContactDigest } from "@/notify/client-digest";
-import { clientSummaryToken } from "@/notify/client-summary-token";
+import { clientMailToken } from "@/notify/client-mail-token";
+import { CLIENT_NEWS_MAIL, CLIENT_NEWS_TOLD, isNewsHour, NEWS_LASTS_MS, nextNewsHour, renderClientNews, summaryStillComes } from "@/notify/client-news";
 import { isClientTemplate, renderClientEmail } from "@/notify/client-templates";
 import { isUuid } from "@/db/context";
 import { portalReportMonth } from "@/documents/portal";
 import { renderReportMail, REPORT_MAIL_NOT_VISIBLE, REPORT_MAIL_UNWANTED, REPORT_PUBLISHED_MAIL } from "@/notify/report-mail";
 import { synthesiseContactPrincipal } from "@/portal";
+import { countClientNews } from "@/portal/day-news";
 import { countClientSummary } from "@/portal/weekly-summary";
 import { isTellable, tellOwnersMailGivenUp } from "@/notify/given-up";
 import { mailsNow, NOT_SENT, type MailNow } from "@/notify/late-mail";
@@ -22,7 +24,9 @@ import {
   DIGEST_DROPPED_UNWANTED,
   DIGEST_SEND_GRACE_HOURS,
   DIGEST_SENDING_TENANT_STATUSES,
+  isOnItsWay,
   MEMBER_DIGEST_MAIL,
+  summaryThatTold,
 } from "@/notify/digest";
 import { quietHoursOf } from "@/notify/quiet-hours";
 import { MAIL_WITHOUT_REPLY_TO, resolveReplyAddress } from "@/notify/reply-address-resolve";
@@ -86,20 +90,18 @@ const LEASE_MINUTES = 10;
 /** Due for this long and only now claimed: no worker came by. */
 const LATE_AFTER_MS = 60 * 60_000;
 /**
- * How long one drain may spend after its claim on asking whether each mail is
- * still for its person, and still true (slice 146), whether each published
- * report is still theirs to see (slice 115), and on counting the clients'
- * summaries again (slice 101) — one budget for all three, well inside the lease,
- * leaving the sends their time.
- */
-const RECOUNT_BUDGET_MS = 4 * 60_000;
-/**
- * How long after its claim one drain may go on SENDING (slice 103, the design
+ * How long after its claim one drain may go on (slice 103, the design
  * review's low): with a real transport each send can take seconds (SES's
  * timeouts, one more try), and a drain still sending when its rows' lease
  * ran out would race the next drain's reclaim of them — the same mail twice.
  * Two minutes short of the lease; past it the rows not attempted go back to
  * the queue (`releaseUnattempted`), re-checked by the next drain.
+ *
+ * HALF OF IT AT MOST GOES INTO ASKING: whether each mail is still for its person,
+ * and still true (slice 146), whether a published report is still theirs to see
+ * (slice 115), and counting the clients' summaries (slice 101) and mails of the day
+ * (slice 152). A kick whose whole minute went into the questions handed its batch
+ * back unsent, and the next began with the same ones: no mail left any workspace.
  */
 const SEND_BUDGET_MS = (LEASE_MINUTES - 2) * 60_000;
 /** Failed sends in a row that say the transport is down: the pass ends, and the rest of it has failed too (`failUntried`). One that was answered with a no does not count (`isMailRefusal`). */
@@ -115,6 +117,8 @@ const NOT_TRIED = new Error("mailer: not tried, the three before it had failed")
 const PORTAL_ASKED_EVERY_MS = 60 * 60_000;
 const PORTAL_WAITED_FOR_MS = 3 * 24 * 60 * 60_000;
 const PORTAL_CLOSED = new Error(`mailer: ${NOT_SENT.closed} for three days`);
+/** A client's mail of the day waits for Monday's summary to go, or to be dropped (`summaryIsLate`): asked this often. */
+const SUMMARY_ASKED_EVERY_MS = 10 * 60_000;
 const NOT_CLOSED = new Error("mailer: a mail that is not to be sent could not be closed");
 /**
  * No claim with less than this left before the caller's `sendUntil` (the
@@ -148,9 +152,18 @@ type ClaimedRow = {
 };
 
 /** Judged by rules of their own, below; every other mail that is not a colleague's work mail is asked of `mailsNow`. */
-type OwnRules = typeof MEMBER_DIGEST_MAIL | typeof CONTACT_DIGEST_MAIL | typeof REPORT_PUBLISHED_MAIL;
+type OwnRules = typeof MEMBER_DIGEST_MAIL | CountedForAClient | typeof REPORT_PUBLISHED_MAIL;
 const hasOwnRules = (kind: EmailTemplateKey): kind is OwnRules =>
-  kind === MEMBER_DIGEST_MAIL || kind === CONTACT_DIGEST_MAIL || kind === REPORT_PUBLISHED_MAIL;
+  kind === MEMBER_DIGEST_MAIL || isCountedForAClient(kind) || kind === REPORT_PUBLISHED_MAIL;
+
+/** The two mails that say how many things there are in a client person's portal: Monday's, and the one of the same day. */
+type CountedForAClient = typeof CONTACT_DIGEST_MAIL | typeof CLIENT_NEWS_MAIL;
+const isCountedForAClient = (kind: string): kind is CountedForAClient => kind === CONTACT_DIGEST_MAIL || kind === CLIENT_NEWS_MAIL;
+/** The switch each of them has in the workspace's preferences. */
+const SWITCH_OF: Readonly<Record<CountedForAClient, string>> = {
+  [CONTACT_DIGEST_MAIL]: MAIL_PREF_KEYS.clientSummary,
+  [CLIENT_NEWS_MAIL]: MAIL_PREF_KEYS.clientNews,
+};
 
 /** A mail to be asked about before it goes (`mailsNow`); the claim has seen that its kind is a template. */
 type AskedRow = ClaimedRow & { kind: Exclude<EmailTemplateKey, OwnRules> };
@@ -162,7 +175,7 @@ type Prepared = {
   text: string;
   /** A client's person is written to by the agency (slice 151); null for a colleague, who is by Fortleva. */
   from: FromAgency | null;
-  /** RFC 8058's one-click address — the clients' weekly summary only (slice 101). */
+  /** RFC 8058's one-click address — the two mails a client's person can stop only (slices 101 and 152). */
   listUnsubscribe?: string;
 };
 
@@ -172,6 +185,8 @@ type Prepared = {
  * portal projection opens its own transaction:
  *   - `summary` (slice 101): their weekly summary, counted again; `since` /
  *     `until` are the window its new lines count, set by the job;
+ *   - `news` (slice 152): their mail of the same day, counted for the first
+ *     time, in its window;
  *   - `report` (slice 115, C91 (c)): a report published to them — is it
  *     still theirs to see, and which month is it (`portalReportMonth`)?
  */
@@ -180,7 +195,7 @@ type Recount = {
   contact: { id: string; tenantId: string; clientId: string };
   /** By the name on their record. */
   person: string;
-} & ({ type: "summary"; since: Date; until: Date } | { type: "report"; documentId: string });
+} & ({ type: "summary" | "news"; since: Date; until: Date } | { type: "report"; documentId: string });
 
 const SYSTEM = { type: "system", job: "outbox" } as const;
 
@@ -211,8 +226,8 @@ async function readWorkspace(tenantId: string): Promise<Workspace> {
 }
 
 /**
- * A work mail held back since it was made, by its receiver's quiet hours, by a
- * try that failed or by a worker that did not come: what it points at may have
+ * A mail held back since it was made, by its receiver's quiet hours, by a try that
+ * failed or by a worker that did not come: what a work mail points at may have
  * been seen in the inbox meanwhile, or overtaken (`workMailVerdict`).
  */
 const wasDelayed = (row: ClaimedRow, now: Date): boolean =>
@@ -238,12 +253,17 @@ export async function drainOutbox(
      */
     readonly sendUntil?: number;
   },
-): Promise<{ sent: number; skipped: number; suppressed: number; failed: number; dead: number; held: number }> {
+): Promise<{ sent: number; skipped: number; suppressed: number; failed: number; dead: number; held: number; released: number }> {
   // `held`: claimed inside its receiver's quiet hours and put back until they
-  // end (slice 105), or while the clients' portal is closed (slice 146) —
-  // claimed, so the jobs route counts it towards a full batch.
-  const out = { sent: 0, skipped: 0, suppressed: 0, failed: 0, dead: 0, held: 0 };
+  // end (slice 105), or while the clients' portal is closed (slice 146).
+  // `released`: put back untried because the time was up, and due at once. Both were
+  // claimed, so whoever drains counts them towards a full batch.
+  const out = { sent: 0, skipped: 0, suppressed: 0, failed: 0, dead: 0, held: 0, released: 0 };
   const only = opts?.tenantId;
+  const release = async (rows: readonly ClaimedRow[]): Promise<void> => {
+    out.released += rows.length;
+    await releaseUnattempted(rows, only);
+  };
   // What failed in this pass, and whose mail was given up: one line in the log
   // at its end, and one notice to each workspace's owners.
   const reasons = new Set<string>();
@@ -346,20 +366,23 @@ export async function drainOutbox(
           summaryPrefs.set(`${p.tenantId}:${p.receiverId}`, { emailLevel: p.emailLevel, digestCadence: p.digestCadence });
         }
       }
-      // The clients' summaries' receivers (slice 101), read once per claim like
-      // the team's: each person's standing, their own stop, and their
-      // workspace's switch — any of which may have changed since the job.
+      // The receivers of the clients' summaries (slice 101) and mails of the day
+      // (slice 152), read once per claim like the team's: each person's standing,
+      // their own stop, and their workspace's switch — any of which may have
+      // changed since the job.
       // A published report's mail (slice 115) reads the same standing: the
       // person active, invited, at a client not archived, at the address it
       // was made for, the workspace sending.
-      const contactRows = claimed.filter((r) => r.kind === CONTACT_DIGEST_MAIL);
+      const contactRows = claimed.filter((r) => isCountedForAClient(r.kind));
       const reportRows = claimed.filter((r) => r.kind === REPORT_PUBLISHED_MAIL);
       const contactStanding = new Map<
         string,
         { name: string; status: string; invited: boolean; tenantStatus: string; clientId: string; email: string; clientArchived: boolean }
       >();
+      /** `<kind>:<tenant>:<contact>`: the person has stopped it. */
       const contactStopped = new Set<string>();
-      const clientSummaryOff = new Set<string>();
+      /** `<preference>:<tenant>`: the workspace has. */
+      const switchedOff = new Set<string>();
       const standingRows = [...contactRows, ...reportRows];
       if (standingRows.length > 0) {
         const ids = [...new Set(standingRows.map((r) => r.receiver_id))];
@@ -391,21 +414,22 @@ export async function drainOutbox(
       if (contactRows.length > 0) {
         const ids = [...new Set(contactRows.map((r) => r.receiver_id))];
         for (const p of await tx.notificationPreference.findMany({
-          where: { receiverType: "CONTACT", receiverId: { in: ids }, digestCadence: "NONE" },
-          select: { tenantId: true, receiverId: true },
+          where: { receiverType: "CONTACT", receiverId: { in: ids }, OR: [{ digestCadence: "NONE" }, { emailLevel: "NONE" }] },
+          select: { tenantId: true, receiverId: true, digestCadence: true, emailLevel: true },
         })) {
-          contactStopped.add(`${p.tenantId}:${p.receiverId}`);
+          if (p.digestCadence === "NONE") contactStopped.add(`${CONTACT_DIGEST_MAIL}:${p.tenantId}:${p.receiverId}`);
+          if (p.emailLevel === "NONE") contactStopped.add(`${CLIENT_NEWS_MAIL}:${p.tenantId}:${p.receiverId}`);
         }
-        // The switch is ON unless it says `false` — `materializePreferences`'
+        // Each switch is ON unless it says `false` — `materializePreferences`'
         // reading of a boolean key with a true default.
         for (const pref of await tx.tenantPreference.findMany({
           where: {
             tenantId: { in: [...new Set(contactRows.map((r) => r.tenant_id))] },
-            key: MAIL_PREF_KEYS.clientSummary,
+            key: { in: Object.values(SWITCH_OF) },
           },
-          select: { tenantId: true, value: true },
+          select: { tenantId: true, key: true, value: true },
         })) {
-          if (pref.value === false) clientSummaryOff.add(pref.tenantId);
+          if (pref.value === false) switchedOff.add(`${pref.key}:${pref.tenantId}`);
         }
       }
       // WORK EMAIL (slice 105, founder decision C73; src/notify/work-mail.ts):
@@ -419,20 +443,42 @@ export async function drainOutbox(
       // platform's and sees every tenant (the design review's high).
       const claimNow = new Date();
       const workRows = claimed.filter((r) => r.receiver_type === "MEMBER" && isWorkMail(r.kind));
+      const newsRows = claimed.filter((r) => r.kind === CLIENT_NEWS_MAIL);
       const workReceivers = new Map<string, WorkMailReceiver>();
       const workspaceZones = new Map<string, string>();
       const unseen = new Set<string>();
       const overtaken = new Set<string>();
-      if (workRows.length > 0) {
-        const ids = [...new Set(workRows.map((r) => r.receiver_id))];
-        const tenantIds = [...new Set(workRows.map((r) => r.tenant_id))];
+      if (workRows.length + newsRows.length > 0) {
         for (const z of await tx.tenantPreference.findMany({
-          where: { tenantId: { in: tenantIds }, key: PREF_KEYS.timezone },
+          where: { tenantId: { in: [...new Set([...workRows, ...newsRows].map((r) => r.tenant_id))] }, key: PREF_KEYS.timezone },
           select: { tenantId: true, value: true },
         })) {
           workspaceZones.set(z.tenantId, workspaceTimezoneOf(z.value));
         }
-        const zoneOfTenant = (tenantId: string): string => workspaceZones.get(tenantId) ?? workspaceTimezoneOf(undefined);
+      }
+      const zoneOfTenant = (tenantId: string): string => workspaceZones.get(tenantId) ?? workspaceTimezoneOf(undefined);
+      /** `<tenant>:<contact>`: when Monday's summary was last made for somebody whose mail of the day is here, and whether it has gone. */
+      const summaryMade = new Map<string, { readonly at: Date; readonly gone: boolean }>();
+      if (newsRows.length > 0) {
+        for (const s of await tx.emailOutbox.findMany({
+          where: {
+            tenantId: { in: [...new Set(newsRows.map((r) => r.tenant_id))] },
+            receiverType: "CONTACT",
+            receiverId: { in: [...new Set(newsRows.map((r) => r.receiver_id))] },
+            kind: CONTACT_DIGEST_MAIL,
+            // Since the oldest of them was made, and today's in any case.
+            createdAt: { gt: new Date(Math.min(claimNow.getTime() - NEWS_LASTS_MS, ...newsRows.map((r) => r.created_at.getTime()))) },
+            ...summaryThatTold(),
+          },
+          select: { tenantId: true, receiverId: true, createdAt: true, status: true },
+          orderBy: [{ createdAt: "asc" }],
+        })) {
+          summaryMade.set(`${s.tenantId}:${s.receiverId}`, { at: s.createdAt, gone: !isOnItsWay(s.status) });
+        }
+      }
+      if (workRows.length > 0) {
+        const ids = [...new Set(workRows.map((r) => r.receiver_id))];
+        const tenantIds = [...new Set(workRows.map((r) => r.tenant_id))];
         const prefOf = new Map<
           string,
           { emailLevel: string; quietHoursFrom: number | null; quietHoursTo: number | null; quietWeekends: boolean; timezone: string | null }
@@ -622,8 +668,12 @@ export async function drainOutbox(
         // the person active, invited, at a client not archived, at the address
         // it was made for, not stopped by them, the workspace sending with its
         // switch on — and still ON TIME, as the team's is; then COUNTED AGAIN,
-        // as the person, after this claim (`recount`, below).
-        if (kind === CONTACT_DIGEST_MAIL) {
+        // as the person, after this claim (`recount`, below). Their mail of the
+        // same day is asked the same, but for the time: what still stands when it
+        // is counted is worth saying, however long the mail service was away. Only
+        // the HOUR it goes at is asked again, or a mail that waited would come at
+        // night, or on a Monday before the summary.
+        if (isCountedForAClient(kind)) {
           const at = `${row.tenant_id}:${row.receiver_id}`;
           const person = contactStanding.get(at);
           const since = typeof row.params?.["since"] === "string" ? new Date(row.params["since"]) : null;
@@ -636,13 +686,13 @@ export async function drainOutbox(
             !person.clientArchived &&
             person.email === row.to_email &&
             (DIGEST_SENDING_TENANT_STATUSES as readonly string[]).includes(person.tenantStatus) &&
-            !contactStopped.has(at) &&
-            !clientSummaryOff.has(row.tenant_id) &&
+            !contactStopped.has(`${kind}:${at}`) &&
+            !switchedOff.has(`${SWITCH_OF[kind]}:${row.tenant_id}`) &&
             since !== null &&
             until !== null &&
             Number.isFinite(since.getTime()) &&
             Number.isFinite(until.getTime());
-          const late = summaryIsLate(row, new Date());
+          const late = kind === CONTACT_DIGEST_MAIL && summaryIsLate(row, new Date());
           if (!wanted || late) {
             // Tagged, so the next summary does not count from a summary
             // nobody received (`DIGEST_DROPPED_*`, src/notify/digest.ts).
@@ -653,8 +703,40 @@ export async function drainOutbox(
             out.skipped += 1;
             continue;
           }
+          if (kind === CLIENT_NEWS_MAIL) {
+            const summary = summaryMade.get(at);
+            const newerSummary = summary !== undefined && summary.at > row.created_at;
+            if (newerSummary && summary.gone) {
+              await tx.emailOutbox.update({
+                where: { id: row.id },
+                data: { status: "SKIPPED", lockedAt: null, lastError: CLIENT_NEWS_TOLD },
+                select: { id: true },
+              });
+              out.skipped += 1;
+              continue;
+            }
+            const zone = zoneOfTenant(row.tenant_id);
+            const getsSummary =
+              !contactStopped.has(`${CONTACT_DIGEST_MAIL}:${at}`) && !switchedOff.has(`${SWITCH_OF[CONTACT_DIGEST_MAIL]}:${row.tenant_id}`);
+            const summaryComes = summaryStillComes(getsSummary, summary?.at, claimNow, zone);
+            // Gone, the summary has told them all of this; dropped, none of it.
+            const later = newerSummary
+              ? new Date(claimNow.getTime() + SUMMARY_ASKED_EVERY_MS)
+              : isNewsHour(claimNow, zone, summaryComes)
+                ? null
+                : nextNewsHour(claimNow, zone, summaryComes);
+            if (later !== null) {
+              await tx.emailOutbox.update({
+                where: { id: row.id },
+                data: { status: "QUEUED", sendAfter: later, quietHeld: true, lockedAt: null },
+                select: { id: true },
+              });
+              out.held += 1;
+              continue;
+            }
+          }
           recount.push({
-            type: "summary",
+            type: kind === CLIENT_NEWS_MAIL ? "news" : "summary",
             row,
             contact: { id: row.receiver_id, tenantId: row.tenant_id, clientId: person.clientId },
             person: person.name,
@@ -700,7 +782,7 @@ export async function drainOutbox(
         let params = row.params;
         // Made the day before, or earlier: "due today" has become "late".
         if (kind === "project_update.due") {
-          const zone = workspaceZones.get(row.tenant_id) ?? workspaceTimezoneOf(undefined);
+          const zone = zoneOfTenant(row.tenant_id);
           if (todayIn(zone, row.created_at) !== todayIn(zone, claimNow)) params = { ...params, late: "1" };
         }
         if (kind === MEMBER_DIGEST_MAIL) {
@@ -772,10 +854,12 @@ export async function drainOutbox(
   );
 
   const prepared: Prepared[] = [...claimedToSend];
-  const askStarted = Date.now();
-  /** INSIDE THE LEASE (the code review's low): rows asked about for longer than `LEASE_MINUTES` could be claimed, and sent, by another drain. */
-  const outOfTime = (): boolean =>
-    Date.now() - askStarted > RECOUNT_BUDGET_MS || Date.now() > (opts?.sendUntil ?? Number.POSITIVE_INFINITY);
+  /** Inside the lease, or two drains would have the same rows; and before the caller's own end (`SEND_BUDGET_MS`). */
+  const sendDeadline = Math.min(claimStarted + SEND_BUDGET_MS, opts?.sendUntil ?? Number.POSITIVE_INFINITY);
+  const askUntil = Date.now() + (sendDeadline - Date.now()) / 2;
+  let asked = 0;
+  /** The first question is always asked: however slow they are, each pass has something to show for it. */
+  const outOfTime = (): boolean => asked > 0 && Date.now() > askUntil;
 
   // FOR WHOM IS IT NOW, AND IS IT STILL TRUE? (slice 146) One question for all
   // of a workspace's mails, in a transaction of its own as that workspace. What
@@ -785,9 +869,10 @@ export async function drainOutbox(
   for (const row of toAsk) byTenant.set(row.tenant_id, [...(byTenant.get(row.tenant_id) ?? []), row]);
   for (const [tenantId, rows] of byTenant) {
     if (outOfTime()) {
-      await releaseUnattempted(rows, only);
+      await release(rows);
       continue;
     }
+    asked += 1;
     let answers: ReadonlyMap<string, MailNow>;
     try {
       answers = await withTenant(tenantId, { type: "system" }, (tx) =>
@@ -833,15 +918,17 @@ export async function drainOutbox(
   // (each projection opens its own transaction; the rows stay leased), in
   // sequence. Nothing left to say → SKIPPED, untagged (it still chains: it
   // lost nothing). A failure → FAILED with the usual backoff, never a mail of
-  // zeros; logged by ids, name and code only.
+  // zeros; logged by ids, name and code only. THEIR MAIL OF THE SAME DAY (slice
+  // 152) is counted here and nowhere before: its job only sees that it is due.
   for (const [i, item] of recount.entries()) {
     const { row } = item;
     // Past the budget the rest go back to the queue, for the next drain to
     // check again (and drop if too late by then).
     if (outOfTime()) {
-      await releaseUnattempted(recount.slice(i).map((r) => r.row), only);
+      await release(recount.slice(i).map((r) => r.row));
       break;
     }
+    asked += 1;
     if (item.type === "report") {
       // A PUBLISHED REPORT (slice 115): the portal's own projection, as the
       // person — the report's month if they can see it now, else null (hidden
@@ -876,19 +963,30 @@ export async function drainOutbox(
       }
       continue;
     }
-    let mail: { subject: string; text: string; from: FromAgency } | null = null;
+    let mail: Prepared | null = null;
     let refused = false;
     try {
+      const token = clientMailToken(item.type, row.tenant_id, row.receiver_id);
+      const links = {
+        portal: new URL("/portal", appUrl).toString(),
+        unsubscribe: new URL(`/portal/unsubscribe/${token}`, appUrl).toString(),
+      };
       const principal = await synthesiseContactPrincipal(row.tenant_id, item.contact);
-      const counts = await countClientSummary(principal, item.since, item.until);
-      if (counts === null) refused = true;
+      let say: ((agency: string) => { subject: string; text: string } | null) | null;
+      if (item.type === "news") {
+        const counts = await countClientNews(principal, item.since, item.until);
+        say = counts && ((agency) => renderClientNews(row.locale, counts, agency, links));
+      } else {
+        const counts = await countClientSummary(principal, item.since, item.until);
+        say = counts && ((agency) => renderContactDigest(row.locale, counts, agency, links));
+      }
+      if (say === null) refused = true;
       else {
         const from = await fromTheAgency(row, item.person);
-        const words = renderContactDigest(row.locale, counts, from.agency, {
-          portal: new URL("/portal", appUrl).toString(),
-          unsubscribe: new URL(`/portal/unsubscribe/${clientSummaryToken(row.tenant_id, row.receiver_id)}`, appUrl).toString(),
-        });
-        if (words !== null) mail = { ...words, from };
+        const words = say(from.agency);
+        if (words !== null) {
+          mail = { row, ...words, from, listUnsubscribe: new URL(`/api/client-summary/unsubscribe/${token}`, appUrl).toString() };
+        }
       }
     } catch (e) {
       // The NAME and code only, in the log and in the row's `lastError` (the
@@ -896,8 +994,8 @@ export async function drainOutbox(
       // arguments, and the row is kept 90 days and goes into the tenant's
       // own export.
       const what = errorTag(e);
-      console.error(`outbox: client summary ${row.id} could not be counted: ${what}`);
-      const why = new Error(`client summary count failed: ${what}`);
+      console.error(`outbox: client ${item.type} ${row.id} could not be counted: ${what}`);
+      const why = new Error(`client ${item.type} count failed: ${what}`);
       const { outcome, data } = failed(row, why);
       noteFailure(row, why, await finaliseUnsent(row, data, outcome, only));
       continue;
@@ -916,14 +1014,7 @@ export async function drainOutbox(
       await skip(row, null);
       continue;
     }
-    prepared.push({
-      row,
-      ...mail,
-      listUnsubscribe: new URL(
-        `/api/client-summary/unsubscribe/${clientSummaryToken(row.tenant_id, row.receiver_id)}`,
-        appUrl,
-      ).toString(),
-    });
+    prepared.push(mail);
   }
 
   // One row's failure never blocks the next: each send + finalise is
@@ -933,7 +1024,6 @@ export async function drainOutbox(
   // refusal of ONE recipient (a reserved domain, a dev allowlist) costs
   // nothing and says nothing about the transport, so it does not count (the
   // fix-pass review's low).
-  const sendDeadline = Math.min(claimStarted + SEND_BUDGET_MS, opts?.sendUntil ?? Number.POSITIVE_INFINITY);
   // Oldest first across BOTH kinds — the claim's order, with the counted-again
   // client summaries put back in it (the final check's nit) — so a pass that
   // stops early hands back the newest, whatever they are.
@@ -948,7 +1038,7 @@ export async function drainOutbox(
     // rows not attempted go straight back to the queue (the fix-pass review's
     // low) — never left leased for ten minutes, never sent by two drains.
     if (Date.now() > sendDeadline) {
-      await releaseUnattempted(prepared.slice(i).map((p) => p.row), only);
+      await release(prepared.slice(i).map((p) => p.row));
       break;
     }
     // A security notice to the workspace's own members carries none: a reply
@@ -975,7 +1065,7 @@ export async function drainOutbox(
 
 /** Why, for the log: our mail service's and our mailer's own errors carry a name and a status; of any other its name and code. */
 const reasonOf = (e: unknown): string =>
-  e instanceof Error && /^(amazon-ses|mailer|mail check failed|report check failed|client summary count failed|unknown kind)\b/.test(e.message) ? e.message.slice(0, 160) : errorTag(e);
+  e instanceof Error && /^(amazon-ses|mailer|mail check failed|report check failed|client (?:summary|news) count failed|unknown kind)\b/.test(e.message) ? e.message.slice(0, 160) : errorTag(e);
 
 /**
  * Hand claimed rows that were never attempted back to the queue, in one short

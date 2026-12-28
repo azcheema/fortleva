@@ -71,9 +71,11 @@ export async function updatePreferencesAction(formData: FormData): Promise<FormR
     time[k] = Number(raw);
   }
   if (Object.keys(time).length > 0) patch.time = time;
-  // Phase 5 slice 101: the clients' weekly summary.
+  // Phase 5 slice 101 and slice 152: the clients' weekly summary, and their same-day mail.
   const clientSummary = tickOf(formData, "mail.clientSummary");
-  if (clientSummary !== undefined) patch.mail = { clientSummary };
+  if (clientSummary !== undefined) patch.mail = { ...patch.mail, clientSummary };
+  const clientNews = tickOf(formData, "mail.clientNews");
+  if (clientNews !== undefined) patch.mail = { ...patch.mail, clientNews };
   // Phase 7 slice 120: the monthly reports drafted by themselves.
   const draftMonthly = tickOf(formData, "reports.draftMonthly");
   if (draftMonthly !== undefined) patch.reports = { draftMonthly };

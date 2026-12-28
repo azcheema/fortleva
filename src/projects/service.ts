@@ -182,6 +182,8 @@ export type VersionRow = {
   /** The contact who decided, by NAME — resolved on the member plane, where a contact's name is readable. */
   approvalByName: string | null;
   approvalNote: string | null;
+  /** The page the client was given to look at, while they are being asked and after they answered (slice 152). */
+  approvalUrl: string | null;
 };
 
 export type ProjectDetail = {
@@ -429,6 +431,7 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
         approvalDecidedAt: v.approvalDecidedAt,
         approvalByName: v.approvalByContactId ? (deciderName.get(v.approvalByContactId) ?? null) : null,
         approvalNote: v.approvalNote,
+        approvalUrl: v.approvalUrl,
       })),
       assignments: p.memberProjects.map((mp) => ({
         memberId: mp.memberId,

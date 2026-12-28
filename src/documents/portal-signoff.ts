@@ -11,8 +11,8 @@ import {
 import { allow } from "@/ratelimit";
 
 /**
- * THE CLIENT SIGNS A DELIVERABLE OFF — a CENSUS WRITE, under the
- * contact's own principal (Phase 3, DATA_MODEL §6.8; AUTHZ.md §8
+ * THE CLIENT APPROVES A DELIVERABLE, OR ASKS FOR CHANGES — a CENSUS WRITE,
+ * under the contact's own principal (Phase 3, DATA_MODEL §6.8; AUTHZ.md §8
  * `portal.deliverable.approve`, CONTACT_PRIMARY only). The twin of
  * `src/projects/portal-signoff.ts`, whose header carries the argument:
  * not a broker, the database decides — `portal_gate` (client,
@@ -20,8 +20,8 @@ import { allow } from "@/ratelimit";
  * decision, by this principal, dated, on a DELIVERABLE that is not
  * deleted), `portal_contact_columns_only` (the four columns) and
  * `portal_approval_decision` (PENDING before). The `where` repeats the
- * terms and adds the project's archive; once per ask; audit inside,
- * announcement after.
+ * terms and adds the project's archive and the ask they read; once per
+ * ask; audit inside, announcement after.
  *
  * WHAT A DECISION IS ABOUT is `approvalVersionNumber`, stamped by
  * staff when they asked — the newest committed version at that moment.
@@ -63,6 +63,7 @@ export async function decidePortalDeliverable(
             portalEnabled: true,
             deletedAt: null,
             approvalStatus: "PENDING",
+            approvalRequestedAt: input.askedAt,
             OR: [{ projectId: null }, { project: { archivedAt: null } }],
           },
           data: {
@@ -87,7 +88,7 @@ export async function decidePortalDeliverable(
         });
         if (!row) return deny("NOT_FOUND", "document");
         if (row.approvalStatus !== "APPROVED" && row.approvalStatus !== "CHANGES_REQUESTED") {
-          return deny("NOT_FOUND", "no sign-off requested");
+          return deny("NOT_FOUND", "not the ask that was read");
         }
         if (row.approvalDecidedAt === null) return deny("NOT_FOUND", "decision undated");
         const result = {

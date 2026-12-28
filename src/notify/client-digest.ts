@@ -30,16 +30,27 @@ export const contactDigestKey = (contactId: string, periodKey: string): string =
   `digest:contact:${contactId}:${periodKey}`;
 
 /**
- * What a summary counts, in the order it says it. The first four are NEW
- * since the last summary — reports published since slice 115 (C91 (c)); the
- * rest are WAITING on the reader now, however old — contracts waiting for
- * their signature since slice 112b2 (C85 (d)).
+ * What a summary counts, in the order it says it. The first six are NEW
+ * since the last summary — reports published since slice 115 (C91 (c)), requests
+ * answered and finished since slice 152; the rest are WAITING on the reader now,
+ * however old — contracts waiting for their signature since slice 112b2 (C85 (d)).
  */
-export const CLIENT_DIGEST_COUNTS = ["updates", "reports", "replies", "files", "signoffs", "contracts", "tasks", "logins"] as const;
+export const CLIENT_DIGEST_COUNTS = [
+  "updates",
+  "reports",
+  "replies",
+  "answered",
+  "finished",
+  "files",
+  "signoffs",
+  "contracts",
+  "tasks",
+  "logins",
+] as const;
 export type ClientDigestCount = (typeof CLIENT_DIGEST_COUNTS)[number];
 export type ClientDigestCounts = Readonly<Record<ClientDigestCount, number>>;
 
-const NEW: readonly ClientDigestCount[] = ["updates", "reports", "replies", "files"];
+const NEW: readonly ClientDigestCount[] = ["updates", "reports", "replies", "answered", "finished", "files"];
 const WAITING: readonly ClientDigestCount[] = ["signoffs", "contracts", "tasks", "logins"];
 
 /**
@@ -72,6 +83,11 @@ const LINES: Readonly<Record<ClientDigestCount, Line>> = {
   updates: line(["1 new update", "# new updates"], ["1 ny uppdatering", "# nya uppdateringar"]),
   reports: line(["1 new report", "# new reports"], ["1 ny rapport", "# nya rapporter"]),
   replies: line(["1 task with a new reply", "# tasks with a new reply"], ["1 uppgift med ett nytt svar", "# uppgifter med nya svar"]),
+  answered: line(["1 request answered", "# requests answered"], ["1 förfrågan har fått svar", "# förfrågningar har fått svar"]),
+  finished: line(
+    ["1 thing your company asked for is done", "# things your company asked for are done"],
+    ["1 sak som ni bett om är klar", "# saker som ni bett om är klara"],
+  ),
   files: line(
     ["1 file shared with you or changed", "# files shared with you or changed"],
     ["1 fil som har delats med dig eller ändrats", "# filer som har delats med dig eller ändrats"],

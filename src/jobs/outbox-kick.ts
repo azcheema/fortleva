@@ -19,7 +19,7 @@ import { drainOutbox } from "./outbox";
  * one claimed a full batch, at most ten (500 mails a kick), and none begun
  * after the first minute — a bound on STARTING passes, not on the route:
  * one pass of client summaries counts each one again, about ten short
- * transactions apiece. With the mail service down each pass tries three mails
+ * transactions apiece, for half of the time it has left (`outbox.ts`). With the mail service down each pass tries three mails
  * and counts the others with them (`failUntried`): where it says no at once, all
  * the 500 are a try further after one kick; where it does not answer, three tries
  * take the minute, and a kick is one pass of 50. A pass that THROWS ends the
@@ -33,11 +33,11 @@ const DRAIN_BATCH = 50;
 const DRAIN_PASSES = 10;
 const DRAIN_BUDGET_MS = 60_000;
 
-type Counts = { sent: number; skipped: number; suppressed: number; failed: number; dead: number; held: number };
+type Counts = { sent: number; skipped: number; suppressed: number; failed: number; dead: number; held: number; released: number };
 export type OutboxKick = Counts & { readonly broke: string | null };
 
 export async function drainOutboxKick(): Promise<OutboxKick> {
-  const outbox: Counts = { sent: 0, skipped: 0, suppressed: 0, failed: 0, dead: 0, held: 0 };
+  const outbox: Counts = { sent: 0, skipped: 0, suppressed: 0, failed: 0, dead: 0, held: 0, released: 0 };
   let broke: string | null = null;
   const drainStarted = Date.now();
   for (let pass = 0; pass < DRAIN_PASSES; pass += 1) {
@@ -50,7 +50,7 @@ export async function drainOutboxKick(): Promise<OutboxKick> {
       break;
     }
     for (const k of Object.keys(outbox) as (keyof Counts)[]) outbox[k] += r[k];
-    const claimed = r.sent + r.skipped + r.suppressed + r.failed + r.dead + r.held;
+    const claimed = Object.values(r).reduce((sum, n) => sum + n, 0);
     if (claimed < DRAIN_BATCH || Date.now() - drainStarted > DRAIN_BUDGET_MS) break;
   }
   return { ...outbox, broke };

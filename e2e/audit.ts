@@ -270,6 +270,8 @@ export function auditPage(): PageAudit {
     if (!KEY.test(text)) continue;
     const parent = node.parentElement;
     if (!parent || !visible(parent)) continue;
+    // "staging.example.com" looks like one, and is where the link it names leads.
+    if (parent.closest("a")?.host === text) continue;
     rawKeys.push(text);
   }
 

@@ -2,6 +2,7 @@ import { appUrl } from "@/config";
 import { isUuid } from "@/db/context";
 
 import { CONTACT_DIGEST_MAIL, contactDigestSubject } from "./client-digest";
+import { CLIENT_NEWS_MAIL, clientNewsSubject } from "./client-news";
 import { CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "./contract-mail-keys";
 import { DOOR_ALARM_CONTACT_MAIL } from "./door-alarm-mail-keys";
 import { LOGIN_ASK_MAIL } from "./login-ask-mail-key";
@@ -29,8 +30,8 @@ type LetterKey =
   | typeof CONTRACT_SENT_MAIL
   | typeof CONTRACT_SIGNED_MAIL;
 
-/** …and the two the worker asks about, as the person, just before they go (`renderContactDigest`, `renderReportMail`). */
-export type ClientTemplateKey = LetterKey | typeof CONTACT_DIGEST_MAIL | typeof REPORT_PUBLISHED_MAIL;
+/** …and the three the worker asks about, as the person, just before they go (`renderContactDigest`, `renderClientNews`, `renderReportMail`). */
+export type ClientTemplateKey = LetterKey | typeof CONTACT_DIGEST_MAIL | typeof CLIENT_NEWS_MAIL | typeof REPORT_PUBLISHED_MAIL;
 
 type Letter = {
   readonly subject: string;
@@ -130,6 +131,7 @@ const TEMPLATES: ReadonlySet<string> = new Set<ClientTemplateKey>([
   CONTRACT_SENT_MAIL,
   CONTRACT_SIGNED_MAIL,
   CONTACT_DIGEST_MAIL,
+  CLIENT_NEWS_MAIL,
   REPORT_PUBLISHED_MAIL,
 ]);
 
@@ -178,6 +180,7 @@ export function renderClientEmail(key: LetterKey, locale: string, agency: string
 /** What such a mail was about, in its own subject's words, for a colleague who reads the list of mail that was given up. */
 export function clientMailSubject(key: ClientTemplateKey, locale: string, agency: string): string {
   if (key === CONTACT_DIGEST_MAIL) return contactDigestSubject(locale, agency);
+  if (key === CLIENT_NEWS_MAIL) return clientNewsSubject(locale, agency);
   // Its month is read as it goes; here there is none to say.
   if (key === REPORT_PUBLISHED_MAIL) return langOf(locale) === "sv" ? `En ny rapport från ${agency}` : `A new report from ${agency}`;
   return COPY[key][langOf(locale)](agency).subject;

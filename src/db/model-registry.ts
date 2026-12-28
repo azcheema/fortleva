@@ -393,7 +393,8 @@ export type RlsClass = keyof typeof RLS_CLASSES;
  *   client         — the client-root: gate is `id = app.client_id`
  *   contact        — client match only
  *   project        — client match AND its own portal_enabled
- *   projectVersion — client match AND status = 'SHIPPED' AND portal_enabled
+ *   projectVersion — client match AND (status = 'SHIPPED' OR the client was
+ *                    asked to approve it) AND portal_enabled (slice 152)
  *   invoice        — client match AND status <> 'DRAFT' AND sent_at set
  *                    (slice 109, C79 (b))
  *   contract       — client match AND status <> 'DRAFT' AND (written and

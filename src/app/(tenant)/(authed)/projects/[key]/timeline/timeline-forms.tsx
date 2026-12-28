@@ -40,18 +40,20 @@ import { useFormAction, useReach } from "@/components/use-reach";
 import { STATUS_MAP } from "@/lib/enum-map";
 import { isoDate, type FormResult } from "@/lib/server-actions";
 import { cn } from "@/lib/utils";
+import { hostOf } from "@/lib/web-address";
 import type { MilestoneRow, VersionRow } from "@/projects/service";
 
 import {
   createMilestoneAction,
   createVersionAction,
   reorderMilestoneAction,
-  requestVersionSignoffAction,
   setMilestoneStatusAction,
   shipVersionAction,
   updateMilestoneAction,
   updateVersionAction,
+  withdrawVersionSignoffAction,
 } from "../actions";
+import { AskApprovalDialog, type AskContext } from "./ask-approval";
 
 /**
  * The shared `useRun` with a `quiet` success, for a move or a status change
@@ -251,14 +253,15 @@ export function MilestoneItem({
     >
       {/* The actions sit OUTSIDE the <AutoForm>: the form paints its own
           "…" / "Saved" indicator at its own top-right corner, which is
-          exactly where the ⋯ trigger would be. */}
-      <div className="flex items-start justify-between gap-2">
+          exactly where the ⋯ trigger would be. They go under the words
+          where both have no room: on a phone the chips ran into them. */}
+      <div className="flex flex-wrap items-start justify-end gap-x-2 gap-y-1">
         {/* The 40px right inset that keeps text clear of AutoForm's
             "…"/"Saved" indicator belongs on the NAME line, which is what
             the indicator sits over — not on the whole form. On the meta
             line those 40px were the difference between the two chips
             sharing a row and each taking one of its own at 390px. */}
-        <AutoForm action={updateMilestoneAction} className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <AutoForm action={updateMilestoneAction} className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
           <input type="hidden" name="milestoneId" value={m.id} />
           <input type="hidden" name="projectKey" value={projectKey} />
           {/* -ml-2.5 pulls the rest button's control padding back out, so
@@ -413,44 +416,70 @@ export function CreateMilestoneForm({ projectId, projectKey }: { projectId: stri
 // ── Versions ────────────────────────────────────────────────────────
 
 /**
- * A shipped (or draft) version, on the same rail as the milestones it
- * sits between: what actually went live, when, and the notes that went
- * with it. Shipped nodes are filled and carry package-check; drafts
- * stay outlined with file-pen.
+ * A version, launched or on its way, on the same rail as the milestones it
+ * sits between: what goes live, when, and the notes that go with it.
+ * Launched nodes are filled and carry package-check; the others stay
+ * outlined with file-pen.
  *
  * The same read-first treatment as a milestone: the label, the title
  * and the release notes render as text and become their controls on
- * activation. A shipped label is immutable server-side, so it renders
+ * activation. A launched label is immutable server-side, so it renders
  * with no affordance at all rather than as a control that will be
- * refused.
+ * refused — and so does all of it while the client is being asked about
+ * it, and once they have approved it (slice 152): the words are then
+ * theirs to rely on, and a line under them says so. One they have sent
+ * back is rewritten under the name they know it by, and that line says
+ * when they will read it.
+ *
+ * THE CHIP SAYS WHETHER THE CLIENT SEES IT. A version has no switch of its
+ * own: launching it shows it, and so does asking about it.
+ *
+ * ITS VERBS STAND UNDER IT, not beside it: there can be two, each opens a
+ * question, and beside the text they left a phone no room for either.
  */
 export function VersionItem({
   projectKey,
   version,
   editable,
   portalEnabled,
+  ask,
   last = false,
 }: {
   projectKey: string;
   version: VersionRow;
   editable: boolean;
-  /** The project's portal switch: "Request sign-off" is offered only where the client could see the version. Required, never defaulted (AGENTS.md). */
+  /** The project's portal switch: with it off the client sees no version. Required, never defaulted (AGENTS.md). */
   portalEnabled: boolean;
+  /** Null where the client cannot be asked: the portal is off, or this member may not. */
+  ask: AskContext | null;
   last?: boolean;
 }) {
   const t = useTranslations("projects.timeline");
   const format = useFormatter();
   const { pending, run } = useRun();
+  // What the dialog was opened with, for as long as it is open: a refusal
+  // redraws this row, and must not take its own sentence away with it.
+  const [asking, setAsking] = useState<AskContext | null>(null);
+  /** Where the focus goes once the client is asked, or proves to have answered: the button that was pressed is no longer in the row. */
+  const outcome = useRef<HTMLDivElement>(null);
   const v = version;
+  const seen = { version: v.version, title: v.title, releaseNotes: v.releaseNotes, answeredAt: v.approvalDecidedAt };
   const shipped = v.status === "SHIPPED";
+  const asked = v.approvalStatus === "PENDING";
+  const standing = asked || v.approvalStatus === "APPROVED";
+  const sentBack = v.approvalStatus === "CHANGES_REQUESTED";
+  const nameStands = shipped || sentBack;
+  const visibility =
+    portalEnabled && (shipped || v.approvalStatus !== "NOT_REQUESTED") ? "CLIENT_VISIBLE" : "INTERNAL";
   const spec = STATUS_MAP.versionStatus[v.status];
   const node = <StatusIcon name={spec.icon} className="size-3.5" />;
   const day = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
 
-  // SIGN-OFF (Phase 3): where the ask stands, drawn beside the status
+  // THE APPROVAL (Phase 3): where the ask stands, drawn under the status
   // — the approval chip, then the sentence that says who answered and
-  // when, then the client's words. `NOT_REQUESTED` draws nothing, so a
-  // version nobody asked about looks as it always did.
+  // when, then the page they were given and the client's words.
+  // `NOT_REQUESTED` draws nothing, so a version nobody asked about says
+  // nothing about it.
   const signoff =
     v.approvalStatus === "NOT_REQUESTED" ? null : (
       <span data-slot="version-signoff" data-status={v.approvalStatus} className="flex flex-col gap-0.5">
@@ -478,6 +507,24 @@ export function VersionItem({
             </span>
           ) : null}
         </span>
+        {/* While it is theirs to open: the portal draws it only then. */}
+        {asked && v.approvalUrl ? (
+          <span className="text-xs wrap-anywhere text-muted-foreground">
+            {t.rich("askedToLookAt", {
+              host: hostOf(v.approvalUrl),
+              link: (chunks) => (
+                <a
+                  href={v.approvalUrl!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-foreground underline underline-offset-4"
+                >
+                  {chunks}
+                </a>
+              ),
+            })}
+          </span>
+        ) : null}
         {/* The prefix outside the quotation: only the client's words are quoted. */}
         {v.approvalNote ? (
           <span className="text-xs whitespace-pre-wrap text-muted-foreground">
@@ -486,19 +533,16 @@ export function VersionItem({
         ) : null}
       </span>
     );
-  // Offered only where the service would not refuse it: shipped, the
-  // portal on, and no open ask or standing approval (UI.md §3.1: hiding
-  // is never the gate — the service says no again).
-  const canRequestSignoff =
-    editable &&
-    shipped &&
-    portalEnabled &&
-    (v.approvalStatus === "NOT_REQUESTED" || v.approvalStatus === "CHANGES_REQUESTED");
+  // Offered only where the service would not refuse it: the portal on,
+  // and no open ask or standing approval (UI.md §3.1: hiding is never the
+  // gate — the service says no again).
+  const canAsk = editable && ask !== null && !standing;
 
   const meta = (
     <span className="flex flex-col gap-1">
       <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <StatusBadge domain="versionStatus" value={v.status} />
+        <VisibilityBadge value={visibility} />
         {shipped && v.shippedAt ? (
           <span className="num">{t("shipped", { date: day(v.shippedAt) })}</span>
         ) : null}
@@ -507,26 +551,17 @@ export function VersionItem({
     </span>
   );
 
-  if (!editable) {
-    return (
-      <TimelineItem
-        node={node}
-        tone={spec.tone}
-        filled={shipped}
-        last={last}
-        contentClassName="flex flex-col gap-1.5"
-      >
-        <span className="flex flex-wrap items-baseline gap-2">
-          <span className="num-id font-mono text-sm font-medium">{v.version}</span>
-          {v.title ? <span className="text-sm">{v.title}</span> : null}
-        </span>
-        {meta}
-        {v.releaseNotes ? (
-          <p className="text-sm whitespace-pre-wrap text-muted-foreground">{v.releaseNotes}</p>
-        ) : null}
-      </TimelineItem>
-    );
-  }
+  const words = (
+    <>
+      <span className="flex flex-wrap items-baseline gap-2">
+        <span className="num-id font-mono text-sm font-medium">{v.version}</span>
+        {v.title ? <span className="text-sm">{v.title}</span> : null}
+      </span>
+      {v.releaseNotes ? (
+        <p className="text-sm whitespace-pre-wrap text-muted-foreground">{v.releaseNotes}</p>
+      ) : null}
+    </>
+  );
 
   return (
     <TimelineItem
@@ -534,12 +569,14 @@ export function VersionItem({
       tone={spec.tone}
       filled={shipped}
       last={last}
-      contentClassName="flex flex-col gap-1.5"
+      contentClassName={cn("flex flex-col gap-1.5", visibilityRowCue(visibility))}
     >
-      <div className="flex items-start justify-between gap-2">
+      {!editable || standing ? (
+        words
+      ) : (
         <AutoForm
           action={updateVersionAction}
-          className="flex min-w-0 flex-1 flex-col gap-0.5 pr-10"
+          className="flex min-w-0 flex-col gap-0.5 pr-10"
         >
           <input type="hidden" name="versionId" value={v.id} />
           <input type="hidden" name="projectKey" value={projectKey} />
@@ -551,11 +588,11 @@ export function VersionItem({
               label={t("version")}
               placeholder={t("versionPlaceholder")}
               display={<span className="num-id font-mono font-medium">{v.version}</span>}
-              readOnly={shipped}
+              readOnly={nameStands}
               inputProps={{ required: true, maxLength: 64 }}
               controlClassName="num-id font-mono"
-              fit={shipped}
-              className={shipped ? "ml-2.5" : "w-32"}
+              fit={nameStands}
+              className={nameStands ? "ml-2.5" : "w-32"}
             />
             <InlineEdit
               kind="text"
@@ -576,29 +613,79 @@ export function VersionItem({
             className="-ml-2.5"
           />
         </AutoForm>
-        {!shipped ? (
-          <span className="shrink-0">
-            <InlineConfirm
-              label={t("ship")}
-              question={t("shipConfirm")}
-              variant="outline"
-              pending={pending}
-              onConfirm={() => run(() => shipVersionAction(v.id, projectKey, v.version))}
-            />
-          </span>
-        ) : canRequestSignoff ? (
-          <span className="shrink-0">
-            <InlineConfirm
-              label={t("requestSignoff")}
-              question={t("requestSignoffConfirm", { version: v.version })}
-              variant="outline"
-              pending={pending}
-              onConfirm={() => run(() => requestVersionSignoffAction(v.id, projectKey, v.version))}
-            />
-          </span>
+      )}
+      <div
+        ref={outcome}
+        tabIndex={-1}
+        role="group"
+        aria-label={t("ask.named", { version: v.version })}
+        data-slot="version-outcome"
+        className="flex flex-col gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        {meta}
+        {editable && standing ? (
+          <p className="text-xs text-muted-foreground">{asked ? t("wordsAsked") : t("wordsApproved")}</p>
+        ) : null}
+        {editable && sentBack && !shipped ? <p className="text-xs text-muted-foreground">{t("wordsSentBack")}</p> : null}
+        {editable && (canAsk || asked || !shipped) ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {canAsk ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-haspopup="dialog"
+                disabled={pending}
+                onClick={() => setAsking(ask)}
+              >
+                {sentBack ? t("askAgain") : t("requestSignoff")}
+              </Button>
+            ) : null}
+            {asked ? (
+              <InlineConfirm
+                label={t("takeBack")}
+                question={shipped ? t("takeBackConfirm.shipped") : t("takeBackConfirm.draft")}
+                pending={pending}
+                onConfirm={() => run(() => withdrawVersionSignoffAction(v.id, projectKey, v.version, null))}
+              />
+            ) : null}
+            {sentBack && !shipped ? (
+              <InlineConfirm
+                label={t("hide")}
+                question={t("hideConfirm")}
+                pending={pending}
+                onConfirm={() => run(() => withdrawVersionSignoffAction(v.id, projectKey, v.version, v.approvalDecidedAt))}
+              />
+            ) : null}
+            {!shipped ? (
+              <InlineConfirm
+                label={t("ship")}
+                // It is the agency that decides when it launches; where the client's answer stands is said first.
+                question={
+                  asked
+                    ? t("shipConfirmAsked")
+                    : sentBack
+                      ? t("shipConfirmChanges")
+                      : t("shipConfirm")
+                }
+                pending={pending}
+                onConfirm={() => run(() => shipVersionAction(v.id, projectKey, seen))}
+              />
+            ) : null}
+          </div>
         ) : null}
       </div>
-      {meta}
+      {asking ? (
+        <AskApprovalDialog
+          projectKey={projectKey}
+          versionId={v.id}
+          seen={seen}
+          shipped={shipped}
+          ask={asking}
+          afterwards={outcome}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
     </TimelineItem>
   );
 }

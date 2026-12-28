@@ -144,6 +144,21 @@ export const DIGEST_SETTLE_MS = 60_000;
 export const DIGEST_DROPPED_LATE = "digest:late";
 export const DIGEST_DROPPED_UNWANTED = "digest:unwanted";
 
+/** A mail that has not gone, and still may: waiting for its turn, claimed, or to be tried again. */
+export const ON_ITS_WAY = ["QUEUED", "SENDING", "FAILED"] as const;
+export const isOnItsWay = (status: string): boolean => (ON_ITS_WAY as readonly string[]).includes(status);
+
+/**
+ * Which summaries have told their reader something, or are about to: on their way,
+ * sent, or skipped with nothing left to say. Not one that was dropped unsent (above),
+ * whose news reached nobody. A `where`'s terms. ONE ON ITS WAY MAY STILL BE DROPPED:
+ * the next summary counts on from it all the same, but a mail that keeps silent
+ * because of it asks `isOnItsWay` first, and waits.
+ */
+export const summaryThatTold = () => ({
+  OR: [{ status: { in: [...ON_ITS_WAY, "SENT" as const] } }, { status: "SKIPPED" as const, lastError: null }],
+});
+
 /** Workspaces whose people still hear from Fortleva; the rest get no summary. */
 export const DIGEST_SENDING_TENANT_STATUSES = ["TRIALING", "ACTIVE", "PAST_DUE"] as const;
 
@@ -249,7 +264,7 @@ export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
     ["1 uppgift har nya kommentarer från en kund", "# uppgifter har nya kommentarer från kunder"],
   ),
   "approval.decided": line(
-    ["A client answered 1 sign-off request", "Clients answered # sign-off requests"],
+    ["A client answered 1 request for approval", "Clients answered # requests for approval"],
     ["En kund har svarat på 1 begäran om godkännande", "Kunder har svarat på # begäranden om godkännande"],
   ),
   "budget.threshold_reached": line(

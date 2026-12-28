@@ -930,7 +930,7 @@ export const shareCodeKey: Buffer = createHash("sha256")
 
 /**
  * The key a client's weekly-summary UNSUBSCRIBE link is signed with (Phase 5
- * slice 101, founder decision C69; RFC 8058; `src/notify/client-summary-token.ts`).
+ * slice 101, founder decision C69; RFC 8058; `src/notify/client-mail-token.ts`).
  * The link is stateless — the person and their workspace, and an HMAC over
  * both — so every old mail's link keeps working and nothing is stored to look
  * it up; what makes it unforgeable is a secret the database never holds.

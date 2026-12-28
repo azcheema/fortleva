@@ -128,7 +128,7 @@ const patchSchema = z
       })
       .partial(),
     // Phase 5 slice 101 (C69 (d)): the clients' weekly summary.
-    mail: z.object({ clientSummary: z.boolean() }).partial(),
+    mail: z.object({ clientSummary: z.boolean(), clientNews: z.boolean() }).partial(),
     // Phase 7 slice 120 (C96 (b)): the monthly reports drafted by themselves.
     reports: z.object({ draftMonthly: z.boolean() }).partial(),
     // Phase 6 slice 121 (C97 (d)): the getting-started list on Home.

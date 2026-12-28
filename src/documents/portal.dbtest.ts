@@ -352,8 +352,10 @@ describe("the files list", () => {
     expectNoSentinel(out);
     const keysOf = (d: PortalDocument) => Object.keys(d).sort();
     // `approval` since the sign-off slice — the ask on a DELIVERABLE, null
-    // on every other kind (`signoff.dbtest.ts` drives it).
-    expect(keysOf(out.documents[0]!)).toEqual(["approval", "id", "kind", "name", "project", "version"]);
+    // on every other kind (`signoff.dbtest.ts` drives it). `cameAt` since the
+    // same-day mail (slice 152): when THEY could first see what they see now,
+    // which is theirs to know, and nothing about what happened before it.
+    expect(keysOf(out.documents[0]!)).toEqual(["approval", "cameAt", "id", "kind", "name", "project", "version"]);
     expect(out.documents[0]!.approval).toMatchObject({ status: "NOT_REQUESTED", canDecide: false });
     expect(out.documents[2]!.approval).toBeNull();
     expect(Object.keys(out.documents[0]!.version).sort()).toEqual(["at", "contentType", "number", "sizeBytes"]);

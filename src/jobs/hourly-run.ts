@@ -1,6 +1,7 @@
 import { runAgreementRenewals } from "./agreement-renewals";
 import { backupNotice, runBackupOverdue } from "./backup-overdue";
 import { runClientDigests } from "./client-digests";
+import { runClientNews } from "./client-news";
 import { runContractPdfs } from "./contract-pdfs";
 import { runMemberDigests } from "./digests";
 import { runExpirationReminders } from "./expiration-reminders";
@@ -48,8 +49,12 @@ const PUSH_BUDGET_MS = 60_000;
 const LIMITS: RunLimits = { jobMs: 5 * 60_000, runMs: 12.5 * 60_000 };
 
 export const HOURLY_JOBS: readonly Job[] = [
-  // FIRST, as it always was: mail that waits goes out before anything else
-  // may take its time (`outbox-kick.ts` holds its bounds). Its `failed` counts
+  // The light kick's, every five minutes; here for the day that one stops coming, and
+  // before the mail as there: made after it, it would wait an hour more, and its last
+  // hour in the evening with it. Half a minute at most.
+  job("clientNews", () => runClientNews()),
+  // Then, before anything else may take its time, the mail that waits
+  // (`outbox-kick.ts` holds its bounds). Its `failed` counts
   // mails, each of which is tried again: the drain itself broke, or did not.
   job("outbox", drainOutboxKick, (r) => r.broke),
   job("stuckMail", () => countStuckMail(), (r) => (r.stuck > 0 ? `${r.stuck} not sent after two hours of trying` : null)),

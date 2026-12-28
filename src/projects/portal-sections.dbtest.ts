@@ -202,7 +202,10 @@ beforeAll(async () => {
     visibility: "CLIENT_VISIBLE",
   });
   const version = (await createVersion(owner, { projectId: pA, version: `1.${up}`, title: `Go live ${run}` })).id;
-  await shipVersion(owner, version, { shippedAt: new Date("2026-06-15T10:00:00Z") });
+  await shipVersion(owner, version, {
+    seen: { version: `1.${up}`, title: `Go live ${run}`, releaseNotes: null, answeredAt: null },
+    shippedAt: new Date("2026-06-15T10:00:00Z"),
+  });
   const draft = await createUpdateDraft(owner, pA, {
     health: "AT_RISK",
     title: `Update ${run}`,

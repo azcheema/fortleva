@@ -18,6 +18,9 @@ import { ESCAPE_LOCAL_ATTR } from "@/components/ui/escape-local";
  * where it was, and that closed the question before "Yes" had counted
  * (`visibility-question.tsx`, slice 72; here since slice 139).
  *
+ * NOR DOES A KEY HELD DOWN ANSWER: "Yes" has the focus the moment the question
+ * is there, and the Enter that opened it goes on repeating.
+ *
  * RESTING WEIGHT AND CONFIRM WEIGHT ARE SEPARATE. `variant` styles the
  * button at rest and defaults to `outline`; `tone` decides the weight of
  * "Yes". A destructive action therefore sits quietly in the page — as an
@@ -101,6 +104,9 @@ export function InlineConfirm({
         variant={resolvedTone === "danger" ? "destructive" : "default"}
         size="sm"
         disabled={pending}
+        onKeyDown={(e) => {
+          if (e.repeat && e.key === "Enter") e.preventDefault();
+        }}
         onClick={() => {
           setAsking(false);
           onConfirm();
