@@ -421,7 +421,9 @@ function InlineEditControl({
           {kind === "select" ? (
             <ChevronDownIcon
               aria-hidden="true"
-              className="invisible ml-auto size-3 shrink-0 text-muted-foreground group-hover/inline-edit:visible group-focus-visible/inline-edit:visible"
+              // Its room is kept, so that a value does not move when the pointer reaches it. On a
+              // phone there is no pointer and no room: in a narrow table it is not there at all.
+              className="invisible ml-auto size-3 shrink-0 text-muted-foreground group-hover/inline-edit:visible group-focus-visible/inline-edit:visible @max-[38rem]/data-table:hidden"
             />
           ) : null}
         </button>

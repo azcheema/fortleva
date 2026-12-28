@@ -416,7 +416,7 @@ test.describe("a new version from the agency", () => {
     const row = table(page, seed.deliverableDocName);
     const name = row.getByText(seed.deliverableDocName, { exact: true });
     await expect(name).toBeVisible();
-    expect((await name.boundingBox())!.width).toBeGreaterThan(40);
+    expect((await name.boundingBox())!.width).toBeGreaterThan(50);
     // The question is an icon there, and still read out.
     await expect(row.locator('[data-slot="document-signoff"]')).toBeVisible();
     await expect(row.locator('[data-slot="document-signoff"]')).toContainText("Waiting for the client");

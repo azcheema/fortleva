@@ -163,6 +163,7 @@
       "description": "Sök efter en sida eller en åtgärd",
       "placeholder": "Skriv ett kommando eller sök…",
       "empty": "Inga träffar.",
+      "searching": "Söker…",
       "navigate": "Gå till",
       "actions": "Åtgärder",
       "switchLanguage": "Byt språk",
@@ -170,7 +171,9 @@
       "signOut": "Logga ut",
       "open": "Öppna kommandopaletten",
       "results": "Resultat",
-      "onThisPage": "På den här sidan"
+      "allResults": "Visa alla träffar",
+      "onThisPage": "På den här sidan",
+      "tooMany": "Många sökningar på kort tid. Vänta en minut och sök sedan igen."
     },
     "accountMenu": "Kontomeny",
     "shortcuts": {
@@ -474,35 +477,47 @@
   },
   "search": {
     "title": "Sök",
-    "description": "Allt du redan kan öppna, på ett ställe – uppgifter, kommentarer, filer, projekt, kunder och kontakter.",
+    "description": "Hitta allt du kan öppna, på namn, nummer eller en del av ett ord.",
     "label": "Sök i arbetsytan",
-    "placeholder": "Sök uppgifter, filer, kunder…",
+    "placeholder": "Sök kunder, uppgifter, fakturor…",
     "searching": "Söker",
     "types": {
-      "workItem": "Uppgifter",
-      "comment": "Kommentarer",
-      "document": "Filer",
-      "project": "Projekt",
       "client": "Kunder",
+      "project": "Projekt",
       "contact": "Kontakter",
-      "credential": "Inloggningar"
+      "workItem": "Uppgifter",
+      "document": "Filer",
+      "invoice": "Fakturor",
+      "contract": "Kontrakt",
+      "agreement": "Avtal",
+      "asset": "Domäner och licenser",
+      "credential": "Inloggningar",
+      "comment": "Kommentarer"
     },
+    "only": "Visar bara: {kind}.",
+    "all": "Visa allt",
+    "more": "Visa fler",
+    "moreOf": "Visa fler: {kind}",
+    "first": "Det här är de {count} bästa träffarna. Skriv mer för att hitta resten.",
     "idle": {
       "title": "Skriv för att söka",
       "body": "Resultaten omfattar bara det du redan har tillgång till."
     },
     "vague": {
       "title": "Sökningen behöver ett ord att utgå från",
-      "body": "Mycket vanliga ord ignoreras vid sökning. Prova ett namn, en rubrik eller en del av en."
+      "body": "Mycket vanliga ord ignoreras vid sökning. Prova ett namn, ett nummer eller en del av ett."
     },
     "none": {
       "title": "Inget matchade",
-      "body": "Ingen uppgift, fil, projekt, kund eller kontakt som du kan se matchar det.",
-      "bodyWithLogins": "Ingen uppgift, fil, projekt, kund, kontakt eller inloggning som du kan se matchar det."
+      "body": "Prova färre ord, eller bara början av ett."
     },
     "vaultLocked": {
       "line": "Inloggningar söks inte medan valvet är låst.",
       "open": "Öppna valvet"
+    },
+    "tooMany": {
+      "title": "Det var många sökningar på kort tid",
+      "body": "Vänta en minut och sök sedan igen."
     }
   },
   "dashboard": {
@@ -2417,6 +2432,7 @@
       "reports": "Rapporter",
       "agreements": "Avtal",
       "contracts": "Kontrakt",
+      "invoices": "Fakturor",
       "vault": "Valv",
       "assets": "Tillgångar"
     },
@@ -2756,6 +2772,14 @@
       "empty": "Inga kontrakt med kunden än",
       "emptyBody": "Skriv ett i Fortleva, eller lägg in ett som undertecknats på annat håll.",
       "limited": "Visar de {count} senast ändrade."
+    },
+    "invoices": {
+      "title": "Fakturor",
+      "description": "Inget väntar på betalning.",
+      "new": "Ny faktura",
+      "empty": "Inga fakturor för den här kunden ännu",
+      "emptyBody": "Gör en av tiden ni har lagt ner, eller skriv den för hand.",
+      "limited": "Visar de {limit} senaste."
     },
     "needed": {
       "title": "Lägg till en kund först",
@@ -3513,6 +3537,7 @@
         "billable": "Fakturerbart",
         "value": "Värde",
         "nonBillable": "Ej fakturerbart",
+        "wholeProject": "för hela projektet",
         "estimateRemaining": "Kvar av uppskattning"
       },
       "columns": {
@@ -4669,7 +4694,20 @@
       "thisMonth": "Den här månaden",
       "toDate": "Hittills",
       "billed": "{amount} fakturerbart",
-      "budget": "Budget",
+      "budget": {
+        "NONE": "Budget",
+        "WEEKLY": "Budget per vecka",
+        "MONTHLY": "Budget per månad",
+        "QUARTERLY": "Budget per kvartal",
+        "YEARLY": "Budget per år"
+      },
+      "budgetUsed": {
+        "NONE": "{hours} använt",
+        "MONTHLY": "{hours} använt den här månaden",
+        "QUARTERLY": "{hours} använt det här kvartalet",
+        "YEARLY": "{hours} använt i år"
+      },
+      "budgetBillableOnly": "bara fakturerbar tid räknas",
       "byMonth": "Timmar per månad",
       "month": "Månad",
       "hours": "Timmar",
@@ -4681,7 +4719,8 @@
       "period": "{from} – {to}",
       "reportTotal": "{hours}",
       "reportTotalWithAmount": "{hours} · {amount}",
-      "showLines": "Visa rader"
+      "showLines": "Visa rader",
+      "budgetFrom": "räknat från {date}"
     },
     "task": {
       "title": "Uppgift",
@@ -5659,10 +5698,15 @@
       "requestsAccepted": "{count, plural, =0 {0 antagna under perioden} =1 {1 antaget under perioden} other {# antagna under perioden}}",
       "hours": "Timmar under perioden",
       "hoursToDate": "{hours} hittills",
-      "budgetHours": "Budget {hours}",
+      "budget": {
+        "NONE": "Budget {amount}",
+        "WEEKLY": "Budget {amount} per vecka",
+        "MONTHLY": "Budget {amount} per månad",
+        "QUARTERLY": "Budget {amount} per kvartal",
+        "YEARLY": "Budget {amount} per år"
+      },
       "amountInPeriod": "{amount} under perioden",
-      "amountToDate": "{amount} hittills",
-      "budgetAmount": "Budget {amount}"
+      "amountToDate": "{amount} hittills"
     }
   },
   "vault": {
@@ -6238,35 +6282,60 @@
   "invoices": {
     "list": {
       "title": "Fakturor",
-      "description": "Era fakturor, nyaste först. Utkast får ett nummer först när de utfärdas.",
+      "description": "Det ni har fakturerat, och vad som återstår att betala. Ett utkast får sitt nummer när det utfärdas.",
       "noPermission": "Fakturor är för dem som sköter arbetsytans fakturering.",
       "newTitle": "Ny faktura",
-      "listTitle": "Alla fakturor",
-      "filter": "Visa",
+      "listTitle": "Era fakturor",
+      "filter": "Kund",
       "allClients": "Alla kunder",
       "empty": "Inga fakturor än",
       "emptyForClient": "Inga fakturor för den här kunden än",
       "emptyBody": "Välj en kund ovan och skapa ett utkast.",
       "emptyAction": "Skapa ett utkast",
       "draftLink": "Utkast",
-      "status": {
-        "DRAFT": "Utkast",
-        "ISSUED": "Utfärdad",
-        "SENT": "Skickad",
-        "PAID": "Betald",
-        "CREDITED": "Krediterad"
+      "tabs": {
+        "all": "Alla",
+        "drafts": "Utkast",
+        "unsent": "Inte skickade",
+        "waiting": "Väntar på betalning",
+        "overdue": "Förfallna",
+        "paid": "Betalda"
       },
+      "nothingIn": {
+        "drafts": "Inga utkast",
+        "unsent": "Ingen faktura väntar på att skickas",
+        "waiting": "Ingen faktura väntar på betalning",
+        "overdue": "Ingen faktura är förfallen",
+        "paid": "Inga betalda fakturor ännu"
+      },
+      "states": {
+        "draft": "Utkast",
+        "unsent": "Inte skickad",
+        "waiting": "Väntar på betalning",
+        "overdue": "Förfallen",
+        "overdueUnsent": "Förfallen, inte skickad",
+        "paid": "Betald",
+        "credited": "Krediterad",
+        "sent": "Skickad"
+      },
+      "owed": {
+        "waiting": "Väntar på betalning: {amounts}",
+        "overdue": "Förfallet: {amounts}"
+      },
+      "nothingOwed": "Inget väntar på betalning.",
       "columns": {
         "number": "Nummer",
         "client": "Kund",
+        "state": "Status",
+        "due": "Förfaller",
         "project": "Projekt",
         "date": "Datum",
         "total": "Summa"
       },
-      "limited": "Visar de {limit} nyaste. Välj en kund för att se deras.",
+      "limited": "Visar {limit} av dem. Välj en kund för att se deras.",
       "creditNote": "Kreditfaktura",
-      "overdue": "Förfallen",
-      "renewal": "Förnyelse"
+      "renewal": "Förnyelse",
+      "limitedForClient": "Visar {limit} av dem."
     },
     "new": {
       "client": "Kund",
@@ -6279,7 +6348,6 @@
     },
     "draft": {
       "title": "Fakturautkast",
-      "draftBadge": "Utkast",
       "menuLabel": "Åtgärder för fakturautkastet",
       "noNumberYet": "Utkast får ett nummer först när de utfärdas.",
       "noPermission": "Fakturor är för dem som sköter arbetsytans fakturering.",
@@ -6583,7 +6651,6 @@
       "undoConfirmCredited": "Markera fakturan som obetald? Betalningens dag och anteckning tas bort. Gör det bara om betalningen markerades av misstag eller hör till en annan faktura. Den här förblir krediterad och kan inte markeras som betald igen.",
       "undone": "Markerad som obetald.",
       "menuLabel": "Åtgärder för betalningen",
-      "overdue": "Förfallen",
       "paidOnLabel": "Betald",
       "withOriginal": "Använd betalningen av faktura {number}",
       "withOriginalCovers": "Betalningen på {amount} ({day}) täcker den här fakturan.",

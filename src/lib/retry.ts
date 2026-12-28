@@ -39,14 +39,18 @@ async function retryWhile<T>(
  * Where it is not — a fan-out across ten tables, or a control that must
  * not wait — this is the honest answer.
  *
- * SEVEN CALLERS: `copyWeek` and `repriceRateCard` in the time module
+ * TWELVE CALLERS: `copyWeek` and `repriceRateCard` in the time module
  * (since slice 43 moved `setPortalEnabled` to `retryOnContention` below),
  * `triageItem` (`src/modules/work/triage.ts`), and — since Phase 3 slice
  * 72 — `documents.changeVisibility`, `setContactPortalAccess` and, since slice
  * 144, `changeContactAddress` (`src/clients/contact-access.ts`) and `publishReport`
  * (`src/modules/time/reports.ts`), each of which the sharing UI's
  * make-private cascade, or an unqueued locker, can cycle with
- * (rank-lock.ts). The file stays in
+ * (rank-lock.ts); `createProjectFromTemplate` (`src/modules/work/templates/service.ts`); and,
+ * since slice 154, `changeProjectKey` (`src/projects/service.ts`), which writes the
+ * search rows of every task the project has, in no order of whoever is editing two of
+ * them, and the three writes to a project's budget (`src/modules/time/budgets.ts`),
+ * whose fan-out takes the month rows the portal switch writes too. The file stays in
  * `src/lib` because its callers sit on both sides of the ARC-16 import
  * direction, and because the core caller took the sibling rather than
  * leaving. None of them passes `lockTimeoutMs`, so none can raise a

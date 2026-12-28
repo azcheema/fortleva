@@ -1,104 +1,95 @@
 "use client";
 
-import {
-  Building2Icon,
-  FileTextIcon,
-  FolderKanbanIcon,
-  KeyRoundIcon,
-  LockIcon,
-  MessageSquareIcon,
-  SearchIcon,
-  SquareCheckIcon,
-  UserRoundIcon,
-  type LucideProps,
-} from "lucide-react";
+import { LockIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { KIND_ICON, KIND_WORD } from "@/components/search-kinds";
 import { EmptyState } from "@/components/semantic";
 import { StatusIcon } from "@/components/semantic";
+import { Button } from "@/components/ui/button";
 import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
 import { STATUS_MAP, type StatusValue } from "@/lib/enum-map";
-import type { SearchEntityType } from "@/search/shape";
+import { ONE_KIND_LIMIT, searchHref, type SearchEntityType } from "@/search/shape";
+
+import type { HitView } from "./hit-view";
 
 /**
  * The results list.
  *
- * FOUR STATES, and they are four because collapsing any two of them
+ * FIVE STATES, and they are five because collapsing any two of them
  * lies to somebody (UI.md §5.8):
  *   idle        nothing typed yet          -> say what is searchable
  *   empty-query the query said nothing     -> ask for a real word
+ *   too-many    not looked, for a minute   -> say so, and when again
  *   none        a real query, no matches   -> that is an answer
  *   results     rows
  * "the" and "no results" are the two that get conflated most easily,
  * and they mean opposite things to the person reading them.
  *
- * The order is the SERVER's (`ts_rank_cd`, then recency) and nothing
- * here re-sorts it. Grouping is by type only for the heading; the rows
- * inside a group keep the order they arrived in.
+ * The order is the SERVER's and nothing here re-sorts it. Grouping is by
+ * kind only for the heading; the rows inside a group keep the order they
+ * arrived in. A kind there is more of says so, and shows it: the few best
+ * of each looked like all there was (slice 154).
  */
-
-const ICON: Record<SearchEntityType, React.ComponentType<LucideProps>> = {
-  WORK_ITEM: SquareCheckIcon,
-  COMMENT: MessageSquareIcon,
-  DOCUMENT: FileTextIcon,
-  PROJECT: FolderKanbanIcon,
-  CLIENT: Building2Icon,
-  CONTACT: UserRoundIcon,
-  CREDENTIAL_ITEM: KeyRoundIcon,
-};
-
-/** Type -> the `search.types.*` message key. An explicit map, so adding
- * a type without copy is a type error rather than a raw key on screen —
- * the discipline `notify/kind-copy.ts` records. */
-const TYPE_KEY: Record<SearchEntityType, string> = {
-  WORK_ITEM: "workItem",
-  COMMENT: "comment",
-  DOCUMENT: "document",
-  PROJECT: "project",
-  CLIENT: "client",
-  CONTACT: "contact",
-  CREDENTIAL_ITEM: "credential",
-};
-
-export type SearchResultView = {
-  entityType: SearchEntityType;
-  entityId: string;
-  title: string;
-  subtitle: string | null;
-  href: string;
-  stateCategory: string | null;
-};
 
 export type ResultsOutcome =
   | { kind: "idle" }
   | { kind: "empty-query" }
+  | { kind: "too-many" }
   | {
       kind: "results";
-      hits: SearchResultView[];
+      hits: HitView[];
+      /** The kinds there is more of than is here. */
+      more: SearchEntityType[];
       /** The vault's verdict for this search (`search()`'s `vault`, C65). */
       vault: "open" | "locked" | "closed";
       /** When an open vault locks, on the server's clock — null unless open. */
       vaultLock: { locksAt: string; msLeft: number } | null;
     };
 
-export function SearchResults({ outcome }: { outcome: ResultsOutcome }) {
+type ResultsProps = {
+  q: string;
+  /** One kind alone is asked for. */
+  only: SearchEntityType | null;
+  outcome: ResultsOutcome;
+};
+
+export function SearchResults(props: ResultsProps) {
   const t = useTranslations("vault.lock");
-  if (outcome.kind !== "results") return <ResultsBody outcome={outcome} />;
+  const { outcome, only, q } = props;
+  const results = outcome.kind === "results" ? outcome : null;
   // A login on screen means the vault is open: say until when, and LOCK
   // the page then (slice 97's security review). At the window's end, on
   // Back and on return `VaultLockTimer` has the page read again, as on
   // every vault page, and the server's answer then has no login in it;
   // with nobody to answer they go by themselves (`WhileVaultOpen`, below).
-  const showsLogin = outcome.hits.some((h) => h.entityType === "CREDENTIAL_ITEM");
-  const lock = showsLogin ? outcome.vaultLock : null;
-  if (outcome.vault !== "locked" && lock === null) return <ResultsBody outcome={outcome} />;
+  const showsLogin = results?.hits.some((h) => h.entityType === "CREDENTIAL_ITEM") ?? false;
+  const lock = showsLogin ? results!.vaultLock : null;
   return (
     <div className="flex flex-col gap-4">
-      {outcome.vault === "locked" ? <VaultLockedLine /> : null}
+      {/* Whatever the answer: the kind holds for the next word that is typed too. */}
+      {only && outcome.kind !== "idle" ? <OnlyLine q={q} only={only} /> : null}
+      {results?.vault === "locked" ? <VaultLockedLine /> : null}
       {lock ? <VaultLockTimer {...lock} locked={t("locked")} /> : null}
-      <ResultsBody outcome={outcome} />
+      <ResultsBody {...props} />
     </div>
+  );
+}
+
+const LINK =
+  "rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** Which kind alone is shown, and the way back to everything. */
+function OnlyLine({ q, only }: { q: string; only: SearchEntityType }) {
+  const t = useTranslations("search");
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="search-only">
+      <span>{t("only", { kind: t(`types.${KIND_WORD[only]}`) })} </span>
+      <Link href={searchHref(q, null)} className={LINK}>
+        {t("all")}
+      </Link>
+    </p>
   );
 }
 
@@ -116,10 +107,7 @@ function VaultLockedLine() {
       <LockIcon aria-hidden="true" className="size-3.5 shrink-0" />
       <span>
         <span>{t("line")} </span>
-        <Link
-          href="/vault"
-          className="rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
+        <Link href="/vault" className={LINK}>
           {t("open")}
         </Link>
       </span>
@@ -127,7 +115,7 @@ function VaultLockedLine() {
   );
 }
 
-function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
+function ResultsBody({ q, only, outcome }: ResultsProps) {
   const t = useTranslations("search");
 
   if (outcome.kind === "idle") {
@@ -148,22 +136,18 @@ function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
       <EmptyState variant="filtered" title={t("vague.title")} body={t("vague.body")} />
     );
   }
+  if (outcome.kind === "too-many") {
+    return <EmptyState variant="filtered" icon={SearchIcon} title={t("tooMany.title")} body={t("tooMany.body")} />;
+  }
   if (outcome.hits.length === 0) {
-    // "…or login" only when logins WERE searched: under a locked vault the
-    // line above says they were not, and this must not say none matched
-    // (C65 (a)'s reason for the line); under a closed one, never a word.
-    return (
-      <EmptyState
-        variant="filtered"
-        title={t("none.title")}
-        body={outcome.vault === "open" ? t("none.bodyWithLogins") : t("none.body")}
-      />
-    );
+    // It names no kind it looked through: under a locked vault the line above says that
+    // logins were not searched, and this must not say that none matched (C65 (a)).
+    return <EmptyState variant="filtered" title={t("none.title")} body={t("none.body")} />;
   }
 
-  // Grouped for the headings, in the order the types first appear — so
-  // the highest-ranked type leads, rather than a fixed list order.
-  const groups: { type: SearchEntityType; hits: SearchResultView[] }[] = [];
+  // Grouped for the headings, in the order the kinds first appear — so
+  // the highest-ranked kind leads, rather than a fixed list order.
+  const groups: { type: SearchEntityType; hits: HitView[] }[] = [];
   for (const hit of outcome.hits) {
     const existing = groups.find((g) => g.type === hit.entityType);
     if (existing) existing.hits.push(hit);
@@ -173,12 +157,12 @@ function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
   return (
     <div data-testid="search-results" className="flex flex-col gap-6">
       {groups.map((group) => {
-        const Icon = ICON[group.type];
+        const Icon = KIND_ICON[group.type];
+        const kind = t(`types.${KIND_WORD[group.type]}`);
+        const more = outcome.more.includes(group.type);
         const section = (
-          <section key={group.type}>
-            <h2 className="eyebrow text-muted-foreground">
-              {t(`types.${TYPE_KEY[group.type]}` as "types.workItem")}
-            </h2>
+          <section key={group.type} data-kind={group.type}>
+            <h2 className="eyebrow text-muted-foreground">{kind}</h2>
             <ul className="mt-2 overflow-hidden rounded-card border border-border bg-card">
               {group.hits.map((hit) => {
                 const state = hit.stateCategory
@@ -186,7 +170,7 @@ function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
                   : null;
                 return (
                   <li
-                    key={`${hit.entityType}:${hit.entityId}`}
+                    key={hit.value}
                     data-testid="search-hit"
                     data-entity-type={hit.entityType}
                     className="border-b border-border last:border-b-0"
@@ -204,8 +188,9 @@ function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
                           className="size-3.5 shrink-0 text-muted-foreground"
                         />
                       ) : null}
+                      {/* A client's name can be long: it gives way, and leaves the title its room. */}
                       {hit.subtitle ? (
-                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        <span className="max-w-2/5 truncate text-xs text-muted-foreground tabular-nums">
                           {hit.subtitle}
                         </span>
                       ) : null}
@@ -214,6 +199,15 @@ function ResultsBody({ outcome }: { outcome: ResultsOutcome }) {
                 );
               })}
             </ul>
+            {!more ? null : only === null ? (
+              <Button asChild variant="ghost" size="sm" className="mt-1">
+                <Link href={searchHref(q, group.type)} aria-label={t("moreOf", { kind })}>
+                  {t("more")}
+                </Link>
+              </Button>
+            ) : (
+              <p className="mt-2 text-xs text-muted-foreground">{t("first", { count: ONE_KIND_LIMIT })}</p>
+            )}
           </section>
         );
         return group.type === "CREDENTIAL_ITEM" && outcome.vaultLock ? (

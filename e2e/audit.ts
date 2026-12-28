@@ -46,7 +46,9 @@ export type CraftAudit = {
   /** Words touching the border of the box they stand in (slice 150). */
   flushText: string[];
   /** A chip cut off by the box it stands in (slice 153). */
-  cutChips: string[];
+  cutOff: string[];
+  /** A table whose rows keep further from one edge than from the other (slice 154). */
+  unevenTables: string[];
   /** Row actions in a cell — or under a header cell — that is not pinned (sticky). */
   unpinnedRowActions: string[];
   /**
@@ -454,12 +456,16 @@ export function auditPage(): PageAudit {
   // a control pulled further left than it was allowed to be wide. A chip is told by what
   // is drawn, a small filled pill with words in it, or by its name, whoever drew it. One
   // that shortens its OWN words is fine: it ends in an ellipsis and in its own border.
-  const cutChips = new Set<string>();
-  for (const el of Array.from(document.querySelectorAll("span, a, li, [data-slot$=badge]"))) {
-    const text = (el.textContent ?? "").trim();
+  // The same of whatever is pressed or written in (slice 154): the invoice list's client
+  // ran out of its card on a phone, and its arrow with it.
+  const CONTROL = "button, select, textarea, input, [data-slot=button]";
+  const cutOff = new Set<string>();
+  for (const el of Array.from(document.querySelectorAll(`span, a, li, [data-slot$=badge], ${CONTROL}`))) {
+    const control = el.matches(CONTROL);
+    const text = control ? describe(el) : (el.textContent ?? "").trim();
     if (!text || !visible(el)) continue;
     const chip = el.getBoundingClientRect();
-    if (!el.matches("[data-slot$=badge]")) {
+    if (!control && !el.matches("[data-slot$=badge]")) {
       const style = getComputedStyle(el);
       const round = parseFloat(style.borderTopRightRadius) >= chip.height / 2 - 1;
       if (chip.height > 28 || !round || parse(style.backgroundColor).a < 0.05) continue;
@@ -472,8 +478,23 @@ export function auditPage(): PageAudit {
       const b = box.getBoundingClientRect();
       const cut = Math.max(chip.right - b.right, b.left - chip.left);
       if (cut > 1) {
-        cutChips.add(`"${text.slice(0, 40)}" ${Math.round(cut)}px cut off by ${describe(box)}`);
+        cutOff.add(`"${text.slice(0, control ? 90 : 40)}" ${Math.round(cut)}px cut off by ${describe(box)}`);
         break;
+      }
+    }
+  }
+
+  // A row keeps as far from the table's right edge as from its left one: of the columns a
+  // reader sees, whichever step aside at this width (UI.md §10.12).
+  const unevenTables = new Set<string>();
+  for (const table of Array.from(document.querySelectorAll("[data-slot=data-table]"))) {
+    for (const row of Array.from(table.querySelectorAll("tr"))) {
+      const cells = Array.from(row.children).filter(visible);
+      if (cells.length === 0) continue;
+      const left = Math.round(parseFloat(getComputedStyle(cells[0]!).paddingLeft));
+      const right = Math.round(parseFloat(getComputedStyle(cells[cells.length - 1]!).paddingRight));
+      if (left !== right) {
+        unevenTables.add(`"${table.getAttribute("aria-label") ?? "table"}": ${left}px on the left of a row, ${right}px on its right`);
       }
     }
   }
@@ -549,7 +570,8 @@ export function auditPage(): PageAudit {
       doubleHairlines,
       badInlineEdits,
       flushText: Array.from(flushText),
-      cutChips: Array.from(cutChips),
+      cutOff: Array.from(cutOff),
+      unevenTables: Array.from(unevenTables),
       unpinnedRowActions: Array.from(unpinnedRowActions),
       tabBarCurrent,
       tabStrip,

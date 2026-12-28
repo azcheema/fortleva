@@ -162,7 +162,7 @@ test.describe.serial("issuing an invoice", () => {
     ).toBeVisible();
 
     await expect(page.getByRole("heading", { name: `Invoice ${first}`, level: 1 })).toBeVisible();
-    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await expect(page.getByTestId("invoice-status")).toHaveText("Not sent");
     await expect(page.getByTestId("bill-to")).toContainText("Kundvägen 2");
     await expect(page.getByTestId("bill-to")).toContainText("As it was when the invoice was issued.");
     // Nothing on it is editable any more.
@@ -328,7 +328,7 @@ test.describe.serial("issuing an invoice", () => {
 
     // The way back: off the copy first, then off the original, which stays credited.
     await page.setViewportSize(VIEWPORTS.desktop);
-    await markUnpaid(page, "Issued");
+    await markUnpaid(page, "Not sent");
     await expect(page.getByTestId("invoice-payment-waits")).toContainText("That payment covers this invoice.");
     // Sending it now would ask the client to pay again: the dialog says so.
     await page.getByTestId("send-open").click();
@@ -347,7 +347,7 @@ test.describe.serial("issuing an invoice", () => {
     await pay.getByTestId("paid-confirm").click();
     await expect(toast(page, "Marked as paid.")).toBeVisible();
     await expect(page.getByTestId("invoice-paid-with")).toContainText(`With the payment of invoice ${paid}`);
-    await markUnpaid(page, "Issued");
+    await markUnpaid(page, "Not sent");
     secondCopyUrl = page.url();
     await page.goto(copyUrl);
     await expect(page.getByTestId("invoice-payment-counts-for")).toHaveCount(0);
@@ -357,7 +357,7 @@ test.describe.serial("issuing an invoice", () => {
     const paid = first + 2;
     // The copy, not marked as paid, credited with a copy of its own.
     await page.goto(secondCopyUrl);
-    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await expect(page.getByTestId("invoice-status")).toHaveText("Not sent");
     await page.getByTestId("credit-open").click();
     const credit = page.getByTestId("credit-dialog");
     await credit.getByLabel("Reason").fill("The reference was still wrong");
@@ -384,7 +384,7 @@ test.describe.serial("issuing an invoice", () => {
     await expect(issue.getByTestId("issue-confirm")).toBeVisible();
     await expect(issue.getByTestId("issue-count-payment")).toHaveCount(0);
     await issue.getByTestId("issue-confirm").click();
-    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await expect(page.getByTestId("invoice-status")).toHaveText("Not sent");
     await expect(waits).toContainText(way);
     await page.getByTestId("paid-open").click();
     const pay = page.getByTestId("paid-dialog");
@@ -400,7 +400,7 @@ test.describe.serial("issuing an invoice", () => {
     await expect(free).toHaveCount(0);
     // Back on the newest copy, as it said: nothing stands behind it now, and the day it starts from is today's.
     await page.goto(thirdCopyUrl);
-    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await expect(page.getByTestId("invoice-status")).toHaveText("Not sent");
     await expect(waits).toHaveCount(0);
     await page.getByTestId("paid-open").click();
     await expect(pay.getByTestId("paid-on")).toHaveValue(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date()));

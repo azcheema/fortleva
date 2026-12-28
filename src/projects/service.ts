@@ -33,9 +33,10 @@ import { readUpdateSchedule } from "@/modules/work/update-reminders";
 import { isUpdateWeekday, type UpdateScheduleStatus } from "@/modules/work/update-schedule";
 import { latestPublishedHealth } from "@/modules/work/updates";
 import { originOf } from "@/modules/reports/speed-shapes";
-import { retryOnContention } from "@/lib/retry";
+import { retryOnContention, retryOnDeadlock } from "@/lib/retry";
 import { beginPortalSwitch, reconcilePortalStamps } from "@/projects/portal-gate";
 import type { PortalSection, PortalSections } from "@/projects/portal-sections";
+import { relabelTasks } from "@/search/rebuild";
 
 /**
  * Projects (DATA_MODEL.md §6.5, PLAN.md Phase 2). Every list composes
@@ -1219,7 +1220,9 @@ export async function changeProjectKey(
   rawKey: string,
 ): Promise<{ key: string; changed: boolean }> {
   const key = normalizeProjectKey(rawKey);
-  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
+  // Tried again when it collides with somebody at work on one of the project's tasks:
+  // their search rows change with the key (`relabelTasks`), in no order of theirs.
+  return retryOnDeadlock(() => withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "project:edit");
     const p = await loadInScope(tx, ctx.actor, projectId);
     if (p.key === key) return { key, changed: false };
@@ -1231,6 +1234,7 @@ export async function changeProjectKey(
       if (isUniqueViolation(e)) fail("KEY_TAKEN", key);
       throw e;
     }
+    await relabelTasks(tx, { tenantId: ctx.tenantId, projectId, key });
     await record(tx, {
       action: "project.key_changed",
       targetType: "Project",
@@ -1238,5 +1242,5 @@ export async function changeProjectKey(
       metadata: { from: p.key, to: key },
     });
     return { key, changed: true };
-  });
+  }));
 }

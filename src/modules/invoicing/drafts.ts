@@ -3,6 +3,7 @@ import { assertInScope, scopeWhere, type MemberActor } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { payLinkUrl } from "@/config";
 import { withTenant, type TenantDb } from "@/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { hasAccess, requireAccess } from "@/entitlements/resolver";
 import { fail } from "@/lib/domain-error";
 import { todayIn } from "@/lib/due-date";
@@ -22,6 +23,7 @@ import { readCreditedNets, readCreditNotes, readInvoiceNets, type CreditNoteSumm
 import { guarded } from "./db-errors";
 import { hoursPagePrint, type HoursPagePrint } from "./hours-page";
 import { readInvoiceHours, readLiveHoursPage, releaseDraftHours, type InvoiceHours } from "./hours-record";
+import { invoiceStanding, showTerms, storedDay, type InvoiceShow, type InvoiceStanding } from "./invoice-state";
 import { readIssueCheck, readIssueFingerprint, type IssueCheckSeen } from "./issue";
 import { creditCovers, type RateNets } from "./issue-check";
 import { readBuyerSnapshot, readIssuedInvoice, SnapshotUnreadable, type IssuedInvoice } from "./issued";
@@ -98,8 +100,24 @@ export type InvoiceListRow = {
   readonly total: bigint;
   readonly createdAt: Date;
   readonly issueDate: Date | null;
-  /** Slice 109: an unpaid INVOICE past its due date in the workspace's zone — derived, never a status. */
-  readonly overdue: boolean;
+  readonly dueDate: Date | null;
+  /** Where it stands today, in the workspace's zone — derived, never a status (`invoice-state.ts`). */
+  readonly standing: InvoiceStanding;
+};
+
+/** What some invoices still ask for, in one currency, in hundredths. */
+export type Owed = { readonly currency: string; readonly amount: bigint };
+
+export type InvoiceList = {
+  readonly rows: readonly InvoiceListRow[];
+  /** There are more than the list holds. */
+  readonly more: boolean;
+  /** How many stand in each tab, whichever of them is open. */
+  readonly counts: Readonly<Record<Exclude<InvoiceShow, "paid">, number>>;
+  /** What is still to come in: the invoices' totals less what has been credited. */
+  readonly owed: { readonly waiting: readonly Owed[]; readonly overdue: readonly Owed[] };
+  /** Whom it can be narrowed to, whichever tab is open: the clients with an invoice, and the one it is narrowed to now. */
+  readonly clients: readonly { readonly id: string; readonly name: string }[];
 };
 
 export type InvoiceLineView = {
@@ -220,8 +238,8 @@ export type InvoiceDetail = {
   readonly paymentNote: string | null;
   /** Slice 140: paid with the payment of the invoice it corrects (`corrects.payment`) — alone, or with more. */
   readonly paidWithOriginal: boolean;
-  /** An unpaid INVOICE past its due date in the workspace's zone. */
-  readonly overdue: boolean;
+  /** Where it stands today, in the workspace's zone (`invoice-state.ts`). */
+  readonly standing: InvoiceStanding;
   /** Issued: today in the workspace's zone, `YYYY-MM-DD` — Mark as paid's first day and its latest. */
   readonly today: string | null;
   /** The client's billing email is on the blocked list (bounced, or reported) — the send dialog says so. */
@@ -314,21 +332,51 @@ const lineView = (l: StoredLine): InvoiceLineView => ({
   amount: readFixed(l.amountExVat, 2),
 });
 
-/** `invoice:view` — the list, newest first, within the member's client scope. */
+/** How many invoices these are, and what they still ask for: their totals, less what their issued credit notes took off. */
+async function readOwed(tx: TenantDb, these: Prisma.InvoiceWhereInput): Promise<{ readonly count: number; readonly owed: readonly Owed[] }> {
+  const billed = await tx.invoice.groupBy({ by: ["currency"], where: these, _sum: { total: true }, _count: { _all: true } });
+  if (billed.length === 0) return { count: 0, owed: [] };
+  const credited = await tx.invoice.groupBy({
+    by: ["currency"],
+    where: { kind: "CREDIT_NOTE", status: { not: "DRAFT" }, credits: { is: these } },
+    _sum: { total: true },
+  });
+  const off = new Map(credited.map((c) => [c.currency, c._sum.total === null ? 0n : readFixed(c._sum.total, 2)]));
+  return {
+    count: billed.reduce((n, b) => n + b._count._all, 0),
+    owed: billed
+      .map((b) => ({ currency: b.currency, amount: (b._sum.total === null ? 0n : readFixed(b._sum.total, 2)) - (off.get(b.currency) ?? 0n) }))
+      .sort((a, b) => a.currency.localeCompare(b.currency)),
+  };
+}
+
+/**
+ * `invoice:view` — the list within the member's client scope, newest first; what
+ * waits for its money, and what is overdue, by the day it was to be paid. The tabs'
+ * counts and what is still owed are read with it, under the same scope and for the
+ * same client; whom it can be narrowed to, under the scope alone (slice 154).
+ */
 export async function listInvoices(
   ctx: InvoicingCtx,
-  filter: { readonly clientId?: string | null } = {},
-): Promise<{ readonly rows: readonly InvoiceListRow[]; readonly more: boolean }> {
+  filter: { readonly clientId?: string | null; readonly show?: InvoiceShow | null } = {},
+  now: Date = new Date(),
+): Promise<InvoiceList> {
   return withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "invoice:view");
     const scope = await scopeWhere(tx, ctx.actor, { clientField: "clientId" });
+    const today = storedDay(todayIn((await readPreferences(tx, ctx.tenantId)).timezone, now));
+    const show = filter.show ?? null;
+    // AND, never a spread: the scope's own term IS a `clientId` key for a
+    // scoped member, and spreading the filter after it REPLACED the scope
+    // — `?client=<any id>` listed any client's invoices (the security
+    // review's high).
+    const theirs = (terms: Prisma.InvoiceWhereInput): Prisma.InvoiceWhereInput => ({ AND: [scope, filter.clientId ? { clientId: filter.clientId } : {}, terms] });
     const invoices = await tx.invoice.findMany({
-      // AND, never a spread: the scope's own term IS a `clientId` key for a
-      // scoped member, and spreading the filter after it REPLACED the scope
-      // — `?client=<any id>` listed any client's invoices (the security
-      // review's high).
-      where: { AND: [scope, filter.clientId ? { clientId: filter.clientId } : {}] },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      where: theirs(show === null ? {} : showTerms(show, today)),
+      orderBy:
+        show === "waiting" || show === "overdue"
+          ? [{ dueDate: { sort: "asc", nulls: "last" } }, { id: "asc" }]
+          : [{ createdAt: "desc" }, { id: "desc" }],
       take: INVOICE_LIST_LIMIT + 1,
       select: {
         id: true,
@@ -345,7 +393,6 @@ export async function listInvoices(
         project: { select: { key: true, name: true } },
       },
     });
-    const today = todayIn((await readPreferences(tx, ctx.tenantId)).timezone, new Date());
     const more = invoices.length > INVOICE_LIST_LIMIT;
     invoices.splice(INVOICE_LIST_LIMIT);
     // A draft's total from its lines, summed per rate in the database (VAT
@@ -367,8 +414,27 @@ export async function listInvoices(
       list.push({ amount: readFixed(s._sum.amountExVat, 2), rate: readFixed(s.vatRatePct, 2) });
       linesOf.set(s.invoiceId, list);
     }
+    // In turn, never a `Promise.all` (AGENTS.md's standing trap).
+    const drafts = await tx.invoice.count({ where: theirs(showTerms("drafts", today)) });
+    const unsent = await tx.invoice.count({ where: theirs(showTerms("unsent", today)) });
+    const waiting = await readOwed(tx, theirs(showTerms("waiting", today)));
+    const overdue = await readOwed(tx, theirs(showTerms("overdue", today)));
+    const clients = await tx.client.findMany({
+      where: {
+        AND: [
+          await scopeWhere(tx, ctx.actor, { clientField: "id" }),
+          { OR: [{ invoices: { some: {} } }, ...(filter.clientId ? [{ id: filter.clientId }] : [])] },
+        ],
+      },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 500,
+      select: { id: true, name: true },
+    });
     return {
       more,
+      clients,
+      counts: { drafts, unsent, waiting: waiting.count, overdue: overdue.count },
+      owed: { waiting: waiting.owed, overdue: overdue.owed },
       rows: invoices.map((i) => ({
         id: i.id,
         kind: i.kind,
@@ -381,8 +447,8 @@ export async function listInvoices(
         total: i.status === "DRAFT" || i.total === null ? invoiceTotals(linesOf.get(i.id) ?? []).total : readFixed(i.total, 2),
         createdAt: i.createdAt,
         issueDate: i.issueDate,
-        overdue:
-          i.kind === "INVOICE" && (i.status === "ISSUED" || i.status === "SENT") && i.dueDate !== null && isoDay(i.dueDate) < today,
+        dueDate: i.dueDate,
+        standing: invoiceStanding(i, today),
       })),
     };
   });
@@ -671,7 +737,7 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
     const unpaid = !isCreditNote && (invoice.status === "ISSUED" || invoice.status === "SENT");
     const prefs = !draft ? await readPreferences(tx, ctx.tenantId) : null;
     const today = prefs !== null ? todayIn(prefs.timezone, new Date()) : null;
-    const overdue = unpaid && today !== null && invoice.dueDate !== null && isoDay(invoice.dueDate) < today;
+    const standing: InvoiceStanding = today === null ? "draft" : invoiceStanding(invoice, storedDay(today));
     const deliveries: InvoiceDeliveryView[] = [];
     if (!draft) {
       const rows = await tx.invoiceDelivery.findMany({
@@ -757,7 +823,7 @@ export async function getInvoice(ctx: InvoicingCtx, invoiceId: string): Promise<
       paidOn: invoice.paidOn,
       paymentNote: invoice.paymentNote?.note ?? null,
       paidWithOriginal: invoice.paidWithOriginal,
-      overdue,
+      standing,
       today,
       billingEmailBlocked,
       creditUnsent,

@@ -25,7 +25,7 @@ export function StatusBadge<D extends StatusDomain>({
   domain: D;
   value: StatusValue<D>;
   className?: string;
-  /** For where the word has no room and the icon has: `SPOKEN_BELOW`, never `hidden`. */
+  /** For where the word has no room: `SPOKEN_BELOW` while the icon has it, `truncate` on a chip that may shrink; never `hidden`. */
   labelClassName?: string;
 }) {
   const t = useTranslations("states");

@@ -1,25 +1,14 @@
 "use client";
 
-import {
-  Building2Icon,
-  FileTextIcon,
-  FolderKanbanIcon,
-  KeyboardIcon,
-  KeyRoundIcon,
-  LanguagesIcon,
-  LockIcon,
-  LogOutIcon,
-  MessageSquareIcon,
-  SquareCheckIcon,
-  UserRoundIcon,
-  type LucideProps,
-} from "lucide-react";
+import { KeyboardIcon, LanguagesIcon, LockIcon, LogOutIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import type { NavEntry } from "@/app/(tenant)/(authed)/nav";
+import { KIND_ICON, KIND_WORD } from "@/components/search-kinds";
+import { Pending } from "@/components/semantic/field";
 import { KeyboardHint } from "@/components/semantic/keyboard-hint";
 import {
   Command,
@@ -32,13 +21,16 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command";
+import { useFailureText } from "@/components/use-reach";
 import { useVaultDeadline } from "@/components/vault/use-vault-deadline";
 import { LOCALES } from "@/i18n/config";
 import { overlaySections } from "@/lib/keymap";
 import { emptyScopes, runScopeBinding, scopeSnapshot, subscribeScopes, useScopeKeys } from "./use-hotkeys";
-import { matchesQuery } from "@/lib/text-match";
-import { paletteSearchAction, type PaletteHit } from "@/app/(tenant)/(authed)/search/actions";
-import type { SearchEntityType } from "@/search/shape";
+import { isActionRedirect } from "@/lib/action-redirect";
+import { beginsWithQuery, matchesQuery } from "@/lib/text-match";
+import { paletteSearchAction } from "@/app/(tenant)/(authed)/search/actions";
+import type { HitView } from "@/app/(tenant)/(authed)/search/hit-view";
+import { searchHref } from "@/search/shape";
 
 import { NavIcon } from "./nav-icon";
 
@@ -53,12 +45,14 @@ export const flatNav = (entries: readonly NavEntry[]): NavEntry[] =>
  *
  * `shouldFilter={false}`, AND THAT IS NOT A DETAIL. cmdk's default both
  * filters items by fuzzy score and RE-SORTS the DOM by it. Entity rows
- * arrive ranked by `ts_rank_cd` and then recency — the server's answer
- * to "what did they mean" — and a ranking something else re-sorts is
- * not a ranking. Turning it off means this component owns matching for
- * the NAV rows too, which `matchesQuery` (`@/lib/text-match`, shared
- * with the property pickers) does with a subsequence test so "prj"
- * still reaches Projects.
+ * arrive ranked — the server's answer to "what did they mean" — and a
+ * ranking something else re-sorts is not a ranking. Turning it off means
+ * this component owns matching for the NAV rows too, which `matchesQuery`
+ * (`@/lib/text-match`, shared with the property pickers) does with a
+ * subsequence test so "prj" still reaches Projects. A page whose name
+ * BEGINS with what is typed stands above what was found (slice 154): part
+ * of a word finds something nearly always now, and "inv" and Enter still
+ * opens Invoices.
  *
  * Every entity row's `value` is `type:id`. cmdk tracks selection as a
  * single string and marks EVERY item whose value equals it, so two rows
@@ -66,26 +60,19 @@ export const flatNav = (entries: readonly NavEntry[]): NavEntry[] =>
  * the DOM.
  */
 
-/** One glyph per type, the same set `/search` uses. */
-const ENTITY_ICON: Record<SearchEntityType, React.ComponentType<LucideProps>> = {
-  WORK_ITEM: SquareCheckIcon,
-  COMMENT: MessageSquareIcon,
-  DOCUMENT: FileTextIcon,
-  PROJECT: FolderKanbanIcon,
-  CLIENT: Building2Icon,
-  CONTACT: UserRoundIcon,
-  CREDENTIAL_ITEM: KeyRoundIcon,
-};
-
 type Answered = {
   q: string;
-  rows: PaletteHit[];
+  rows: HitView[];
+  /** The search page has more than these. */
+  more: boolean;
   vaultLocked: boolean;
   /** The open vault's window an answer holding a LOGIN was searched under. */
   lock: { key: string; msLeft: number } | null;
+  /** Nobody answered, or nobody looked: why. */
+  failed: string | null;
 };
 
-const NOTHING_ANSWERED: Answered = { q: "", rows: [], vaultLocked: false, lock: null };
+const NOTHING_ANSWERED: Answered = { q: "", rows: [], more: false, vaultLocked: false, lock: null, failed: null };
 
 export function CommandPalette({
   open,
@@ -114,6 +101,8 @@ export function CommandPalette({
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const tVault = useTranslations("search.vaultLocked");
+  const tKinds = useTranslations("search.types");
+  const failure = useFailureText("loads");
   const locale = useLocale();
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -236,7 +225,7 @@ export function CommandPalette({
       if (!openRef.current) return; // closed since it was scheduled
       const ticket = ++issued.current;
       void paletteSearchAction(trimmed)
-        .then(({ hits: rows, vaultLocked, vaultMsLeft, vaultLocksAt }) => {
+        .then(({ hits: rows, more, tooMany, vaultLocked, vaultMsLeft, vaultLocksAt }) => {
           if (ticket !== issued.current || !openRef.current) return;
           // Keyed by the WINDOW (its lock instant, as the vault pages key
           // theirs), measured on the server's clock: one window, one
@@ -245,15 +234,18 @@ export function CommandPalette({
             vaultMsLeft !== null && vaultLocksAt !== null && rows.some((r) => r.entityType === "CREDENTIAL_ITEM")
               ? { key: vaultLocksAt, msLeft: vaultMsLeft }
               : null;
-          setAnswered({ q: trimmed, rows, vaultLocked, lock });
+          setAnswered({ q: trimmed, rows, more, vaultLocked, lock, failed: tooMany ? t("tooMany") : null });
           // Put the highlight on the first result the moment it exists,
-          // which is the one thing cmdk will not do for us.
-          if (rows[0]) setSelected(rows[0].value);
+          // which is the one thing cmdk will not do for us. Not over a page
+          // called so: that one stands above them, and cmdk has lit it.
+          if (rows[0] && !flatNav(nav).some((entry) => beginsWithQuery(tNav(entry.labelKey), trimmed))) setSelected(rows[0].value);
         })
-        // A failed search must not blank the navigation rows underneath
-        // it: the palette is how someone gets somewhere.
-        .catch(() => {
-          if (ticket === issued.current && openRef.current) setAnswered({ ...NOTHING_ANSWERED, q: trimmed });
+        // A failed search must not blank the navigation rows underneath it:
+        // the palette is how someone gets somewhere. It says that it failed,
+        // or "No results." would be a wrong answer about the workspace.
+        .catch((e: unknown) => {
+          if (isActionRedirect(e)) return; // Next is on its way to the sign-in form already
+          if (ticket === issued.current && openRef.current) setAnswered({ ...NOTHING_ANSWERED, q: trimmed, failed: failure(e) });
         });
     }, 200);
   };
@@ -262,10 +254,27 @@ export function CommandPalette({
   const current = answered.q === query.trim();
   const hits = current ? answered.rows : [];
   const vaultLocked = current && answered.vaultLocked;
+  const failed = current ? answered.failed : null;
 
-  const navRows = flatNav(nav).filter((entry) =>
-    matchesQuery(`${tNav(entry.labelKey)} ${entry.href}`, query),
-  );
+  const pages = flatNav(nav).filter((entry) => matchesQuery(`${tNav(entry.labelKey)} ${entry.href}`, query));
+  const calledSo = (entry: NavEntry) => beginsWithQuery(tNav(entry.labelKey), query);
+  const firstPages = pages.filter(calledSo);
+  const navRows = pages.filter((entry) => !calledSo(entry));
+
+  const pageRow = (entry: NavEntry) => {
+    const goLabel = entry.goKey ? `G ${entry.goKey}` : null;
+    return (
+      <CommandItem
+        key={entry.id}
+        value={`${tNav(entry.labelKey)} ${entry.href}`}
+        onSelect={() => run(() => startTransition(() => router.push(entry.href)))}
+      >
+        <NavIcon name={entry.icon} />
+        <span>{tNav(entry.labelKey)}</span>
+        {goLabel ? <CommandShortcut>{goLabel}</CommandShortcut> : null}
+      </CommandItem>
+    );
+  };
 
   // THE ACTION ROWS FILTER TOO, and that is a correctness fix rather
   // than tidiness. cmdk moves its highlight to the first item on every
@@ -318,7 +327,7 @@ export function CommandPalette({
   // matched nothing says so, and the line below the list says why logins
   // were not among it (the review: "No results." must not vanish).
   const nothing =
-    navRows.length === 0 && hits.length === 0 && !hasActions && pageRows.length === 0;
+    pages.length === 0 && hits.length === 0 && !hasActions && pageRows.length === 0 && failed === null;
 
   return (
     <CommandDialog
@@ -354,21 +363,35 @@ export function CommandPalette({
           placeholder={t("placeholder")}
           value={query}
           onValueChange={onQueryChange}
+          trailing={current ? null : <Pending label={t("searching")} />}
         />
         <CommandList>
           {/* NOT `CommandEmpty`: with `shouldFilter={false}` cmdk sets
               its filtered count to the number of MOUNTED items, so its
               own Empty never renders and the string was unreachable. */}
-          {nothing ? <CommandEmptyState>{t("empty")}</CommandEmptyState> : null}
+          {nothing ? <CommandEmptyState>{t(current ? "empty" : "searching")}</CommandEmptyState> : null}
+          {failed !== null ? (
+            <p role="alert" className="px-3 py-3 text-sm text-destructive-text">
+              {failed}
+            </p>
+          ) : null}
+          {firstPages.length > 0 ? (
+            <>
+              <CommandGroup heading={t("navigate")}>{firstPages.map(pageRow)}</CommandGroup>
+              <CommandSeparator />
+            </>
+          ) : null}
           {hits.length > 0 ? (
             <>
               <CommandGroup heading={t("results")}>
                 {hits.map((hit) => {
-                  const Icon = ENTITY_ICON[hit.entityType];
+                  const Icon = KIND_ICON[hit.entityType];
                   return (
                     <CommandItem
                       key={hit.value}
                       value={hit.value}
+                      // The glyph says to the eye what kind of thing it is.
+                      aria-label={[hit.title, tKinds(KIND_WORD[hit.entityType]), hit.subtitle].filter(Boolean).join(", ")}
                       onSelect={() => run(() => startTransition(() => router.push(hit.href)))}
                     >
                       <Icon aria-hidden="true" />
@@ -379,11 +402,20 @@ export function CommandPalette({
                           140 characters. */}
                       <span className="min-w-0 flex-1 truncate">{hit.title}</span>
                       {hit.subtitle ? (
-                        <CommandShortcut>{hit.subtitle}</CommandShortcut>
+                        <CommandShortcut className="max-w-2/5 truncate">{hit.subtitle}</CommandShortcut>
                       ) : null}
                     </CommandItem>
                   );
                 })}
+                {answered.more ? (
+                  <CommandItem
+                    value="search:all"
+                    onSelect={() => run(() => startTransition(() => router.push(searchHref(answered.q, null))))}
+                  >
+                    <SearchIcon />
+                    <span>{t("allResults")}</span>
+                  </CommandItem>
+                ) : null}
               </CommandGroup>
               <CommandSeparator />
             </>
@@ -433,24 +465,7 @@ export function CommandPalette({
               <CommandSeparator />
             </>
           ) : null}
-          {navRows.length > 0 ? (
-          <CommandGroup heading={t("navigate")}>
-            {navRows.map((entry) => {
-              const goLabel = entry.goKey ? `G ${entry.goKey}` : null;
-              return (
-                <CommandItem
-                  key={entry.id}
-                  value={`${tNav(entry.labelKey)} ${entry.href}`}
-                  onSelect={() => run(() => startTransition(() => router.push(entry.href)))}
-                >
-                  <NavIcon name={entry.icon} />
-                  <span>{tNav(entry.labelKey)}</span>
-                  {goLabel ? <CommandShortcut>{goLabel}</CommandShortcut> : null}
-                </CommandItem>
-              );
-            })}
-          </CommandGroup>
-          ) : null}
+          {navRows.length > 0 ? <CommandGroup heading={t("navigate")}>{navRows.map(pageRow)}</CommandGroup> : null}
           {navRows.length > 0 && hasActions ? <CommandSeparator /> : null}
           {hasActions ? (
             <CommandGroup heading={t("actions")}>

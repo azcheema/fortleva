@@ -327,11 +327,19 @@ describe("who may — the codes, the scope, the module", () => {
     await f.platform.tenant.update({ where: { id: f.tenantId }, data: { permissionsVersion: { increment: 1 } } });
     expect(await outcome(getInvoice(employee(), id))).toBe("NOT_FOUND");
     expect(await outcome(addLine(employee(), id, { description: "x" }))).toBe("NOT_FOUND");
-    expect((await listInvoices(employee())).rows).toHaveLength(0);
+    const nothing = {
+      rows: [],
+      more: false,
+      counts: { drafts: 0, unsent: 0, waiting: 0, overdue: 0 },
+      owed: { waiting: [], overdue: [] },
+      clients: [],
+    };
+    // Neither a row nor a number nor a name that tells of one: all of it keeps the same scope (slice 154).
+    expect(await listInvoices(employee())).toEqual(nothing);
     // The list's client filter narrows the scope, never replaces it (the
     // security review's high: `?client=` once listed any client's invoices).
-    expect((await listInvoices(employee(), { clientId: acme })).rows).toHaveLength(0);
-    expect((await listInvoices(employee(), { clientId: beta })).rows).toHaveLength(0);
+    expect(await listInvoices(employee(), { clientId: acme })).toEqual(nothing);
+    expect(await listInvoices(employee(), { clientId: beta, show: "drafts" })).toEqual(nothing);
     // Assigned to the client itself, the same seat reaches it.
     await f.platform.memberClient.create({ data: { tenantId: f.tenantId, memberId: f.seats.employee.memberId, clientId: acme } });
     expect(await outcome(getInvoice(employee(), id))).toBe("ok");
@@ -339,8 +347,11 @@ describe("who may — the codes, the scope, the module", () => {
     // Never vacuous: the draft above is Acme's, so there is at least one row.
     expect(reached.length).toBeGreaterThan(0);
     expect(reached.every((r) => r.client.id === acme)).toBe(true);
-    // …and the filter still narrows within the scope, never past it.
-    expect((await listInvoices(employee(), { clientId: beta })).rows).toHaveLength(0);
+    expect((await listInvoices(employee())).counts.drafts).toBe(reached.filter((r) => r.status === "DRAFT").length);
+    // …and the filter still narrows within the scope, never past it. It goes on offering the clients they do reach.
+    const own = [{ id: acme, name: (await f.platform.client.findUniqueOrThrow({ where: { id: acme }, select: { name: true } })).name }];
+    expect(await listInvoices(employee(), { clientId: beta })).toEqual({ ...nothing, clients: own });
+    expect((await listInvoices(employee(), { show: "paid" })).clients).toEqual(own);
     expect((await listInvoices(employee(), { clientId: acme })).rows.length).toBe(reached.length);
   });
 

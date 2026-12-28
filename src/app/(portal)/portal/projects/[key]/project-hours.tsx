@@ -20,10 +20,11 @@ import type { PortalHours, PortalHoursLive, PortalTimeReport } from "@/modules/t
  * wears the same tiles (`UpdateView`'s `Metrics`): a label, a number, a
  * detail line. "This month" leads because a retainer client asks "how
  * much of this month have we used"; "To date" follows; the amounts join
- * them only when the agency shares amounts; the budget is a FACT on its
- * own tile — hours, or money when amounts are shared — never a meter
- * (the projection's header says why: the row does not know the
- * budget's period). Under the tiles, a month-by-month table, newest
+ * them only when the agency shares amounts; the budget has a tile of its
+ * own — hours, or money when amounts are shared — whose name says what it
+ * is for ("Budget a month") and, for hours, how much of it is used in that
+ * time (slice 154): a month's budget beside every hour ever logged read as
+ * twelve times overrun. Under the tiles, a month-by-month table, newest
  * first, so a client can see the shape of the work rather than one
  * number.
  *
@@ -108,11 +109,22 @@ async function LiveHours({ live, fmt, locale }: { live: PortalHoursLive; fmt: (s
     // when it set a money one and shares amounts — both when both, as
     // the number and its detail.
     const hoursText = live.budgetSeconds !== null ? fmt(live.budgetSeconds) : null;
+    const period = live.budgetPeriod ?? "NONE";
+    const used =
+      live.budgetUsedSeconds !== null && period !== "WEEKLY"
+        ? t(`budgetUsed.${period}`, { hours: fmt(live.budgetUsedSeconds) })
+        : null;
+    const details = [
+      used,
+      used && live.budgetBillableOnly ? t("budgetBillableOnly") : null,
+      used && live.budgetFrom ? t("budgetFrom", { date: formatDay(locale, live.budgetFrom) }) : null,
+      hoursText && budgetText ? budgetText : null,
+    ];
     tiles.push({
       key: "budget",
-      label: t("budget"),
+      label: t(`budget.${period}`),
       value: hoursText ?? budgetText ?? "",
-      detail: hoursText && budgetText ? budgetText : null,
+      detail: details.filter((d) => d !== null).join(" · ") || null,
     });
   }
 

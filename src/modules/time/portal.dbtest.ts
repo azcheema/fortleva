@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
-import { setupTenant } from "@/members/dbtest-fixture";
+import { withTenant, type TenantDb } from "@/db";
+import { dateColumn, isoDateOf, localDateString, monthStartOf } from "@/lib/duration";
+import { setupTenant, whileHeld } from "@/members/dbtest-fixture";
 import { changeItemVisibility, createItem } from "@/modules/work";
 import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 import { setHoursSharingMode } from "@/projects/service";
@@ -13,13 +16,17 @@ import {
   createBudget,
   createEntry,
   createRateCard,
+  deleteEntry,
   generateReport,
   getNoticeStatus,
   publishReport,
   resetTimeDefaultsMemo,
   unpublishReport,
+  updateBudget,
 } from "./index";
+import { budgetBurn } from "./budgets";
 import { readPortalHours } from "./portal";
+import { recomputeProjectMonth } from "./summary";
 
 /**
  * THE HOURS & RETAINER WIDGET AGAINST THE REAL SCHEMA (Phase 3; UI.md
@@ -287,7 +294,10 @@ describe("the live widget", () => {
     // The contract, pinned: a key added to any of these shapes is a
     // decision a reviewer meets here.
     expect(Object.keys(live!).sort()).toEqual(
-      ["amountsWithheld", "budgetAmount", "budgetCurrency", "budgetSeconds", "mode", "months", "thisMonth", "toDate", "truncated"],
+      [
+        "amountsWithheld", "budgetAmount", "budgetBillableOnly", "budgetCurrency", "budgetFrom", "budgetPeriod", "budgetSeconds",
+        "budgetUsedSeconds", "mode", "months", "thisMonth", "toDate", "truncated",
+      ],
     );
     expect(Object.keys(live!.thisMonth).sort()).toEqual(["amount", "billableSeconds", "currency", "month", "seconds"]);
   });
@@ -366,6 +376,158 @@ describe("the live widget", () => {
     expect(live!.months).toEqual([]);
     expect(live!.toDate.seconds).toBe(0);
     await archiveBudget(owner, budget.id);
+  });
+
+  it("says what a budget is for, and of an hours budget what is used in that time — the agency's own burn (slice 154)", async () => {
+    const owner = ctxOf("owner");
+    const H = 3600;
+    const seen = async (clock: { now: Date; timeZone: string } = CLOCK) => {
+      const { live } = await readPortalHours(principal(carol), pOn, clock);
+      return [live!.budgetSeconds, live!.budgetPeriod, live!.budgetUsedSeconds, live!.budgetBillableOnly, live!.budgetFrom && isoDateOf(live!.budgetFrom)];
+    };
+    /** What the agency's burn counts for the same day. */
+    const burned = async (today: string) => {
+      const row = (await f.platform.projectBudget.findFirst({ where: { tenantId: f.tenantId, projectId: pOn, status: "ACTIVE" } }))!;
+      return withTenant(f.tenantId, { type: "system" }, async (tx) => (await budgetBurn(tx, f.tenantId, row, today)).seconds);
+    };
+
+    // 20 h a MONTH: August's four billable hours, not the six ever logged; the half hour nobody pays for is left out, and the page says so.
+    const budget = await createBudget(owner, { projectId: pOn, kind: "HOURS", amount: "20", period: "MONTHLY", periodAnchor: "2026-07-01" });
+    expect(await seen()).toEqual([20 * H, "MONTHLY", 4 * H, true, null]);
+    expect(await burned("2026-08-20")).toBe(4 * H);
+    // Counted too, once the budget says so.
+    await updateBudget(owner, budget.id, { includeNonBillable: true });
+    expect(await seen()).toEqual([20 * H, "MONTHLY", 4.5 * H, false, null]);
+    expect(await burned("2026-08-20")).toBe(4.5 * H);
+    await updateBudget(owner, budget.id, { includeNonBillable: false });
+    // Nothing before its first day: the three hours of the 10th are not on a budget that begins on the 11th, and the page says from when.
+    await updateBudget(owner, budget.id, { periodAnchor: "2026-08-11" });
+    expect(await seen()).toEqual([20 * H, "MONTHLY", H, true, "2026-08-11"]);
+    expect(await burned("2026-08-20")).toBe(H);
+    // Two and a half more hours nobody pays for, on a budget that counts them: it now counts as many
+    // hours as the month has billable ones, and it is still not the billable ones that it counts.
+    const meetings = await createEntry(owner, { projectId: pOn, durationText: "150m", localDate: "2026-08-14", billable: false, description: "Meetings" });
+    await updateBudget(owner, budget.id, { includeNonBillable: true });
+    expect(await seen()).toEqual([20 * H, "MONTHLY", 4 * H, false, "2026-08-11"]);
+    expect(await burned("2026-08-20")).toBe(4 * H);
+    await deleteEntry(owner, meetings.id);
+    await updateBudget(owner, budget.id, { includeNonBillable: false });
+    await updateBudget(owner, budget.id, { periodAnchor: "2026-07-01" });
+
+    // The other periods, each against the burn: July stands with August in a quarter and a year, and with nothing in October.
+    for (const [period, today, used] of [
+      ["QUARTERLY", "2026-08-20", 6 * H],
+      ["QUARTERLY", "2026-10-05", 0],
+      ["YEARLY", "2026-10-05", 6 * H],
+      ["NONE", "2026-10-05", 6 * H],
+    ] as const) {
+      await updateBudget(owner, budget.id, { period });
+      const [, said, counted] = await seen({ now: new Date(`${today}T12:00:00Z`), timeZone: "UTC" });
+      expect([period, said, counted]).toEqual([period, period, used]);
+      expect(await burned(today), period).toBe(used);
+    }
+    // A week is no month's: the figure and what it is for, and no sum.
+    await updateBudget(owner, budget.id, { period: "WEEKLY" });
+    expect(await seen()).toEqual([20 * H, "WEEKLY", null, false, null]);
+    // An hour written on the month moves the count with it, in the same write.
+    await updateBudget(owner, budget.id, { period: "MONTHLY" });
+    const extra = await createEntry(owner, { workItemId: sharedTaskId, durationText: "1h", localDate: "2026-08-15", billable: true });
+    expect((await seen())[2]).toBe(5 * H);
+    await deleteEntry(owner, extra.id);
+    expect((await seen())[2]).toBe(4 * H);
+
+    // THE MIGRATION'S REPAIR, on the rows the old code wrote: the figure alone.
+    const stood = await seen();
+    await f.platform.projectTimeSummary.updateMany({
+      where: { tenantId: f.tenantId, projectId: pOn },
+      data: { budgetPeriod: null, budgetCountedSeconds: null, budgetBillableOnly: null, budgetFrom: null },
+    });
+    expect(await seen()).toEqual([20 * H, null, null, false, null]);
+    const sql = readFileSync("prisma/migrations/20261229090000_client_budget_period/migration.sql", "utf8");
+    const repair = sql.slice(sql.lastIndexOf("UPDATE project_time_summary s")).trimEnd();
+    expect(repair).toMatch(/p\.hours_sharing_mode <> 'NONE';$/);
+    await f.platform.$executeRawUnsafe(repair.replace(/;$/, " AND s.tenant_id = $1"), f.tenantId);
+    expect(await seen()).toEqual(stood);
+    await archiveBudget(owner, budget.id);
+    expect(await seen()).toEqual([null, null, null, false, null]);
+
+    // A MONEY budget is not shared with hours alone — nor is what it is for.
+    const money = await createBudget(owner, { projectId: pOn, kind: "MONEY", amount: "9000", currency: "SEK", period: "MONTHLY", periodAnchor: "2026-07-01" });
+    expect(await seen()).toEqual([null, null, null, false, null]);
+    const NONE = { budgetPeriod: null, budgetCountedSeconds: null, budgetBillableOnly: null, budgetFrom: null };
+    const rows = () =>
+      f.platform.projectTimeSummary.findMany({
+        where: { tenantId: f.tenantId, projectId: pOn },
+        select: { budgetPeriod: true, budgetCountedSeconds: true, budgetBillableOnly: true, budgetFrom: true },
+      });
+    for (const row of await rows()) expect(row).toEqual(NONE);
+    await setHoursSharingMode(owner, pOn, "BILLABLE_AMOUNT");
+    expect(await seen()).toEqual([null, "MONTHLY", null, false, null]);
+    for (const row of await rows()) expect(row).toEqual({ ...NONE, budgetPeriod: "MONTHLY" });
+    // Whoever writes the row: what a budget is for and how it counts, beside no figure, is taken off it by the database.
+    await setHoursSharingMode(owner, pOn, "NONE");
+    for (const data of [{ budgetPeriod: "MONTHLY" as const }, { budgetCountedSeconds: 7 }, { budgetBillableOnly: true }, { budgetFrom: dateColumn("2026-07-01") }]) {
+      const written = await f.platform.projectTimeSummary.updateMany({ where: { tenantId: f.tenantId, projectId: pOn }, data });
+      expect(written.count).toBeGreaterThan(0);
+      for (const row of await rows()) expect(row).toEqual(NONE);
+    }
+    await setHoursSharingMode(owner, pOn, "HOURS");
+    await archiveBudget(owner, money.id);
+  });
+
+  it("counts what was saved in the same moment: an hour and the budget, and two people's first hours of a month (slice 154)", async () => {
+    const owner = ctxOf("owner");
+    const H = 3600;
+    const budget = await createBudget(owner, { projectId: pOn, kind: "HOURS", amount: "20", period: "MONTHLY", periodAnchor: "2026-07-01" });
+    const month = async (first: string) => {
+      const row = await f.platform.projectTimeSummary.findFirstOrThrow({ where: { tenantId: f.tenantId, projectId: pOn, periodMonth: dateColumn(first) } });
+      return [row.billableSeconds, row.budgetSeconds, row.budgetCountedSeconds];
+    };
+    const saved: string[] = [];
+    const save = async (localDate: string) => {
+      saved.push((await createEntry(owner, { workItemId: sharedTaskId, durationText: "1h", localDate, billable: true })).id);
+    };
+    /** An hour the way its own service leaves it in the transaction: written, and its month counted. */
+    const saving = async (tx: Parameters<Parameters<typeof whileHeld>[0]>[0], day: string) => {
+      const startedAt = new Date(`${day}T08:00:00Z`);
+      const { id } = await tx.timeEntry.create({
+        data: {
+          tenantId: f.tenantId, clientId: acme, projectId: pOn, workItemId: sharedTaskId, memberId: f.seats.owner.memberId,
+          startedAt, stoppedAt: new Date(startedAt.getTime() + H * 1000), durationSeconds: H, timezone: "UTC", localDate: dateColumn(day),
+          entryMode: "MANUAL", source: "MANUAL", billable: true, billRate: "1000", currency: "SEK", rateSource: "TENANT",
+        },
+      });
+      saved.push(id);
+      await recomputeProjectMonth(tx as unknown as TenantDb, f.tenantId, pOn, monthStartOf(day));
+    };
+    expect(await month("2026-08-01")).toEqual([4 * H, 20 * H, 4 * H]);
+
+    // The budget waits for the hour, and counts it.
+    await whileHeld((tx) => saving(tx, "2026-08-16"), () => updateBudget(owner, budget.id, { amount: "30" }));
+    expect(await month("2026-08-01")).toEqual([5 * H, 30 * H, 5 * H]);
+    // The hour waits for the budget, and is written beside the new one.
+    await whileHeld((tx) => tx.projectBudget.update({ where: { id: budget.id }, data: { amount: "25" } }), () => save("2026-08-17"));
+    expect(await month("2026-08-01")).toEqual([6 * H, 25 * H, 6 * H]);
+    // So does the switch that shares the hours, for an hour that was being saved.
+    await whileHeld((tx) => saving(tx, "2026-08-18"), () => setHoursSharingMode(owner, pOn, "BILLABLE_AMOUNT"));
+    expect(await month("2026-08-01")).toEqual([7 * H, 25 * H, 7 * H]);
+    await setHoursSharingMode(owner, pOn, "HOURS");
+    // A month nobody had logged anything in has no row to wait for: the first one makes it.
+    await whileHeld((tx) => saving(tx, "2026-05-04"), () => save("2026-05-05"));
+    expect((await month("2026-05-01"))[0]).toBe(2 * H);
+    // Nor has THIS month, the newest and so the one the client reads the budget off, until its first hour:
+    // a budget changed or taken away in that moment makes the row itself, and so waits for the hour.
+    const now = monthStartOf(localDateString(new Date(), "Europe/Stockholm"));
+    const without = () => f.platform.projectTimeSummary.deleteMany({ where: { tenantId: f.tenantId, projectId: pOn, periodMonth: dateColumn(now) } });
+    expect((await without()).count).toBe(1);
+    await whileHeld((tx) => saving(tx, now), () => updateBudget(owner, budget.id, { amount: "35" }));
+    expect(await month(now)).toEqual([H, 35 * H, H]);
+    expect((await without()).count).toBe(1);
+    await whileHeld((tx) => saving(tx, now), () => archiveBudget(owner, budget.id));
+    expect(await month(now)).toEqual([2 * H, null, null]);
+
+    for (const id of saved) await deleteEntry(owner, id);
+    expect(await month("2026-08-01")).toEqual([4 * H, null, null]);
   });
 
   it("is null while the project shares nothing — and the rows are unreadable, not merely unread", async () => {

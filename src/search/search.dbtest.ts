@@ -1,11 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { PERMISSIONS } from "@/authz/catalog";
 import { setupTenant } from "@/members/dbtest-fixture";
+import { startContract } from "@/modules/contracts/drafts";
+import { createDraft } from "@/modules/invoicing/drafts";
+import { createAsset } from "@/modules/vault";
 import { createItem } from "@/modules/work";
+import { setModuleEnabled } from "@/preferences/service";
+import { changeProjectKey } from "@/projects/service";
+import { RATE_LIMIT_POLICIES, allowLocal, resetLocalLimiter } from "@/ratelimit";
+import { createService } from "@/services/service";
 
-import { PERMISSION_BY_TYPE, PER_TYPE_LIMIT, search } from "./query";
+import { CODES_BY_TYPE, search, type SearchHit } from "./query";
+import { PER_TYPE_LIMIT, type SearchEntityType } from "./shape";
 
 /**
  * The first reader of `search_index`, against the real database and the
@@ -64,6 +72,8 @@ beforeAll(async () => {
   });
 }, 60_000);
 
+beforeEach(() => resetLocalLimiter());
+
 afterAll(async () => {
   const db = f.platform;
   // search_index first and by tenant: its rows are trigger-fed with no
@@ -78,10 +88,18 @@ afterAll(async () => {
   await db.workItem.deleteMany({ where: { tenantId: f.tenantId, parentId: { not: null } } });
   await db.workItem.deleteMany({ where: { tenantId: f.tenantId } });
   await db.workflowState.deleteMany({ where: { tenantId: f.tenantId } });
+  await db.document.deleteMany({ where: { tenantId: f.tenantId } });
+  // Its contracts go with them, under the same maintenance.
+  await f.deleteInvoices();
+  await db.service.deleteMany({ where: { tenantId: f.tenantId } });
+  await db.clientAsset.deleteMany({ where: { tenantId: f.tenantId } });
+  await db.memberProject.deleteMany({ where: { tenantId: f.tenantId } });
   await db.memberClient.deleteMany({ where: { tenantId: f.tenantId } });
   await db.project.deleteMany({ where: { tenantId: f.tenantId } });
   await db.client.deleteMany({ where: { tenantId: f.tenantId } });
   await db.tenantCounter.deleteMany({ where: { tenantId: f.tenantId } });
+  // What the modules switched off and on again leave behind.
+  await db.tenantPreference.deleteMany({ where: { tenantId: f.tenantId } });
   await f.cleanup();
 }, 60_000);
 
@@ -95,6 +113,23 @@ const hits = async (ctx: ReturnType<typeof ownerCtx>, q: string) => {
 };
 const titles = async (ctx: ReturnType<typeof ownerCtx>, q: string) =>
   (await hits(ctx, q)).map((h) => h.title).sort();
+
+/** The employee's role holds one code less, while `run` does. */
+async function without(code: string, run: () => Promise<void>): Promise<void> {
+  const role = await f.platform.role.findFirstOrThrow({ where: { tenantId: f.tenantId, templateKey: "employee" } });
+  const { id: permissionId } = await f.platform.permission.findFirstOrThrow({ where: { code } });
+  // Permission changes are cached per tenant by permissionsVersion.
+  const heard = () => f.platform.tenant.update({ where: { id: f.tenantId }, data: { permissionsVersion: { increment: 1 } } });
+  const taken = await f.platform.rolePermission.deleteMany({ where: { tenantId: f.tenantId, roleId: role.id, permissionId } });
+  expect(taken.count, code).toBe(1);
+  await heard();
+  try {
+    await run();
+  } finally {
+    await f.platform.rolePermission.create({ data: { tenantId: f.tenantId, roleId: role.id, permissionId } });
+    await heard();
+  }
+}
 
 describe("search — the scope boundary", () => {
   it("A MEMBER NEVER SEES A ROW FROM A CLIENT THEY ARE NOT ON — the only thing enforcing it is this query", async () => {
@@ -173,35 +208,57 @@ describe("search — the permission gate", () => {
     const named = `Uniquename${token}`;
     await f.platform.client.update({ where: { id: clientId }, data: { name: named } });
     await createItem(ownerCtx(), { projectId, title: `Task ${named}` });
-
-    const role = await f.platform.role.findFirstOrThrow({
-      where: { tenantId: f.tenantId, templateKey: "employee" },
-    });
-    const perm = await f.platform.permission.findFirstOrThrow({ where: { code: "work_item:view" } });
-    const revoked = await f.platform.rolePermission.deleteMany({
-      where: { tenantId: f.tenantId, roleId: role.id, permissionId: perm.id },
-    });
-    // Permission changes are cached per tenant by permissionsVersion.
-    await f.platform.tenant.update({
-      where: { id: f.tenantId },
-      data: { permissionsVersion: { increment: 1 } },
-    });
     try {
-      const found = await hits(employeeCtx(), named);
-      expect(found.some((h) => h.entityType === "WORK_ITEM")).toBe(false);
-      expect(found.some((h) => h.entityType === "CLIENT")).toBe(true);
+      await without("work_item:view", async () => {
+        const found = await hits(employeeCtx(), named);
+        expect(found.some((h) => h.entityType === "WORK_ITEM")).toBe(false);
+        expect(found.some((h) => h.entityType === "CLIENT")).toBe(true);
+      });
     } finally {
-      if (revoked.count > 0) {
-        await f.platform.rolePermission.create({
-          data: { tenantId: f.tenantId, roleId: role.id, permissionId: perm.id },
-        });
-        await f.platform.tenant.update({
-          where: { id: f.tenantId },
-          data: { permissionsVersion: { increment: 1 } },
-        });
-      }
       await f.platform.client.update({ where: { id: clientId }, data: { name: "Search Co" } });
     }
+  });
+
+  it("A TASK OPENS IN ITS PROJECT: without `project:view` neither it nor what is said on it is found", async () => {
+    const word = `Projektlos${token}`;
+    await f.platform.client.update({ where: { id: clientId }, data: { name: `${word} AB` } });
+    const item = await createItem(ownerCtx(), { projectId, title: `Task ${word}` });
+    await f.platform.comment.create({
+      data: {
+        tenantId: f.tenantId,
+        subjectType: "WORK_ITEM",
+        subjectId: item.id,
+        clientId,
+        projectId,
+        authorMemberId: f.seats.owner.memberId,
+        body: {},
+        bodyText: `${word} sagt om den`,
+      },
+    });
+    const kinds = async () => (await hits(employeeCtx(), word)).map((h) => h.entityType);
+    try {
+      expect(await kinds()).toEqual(["CLIENT", "WORK_ITEM", "COMMENT"]);
+      await without("project:view", async () => expect(await kinds()).toEqual(["CLIENT"]));
+      expect(await kinds()).toEqual(["CLIENT", "WORK_ITEM", "COMMENT"]);
+    } finally {
+      await f.platform.client.update({ where: { id: clientId }, data: { name: "Search Co" } });
+    }
+  });
+
+  it("A FILE NAMES ITS CLIENT OR ITS PROJECT to whoever may open those, and is a file on the Files page to the others", async () => {
+    const word = `Ritning${token}`;
+    const file = (name: string, place: { clientId?: string; projectId?: string }) =>
+      f.platform.document.create({ data: { tenantId: f.tenantId, name: `${word} ${name}`, kind: "GENERAL", ...place } });
+    await file("a", { clientId, projectId });
+    await file("b", { clientId });
+    await file("c", {});
+    const places = async () => (await hits(employeeCtx(), word)).map((h) => [h.title.slice(-1), h.subtitle, h.href]).sort();
+    const ofProject = ["a", "SRCH", "/projects/SRCH/files"];
+    const ofClient = ["b", "Search Co", `/clients/${clientId}/files`];
+    const unplaced = (name: string) => [name, null, "/files"];
+    expect(await places()).toEqual([ofProject, ofClient, unplaced("c")]);
+    await without("project:view", async () => expect(await places()).toEqual([unplaced("a"), ofClient, unplaced("c")]));
+    await without("client:view", async () => expect(await places()).toEqual([ofProject, unplaced("b"), unplaced("c")]));
   });
 
   it("A MODULE THE TENANT SWITCHED OFF DROPS ITS TYPES, and the rest still answer", async () => {
@@ -239,9 +296,12 @@ describe("search — the permission gate", () => {
     // misspelt entry here would not fail loudly anywhere: the type would
     // simply never be searchable again.
     const known = new Set(PERMISSIONS.map((p) => p.code));
-    for (const [type, code] of Object.entries(PERMISSION_BY_TYPE)) {
-      expect(known.has(code), `${type} → ${code}`).toBe(true);
-      expect(code.endsWith(":view"), `${type} → ${code}`).toBe(true);
+    for (const [type, codes] of Object.entries(CODES_BY_TYPE)) {
+      expect(codes.length, type).toBeGreaterThan(0);
+      for (const code of codes) {
+        expect(known.has(code), `${type} → ${code}`).toBe(true);
+        expect(code.endsWith(":view"), `${type} → ${code}`).toBe(true);
+      }
     }
   });
 });
@@ -293,9 +353,7 @@ describe("search — the query itself", () => {
     const found = (await hits(ownerCtx(), token)).find((h) => h.entityId === created.id);
     expect(found).toBeDefined();
     expect(found!.entityType).toBe("WORK_ITEM");
-    expect(found!.projectId).toBe(projectId);
-    expect(found!.clientId).toBe(clientId);
-    expect(found!.rank).toBeGreaterThan(0);
+    expect(found!.subtitle).toMatch(/^SRCH-\d+$/);
   });
 
   it("matches through the tenant's own config — an accent is not a different word", async () => {
@@ -330,6 +388,15 @@ describe("search — the query itself", () => {
     const found = await hits(ownerCtx(), crowd);
     expect(found.length).toBe(PER_TYPE_LIMIT);
     expect(found.every((h) => h.entityType === "WORK_ITEM")).toBe(true);
+
+    // It SAYS that there is more of them, and one kind alone shows them all: five of
+    // nine tasks looked like all there was.
+    const every = await search(ownerCtx(), crowd);
+    expect(every.kind === "results" && every.more).toEqual(["WORK_ITEM"]);
+    const tasks = await search(ownerCtx(), crowd, { only: "WORK_ITEM" });
+    expect(tasks.kind === "results" && [tasks.hits.length, tasks.more]).toEqual([PER_TYPE_LIMIT + 4, []]);
+    const clients = await search(ownerCtx(), crowd, { only: "CLIENT" });
+    expect(clients.kind === "results" && [clients.hits, clients.more]).toEqual([[], []]);
   });
 
   it("every hit carries an address built from the LIVE source, not parsed out of a label", async () => {
@@ -379,6 +446,13 @@ describe("search — the query itself", () => {
     expect(found).toBeDefined();
     // And it addresses the task it was written on.
     expect(found!.href).toBe(`/projects/SRCH/backlog?item=SRCH-${item.number}`);
+
+    // It is text and not a name: by whole words alone, and below whatever is called so.
+    expect((await hits(ownerCtx(), word.slice(0, -2))).filter((h) => h.entityType === "COMMENT")).toEqual([]);
+    const named = await createItem(ownerCtx(), { projectId, title: `Om ${word}` });
+    const both = await hits(ownerCtx(), word);
+    expect(both.map((h) => h.entityType)).toEqual(["WORK_ITEM", "COMMENT"]);
+    expect(both[0]!.entityId).toBe(named.id);
   });
 
   it("AN ARCHIVED TASK'S ADDRESS ASKS FOR ARCHIVED ROWS — or the link opens a backlog that hides it", async () => {
@@ -396,21 +470,39 @@ describe("search — the query itself", () => {
     expect(hit?.href).toBe(`/projects/SRCH/backlog?item=SRCH-${item.number}&archived=1`);
   });
 
-  it("A RENAMED PROJECT KEY still addresses correctly — the index keeps the dead key, the hit does not", async () => {
-    // The index row's subtitle is frozen at feed time, so after a key
-    // change it reads "SRCH-12" forever. The href must follow the live
-    // project, which is the whole reason the address is not parsed from
-    // the subtitle.
+  it("A RENAMED PROJECT KEY still addresses correctly — the index may keep the dead key, the hit does not", async () => {
+    // The index row's subtitle is written at feed time, so after a key change
+    // that no service made it reads "SRCH-12" until the task is next touched.
+    // The href and the line under the title must follow the live project,
+    // which is the whole reason neither is read out of the subtitle.
     const title = `Renamed ${token}`;
     const item = await createItem(ownerCtx(), { projectId, title });
     await f.platform.project.update({ where: { id: projectId }, data: { key: "SRCH2" } });
     try {
       const hit = (await hits(ownerCtx(), token)).find((h) => h.entityId === item.id);
-      expect(hit?.subtitle).toBe(`SRCH-${item.number}`); // the stale label
+      expect(hit?.subtitle).toBe(`SRCH2-${item.number}`);
       expect(hit?.href).toBe(`/projects/SRCH2/backlog?item=SRCH2-${item.number}`); // the live address
     } finally {
       await f.platform.project.update({ where: { id: projectId }, data: { key: "SRCH" } });
     }
+  });
+
+  it("after a project got a new key its tasks are found by it, and by the old one no more", async () => {
+    const item = await createItem(ownerCtx(), { projectId, title: `Nyckel ${token}` });
+    const finds = async (q: string) => (await hits(ownerCtx(), q)).some((h) => h.entityId === item.id);
+    expect(await finds(`SRCH-${item.number}`)).toBe(true);
+    await changeProjectKey(ownerCtx(), projectId, "OMDOPT");
+    try {
+      expect(await finds(`OMDOPT-${item.number}`)).toBe(true);
+      expect(await finds(`SRCH-${item.number}`)).toBe(false);
+      expect((await hits(ownerCtx(), `nyckel ${token}`)).find((h) => h.entityId === item.id)).toMatchObject({
+        subtitle: `OMDOPT-${item.number}`,
+        href: `/projects/OMDOPT/backlog?item=OMDOPT-${item.number}`,
+      });
+    } finally {
+      await changeProjectKey(ownerCtx(), projectId, "SRCH");
+    }
+    expect(await finds(`SRCH-${item.number}`)).toBe(true);
   });
 
   it("SELECT never names the tsvector or the regconfig — both raise in the driver", async () => {
@@ -426,5 +518,210 @@ describe("search — the query itself", () => {
     await expect(
       f.platform.$queryRawUnsafe(`SELECT * FROM search_index WHERE tenant_id = $1 LIMIT 1`, f.tenantId),
     ).rejects.toThrow(/[Uu]nsupported|tsvector|column type/);
+  });
+});
+
+/** The kinds and names found, in the answer's own order. */
+const named = (found: readonly SearchHit[]) => found.map((h) => [h.entityType, h.title]);
+
+describe("search — part of a word (slice 154)", () => {
+  it("finds a name by its beginning, by its middle, and through its accents", async () => {
+    const title = `Fönster${token}putsning`;
+    const item = await createItem(ownerCtx(), { projectId, title });
+    for (const q of [`Fönster${token.slice(0, 4)}`, `fonster${token}`, `${token}puts`, `${token.slice(3)}putsn`, `putsning fonster${token}`]) {
+      expect((await hits(ownerCtx(), q)).map((h) => h.entityId), q).toContain(item.id);
+    }
+  });
+
+  it("takes a word of two letters only where a word begins", async () => {
+    await createItem(ownerCtx(), { projectId, title: `Xq ${token}` });
+    await createItem(ownerCtx(), { projectId, title: `Maxq ${token}` });
+    const found = await titles(ownerCtx(), `xq ${token}`);
+    expect(found).toContain(`Xq ${token}`);
+    expect(found).not.toContain(`Maxq ${token}`);
+  });
+
+  it("puts what is called so above what only holds the word, and what begins with it first", async () => {
+    const word = `rang${token}`;
+    await f.platform.client.update({ where: { id: clientId }, data: { name: `Rang${token} AB` } });
+    const inside = await createItem(ownerCtx(), { projectId, title: `Huvud${word}` });
+    const about = await createItem(ownerCtx(), { projectId, title: `Om ${word}` });
+    const holds = await createItem(ownerCtx(), { projectId, title: `Texten ${token}` });
+    await f.platform.workItem.update({ where: { id: holds.id }, data: { descriptionText: `Här står ${word} i texten` } });
+    const first = await createItem(ownerCtx(), { projectId, title: `Rang${token} först` });
+    try {
+      expect(named(await hits(ownerCtx(), word))).toEqual([
+        // The client and the task whose names begin with it, the client first: a tie.
+        ["CLIENT", `Rang${token} AB`],
+        ["WORK_ITEM", `Rang${token} först`],
+        ["WORK_ITEM", `Om ${word}`],
+        ["WORK_ITEM", `Huvud${word}`],
+        ["WORK_ITEM", `Texten ${token}`],
+      ]);
+    } finally {
+      await f.platform.workItem.updateMany({ where: { id: { in: [inside.id, about.id, holds.id, first.id] } }, data: { deletedAt: new Date() } });
+      await f.platform.client.update({ where: { id: clientId }, data: { name: "Search Co" } });
+    }
+  });
+
+  it("leaves a quote and a minus their meaning", async () => {
+    await createItem(ownerCtx(), { projectId, title: `Logga ${token} blå` });
+    await createItem(ownerCtx(), { projectId, title: `Logga ${token} röd` });
+    expect(await titles(ownerCtx(), `"logga ${token}" -röd`)).toEqual([`Logga ${token} blå`]);
+  });
+
+  it("finds the longer words that begin with a very common one", async () => {
+    // "och" alone says nothing (above); with something called "Ochra…" it does.
+    const item = await createItem(ownerCtx(), { projectId, title: `Ochra${token}` });
+    try {
+      const found = await search(ownerCtx(), "och");
+      expect(found.kind === "results" && found.hits.map((h) => h.entityId)).toEqual([item.id]);
+    } finally {
+      await f.platform.workItem.update({ where: { id: item.id }, data: { deletedAt: new Date() } });
+    }
+  });
+
+  it("takes an underscore, a dash by itself, `www` and an `och` for what they are: nobody's word", async () => {
+    const finds = async (q: string) => (await hits(ownerCtx(), q)).map((h) => h.title);
+    // A file's name has its words between underscores.
+    await createItem(ownerCtx(), { projectId, title: `Logga_v2_${token}.png` });
+    for (const q of [`v2 ${token}`, `logga v2 ${token}`, `logga_v2_${token}`, `${token}.png`]) {
+      expect(await finds(q), q).toEqual([`Logga_v2_${token}.png`]);
+    }
+    // A dash between two names, which the database would read as "without the next word".
+    await createItem(ownerCtx(), { projectId, title: `Pilen${token} webb` });
+    await createItem(ownerCtx(), { projectId, title: `Pilen${token} tryck` });
+    expect(await finds(`pilen${token} - webb`)).toEqual([`Pilen${token} webb`]);
+    // What a name writes as a sign.
+    await createItem(ownerCtx(), { projectId, title: `Drift${token} & underhåll` });
+    expect(await finds(`drift${token} och underh`)).toEqual([`Drift${token} & underhåll`]);
+    // An address as it is copied, for a domain that is written without the beginning.
+    await createAsset(ownerCtx(), { clientId, type: "DOMAIN", name: `Kundens adress ${token}`, identifier: `kund${token}.example.test` });
+    expect(await finds(`https://www.kund${token}.example.test`)).toEqual([`Kundens adress ${token}`]);
+  });
+
+  it('two letters that are "or" without their accents are the beginning of a word, not the sign', async () => {
+    const item = await createItem(ownerCtx(), { projectId, title: `Örebro${token}` });
+    try {
+      expect(await titles(ownerCtx(), "Ör")).toEqual([`Örebro${token}`]);
+      expect(await titles(ownerCtx(), `ör ${token}`)).toEqual([`Örebro${token}`]);
+    } finally {
+      await f.platform.workItem.update({ where: { id: item.id }, data: { deletedAt: new Date() } });
+    }
+  });
+
+  it("no typed sign is a pattern's, and a very long one is an answer all the same", async () => {
+    const all = await search(ownerCtx(), ".*");
+    expect(all.kind === "results" ? all.hits : []).toEqual([]);
+    for (const q of ["(((((", "[a-z]+$", "\\m\\M", "a|b|c", "%_%", `${"(a+)+".repeat(40)}$`]) {
+      await expect(search(ownerCtx(), q), q).resolves.toBeDefined();
+    }
+  });
+});
+
+describe("search — invoices, contracts, agreements and domains, read as they stand (slice 154)", () => {
+  /** What the search finds of a kind, by its id. */
+  const of = async (ctx: ReturnType<typeof ownerCtx>, q: string, type: SearchEntityType) =>
+    (await hits(ctx, q)).filter((h) => h.entityType === type).map((h) => h.entityId).sort();
+  const word = `papper${token}`;
+  let theirs: Record<"INVOICE" | "CONTRACT" | "AGREEMENT" | "ASSET", { mine: string; foreign: string }>;
+  let onProject: { agreement: string; asset: string };
+
+  beforeAll(async () => {
+    const both = async (make: (client: string) => Promise<string>) => ({ mine: await make(clientId), foreign: await make(foreignClientId) });
+    theirs = {
+      INVOICE: await both((client) => createDraft(ownerCtx(), { clientId: client })),
+      CONTRACT: await both(async (client) => (await startContract(ownerCtx(), { clientId: client, templateId: null, title: `Webbavtal ${word}`, signerContactId: null })).id),
+      AGREEMENT: await both(async (client) => (await createService(ownerCtx(), { clientId: client, name: `Drift ${word}`, kind: "ONE_TIME" })).id),
+      ASSET: await both(async (client) => (await createAsset(ownerCtx(), { clientId: client, type: "DOMAIN", name: `Domän ${word}`, identifier: `www${token}.example.test` })).id),
+    };
+    onProject = {
+      agreement: (await createService(ownerCtx(), { clientId, projectId, name: `Projektdrift ${word}`, kind: "ONE_TIME" })).id,
+      asset: (await createAsset(ownerCtx(), { clientId, projectId, type: "DOMAIN", name: `Projektdomän ${word}` })).id,
+    };
+  }, 60_000);
+
+  it("each is found by part of its name, under its client, and opens where it lives", async () => {
+    const found = await hits(ownerCtx(), word.slice(0, -2));
+    const one = (type: SearchEntityType, id: string) => found.find((h) => h.entityType === type && h.entityId === id);
+    expect(one("CONTRACT", theirs.CONTRACT.mine)).toMatchObject({ title: `Webbavtal ${word}`, subtitle: "Search Co", href: `/contracts/${theirs.CONTRACT.mine}` });
+    expect(one("AGREEMENT", theirs.AGREEMENT.mine)).toMatchObject({ subtitle: "Search Co", href: `/clients/${clientId}/agreements#agreement-${theirs.AGREEMENT.mine}` });
+    expect(one("ASSET", theirs.ASSET.mine)).toMatchObject({ subtitle: "Search Co", href: `/clients/${clientId}/assets#asset-${theirs.ASSET.mine}` });
+    // A domain by its address, whole or in part.
+    expect(await of(ownerCtx(), `www${token}.example`, "ASSET")).toEqual([theirs.ASSET.mine, theirs.ASSET.foreign].sort());
+    // A draft has no number and no name: it is found by its client and by what it is.
+    const draft = (await hits(ownerCtx(), "faktura Search Co")).find((h) => h.entityType === "INVOICE");
+    expect(draft).toMatchObject({ entityId: theirs.INVOICE.mine, form: "draft", title: "", subtitle: "Search Co", href: `/invoices/${theirs.INVOICE.mine}` });
+    // And each by its client's name.
+    const byClient = await hits(ownerCtx(), "Search Co");
+    for (const type of ["CLIENT", "INVOICE", "CONTRACT", "AGREEMENT", "ASSET"] as const) {
+      expect(byClient.some((h) => h.entityType === type), type).toBe(true);
+    }
+    expect(byClient[0]).toMatchObject({ entityType: "CLIENT", entityId: clientId });
+  });
+
+  it("A MEMBER FINDS ONLY THEIR CLIENTS', AND ONLY WHAT THEIR ROLE OPENS", async () => {
+    // The employee is on the one client: its agreements and domains, never the other's;
+    // contracts and invoices are not theirs to open at all.
+    expect(await of(employeeCtx(), word, "AGREEMENT")).toEqual([theirs.AGREEMENT.mine, onProject.agreement].sort());
+    expect(await of(employeeCtx(), word, "ASSET")).toEqual([theirs.ASSET.mine, onProject.asset].sort());
+    expect(await of(employeeCtx(), word, "CONTRACT")).toEqual([]);
+    expect(await of(employeeCtx(), "faktura", "INVOICE")).toEqual([]);
+
+    // With the two codes they are, of the one client.
+    const role = await f.platform.role.findFirstOrThrow({ where: { tenantId: f.tenantId, templateKey: "employee" } });
+    const given = await f.platform.permission.findMany({ where: { code: { in: ["invoice:view", "contract:view"] } } });
+    const grant = async (on: boolean) => {
+      if (on) await f.platform.rolePermission.createMany({ data: given.map((p) => ({ tenantId: f.tenantId, roleId: role.id, permissionId: p.id })) });
+      else await f.platform.rolePermission.deleteMany({ where: { tenantId: f.tenantId, roleId: role.id, permissionId: { in: given.map((p) => p.id) } } });
+      await f.platform.tenant.update({ where: { id: f.tenantId }, data: { permissionsVersion: { increment: 1 } } });
+    };
+    await grant(true);
+    try {
+      expect(await of(employeeCtx(), word, "CONTRACT")).toEqual([theirs.CONTRACT.mine]);
+      expect(await of(employeeCtx(), "faktura", "INVOICE")).toEqual([theirs.INVOICE.mine]);
+
+      // On ONE PROJECT of the client, and no longer on the client: the project's domain,
+      // never the client's own, nor its papers. Nor the project's agreement: it stands on
+      // the client's Agreements tab, which is not theirs.
+      await f.platform.memberClient.deleteMany({ where: { tenantId: f.tenantId, memberId: f.seats.employee.memberId } });
+      await f.platform.memberProject.create({ data: { tenantId: f.tenantId, memberId: f.seats.employee.memberId, projectId } });
+      expect(await of(employeeCtx(), word, "AGREEMENT")).toEqual([]);
+      expect(await of(employeeCtx(), word, "ASSET")).toEqual([onProject.asset]);
+      expect(await of(employeeCtx(), word, "CONTRACT")).toEqual([]);
+      expect(await of(employeeCtx(), "faktura", "INVOICE")).toEqual([]);
+    } finally {
+      await f.platform.memberProject.deleteMany({ where: { tenantId: f.tenantId, memberId: f.seats.employee.memberId } });
+      await f.platform.memberClient.createMany({
+        data: [{ tenantId: f.tenantId, memberId: f.seats.employee.memberId, clientId }],
+        skipDuplicates: true,
+      });
+      await grant(false);
+    }
+  });
+
+  it("each goes with the module that opens it", async () => {
+    for (const [module, type] of [["vault", "ASSET"], ["contracts", "CONTRACT"]] as const) {
+      expect((await of(ownerCtx(), word, type)).length, type).toBeGreaterThan(0);
+      await setModuleEnabled(ownerCtx(), module, false);
+      try {
+        expect(await of(ownerCtx(), word, type), type).toEqual([]);
+        expect((await of(ownerCtx(), word, "AGREEMENT")).length).toBeGreaterThan(0);
+      } finally {
+        await setModuleEnabled(ownerCtx(), module, true);
+      }
+    }
+  });
+});
+
+describe("search — how often (slice 154)", () => {
+  it("answers so many a minute to each member, and then says that it did not look", async () => {
+    for (let i = 0; i < RATE_LIMIT_POLICIES["search.query"].limit; i++) {
+      expect(allowLocal("search.query", `${f.tenantId}:${f.seats.owner.memberId}`)).toBe(true);
+    }
+    expect((await search(ownerCtx(), token)).kind).toBe("too-many");
+    // Nothing typed is no search, and a colleague's are their own.
+    expect((await search(ownerCtx(), " ")).kind).toBe("empty-query");
+    expect((await search(employeeCtx(), token)).kind).toBe("results");
   });
 });

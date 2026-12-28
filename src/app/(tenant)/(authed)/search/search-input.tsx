@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Pending } from "@/components/semantic";
-import { MAX_QUERY_CHARS } from "@/search/shape";
+import { MAX_QUERY_CHARS, searchHref, type SearchEntityType } from "@/search/shape";
 
 /**
  * The query box. It owns the text, the URL owns the query.
@@ -28,8 +28,10 @@ import { MAX_QUERY_CHARS } from "@/search/shape";
  * that — which happens when the rail's own Search link resets the URL
  * to `/search` while the box still reads the old query, and the page
  * below already says "Type to search".
+ *
+ * While one kind alone is shown (`only`), what is typed looks for that kind.
  */
-export function SearchInput({ initial }: { initial: string }) {
+export function SearchInput({ initial, only }: { initial: string; only: SearchEntityType | null }) {
   const t = useTranslations("search");
   const router = useRouter();
   const [value, setValue] = useState(initial);
@@ -64,7 +66,7 @@ export function SearchInput({ initial }: { initial: string }) {
       startTransition(() => {
         const trimmed = next.trim();
         setSent(trimmed);
-        router.replace(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
+        router.replace(trimmed ? searchHref(trimmed, only) : "/search");
       });
     }, 250);
   };

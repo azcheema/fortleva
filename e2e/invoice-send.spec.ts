@@ -125,7 +125,7 @@ test.describe.serial("sending an invoice, and the client's portal", () => {
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toHaveText(/^Invoice \d+$/);
     number = (await heading.textContent())!.replace("Invoice ", "");
-    await expect(page.getByTestId("invoice-status")).toHaveText("Issued");
+    await expect(page.getByTestId("invoice-status")).toHaveText("Not sent");
     await expect(page.getByTestId("invoice-deliveries-none")).toBeVisible();
   });
 
@@ -142,7 +142,7 @@ test.describe.serial("sending an invoice, and the client's portal", () => {
     if (HAS_R2) {
       await expect(toast(page, `Invoice ${number} was emailed to accounts-e2e@test.invalid.`)).toBeVisible();
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByTestId("invoice-status")).toHaveText("Sent");
+      await expect(page.getByTestId("invoice-status")).toHaveText("Waiting for payment");
       await expect(page.getByTestId("invoice-delivery")).toContainText("Emailed to accounts-e2e@test.invalid");
       return;
     }
@@ -153,7 +153,7 @@ test.describe.serial("sending an invoice, and the client's portal", () => {
     await dialog.getByTestId("mark-sent-confirm").click();
     await expect(toast(page, "Marked as sent.")).toBeVisible();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByTestId("invoice-status")).toHaveText("Sent");
+    await expect(page.getByTestId("invoice-status")).toHaveText("Waiting for payment");
     await expect(page.getByTestId("invoice-delivery")).toHaveAttribute("data-method", "MARKED");
     // Sent: "Send again…", and Mark as sent is gone.
     await page.getByTestId("send-open").click();
@@ -167,6 +167,55 @@ test.describe.serial("sending an invoice, and the client's portal", () => {
     expect(audit.rawKeys).toEqual([]);
     expect(audit.invisibleText).toEqual([]);
     expect(audit.overflow.offenders).toEqual([]);
+  });
+
+  test("the list says what waits for its money (slice 154): the tabs, what is owed, the client's own tab", async ({ page }) => {
+    const row = page.getByTestId("invoice-row").filter({ has: page.getByRole("link", { name: number, exact: true }) });
+    const tabs = page.getByRole("navigation").filter({ has: page.getByRole("link", { name: /^Waiting for payment/ }) });
+    await page.goto("/invoices");
+    await expect(row).toHaveAttribute("data-standing", "waiting");
+    await expect(row.getByTestId("invoice-row-state")).toHaveText("Waiting for payment");
+    await expect(page.getByTestId("invoice-owed")).toContainText("Waiting for payment: SEK");
+
+    await tabs.getByRole("link", { name: /^Waiting for payment \d+$/ }).click();
+    await expect(page).toHaveURL(/\/invoices\?show=waiting$/);
+    await expect(row).toBeVisible();
+    // Nothing on it that does not wait for its money.
+    await expect(page.locator('[data-testid="invoice-row"]:not([data-standing="waiting"])')).toHaveCount(0);
+    // The client's select keeps the tab, and the tabs keep the client.
+    await page.getByTestId("invoice-filter").getByLabel("Client").selectOption({ label: seed.clientName });
+    await expect(page).toHaveURL(new RegExp(`/invoices\\?client=${seed.clientId}&show=waiting$`));
+    await tabs.getByRole("link", { name: "Paid" }).click();
+    await expect(page).toHaveURL(new RegExp(`/invoices\\?client=${seed.clientId}&show=paid$`));
+    await expect(row).toHaveCount(0);
+    await expect(page.getByTestId("invoice-filter").getByLabel("Client")).toHaveValue(seed.clientId);
+
+    // The same invoice on the client's own tab, which also leads to a new one for them.
+    await page.goto(`/clients/${seed.clientId}`);
+    await page.getByRole("link", { name: "Invoices", exact: true }).and(page.locator(`[href="/clients/${seed.clientId}/invoices"]`)).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${seed.clientId}/invoices$`));
+    await expect(row.getByTestId("invoice-row-state")).toHaveText("Waiting for payment");
+    await page.getByRole("link", { name: "New invoice" }).click();
+    await expect(page.getByTestId("new-invoice").getByLabel("Client")).toHaveValue(seed.clientId);
+    // On a phone the state stands under the number, where the column has no room.
+    await page.setViewportSize(VIEWPORTS.mobile);
+    await page.goto("/invoices?show=waiting");
+    await expect(row.getByTestId("invoice-row-state")).toBeHidden();
+    await expect(row.getByText("Waiting for payment").locator("visible=true")).toHaveCount(1);
+    // The tabs are wider than a phone, and the one that is open is in view however it was reached:
+    // on the way back it lay outside, to the left.
+    const inView = async (name: RegExp) => {
+      const strip = (await tabs.boundingBox())!;
+      const tab = (await tabs.getByRole("link", { name }).boundingBox())!;
+      return tab.x >= strip.x - 1 && tab.x + tab.width <= strip.x + strip.width + 1;
+    };
+    await page.goto("/invoices?show=drafts");
+    await tabs.getByRole("link", { name: /^Paid/ }).click();
+    await expect(page).toHaveURL(/\/invoices\?show=paid$/);
+    await expect.poll(() => inView(/^Paid/)).toBe(true);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/invoices\?show=drafts$/);
+    await expect.poll(() => inView(/^Drafts/)).toBe(true);
   });
 
   test("the client's main contact finds it in the portal: To pay, the bank details, the number to quote", async ({ browser }) => {
@@ -232,7 +281,7 @@ test.describe.serial("sending an invoice, and the client's portal", () => {
     await page.getByRole("menuitem", { name: "Mark as unpaid" }).click();
     await page.getByRole("button", { name: "Yes" }).click();
     await expect(toast(page, "Marked as unpaid.")).toBeVisible();
-    await expect(page.getByTestId("invoice-status")).toHaveText("Sent");
+    await expect(page.getByTestId("invoice-status")).toHaveText("Waiting for payment");
     await expect(page.getByTestId("invoice-paid")).toHaveCount(0);
   });
 });

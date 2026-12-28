@@ -134,8 +134,12 @@ function CommandDialog({
 /** 44px input row with a single hairline underneath — no nested field. */
 function CommandInput({
   className,
+  trailing,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  /** At the end of the box: a sign that what was typed is being looked for. */
+  trailing?: React.ReactNode
+}) {
   return (
     <div
       data-slot="command-input-wrapper"
@@ -150,6 +154,7 @@ function CommandInput({
         )}
         {...props}
       />
+      {trailing}
     </div>
   )
 }

@@ -183,7 +183,7 @@ export async function computePortalSnapshot(
     // when amounts are.
     const budgets = await tx.projectBudget.findMany({
       where: { tenantId, projectId, status: "ACTIVE" },
-      select: { kind: true, amount: true, currency: true },
+      select: { kind: true, amount: true, currency: true, period: true },
     });
     const hoursBudget = budgets.find((b) => b.kind === "HOURS") ?? null;
     const moneyBudget = mode === "BILLABLE_AMOUNT" ? (budgets.find((b) => b.kind === "MONEY") ?? null) : null;
@@ -194,6 +194,8 @@ export async function computePortalSnapshot(
       toDate: figure(toDate),
       budgetSeconds: hoursBudget ? Math.round(Number(hoursBudget.amount.toString()) * 3600) : null,
       budgetAmount: moneyBudget ? money(Number(moneyBudget.amount.toString())) : null,
+      // "20 h" beside every hour ever logged says nothing true of 20 h a month (slice 154).
+      ...((hoursBudget ?? moneyBudget) ? { budgetPeriod: (hoursBudget ?? moneyBudget)!.period } : {}),
       currency: moneyBudget?.currency ?? project.billingCurrency,
     };
   }

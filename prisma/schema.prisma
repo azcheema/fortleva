@@ -3858,6 +3858,10 @@ model ProjectTimeSummary {
   budgetSeconds      Int?       @map("budget_seconds") // from the ACTIVE HOURS budget, when shared
   budgetAmount       Decimal?   @map("budget_amount") @db.Decimal(12, 2) // from the ACTIVE MONEY budget, when shared
   budgetCurrency     String?    @map("budget_currency") @db.Char(3) // that budget's own currency (slice 141)
+  budgetPeriod         BudgetPeriod? @map("budget_period") // what the shared budget is for: the whole project, or each week, month… (slice 154)
+  budgetCountedSeconds Int?          @map("budget_counted_seconds") // of this month's hours, those the shared HOURS budget counts (slice 154)
+  budgetBillableOnly   Boolean?      @map("budget_billable_only") // …whether it counts billable time alone (slice 154)
+  budgetFrom           DateTime?     @map("budget_from") @db.Date // …and nothing before this day (slice 154)
   currency           String?    @db.Char(3) // what billableAmount is IN: the currency the hours were priced in; NULL beside a NULL amount = priced in several (slice 141)
   visibility         Visibility @default(INTERNAL) // trigger-derived from Project.hoursSharingMode
   portalEnabled      Boolean    @default(false) @map("portal_enabled") // trigger-maintained

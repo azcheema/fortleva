@@ -13,10 +13,12 @@ import { setTransport, type MailTransport } from "@/mailer";
 import { MailUnansweredError } from "@/mailer/amazon-ses";
 import { actorFor, noMfa, setupTenant } from "@/members/dbtest-fixture";
 import { resolvePortalModuleGates, withPortalRead, type PortalPrincipal } from "@/portal";
+import { search } from "@/search/query";
 import { getStorage, LocalDiskTransport, setStorage } from "@/storage";
 
 import { createCreditDraft, creditInFull } from "./credit";
-import { addLine, createDraft, getInvoice, updateDraftDetails, updateLine } from "./drafts";
+import { addLine, createDraft, getInvoice, listInvoices, updateDraftDetails, updateLine } from "./drafts";
+import { INVOICE_SHOWS } from "./invoice-state";
 import { issueInvoice, readIssueCheck } from "./issue";
 import { ensureInvoicePdf } from "./pdf-store";
 import { listPortalInvoices, readPortalInvoice } from "./portal";
@@ -40,7 +42,9 @@ import { setFirstInvoiceNumber } from "./series";
  *   - the PORTAL, as the client: only SENT invoices and credit notes of their
  *     own client, a main contact's only — the database's gate and belt, not
  *     only the projection — the payment broker's link withheld once anything
- *     is credited, the PDF broker audited to the contact.
+ *     is credited, the PDF broker audited to the contact;
+ *   - the LIST (slice 154): where each invoice stands, its tab, the counts and
+ *     what is still owed.
  *
  * Tenant slug prefix `invsend-` is registered in `DBTEST_PREFIXES`
  * (e2e/fixtures/seed-cli.ts) so `sweep-dbtests` collects orphans.
@@ -653,6 +657,115 @@ describe("Mark as sent, Mark as paid, Mark as unpaid (C79 (a), (d), (h))", () =>
   });
 });
 
+/**
+ * THE LIST SAYS WHERE EACH STANDS (slice 154): every kind of standing once, for a
+ * client of its own, read thirty days on, when a payment term of ten days is long
+ * past and one of sixty is not.
+ */
+describe("the list: where each invoice stands, and what is still owed", () => {
+  const DAY = 86_400_000;
+  const gamma = randomUUID();
+  const later = new Date(Date.now() + 30 * DAY);
+  const ids: Record<string, string> = {};
+  const show = (tab: (typeof INVOICE_SHOWS)[number] | null) => listInvoices(admin(), { clientId: gamma, show: tab }, later);
+
+  /** An issued invoice for Gamma, due so many days on; marked as sent when `sent`. */
+  async function due(price: string, days: number, sent: boolean): Promise<string> {
+    const id = await draftFor(gamma, price);
+    await updateDraftDetails(manager(), id, { paymentTermsDays: days });
+    await issueInvoice(admin(), id);
+    if (sent) await markInvoiceSent(admin(), id);
+    return id;
+  }
+
+  beforeAll(async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await f.platform.client.create({
+      data: { id: gamma, tenantId: f.tenantId, name: "Gamma AB", addressLine1: "Gatan 3", postalCode: "111 22", city: "Stockholm", countryCode: "SE" },
+    });
+    ids.draft = await draftFor(gamma, "100");
+    ids.unsent = await due("200", 60, false);
+    ids.waiting = await due("1000", 60, true);
+    // Part of it credited, by a credit note that nobody has sent yet.
+    ids.unsentNote = await createCreditDraft(admin(), ids.waiting, { reason: "Part" });
+    const [line] = await f.platform.invoiceLine.findMany({ where: { invoiceId: ids.unsentNote } });
+    await updateLine(admin(), ids.unsentNote, line!.id, { unitPrice: "200" });
+    await issueInvoice(admin(), ids.unsentNote);
+    // …and a second one that is only a draft: it takes nothing off yet.
+    ids.draftNote = await createCreditDraft(admin(), ids.waiting, { reason: "More" });
+    ids.waitingSooner = await due("40", 45, true);
+    ids.overdue = await due("400", 10, true);
+    ids.overdueUnsent = await due("300", 5, false);
+    ids.paid = await due("500", 10, true);
+    await markInvoicePaid(admin(), ids.paid, { paidOn: today, note: null });
+    ids.credited = await due("600", 10, true);
+    ids.sentNote = (await creditInFull(admin(), ids.credited, { reason: "All", correctedCopy: false })).creditNoteId;
+    await markInvoiceSent(admin(), ids.sentNote);
+  }, 120_000);
+
+  it("calls each of them one thing, on the list and on its own page", async () => {
+    const { rows, more } = await show(null);
+    expect(more).toBe(false);
+    const nameOf = new Map(Object.entries(ids).map(([name, id]) => [id, name]));
+    expect(Object.fromEntries(rows.map((r) => [nameOf.get(r.id), r.standing]))).toEqual({
+      draft: "draft",
+      unsent: "unsent",
+      waiting: "waiting",
+      unsentNote: "unsent",
+      draftNote: "draft",
+      waitingSooner: "waiting",
+      overdue: "overdue",
+      overdueUnsent: "overdueUnsent",
+      paid: "paid",
+      credited: "credited",
+      sentNote: "sent",
+    });
+    // Newest first, as ever.
+    expect(rows.map((r) => r.id)).toEqual([...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map((r) => r.id));
+    // The invoice's own page asks the same rule, on the day it is opened: today nothing is late.
+    expect((await getInvoice(admin(), ids.overdue!)).standing).toBe("waiting");
+    expect((await getInvoice(admin(), ids.sentNote!)).standing).toBe("sent");
+  });
+
+  it("each stands in one tab, and what waits for money comes by the day it is due", async () => {
+    const named = async (tab: (typeof INVOICE_SHOWS)[number]) => (await show(tab)).rows.map((r) => Object.keys(ids).find((k) => ids[k] === r.id));
+    expect(await named("drafts")).toEqual(["draftNote", "draft"]);
+    expect(await named("unsent")).toEqual(["unsentNote", "unsent"]);
+    expect(await named("waiting")).toEqual(["waitingSooner", "waiting"]);
+    expect(await named("overdue")).toEqual(["overdueUnsent", "overdue"]);
+    expect(await named("paid")).toEqual(["paid"]);
+  });
+
+  it("counts what is behind each tab, and adds up what is owed less what is credited, whichever tab is open", async () => {
+    for (const tab of [null, ...INVOICE_SHOWS]) {
+      const { counts, owed } = await show(tab);
+      expect(counts, String(tab)).toEqual({ drafts: 2, unsent: 2, waiting: 2, overdue: 2 });
+      expect(owed, String(tab)).toEqual({
+        // 1 000 less 200, and 40; VAT of 25 % on both. The draft credit note takes nothing off.
+        waiting: [{ currency: "SEK", amount: 105_000n }],
+        overdue: [{ currency: "SEK", amount: 87_500n }],
+      });
+    }
+  });
+
+  it("names whom it can be narrowed to whichever tab is open, the client it is narrowed to among them", async () => {
+    const never = randomUUID();
+    await f.platform.client.create({ data: { id: never, tenantId: f.tenantId, name: "Nought AB" } });
+    const offered = async (filter: Parameters<typeof listInvoices>[1]) => (await listInvoices(admin(), filter, later)).clients.map((c) => c.name);
+    expect(await offered({ show: "paid" })).toContain("Gamma AB");
+    expect(await offered({ show: "paid" })).not.toContain("Nought AB");
+    expect(await offered({ show: "paid", clientId: never })).toEqual(expect.arrayContaining(["Gamma AB", "Nought AB"]));
+  });
+
+  it("is late from the day AFTER the due date, in the workspace's own zone", async () => {
+    const dueOn = (await row(ids.overdue!)).dueDate!.toISOString().slice(0, 10);
+    const standing = async (at: string) => (await listInvoices(admin(), { clientId: gamma }, new Date(at))).rows.find((r) => r.id === ids.overdue)!.standing;
+    // Stockholm is an hour or two ahead of UTC: 21:30 is still that day there, 23:30 already the next.
+    expect(await standing(`${dueOn}T21:30:00Z`)).toBe("waiting");
+    expect(await standing(`${dueOn}T23:30:00Z`)).toBe("overdue");
+  });
+});
+
 describe("the client's portal (C79 (b)) — as the client", () => {
   let sentA: string;
   let unsentB: string;
@@ -737,5 +850,25 @@ describe("the client's portal (C79 (b)) — as the client", () => {
     expect(await outcome(resolvePortalInvoicePdf(principal(carol), unsentB))).toBe("NOT_FOUND");
     expect(await outcome(resolvePortalInvoicePdf(principal(bo, beta), sentA))).toBe("NOT_FOUND");
     expect(await outcome(resolvePortalInvoicePdf(principal(dan), sentA))).toBe("FORBIDDEN");
+  });
+});
+
+describe("found by its number (slice 154)", () => {
+  it("an invoice, a credit note and their drafts, each as what it is", async () => {
+    const invoice = await sentFor(acme, "210");
+    const draft = await createCreditDraft(admin(), invoice, { reason: "Part" });
+    const number = (await row(invoice)).displayNumber!;
+    const found = async (q: string) => {
+      const out = await search(admin(), q, { only: "INVOICE" });
+      return out.kind === "results" ? out.hits : [];
+    };
+    // By its number, and with the word for it, in either language.
+    for (const q of [number, `faktura ${number}`, `invoice ${number}`]) {
+      expect((await found(q))[0], q).toMatchObject({ entityId: invoice, form: "invoice", title: number, href: `/invoices/${invoice}` });
+    }
+    expect((await found("kreditfaktura")).find((h) => h.entityId === draft)).toMatchObject({ form: "creditDraft", title: "" });
+    // Not for whoever may not open invoices.
+    const theirs = await search(ctxOf(f.seats.employee.memberId), number);
+    expect(theirs.kind === "results" ? theirs.hits.filter((h) => h.entityType === "INVOICE") : []).toEqual([]);
   });
 });

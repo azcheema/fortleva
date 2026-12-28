@@ -5,6 +5,7 @@ import { moduleOpenUnderSystem, requireAccess } from "@/entitlements/resolver";
 import { amountText } from "@/lib/amount";
 import { dateColumn, isoDateOf, localDateString, monthStartOf } from "@/lib/duration";
 import { fail } from "@/lib/domain-error";
+import { retryOnDeadlock } from "@/lib/retry";
 import { emit } from "@/notify/emit";
 import { whoHears } from "@/notify/who-hears";
 import { readPreferences } from "@/preferences/service";
@@ -299,13 +300,38 @@ export type BudgetInput = {
   notifyMemberIds?: readonly string[];
 };
 
+/**
+ * THE LAST WORD OF EVERY WRITE TO A BUDGET: the current month's row, made when it is not
+ * there and taken when it is. The client reads the budget off the project's newest month row
+ * (`readPortalHours`; `project_budget` is class A), and the fan-out trigger stamps the rows it
+ * can see. Two things it cannot see: a project budgeted before its first entry has no row, and
+ * the client would read hours without the budget until somebody logs time (review, slice 71);
+ * and the first hour of this month, saved in the same moment, is in nobody's sight until it
+ * commits, and would leave the budget as it was on the very row the client reads (review,
+ * slice 154). With this, each waits for the other. An idempotent upsert, by the same SQL every
+ * entry write runs; a zero row is no month on the client's list, and the mode's fan-out flips
+ * its visibility whenever sharing is switched on. (The first hour of any OTHER month, saved in
+ * that very moment, is still counted by the budget as it was, until that month's next write or
+ * the budget's own; and of a month AHEAD — days can be filled in ahead — it is that row the
+ * client reads until then.)
+ *
+ * The three writes run in `retryOnDeadlock`: the fan-out takes the month rows by month, and the
+ * portal switch writes them as they lie. (Next month's row there, this month's not yet, and an
+ * hour moved back over the turn of the month meets them the other way round. Postgres then
+ * undoes one of the two: the budget's side runs again, the entry's says that it was not saved.)
+ */
+async function takeThisMonth(tx: TenantDb, tenantId: string, projectId: string): Promise<void> {
+  const prefs = await readPreferences(tx, tenantId);
+  await recomputeProjectMonth(tx, tenantId, projectId, monthStartOf(localDateString(new Date(), prefs.timezone)));
+}
+
 /** budget:manage — create (archiving the current ACTIVE one in the same tx). */
 export async function createBudget(ctx: TimeCtx, input: BudgetInput): Promise<BudgetView> {
   const amount = normalizeAmount(input.amount);
   const thresholds = normalizeThresholds(input.thresholds);
   const period = input.period ?? "NONE";
   if (period !== "NONE" && !input.periodAnchor) fail("INVALID_INPUT", "periodAnchor required for a periodic budget");
-  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
+  return retryOnDeadlock(() => withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
     guarded(async () => {
       await requireAccess(tx, ctx.tenantId, ctx.actor, "budget:manage");
       await assertInScope(tx, ctx.actor, { projectId: input.projectId });
@@ -342,18 +368,7 @@ export async function createBudget(ctx: TimeCtx, input: BudgetInput): Promise<Bu
         },
         select,
       });
-      // THE BUDGET REACHES THE PORTAL ONLY THROUGH A SUMMARY ROW (the
-      // widget reads `budget_seconds` / `budget_amount` off the month rows;
-      // `project_budget` is class A). A project budgeted before its first
-      // entry has no row, so the fan-out triggers have nothing to stamp
-      // and the client would read hours without the budget until someone
-      // logs time. Recomputing the current month here — an idempotent
-      // upsert of a zero row, the budget columns derived by the same SQL
-      // every entry write runs — closes that gap in this transaction, and
-      // the mode fan-out flips the row's visibility whenever sharing is
-      // switched on later (review, slice 71).
-      const prefs = await readPreferences(tx, ctx.tenantId);
-      await recomputeProjectMonth(tx, ctx.tenantId, input.projectId, monthStartOf(localDateString(new Date(), prefs.timezone)));
+      await takeThisMonth(tx, ctx.tenantId, input.projectId);
       await record(tx, {
         action: "budget.created",
         targetType: "ProjectBudget",
@@ -362,7 +377,7 @@ export async function createBudget(ctx: TimeCtx, input: BudgetInput): Promise<Bu
       });
       return toView(row);
     }),
-  );
+  ));
 }
 
 /** budget:manage — edit thresholds / notify list / amount / model of the ACTIVE budget. */
@@ -371,7 +386,7 @@ export async function updateBudget(
   id: string,
   patch: Partial<Omit<BudgetInput, "projectId" | "kind">>,
 ): Promise<BudgetView> {
-  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
+  return retryOnDeadlock(() => withTenant(ctx.tenantId, principalOf(ctx), async (tx) =>
     guarded(async () => {
       await requireAccess(tx, ctx.tenantId, ctx.actor, "budget:manage");
       const existing = await tx.projectBudget.findFirst({ where: { tenantId: ctx.tenantId, id }, select });
@@ -387,6 +402,7 @@ export async function updateBudget(
       if (patch.periodAnchor !== undefined) data["periodAnchor"] = patch.periodAnchor ? dateColumn(patch.periodAnchor) : null;
       if (patch.currency !== undefined) data["currency"] = patch.currency;
       const row = await tx.projectBudget.update({ where: { id }, data, select });
+      await takeThisMonth(tx, ctx.tenantId, row.projectId);
       await record(tx, {
         action: "budget.changed",
         targetType: "ProjectBudget",
@@ -395,20 +411,21 @@ export async function updateBudget(
       });
       return toView(row);
     }),
-  );
+  ));
 }
 
 /** budget:manage — archive the budget (no ACTIVE budget afterwards). */
 export async function archiveBudget(ctx: TimeCtx, id: string): Promise<void> {
-  await withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
+  await retryOnDeadlock(() => withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "budget:manage");
     const existing = await tx.projectBudget.findFirst({ where: { tenantId: ctx.tenantId, id }, select });
     if (!existing) fail("INVALID_INPUT", "unknown budget");
     await assertInScope(tx, ctx.actor, { projectId: existing!.projectId });
     if (existing!.status === "ARCHIVED") return;
     await tx.projectBudget.update({ where: { id }, data: { status: "ARCHIVED" } });
+    await takeThisMonth(tx, ctx.tenantId, existing!.projectId);
     await record(tx, { action: "budget.changed", targetType: "ProjectBudget", targetId: id, metadata: { archived: true } });
-  });
+  }));
 }
 
 /**

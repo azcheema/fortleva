@@ -5,9 +5,11 @@ import { Page, PageHeader } from "@/components/semantic";
 import { requireTenantContext } from "@/members/tenant-context";
 import type { VaultSearchGate } from "@/modules/vault";
 import { search } from "@/search/query";
+import { kindOfParam } from "@/search/shape";
 
+import { hitViews } from "./hit-view";
 import { SearchInput } from "./search-input";
-import { SearchResults } from "./search-results";
+import { SearchResults, type ResultsOutcome } from "./search-results";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("nav");
@@ -20,15 +22,14 @@ export async function generateMetadata(): Promise<Metadata> {
  * THE QUERY IS A SERVER PARAM, and the whole page re-renders for it —
  * the opposite of the backlog's filter chips, and for the same reason
  * the inbox's buckets are: there is no client-side copy of the corpus
- * to filter. Every keystroke that reaches here is a real query against
- * `search_index`, which is also why the input debounces before it
- * navigates.
+ * to filter. Every keystroke that reaches here is a real query, which is
+ * also why the input debounces before it navigates. `kind` is one too: a
+ * kind alone, and more of it (its "Show more").
  *
  * The page holds no gate of its own. `search()` carries all of them —
- * the scope filter, the per-type permission gate through
- * `requireAccess`, the vault's door for logins, and the hydrate that
- * drops anything whose source is gone — so a surface cannot forget one
- * by rendering results it was handed.
+ * the scope filter, the per-kind permission gate, the vault's door for
+ * logins, and the hydrate that drops anything whose source is gone — so a
+ * surface cannot forget one by rendering results it was handed.
  */
 export default async function SearchPage({
   searchParams,
@@ -36,41 +37,33 @@ export default async function SearchPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const q = typeof query["q"] === "string" ? query["q"] : "";
+  const one = (name: string) => (typeof query[name] === "string" ? query[name] : "");
+  const q = one("q");
+  const only = kindOfParam(one("kind"));
   const { membership, actor } = await requireTenantContext();
   const t = await getTranslations("search");
 
-  const outcome = q.trim().length
-    ? await search({ tenantId: membership.tenantId, actor }, q)
-    : null;
-  const lock = outcome?.kind === "results" ? vaultLockOf(outcome.vault) : null;
+  let outcome: ResultsOutcome = { kind: "idle" };
+  if (q.trim().length > 0) {
+    const found = await search({ tenantId: membership.tenantId, actor }, q, { only });
+    outcome =
+      found.kind !== "results"
+        ? found
+        : {
+            kind: "results",
+            hits: await hitViews(found.hits),
+            more: [...found.more],
+            vault: found.vault.state,
+            vaultLock: vaultLockOf(found.vault),
+          };
+  }
 
   return (
     <Page>
       <PageHeader title={t("title")} description={t("description")} />
       <div className="mt-4 flex flex-col gap-4">
-        <SearchInput initial={q} />
-        <SearchResults
-          outcome={
-            outcome === null
-              ? { kind: "idle" }
-              : outcome.kind === "empty-query"
-                ? { kind: "empty-query" }
-                : {
-                    kind: "results",
-                    vault: outcome.vault.state,
-                    vaultLock: lock,
-                    hits: outcome.hits.map((h) => ({
-                      entityType: h.entityType,
-                      entityId: h.entityId,
-                      title: h.title,
-                      subtitle: h.subtitle,
-                      href: h.href,
-                      stateCategory: h.stateCategory,
-                    })),
-                  }
-          }
-        />
+        <SearchInput initial={q} only={only} />
+        <SearchResults q={q.trim()} only={only} outcome={outcome} />
       </div>
     </Page>
   );

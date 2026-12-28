@@ -394,6 +394,15 @@ const POLICIES = {
    * in five seconds, shared with the nightly send — the design review's S13).
    */
   "fortnox.check": { limit: 10, window: "10 m" },
+  /**
+   * SEARCHES (slice 154, `src/search/query.ts`), per MEMBER
+   * (`<tenantId>:<memberId>`), counted by the in-process floor alone
+   * (`allowLocal`): one search holds a database connection for a quarter of a
+   * second on a large workspace, and what a script could use up are the
+   * connections of the copy of the server it asks. Two a second for a whole
+   * minute is more than anybody types.
+   */
+  "search.query": { limit: 120, window: "1 m" },
 } as const satisfies Record<string, { limit: number; window: `${number} ${"s" | "m" | "h"}` }>;
 
 export type RateLimitResult = {

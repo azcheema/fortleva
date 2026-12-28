@@ -66,6 +66,24 @@ const CONFIG_OF: Record<AppLocale, string> = {
   en: "public.fortleva_en",
 };
 
+/**
+ * A project's tasks are found by "KEY-12" too, and that label stands in their own rows,
+ * which a change of the project feeds nothing into: after a new key they were found by
+ * the old one alone (slice 154). In the transaction that changes the key. `updated_at`
+ * stays, as above.
+ */
+export async function relabelTasks(tx: TenantDb, input: { readonly tenantId: string; readonly projectId: string; readonly key: string }): Promise<number> {
+  return tx.$executeRaw`
+    UPDATE search_index si
+       SET subtitle = ${input.key}::text || '-' || w.number
+      FROM work_item w
+     WHERE si.tenant_id = ${input.tenantId}
+       AND si.entity_type = 'WORK_ITEM'
+       AND si.project_id = ${input.projectId}
+       AND w.tenant_id = si.tenant_id
+       AND w.id = si.entity_id`;
+}
+
 export async function restampSearchLang(
   tx: TenantDb,
   input: {

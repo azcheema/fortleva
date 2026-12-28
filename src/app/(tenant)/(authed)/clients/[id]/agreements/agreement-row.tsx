@@ -276,7 +276,7 @@ export function AgreementRow({
     ) : null;
 
   return (
-    <li className="flex flex-col gap-2 px-3 py-3" data-testid="agreement-item" data-name={item.name} data-agreement-id={item.id}>
+    <li id={`agreement-${item.id}`} className="flex scroll-mt-16 flex-col gap-2 px-3 py-3" data-testid="agreement-item" data-name={item.name} data-agreement-id={item.id}>
       {readOnly ? (
         <div className="flex flex-col gap-2">{body}</div>
       ) : (

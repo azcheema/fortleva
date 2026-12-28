@@ -288,8 +288,8 @@ test.describe("swedish · widths", () => {
           );
         }
 
-        // A chip cut off by its box: "Privat för teamet" is the longest there is.
-        for (const cut of craft.cutChips) findings.push(`${stop.name} at ${SV_WIDTHS[0]}px: ${cut}`);
+        // A chip or a control cut off by its box: "Privat för teamet" is the longest chip there is.
+        for (const cut of craft.cutOff) findings.push(`${stop.name} at ${SV_WIDTHS[0]}px: ${cut}`);
 
         if (!tableOnDesktop && !(await hasTable())) continue;
 

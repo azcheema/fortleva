@@ -6,6 +6,7 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { resolveScope } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { Callout, DataTable, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
+import { TabNav } from "@/components/tab-nav";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
@@ -14,18 +15,22 @@ import { formatDurationSeconds, formatMoney } from "@/lib/format";
 import { requireTenantContext } from "@/members/tenant-context";
 import {
   INVOICE_LIST_LIMIT,
+  INVOICE_SHOWS,
+  isInvoiceShow,
   listInvoiceableClients,
   listInvoices,
   listReadyToInvoice,
   minorToNumber,
   readYearEndReminder,
-  signed,
-  type InvoiceListRow,
+  type InvoiceList,
+  type InvoiceShow,
 } from "@/modules/invoicing";
 import { readPreferences } from "@/preferences/service";
 
 import { NeedsClient } from "../clients/needs-client";
 import { InvoiceFilter } from "./invoice-filter";
+import { InvoiceOwed } from "./invoice-owed";
+import { InvoiceTable } from "./invoice-table";
 import { NewInvoice, type InvoiceableClient } from "./new-invoice";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -37,23 +42,31 @@ export async function generateMetadata(): Promise<Metadata> {
  * /invoices (Phase 4 slice 107; founder decision C75 (f), step 1) — every
  * invoice the member's client scope reaches, newest first; a draft wears
  * "Draft" where the number will be and its total is computed from its lines.
- * `?client=` filters to one client. "New invoice" (for `invoice:create`) is
- * an inline row: a client, optionally one of its projects, and "Create
- * draft". `invoice:view` on all four gates — the invoicing module closes it.
+ * Since slice 154 (C119) the list says WHERE EACH STANDS, and its tabs
+ * (`?show=`) which wait to be sent, wait for their money or are overdue; what
+ * is still to come in stands under its title. `?client=` narrows all of it to
+ * one client. "New invoice" (for `invoice:create`) is an inline row: a client,
+ * optionally one of its projects, and "Create draft". `invoice:view` on all
+ * four gates — the invoicing module closes it.
  */
-export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ client?: string | string[] }> }) {
+export default async function InvoicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ client?: string | string[]; show?: string | string[] }>;
+}) {
   const { membership, actor } = await requireTenantContext();
   const ctx = { tenantId: membership.tenantId, actor };
   const t = await getTranslations("invoices.list");
   const tCommon = await getTranslations("common");
   const format = await getFormatter();
   const locale = await getLocale();
-  const { client } = await searchParams;
+  const { client, show } = await searchParams;
   const clientFilter = typeof client === "string" ? client : "";
+  const shown = isInvoiceShow(show) ? show : null;
 
-  let listed: { rows: readonly InvoiceListRow[]; more: boolean } | null = null;
+  let listed: InvoiceList | null = null;
   try {
-    listed = await listInvoices(ctx, { clientId: clientFilter || null });
+    listed = await listInvoices(ctx, { clientId: clientFilter || null, show: shown });
   } catch (e) {
     if (!(e instanceof AuthzError)) throw e;
   }
@@ -91,11 +104,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const tBookkeeping = await getTranslations("invoices.bookkeeping");
   const hours = (seconds: number) => formatDurationSeconds(locale, seconds, prefs.durationStyle);
 
-  // The filter offers the clients the member can see invoices of: those on
-  // the list, those they could make one for, and the one in the URL.
+  // The filter offers the clients the member can see invoices of, those they
+  // could make one for, and the one in the URL: the same ones under every tab.
   const names = new Map<string, string>();
   for (const c of clients) names.set(c.id, c.name);
-  for (const r of listed.rows) names.set(r.client.id, r.client.name);
+  for (const c of listed.clients) names.set(c.id, c.name);
   const filterOptions = [
     { value: "", label: t("allClients") },
     ...[...names.entries()]
@@ -103,10 +116,30 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       .map(([value, label]) => ({ value, label })),
   ];
   const rows = listed.rows;
+  const { counts, owed } = listed;
   // An invoice needs a client: until there is one, a single box says so and leads to it (slice 150). Beside
-  // older invoices, or while the list is narrowed to one client, the form's own card says it instead.
+  // older invoices, or while the list is narrowed, the form's own card says it instead.
   const nobodyToInvoice =
-    canCreate && clients.length === 0 && !clientFilter && rows.length === 0 && (ready?.length ?? 0) === 0;
+    canCreate && clients.length === 0 && !clientFilter && shown === null && rows.length === 0 && (ready?.length ?? 0) === 0;
+  // Each tab keeps the client, as the client's select keeps the tab. None over a list with nothing to divide.
+  const hrefOf = (tab: InvoiceShow | null): string => {
+    const query = new URLSearchParams();
+    if (clientFilter) query.set("client", clientFilter);
+    if (tab !== null) query.set("show", tab);
+    return query.size === 0 ? "/invoices" : `/invoices?${query}`;
+  };
+  const tabs =
+    rows.length === 0 && shown === null
+      ? null
+      : [
+          { href: hrefOf(null), label: t("tabs.all"), active: shown === null },
+          ...INVOICE_SHOWS.map((tab) => ({
+            href: hrefOf(tab),
+            label: t(`tabs.${tab}`),
+            active: shown === tab,
+            count: tab === "paid" ? undefined : counts[tab],
+          })),
+        ];
 
   return (
     <Page>
@@ -215,102 +248,40 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         ) : null}
         <SectionCard
           title={t("listTitle")}
-          actions={filterOptions.length > 2 ? <InvoiceFilter value={names.has(clientFilter) ? clientFilter : ""} options={filterOptions} /> : null}
-          contentClassName={rows.length === 0 ? undefined : "p-0"}
+          description={rows.length > 0 || shown !== null ? <InvoiceOwed owed={owed} none={t("nothingOwed")} /> : undefined}
+          actions={
+            filterOptions.length > 2 ? (
+              <InvoiceFilter value={names.has(clientFilter) ? clientFilter : ""} show={shown} options={filterOptions} />
+            ) : null
+          }
+          contentClassName={tabs === null ? undefined : "p-0"}
         >
-          {rows.length === 0 ? (
-            canCreate && clients.length > 0 ? (
-              <EmptyState
-                variant="empty"
-                icon={ReceiptTextIcon}
-                title={clientFilter ? t("emptyForClient") : t("empty")}
-                body={t("emptyBody")}
-                action={
-                  <Button asChild variant="outline">
-                    <a href="#new-invoice">{t("emptyAction")}</a>
-                  </Button>
-                }
-              />
-            ) : nobodyToInvoice ? (
-              <NeedsClient ctx={ctx} why="invoice" />
-            ) : (
-              <EmptyState variant="filtered" icon={ReceiptTextIcon} title={clientFilter ? t("emptyForClient") : t("empty")} />
-            )
+          {tabs ? <TabNav tabs={tabs} className="px-2" scroll={false} /> : null}
+          {rows.length > 0 ? (
+            <InvoiceTable rows={rows} showClient label={t("listTitle")} />
+          ) : shown !== null ? (
+            <EmptyState variant="filtered" icon={ReceiptTextIcon} title={t(`nothingIn.${shown}`)} />
+          ) : canCreate && clients.length > 0 ? (
+            <EmptyState
+              variant="empty"
+              icon={ReceiptTextIcon}
+              title={clientFilter ? t("emptyForClient") : t("empty")}
+              body={t("emptyBody")}
+              action={
+                <Button asChild variant="outline">
+                  <a href="#new-invoice">{t("emptyAction")}</a>
+                </Button>
+              }
+            />
+          ) : nobodyToInvoice ? (
+            <NeedsClient ctx={ctx} why="invoice" />
           ) : (
-            <DataTable flush scrollLabel={t("listTitle")}>
-              <Table data-testid="invoice-list">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("columns.number")}</TableHead>
-                    <TableHead>{t("columns.client")}</TableHead>
-                    <TableHead priority="medium">{t("columns.project")}</TableHead>
-                    <TableHead priority="low">{t("columns.date")}</TableHead>
-                    <TableHead className="text-right">{t("columns.total")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((r) => (
-                    <TableRow key={r.id} data-testid="invoice-row" data-invoice-id={r.id} data-status={r.status}>
-                      {/* `leading-4`: a credit note's two lines (the number, the
-                          label under it) fit the row's 32px of content, so the
-                          row keeps its --row-h (the fix review's high). */}
-                      <TableCell className="whitespace-nowrap leading-4">
-                        <Link
-                          href={`/invoices/${r.id}`}
-                          className="rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        >
-                          {r.displayNumber ? <span className="num-id font-mono">{r.displayNumber}</span> : t("draftLink")}
-                        </Link>
-                        {/* A credit note says so UNDER its number (slice 108b) —
-                            beside it, the phone's table overflowed its box by
-                            40px (the visual walk's audit, CI 37961042339). */}
-                        {r.kind === "CREDIT_NOTE" ? (
-                          <span className="block text-2xs text-muted-foreground" data-testid="invoice-row-credit">
-                            {t("creditNote")}
-                          </span>
-                        ) : r.overdue ? (
-                          // Slice 109: past its due date and unpaid — derived,
-                          // never a status; under the number, as the credit
-                          // note's label (the row keeps its pitch).
-                          <span className="block text-2xs text-(--tone-caution-fg)" data-testid="invoice-row-overdue">
-                            {t("overdue")}
-                          </span>
-                        ) : r.origin === "RENEWAL" ? (
-                          // Slice 113b (C88 (a)): made by the renewal job — under
-                          // the number, as the labels above (the row keeps its pitch).
-                          <span className="block text-2xs text-muted-foreground" data-testid="invoice-row-renewal">
-                            {t("renewal")}
-                          </span>
-                        ) : null}
-                        {/* A draft's link already reads "Draft"; a badge saying it
-                            again cost a phone its width (the visual walk's audit).
-                            Issued invoices wear their status from slice 108. */}
-                      </TableCell>
-                      <TableCell className="max-w-56 truncate">{r.client.name}</TableCell>
-                      <TableCell priority="medium" className="max-w-40 truncate text-muted-foreground" title={r.project?.name}>
-                        {r.project ? r.project.key : null}
-                      </TableCell>
-                      <TableCell priority="low" className="num whitespace-nowrap text-muted-foreground">
-                        {/* An issue date is a `@db.Date` (UTC midnight): formatted in
-                            UTC, or a zone west of it shows the day before. */}
-                        {r.issueDate
-                          ? format.dateTime(r.issueDate, { dateStyle: "medium", timeZone: "UTC" })
-                          : format.dateTime(r.createdAt, { dateStyle: "medium" })}
-                      </TableCell>
-                      <TableCell className="num text-right whitespace-nowrap" data-testid="invoice-row-total">
-                        {/* A credit note's total with its minus sign (C77 (a)). */}
-                        {formatMoney(locale, minorToNumber(signed(r.total, r.kind)), r.currency)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </DataTable>
+            <EmptyState variant="filtered" icon={ReceiptTextIcon} title={clientFilter ? t("emptyForClient") : t("empty")} />
           )}
         </SectionCard>
         {listed.more ? (
           <p className="text-xs text-muted-foreground" data-testid="invoice-list-limited">
-            {t("limited", { limit: INVOICE_LIST_LIMIT })}
+            {t(clientFilter ? "limitedForClient" : "limited", { limit: INVOICE_LIST_LIMIT })}
           </p>
         ) : null}
       </div>

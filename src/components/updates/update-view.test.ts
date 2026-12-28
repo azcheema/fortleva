@@ -77,6 +77,14 @@ describe("the amounts on a published update", () => {
     expect(out).toContain("2h");
   });
 
+  it("a budget says what it is for: 20 hours a month beside every hour ever logged is not an overrun (slice 154)", () => {
+    const hours = { mode: "HOURS", inPeriod: { ...worked, amount: null }, toDate: { seconds: 864_000, billableSeconds: 864_000, amount: null }, budgetAmount: null, currency: null } as const;
+    expect(read({ ...hours, budgetSeconds: 72_000, budgetPeriod: "MONTHLY" })).toContain("240h to date · Budget 20h a month");
+    expect(read({ ...hours, budgetSeconds: 72_000, budgetPeriod: "NONE" })).toMatch(/Budget 20h(?! a)/);
+    // A post from before that slice says the figure, as it did.
+    expect(read({ ...hours, budgetSeconds: 72_000 })).toMatch(/Budget 20h(?! a)/);
+  });
+
   it("of a post from before slice 141 are read in its one currency", () => {
     const out = read({
       mode: "BILLABLE_AMOUNT",

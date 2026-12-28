@@ -151,6 +151,7 @@ export const emptyStops = (w: EmptyWorkspaces): Record<"empty" | "begun" | "port
       ["client-vault", `${client}/vault`],
       ["client-assets", `${client}/assets`],
       ["client-contracts", `${client}/contracts`],
+      ["client-invoices", `${client}/invoices`],
       ["invoices-ready", `/invoices/ready/${w.begun.clientId}`],
       ["project", project],
       ["project-board", `${project}/board`],
@@ -472,6 +473,9 @@ export const stops = (seed: E2ESeed): Stop[] => {
     // Phase 4 slice 107: the invoice list (the seeded draft on it) and that
     // draft's editor — lines in a table, the totals as the lines make them.
     { name: "invoices", path: "/invoices" },
+    // Slice 154: one of its tabs with nothing in it, and a client's own.
+    { name: "invoices-waiting", path: "/invoices?show=waiting" },
+    { name: "client-invoices", path: `${client}/invoices` },
     { name: "invoice-draft", path: `/invoices/${seed.invoiceDraftId}` },
     // Phase 4 slice 110: one client's hours to invoice — the waiting hours
     // (`invoice-hours.spec.ts`'s, when it ran first; else the empty state),

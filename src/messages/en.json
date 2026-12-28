@@ -163,6 +163,7 @@
       "description": "Search for a page or an action",
       "placeholder": "Type a command or search…",
       "empty": "No results.",
+      "searching": "Searching…",
       "navigate": "Go to",
       "actions": "Actions",
       "switchLanguage": "Switch language",
@@ -170,7 +171,9 @@
       "signOut": "Sign out",
       "open": "Open command palette",
       "results": "Results",
-      "onThisPage": "On this page"
+      "allResults": "Show all results",
+      "onThisPage": "On this page",
+      "tooMany": "Many searches in a short time. Wait a minute, then search again."
     },
     "accountMenu": "Account menu",
     "shortcuts": {
@@ -474,35 +477,47 @@
   },
   "search": {
     "title": "Search",
-    "description": "Everything you can already open, in one place — tasks, comments, files, projects, clients and contacts.",
+    "description": "Find anything you can open, by its name, its number or part of a word.",
     "label": "Search the workspace",
-    "placeholder": "Search tasks, files, clients…",
+    "placeholder": "Search clients, tasks, invoices…",
     "searching": "Searching",
     "types": {
-      "workItem": "Tasks",
-      "comment": "Comments",
-      "document": "Files",
-      "project": "Projects",
       "client": "Clients",
+      "project": "Projects",
       "contact": "Contacts",
-      "credential": "Logins"
+      "workItem": "Tasks",
+      "document": "Files",
+      "invoice": "Invoices",
+      "contract": "Contracts",
+      "agreement": "Agreements",
+      "asset": "Domains and licences",
+      "credential": "Logins",
+      "comment": "Comments"
     },
+    "only": "Showing only: {kind}.",
+    "all": "Show everything",
+    "more": "Show more",
+    "moreOf": "Show more: {kind}",
+    "first": "These are the {count} best matches. Type more to find the rest.",
     "idle": {
       "title": "Type to search",
       "body": "Results cover only what you already have access to."
     },
     "vague": {
       "title": "That needs a word to go on",
-      "body": "Very common words are ignored when searching. Try a name, a title or part of one."
+      "body": "Very common words are ignored when searching. Try a name, a number or part of one."
     },
     "none": {
       "title": "Nothing matched",
-      "body": "No task, file, project, client or contact you can see matches that.",
-      "bodyWithLogins": "No task, file, project, client, contact or login you can see matches that."
+      "body": "Try fewer words, or just the beginning of one."
     },
     "vaultLocked": {
       "line": "Logins aren't searched while the vault is locked.",
       "open": "Open the vault"
+    },
+    "tooMany": {
+      "title": "That was many searches in a short time",
+      "body": "Wait a minute, then search again."
     }
   },
   "dashboard": {
@@ -2417,6 +2432,7 @@
       "reports": "Reports",
       "agreements": "Agreements",
       "contracts": "Contracts",
+      "invoices": "Invoices",
       "vault": "Vault",
       "assets": "Assets"
     },
@@ -2756,6 +2772,14 @@
       "empty": "No contracts with this client yet",
       "emptyBody": "Write one in Fortleva, or put in one that was signed elsewhere.",
       "limited": "Showing the {count} most recently changed."
+    },
+    "invoices": {
+      "title": "Invoices",
+      "description": "Nothing is waiting for payment.",
+      "new": "New invoice",
+      "empty": "No invoices for this client yet",
+      "emptyBody": "Make one from the hours you have tracked, or write it by hand.",
+      "limited": "Showing the newest {limit}."
     },
     "needed": {
       "title": "Add a client first",
@@ -3513,6 +3537,7 @@
         "billable": "Billable",
         "value": "Value",
         "nonBillable": "Non-billable",
+        "wholeProject": "for the whole project",
         "estimateRemaining": "Estimate remaining"
       },
       "columns": {
@@ -4669,7 +4694,20 @@
       "thisMonth": "This month",
       "toDate": "To date",
       "billed": "{amount} billable",
-      "budget": "Budget",
+      "budget": {
+        "NONE": "Budget",
+        "WEEKLY": "Budget a week",
+        "MONTHLY": "Budget a month",
+        "QUARTERLY": "Budget a quarter",
+        "YEARLY": "Budget a year"
+      },
+      "budgetUsed": {
+        "NONE": "{hours} used",
+        "MONTHLY": "{hours} used this month",
+        "QUARTERLY": "{hours} used this quarter",
+        "YEARLY": "{hours} used this year"
+      },
+      "budgetBillableOnly": "only billable time counts",
       "byMonth": "Hours by month",
       "month": "Month",
       "hours": "Hours",
@@ -4681,7 +4719,8 @@
       "period": "{from} – {to}",
       "reportTotal": "{hours}",
       "reportTotalWithAmount": "{hours} · {amount}",
-      "showLines": "Show lines"
+      "showLines": "Show lines",
+      "budgetFrom": "counted from {date}"
     },
     "task": {
       "title": "Task",
@@ -5659,10 +5698,15 @@
       "requestsAccepted": "{count, plural, =0 {0 accepted this period} =1 {1 accepted this period} other {# accepted this period}}",
       "hours": "Hours this period",
       "hoursToDate": "{hours} to date",
-      "budgetHours": "Budget {hours}",
+      "budget": {
+        "NONE": "Budget {amount}",
+        "WEEKLY": "Budget {amount} a week",
+        "MONTHLY": "Budget {amount} a month",
+        "QUARTERLY": "Budget {amount} a quarter",
+        "YEARLY": "Budget {amount} a year"
+      },
       "amountInPeriod": "{amount} this period",
-      "amountToDate": "{amount} to date",
-      "budgetAmount": "Budget {amount}"
+      "amountToDate": "{amount} to date"
     }
   },
   "vault": {
@@ -6238,35 +6282,60 @@
   "invoices": {
     "list": {
       "title": "Invoices",
-      "description": "Your invoices, newest first. Drafts have no number until they are issued.",
+      "description": "What you have billed, and what is still to be paid. A draft gets its number when it is issued.",
       "noPermission": "Invoices are for people who handle the workspace's billing.",
       "newTitle": "New invoice",
-      "listTitle": "All invoices",
-      "filter": "Show",
+      "listTitle": "Your invoices",
+      "filter": "Client",
       "allClients": "All clients",
       "empty": "No invoices yet",
       "emptyForClient": "No invoices for this client yet",
       "emptyBody": "Pick a client above and create a draft.",
       "emptyAction": "Create a draft",
       "draftLink": "Draft",
-      "status": {
-        "DRAFT": "Draft",
-        "ISSUED": "Issued",
-        "SENT": "Sent",
-        "PAID": "Paid",
-        "CREDITED": "Credited"
+      "tabs": {
+        "all": "All",
+        "drafts": "Drafts",
+        "unsent": "Not sent",
+        "waiting": "Waiting for payment",
+        "overdue": "Overdue",
+        "paid": "Paid"
       },
+      "nothingIn": {
+        "drafts": "No drafts",
+        "unsent": "No invoice is waiting to be sent",
+        "waiting": "No invoice is waiting for payment",
+        "overdue": "No invoice is overdue",
+        "paid": "No paid invoices yet"
+      },
+      "states": {
+        "draft": "Draft",
+        "unsent": "Not sent",
+        "waiting": "Waiting for payment",
+        "overdue": "Overdue",
+        "overdueUnsent": "Overdue, not sent",
+        "paid": "Paid",
+        "credited": "Credited",
+        "sent": "Sent"
+      },
+      "owed": {
+        "waiting": "Waiting for payment: {amounts}",
+        "overdue": "Overdue: {amounts}"
+      },
+      "nothingOwed": "Nothing is waiting for payment.",
       "columns": {
         "number": "Number",
         "client": "Client",
+        "state": "Status",
+        "due": "Due",
         "project": "Project",
         "date": "Date",
         "total": "Total"
       },
-      "limited": "Showing the newest {limit}. Pick a client to see theirs.",
+      "limited": "Showing {limit} of them. Pick a client to see theirs.",
       "creditNote": "Credit note",
-      "overdue": "Overdue",
-      "renewal": "Renewal"
+      "renewal": "Renewal",
+      "limitedForClient": "Showing {limit} of them."
     },
     "new": {
       "client": "Client",
@@ -6279,7 +6348,6 @@
     },
     "draft": {
       "title": "Draft invoice",
-      "draftBadge": "Draft",
       "menuLabel": "Draft invoice actions",
       "noNumberYet": "Drafts have no number until they are issued.",
       "noPermission": "Invoices are for people who handle the workspace's billing.",
@@ -6583,7 +6651,6 @@
       "undoConfirmCredited": "Mark this invoice as unpaid? The payment's day and note are removed. Only do this if the payment was marked by mistake or belongs to another invoice. This one stays credited and can't be marked as paid again.",
       "undone": "Marked as unpaid.",
       "menuLabel": "Payment actions",
-      "overdue": "Overdue",
       "paidOnLabel": "Paid",
       "withOriginal": "Use the payment of invoice {number}",
       "withOriginalCovers": "{amount}, paid on {day}, covers this invoice.",

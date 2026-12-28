@@ -11,8 +11,10 @@ import { isoDateOf, monthStartOf } from "@/lib/duration";
  * drifts on every edge (cross-month edit, delete of a running entry,
  * reprice). The row has no member column by construction; visibility
  * and billable_amount nulling are stamped by trigger from the project's
- * hoursSharingMode; budget columns are copied from the ACTIVE budget
- * only when the mode shares them (fail-closed).
+ * hoursSharingMode; the seven budget columns are `project_shared_budget()`'s
+ * one answer (slice 154): the ACTIVE budget when the mode shares it, what it is
+ * for, and which of the month's hours it counts — nothing otherwise
+ * (fail-closed).
  *
  * THE AMOUNT AND ITS CURRENCY ARE ONE ANSWER, `project_billed_amount()`'s
  * (slice 141): a month's hours are worth what they were priced at, in the
@@ -32,52 +34,41 @@ export async function recomputeProjectMonth(
   projectId: string,
   monthStart: string,
 ): Promise<void> {
-  const id = randomUUID();
+  // The month's row first, made when it is not there yet, in a statement of its own: the
+  // next one begins when nobody else holds it, and so counts what they wrote. In one
+  // statement, two people's hours saved at once, or an hour and a budget, were each
+  // written as if the other were not there (slice 154). A budget's own write takes the
+  // rows that are there, and makes this month's (`takeThisMonth`, budgets.ts).
   await tx.$executeRaw`
-    INSERT INTO project_time_summary
-      (id, tenant_id, client_id, project_id, period_month,
-       billable_seconds, non_billable_seconds, billable_amount, currency,
-       budget_seconds, budget_amount, budget_currency, computed_at)
-    SELECT ${id}, p.tenant_id, p.client_id, p.id, ${monthStart}::date,
-           coalesce(sum(CASE WHEN e.billable THEN e.duration_seconds END), 0)::int,
-           coalesce(sum(CASE WHEN NOT e.billable THEN e.duration_seconds END), 0)::int,
-           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT' THEN billed.amount ELSE NULL END,
-           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT' THEN billed.currency ELSE p.billing_currency END,
-           CASE WHEN p.hours_sharing_mode <> 'NONE'
-                THEN (SELECT round(b.amount * 3600)::int FROM project_budget b
-                       WHERE b.tenant_id = p.tenant_id AND b.project_id = p.id
-                         AND b.status = 'ACTIVE' AND b.kind = 'HOURS')
-                ELSE NULL END,
-           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT'
-                THEN (SELECT b.amount FROM project_budget b
-                       WHERE b.tenant_id = p.tenant_id AND b.project_id = p.id
-                         AND b.status = 'ACTIVE' AND b.kind = 'MONEY')
-                ELSE NULL END,
-           CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT'
-                THEN (SELECT b.currency FROM project_budget b
-                       WHERE b.tenant_id = p.tenant_id AND b.project_id = p.id
-                         AND b.status = 'ACTIVE' AND b.kind = 'MONEY')
-                ELSE NULL END,
-           now()
+    INSERT INTO project_time_summary (id, tenant_id, client_id, project_id, period_month, computed_at)
+    SELECT ${randomUUID()}, p.tenant_id, p.client_id, p.id, ${monthStart}::date, now()
       FROM project p
-      CROSS JOIN LATERAL project_billed_amount(
-             p.tenant_id, p.id, ${monthStart}::date, (${monthStart}::date + interval '1 month')::date, p.billing_currency) billed
-      LEFT JOIN time_entry e
-        ON e.tenant_id = p.tenant_id AND e.project_id = p.id
-       AND e.deleted_at IS NULL AND e.stopped_at IS NOT NULL
-       AND e.local_date >= ${monthStart}::date
-       AND e.local_date <  (${monthStart}::date + interval '1 month')
      WHERE p.tenant_id = ${tenantId} AND p.id = ${projectId}
-     GROUP BY p.tenant_id, p.client_id, p.id, p.hours_sharing_mode, p.billing_currency, billed.amount, billed.currency
-    ON CONFLICT (tenant_id, project_id, period_month) DO UPDATE SET
-      billable_seconds     = EXCLUDED.billable_seconds,
-      non_billable_seconds = EXCLUDED.non_billable_seconds,
-      billable_amount      = EXCLUDED.billable_amount,
-      currency             = EXCLUDED.currency,
-      budget_seconds       = EXCLUDED.budget_seconds,
-      budget_amount        = EXCLUDED.budget_amount,
-      budget_currency      = EXCLUDED.budget_currency,
-      computed_at          = EXCLUDED.computed_at`;
+    ON CONFLICT (tenant_id, project_id, period_month) DO UPDATE SET computed_at = EXCLUDED.computed_at`;
+  await tx.$executeRaw`
+    UPDATE project_time_summary s
+       SET (billable_seconds, non_billable_seconds, billable_amount, currency,
+            budget_seconds, budget_counted_seconds, budget_billable_only, budget_from,
+            budget_amount, budget_currency, budget_period) = (
+             SELECT hours.billable, hours.other,
+                    CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT' THEN billed.amount END,
+                    CASE WHEN p.hours_sharing_mode = 'BILLABLE_AMOUNT' THEN billed.currency ELSE p.billing_currency END,
+                    budget.seconds, budget.counted_seconds, budget.billable_only, budget.counts_from,
+                    budget.amount, budget.currency, budget.period
+               FROM project p
+              CROSS JOIN LATERAL (
+                     SELECT coalesce(sum(e.duration_seconds) FILTER (WHERE e.billable), 0)::int AS billable,
+                            coalesce(sum(e.duration_seconds) FILTER (WHERE NOT e.billable), 0)::int AS other
+                       FROM time_entry e
+                      WHERE e.tenant_id = p.tenant_id AND e.project_id = p.id
+                        AND e.deleted_at IS NULL AND e.stopped_at IS NOT NULL
+                        AND e.local_date >= s.period_month
+                        AND e.local_date <  (s.period_month + interval '1 month')::date) hours
+              CROSS JOIN LATERAL project_billed_amount(
+                     p.tenant_id, p.id, s.period_month, (s.period_month + interval '1 month')::date, p.billing_currency) billed
+              CROSS JOIN LATERAL project_shared_budget(p.tenant_id, p.id, s.period_month) budget
+              WHERE p.tenant_id = s.tenant_id AND p.id = s.project_id)
+     WHERE s.tenant_id = ${tenantId} AND s.project_id = ${projectId} AND s.period_month = ${monthStart}::date`;
 }
 
 /**

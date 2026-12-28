@@ -325,6 +325,12 @@ export type ClientDetail = {
     viewContracts: boolean;
     createContracts: boolean;
     /**
+     * `invoice:view` the same way (slice 154): whether an Invoices tab exists;
+     * `invoice:create`: whether it offers a new one.
+     */
+    viewInvoices: boolean;
+    createInvoices: boolean;
+    /**
      * The client's REPORTS (Phase 6 slice 115, C91) — every report verb is a
      * document verb AND a report verb (`src/documents/reports.ts`), so each
      * cap asks both codes on all four gates, and a DIRECT assignment (the
@@ -353,7 +359,7 @@ export type ClientDetail = {
  * `heldAndAccessibleCodes`. Every cap but one answers all four gates, so
  * a cap whose module a tenant can switch off closes with it:
  * `client:manage_contacts` is `portal`, the five `document:*` are
- * `documentation`, and `credential:view` and the three `asset:*` are `vault`, the two `contract:*` are `contracts`, the three `report:*` are `reports`; the rest are `core`. The one is `manageContactRecords`,
+ * `documentation`, and `credential:view` and the three `asset:*` are `vault`, the two `contract:*` are `contracts`, the two `invoice:*` are `invoicing`, the three `report:*` are `reports`; the rest are `core`. The one is `manageContactRecords`,
  * on gate 4 by C48. None is a ✦ code, which is what lets the helper answer
  * them. `CapCode` makes `can()` — and `holds()`, the gate-4 answer — on a
  * code missing from this list a type error; a hand-written permission
@@ -381,6 +387,8 @@ const CAP_CODES = [
   "asset:delete",
   "contract:view",
   "contract:create",
+  "invoice:view",
+  "invoice:create",
   "report:view",
   "report:upload",
   "report:delete",
@@ -507,6 +515,8 @@ export async function getClient(ctx: ClientCtx, clientId: string): Promise<Clien
         viewContracts: can("contract:view") && direct,
         // Only an ACTIVE client is offered one (the service refuses an archived one — the code review's low).
         createContracts: can("contract:create") && direct && c.status === "ACTIVE",
+        viewInvoices: can("invoice:view") && direct,
+        createInvoices: can("invoice:create") && direct && c.status === "ACTIVE",
         viewReports: can("document:view") && can("report:view") && direct,
         uploadReports: can("document:upload") && can("report:upload") && direct && c.status === "ACTIVE",
         publishReports: can("document:change_visibility") && can("report:upload") && direct,

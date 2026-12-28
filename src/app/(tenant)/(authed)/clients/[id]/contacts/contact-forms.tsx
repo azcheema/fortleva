@@ -117,7 +117,11 @@ export function ContactRowForm({
 
   const profiles = PROFILES.map((p) => ({ value: p, label: t(`profiles.${p}`) }));
   const profileLabel = t(`profiles.${contact.portalProfile}`);
-  const status = <StatusBadge domain="portalStatus" value={contact.portalStatus} />;
+  // It yields beside the row's menu: on a phone the two share half a card, and the longest
+  // word in Swedish pushed the menu 4px past its edge (slice 154).
+  const status = (
+    <StatusBadge domain="portalStatus" value={contact.portalStatus} className="min-w-0 shrink" labelClassName="truncate" />
+  );
 
   /**
    * THE VERBS ARE A FUNCTION OF `portalStatus`, and the mapping is the

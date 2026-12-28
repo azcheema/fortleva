@@ -38,7 +38,15 @@ export type ProjectRollup = {
   range: Range;
   /** What the project is BILLED in — not what these hours are priced in, which each amount says for itself. */
   billingCurrency: string | null;
-  totals: { seconds: number; billableSeconds: number; amounts: Amounts | null; estimateMinutes: number | null };
+  totals: {
+    seconds: number;
+    billableSeconds: number;
+    amounts: Amounts | null;
+    /** Every task's estimate, an archived one's too, a deleted one's not: the WHOLE project's, as `loggedEver` is; the figures above are the range's. */
+    estimateMinutes: number | null;
+    /** What an estimate is measured against: every closed second ever logged on those tasks, or on none. */
+    loggedEver: number;
+  };
   byMember: (RollupLine & { weeks: Record<string, number> })[];
   byItem: (RollupLine & { epicKey: string | null })[];
   byEpic: RollupLine[];
@@ -183,8 +191,20 @@ export async function projectRollup(ctx: TimeCtx, projectId: string, range: Rang
     const canSeeMoney = await isAuthorized(tx, ctx.actor, "rate:view_bill");
     const rows = await loadProjectEntries(tx, ctx.tenantId, projectId, range);
     const estimate = await tx.workItem.aggregate({
-      where: { tenantId: ctx.tenantId, projectId, deletedAt: null, archivedAt: null },
+      where: { tenantId: ctx.tenantId, projectId, deletedAt: null },
       _sum: { estimateMinutes: true },
+    });
+    // Without the hours of deleted tasks, whose estimates are gone too: eight hours on a
+    // task that is no more took all five that were left of another's.
+    const ever = await tx.timeEntry.aggregate({
+      where: {
+        tenantId: ctx.tenantId,
+        projectId,
+        deletedAt: null,
+        stoppedAt: { not: null },
+        OR: [{ workItemId: null }, { workItem: { deletedAt: null } }],
+      },
+      _sum: { durationSeconds: true },
     });
     const strip = (l: RollupLine & { _rows: EntryRow[] }): RollupLine => ({
       key: l.key,
@@ -213,6 +233,7 @@ export async function projectRollup(ctx: TimeCtx, projectId: string, range: Rang
         billableSeconds: rows.filter((r) => r.billable).reduce((s, r) => s + r.durationSeconds, 0),
         amounts: canSeeMoney ? amountsOf(rows) : null,
         estimateMinutes: estimate._sum.estimateMinutes ?? null,
+        loggedEver: ever._sum.durationSeconds ?? 0,
       },
       byMember,
       byItem,

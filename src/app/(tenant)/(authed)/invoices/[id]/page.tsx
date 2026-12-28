@@ -26,6 +26,7 @@ import {
 } from "@/modules/invoicing";
 import { CURRENCIES, readPreferences } from "@/preferences/service";
 
+import { InvoiceStateBadge } from "../invoice-table";
 import { CreditDialog } from "./credit-dialog";
 import { InvoiceHoursCard } from "./hours-card";
 import { HoursPageCard } from "./hours-page-card";
@@ -84,7 +85,6 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const tIssue = await getTranslations("invoices.issue");
   const tIssued = await getTranslations("invoices.issued");
   const tCredit = await getTranslations("invoices.credit");
-  const tStatus = await getTranslations("invoices.list.status");
   const tSend = await getTranslations("invoices.send");
   const tPayment = await getTranslations("invoices.payment");
   const tMissing = await getTranslations("settings.invoicing.missing.items");
@@ -229,21 +229,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         description={party.name}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {draft ? (
-              <Badge variant="neutral">{t("draftBadge")}</Badge>
-            ) : (
-              <Badge variant="brand" data-testid="invoice-status">
-                {tStatus(invoice.status)}
-              </Badge>
-            )}
+            <InvoiceStateBadge standing={invoice.standing} data-testid="invoice-status" />
             {summary?.partly ? (
               <Badge variant="caution" data-testid="invoice-partly-credited">
                 {tCredit("partlyBadge")}
-              </Badge>
-            ) : null}
-            {invoice.overdue ? (
-              <Badge variant="caution" data-testid="invoice-overdue">
-                {tPayment("overdue")}
               </Badge>
             ) : null}
             {issued ? <DownloadPdf invoiceId={invoice.id} /> : null}

@@ -60,6 +60,12 @@ export type PortalSnapshot = {
     readonly toDate: HoursFigure;
     readonly budgetSeconds: number | null;
     readonly budgetAmount: string | null;
+    /**
+     * What the budget is for: the whole project, or each week, month, quarter or
+     * year (slice 154). Absent when none is shared, and on a post frozen before
+     * that slice, which said the figure alone.
+     */
+    readonly budgetPeriod?: "NONE" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "YEARLY";
     /** The money budget's currency, or the project's when there is no such budget. */
     readonly currency: string | null;
   };
@@ -97,6 +103,7 @@ export const PORTAL_SNAPSHOT_KEYS = [
   "amount",
   "budgetSeconds",
   "budgetAmount",
+  "budgetPeriod",
   "currency",
 ] as const;
 
@@ -144,16 +151,20 @@ export type HoursAccess = {
 export function redactHoursFor(snapshot: PortalSnapshot, access: HoursAccess): PortalSnapshot {
   if (!snapshot.hours) return snapshot;
   if (!access.team) return withoutHours(snapshot);
-  const h = snapshot.hours;
+  const { budgetPeriod, ...h } = snapshot.hours;
   const figure = (f: HoursFigure): HoursFigure => (access.bill ? f : { ...f, amount: null, currency: null });
+  const budgetSeconds = access.budget ? h.budgetSeconds : null;
+  const budgetAmount = access.budget && access.bill ? h.budgetAmount : null;
   return {
     ...snapshot,
     hours: {
       ...h,
       inPeriod: figure(h.inPeriod),
       toDate: figure(h.toDate),
-      budgetSeconds: access.budget ? h.budgetSeconds : null,
-      budgetAmount: access.budget && access.bill ? h.budgetAmount : null,
+      budgetSeconds,
+      budgetAmount,
+      // What a budget is for says there is one: it goes with the figure.
+      ...(budgetPeriod && (budgetSeconds !== null || budgetAmount !== null) ? { budgetPeriod } : {}),
       currency: access.bill ? h.currency : null,
     },
   };

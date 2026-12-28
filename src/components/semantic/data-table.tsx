@@ -34,6 +34,23 @@ export type Density = "compact" | "default";
 
 export const ROW_HEIGHT: Record<Density, string> = { compact: "32px", default: "36px" };
 
+/**
+ * A FLUSH TABLE'S TWO EDGES. Flush means the CARD owns the surface, and its 16px
+ * padding, which the table must match or its first column hangs 8px left of the title
+ * above it and its last one stands 8px nearer the edge than the card's own words. The
+ * padding belongs to the first and the last column a READER SEES: where one steps aside
+ * (`priority`), the next in line takes it over, at every rung (slices 150, 154). Each
+ * line says which cells are drawn below its rung; one it also picks among those that
+ * are not costs nothing. Complete class names, as the rungs' own are.
+ */
+const FLUSH = [
+  "rounded-none border-0 [&_:is(td,th):first-child]:pl-4 [&_:is(td,th):last-child]:pr-4",
+  "@max-[38rem]/data-table:[&_[data-priority]:nth-child(1_of_[data-priority=high])]:pl-4 @max-[38rem]/data-table:[&_[data-priority]:nth-last-child(1_of_[data-priority=high])]:pr-4",
+  "@max-[46rem]/data-table:[&_[data-priority]:nth-child(1_of_:is([data-priority=high],[data-priority=medium]))]:pl-4 @max-[46rem]/data-table:[&_[data-priority]:nth-last-child(1_of_:is([data-priority=high],[data-priority=medium]))]:pr-4",
+  "@max-[61.5rem]/data-table:[&_[data-priority]:nth-child(1_of_:not([data-priority=lower],[data-priority=lowest]))]:pl-4 @max-[61.5rem]/data-table:[&_[data-priority]:nth-last-child(1_of_:not([data-priority=lower],[data-priority=lowest]))]:pr-4",
+  "@max-[71rem]/data-table:[&_[data-priority]:nth-child(1_of_:not([data-priority=lowest]))]:pl-4 @max-[71rem]/data-table:[&_[data-priority]:nth-last-child(1_of_:not([data-priority=lowest]))]:pr-4",
+];
+
 export function DataTable({
   density = "default",
   stickyHeader = false,
@@ -72,16 +89,7 @@ export function DataTable({
           // not by this box's own outline — a PINNED actions column is a
           // later, positioned layer and covered the ring's right side.
           "peer @container/data-table w-full overflow-x-auto bg-card focus-visible:outline-none",
-          flush
-            ? // Flush means the CARD owns the surface — and the card's
-              // 16px padding, which the table must match or its first
-              // column hangs 8px left of the title above it. Where the first
-              // column steps aside (`priority="medium"`, below 38rem), or the
-              // first two do, the next one is the first a reader sees and takes
-              // the padding over: a project's list hung there on every phone
-              // (slice 150).
-              "rounded-none border-0 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 @max-[38rem]/data-table:[&_[data-priority=medium]:first-child+*]:pl-4 @max-[38rem]/data-table:[&_[data-priority=medium]:first-child+[data-priority=medium]+*]:pl-4"
-            : "rounded-card border border-border",
+          flush ? FLUSH : "rounded-card border border-border",
           // THE ROW IS ITS --row-h, and cells are `align-middle`, so
           // vertical cell padding buys nothing visually — it only acts as
           // a floor that taller content pushes through. 6px of it turned

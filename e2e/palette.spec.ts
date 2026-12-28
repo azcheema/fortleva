@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { pressUntil } from "./fixtures/keys";
+import { createBigProject, dropProject, requireSeed } from "./fixtures/tenant";
 
 /**
  * The ⌘K command palette, opened — which nothing in the estate did
@@ -117,6 +118,47 @@ test("ENTER OPENS THE RESULT, never the action row the query happened to match",
   await page.keyboard.press("Enter");
   // Still signed in, and on the task — not on /login.
   await expect(page).toHaveURL(/\/projects\/.+\/backlog\?item=/);
+});
+
+test("a page called so comes first, and keeps Enter when the results arrive", async ({ page }) => {
+  // Part of a word finds something nearly always, and what it found took the
+  // highlight from the page whose name was being typed.
+  const dialog = await openPalette(page);
+  await dialog.getByRole("combobox").fill("task");
+  const tasks = dialog.getByRole("option", { name: /^Tasks/ });
+  await expect(tasks).toHaveAttribute("aria-selected", "true");
+  // "Searching" goes when the answer is there.
+  await expect(dialog.getByRole("status")).toHaveCount(0, { timeout: 20_000 });
+  await expect(tasks).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tasks$/);
+});
+
+test.describe("more than the list can show", () => {
+  let big: { projectId: string; key: string } | undefined;
+
+  test.afterAll(async () => {
+    if (big) await dropProject(big.projectId);
+  });
+
+  test("the list shows the ten best, and the way to all of them", async ({ page }) => {
+    // Twelve tasks called "Row 0001" and on.
+    big = await createBigProject(requireSeed().tenantId, 12);
+    const dialog = await openPalette(page);
+    await dialog.getByRole("combobox").fill("Designgranskning");
+    await expect(dialog.getByRole("option").filter({ hasText: "Designgranskning" }).first()).toBeVisible({ timeout: 20_000 });
+    // One answer is all there is: nothing to go on to.
+    await expect(dialog.getByRole("option", { name: "Show all results" })).toHaveCount(0);
+
+    // Five of a kind at most, so that no kind crowds out the rest.
+    await dialog.getByRole("combobox").fill("Row");
+    const all = dialog.getByRole("option", { name: "Show all results" });
+    await expect(all).toBeVisible({ timeout: 20_000 });
+    await expect(dialog.getByRole("option").filter({ hasText: /Row 00/ })).toHaveCount(5);
+    await all.click();
+    await expect(page).toHaveURL(/\/search\?q=Row$/, { timeout: 20_000 });
+    await expect(page.getByTestId("search-hit").first()).toBeVisible({ timeout: 20_000 });
+  });
 });
 
 test("closing the palette forgets the query — reopening never shows the last search", async ({

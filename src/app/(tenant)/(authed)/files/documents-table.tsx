@@ -106,8 +106,9 @@ export async function DocumentsTable({
                   so they never shrink anything and the safety-critical
                   badge cannot be squeezed by them — they only stop those
                   columns claiming slack, leaving the name as the sole
-                  absorber. Measured (slice 153): 119px of name at a 356px
-                  box and 679 at 1166, where containment alone gave it 166.
+                  absorber. Measured (slice 154): 137px of name at a 356px
+                  box; at 1166, 505 beside the place column and 679 without
+                  it, where containment alone gave it 166.
                   NOT a pattern borrowed from `/clients`, which declares
                   five bare heads and deliberately lets the slack SPREAD
                   across all of them — that works there because its columns
@@ -189,19 +190,19 @@ export async function DocumentsTable({
                       VISIBILITY IS NOT THE ONE TO CUT, though it is the widest:
                       it is safety-critical (UI.md §10.4), and a phone that cut
                       "Privat för teamet" short would be the exact failure this
-                      product cannot have. At a 356px box it has 160px (168 in
+                      product cannot have. At a 356px box it has 142px (150 in
                       Swedish) and the pinned actions 76, which leaves the name
-                      column 119 (111): 80 (72) of them the name's own, where
+                      column 137 (129): 98 (90) of them the name's own, where
                       the mark is all that stands beside it. That is why what
                       else there is to say is an icon there, or read out only
                       (`SPOKEN_BELOW`, slice 153): beside a chip and a badge in
                       words a name had no pixel left.
                       FIVE REM never binds on the three LIST pages: it stops a
                       filename vanishing if the other two ever grow. It does in
-                      the item panel, which draws this same table in a peek near
-                      298px wide: 80 + 160 + 76 = 316 cannot fit, so it scrolls
+                      a task's side panel on a phone, whose box for this same
+                      table is 263px: 80 + 142 + 76 = 298 cannot fit, so it scrolls
                       UNDER the pinned actions, the trade the pin exists to make
-                      (UI.md §10.12). Nothing measures that one: the walk's
+                      (UI.md §10.12). No test holds that one: the walk's
                       `project-item-peek` shows the EMPTY attachments. */}
                   <TableCell className="min-w-20">
                     <span className="flex w-full min-w-0 items-center gap-2 contain-inline-size">

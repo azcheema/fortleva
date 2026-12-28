@@ -2,36 +2,29 @@
 
 import { requireTenantContext } from "@/members/tenant-context";
 import { search } from "@/search/query";
-import type { SearchEntityType } from "@/search/shape";
+import { PALETTE_LIMIT } from "@/search/shape";
+
+import { hitViews, type HitView } from "./hit-view";
 
 /**
  * The palette's search, as a server action.
  *
- * It returns a FLAT, ALREADY-RANKED list and nothing else — no counts,
- * no facets, no "did you mean". The palette renders what it is given in
- * the order it is given, because the order IS the answer (`ts_rank_cd`,
- * then recency) and anything that re-sorts it has thrown the ranking
- * away.
+ * It returns a FLAT, ALREADY-RANKED list and whether there is more of it than is
+ * here. The palette renders what it is given in the order it is given, because the
+ * order IS the answer, and anything that re-sorts it has thrown the ranking away.
  *
  * Tenant and member come from `requireTenantContext()`; the query is the
- * only input, and `search()` carries every gate — scope, the per-type
+ * only input, and `search()` carries every gate — scope, the per-kind
  * permission check, and the hydrate that drops what no longer exists.
  * There is nothing for this action to decide.
  */
 
-export type PaletteHit = {
-  /** Unique per row. cmdk selects by string equality on `value`, so two
-   * rows sharing one would both light up and Enter would fire the
-   * first — `type:id` cannot collide. */
-  value: string;
-  entityType: SearchEntityType;
-  title: string;
-  subtitle: string | null;
-  href: string;
-};
-
 export type PaletteAnswer = {
-  hits: PaletteHit[];
+  hits: HitView[];
+  /** The search page has more than these. */
+  more: boolean;
+  /** Not looked at all: more searches in a minute than a person makes. */
+  tooMany: boolean;
   /**
    * Logins were not searched because the vault is locked (founder decision
    * C65 (a)): the palette says so under its list. True on every answered
@@ -57,15 +50,13 @@ export type PaletteAnswer = {
 export async function paletteSearchAction(q: string): Promise<PaletteAnswer> {
   const { membership, actor } = await requireTenantContext();
   const outcome = await search({ tenantId: membership.tenantId, actor }, q);
-  if (outcome.kind !== "results") return { hits: [], vaultLocked: false, vaultMsLeft: null, vaultLocksAt: null };
+  if (outcome.kind !== "results") {
+    return { hits: [], more: false, tooMany: outcome.kind === "too-many", vaultLocked: false, vaultMsLeft: null, vaultLocksAt: null };
+  }
   return {
-    hits: outcome.hits.map((h) => ({
-      value: `${h.entityType}:${h.entityId}`,
-      entityType: h.entityType,
-      title: h.title,
-      subtitle: h.subtitle,
-      href: h.href,
-    })),
+    hits: await hitViews(outcome.hits.slice(0, PALETTE_LIMIT)),
+    more: outcome.more.length > 0 || outcome.hits.length > PALETTE_LIMIT,
+    tooMany: false,
     vaultLocked: outcome.vault.state === "locked",
     vaultMsLeft: outcome.vault.state === "open" ? outcome.vault.locksAt.getTime() - Date.now() : null,
     vaultLocksAt: outcome.vault.state === "open" ? outcome.vault.locksAt.toISOString() : null,

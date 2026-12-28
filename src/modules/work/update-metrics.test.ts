@@ -51,6 +51,7 @@ describe("the portal snapshot's allow-list", () => {
       "amount",
       "budgetSeconds",
       "budgetAmount",
+      "budgetPeriod",
       "currency",
     ]);
   });
@@ -110,6 +111,7 @@ describe("the portal snapshot's allow-list", () => {
         toDate: { seconds: 36_000, billableSeconds: 30_000, amount: null, currency: null },
         budgetSeconds: 144_000,
         budgetAmount: "40000.00",
+        budgetPeriod: "MONTHLY",
         currency: "SEK",
       },
     };
@@ -143,6 +145,20 @@ describe("redactHoursFor", () => {
 
   it("with it, each amount keeps its own currency", () => {
     expect(redactHoursFor(priced, { team: true, budget: true, bill: true })).toEqual(priced);
+  });
+
+  it("what a budget is for stays with its figure, and goes with it (slice 154)", () => {
+    const monthly: PortalSnapshot = { ...priced, hours: { ...priced.hours!, budgetPeriod: "MONTHLY" } };
+    expect(redactHoursFor(monthly, { team: true, budget: true, bill: true })).toEqual(monthly);
+    for (const access of [
+      { team: true, budget: false, bill: true },
+      { team: true, budget: true, bill: false }, // a budget in money, for somebody who may not see money
+    ]) {
+      expect(Object.keys(redactHoursFor(monthly, access).hours!)).not.toContain("budgetPeriod");
+    }
+    // An hours budget has a figure left without the prices.
+    const hours: PortalSnapshot = { ...monthly, hours: { ...monthly.hours!, budgetSeconds: 72_000, budgetAmount: null } };
+    expect(redactHoursFor(hours, { team: true, budget: true, bill: false }).hours).toMatchObject({ budgetSeconds: 72_000, budgetPeriod: "MONTHLY" });
   });
 });
 

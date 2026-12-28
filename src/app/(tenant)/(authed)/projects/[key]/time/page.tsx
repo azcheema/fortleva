@@ -98,7 +98,9 @@ export default async function ProjectTimePage({
   const prevMonth = monthContaining(shiftMonth(range.from, -1));
   const nextMonth = monthContaining(shiftMonth(range.from, 1));
   const estimateSeconds = rollup.totals.estimateMinutes !== null ? rollup.totals.estimateMinutes * 60 : null;
-  const remaining = estimateSeconds !== null ? Math.max(0, estimateSeconds - rollup.totals.seconds) : null;
+  // The estimate is the whole project's, so what is taken off it is every hour on a task that is still there, or on none,
+  // whatever the month on the screen (slice 154).
+  const remaining = estimateSeconds !== null ? Math.max(0, estimateSeconds - rollup.totals.loggedEver) : null;
 
   // Nobody logged anything in the period: one box says so, not five cards (slice 150).
   const noTime = rollup.byMember.length === 0 && rollup.byItem.length === 0;
@@ -197,6 +199,7 @@ export default async function ProjectTimePage({
         <MetricTile
           label={t("tiles.estimateRemaining")}
           value={remaining !== null ? fmt(remaining) : "—"}
+          delta={remaining !== null ? t("tiles.wholeProject") : undefined}
           className={rollup.totals.amounts !== null ? "col-span-2 sm:col-span-1" : undefined}
         />
       </div>

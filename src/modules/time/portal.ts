@@ -4,6 +4,7 @@ import { AuthzError } from "@/authz/errors";
 import { authorizePortal, withPortalRead, type PortalPrincipal } from "@/portal";
 
 import { mergeAmounts, money, oneAmount } from "./amounts";
+import type { BudgetPeriod } from "./budgets";
 import type { ReportGroupBy, ReportSnapshot } from "./reports";
 
 /**
@@ -34,17 +35,17 @@ import type { ReportGroupBy, ReportSnapshot } from "./reports";
  * budget rule, same vocabulary — so the post and the widget cannot
  * disagree on what a "billable second" is.
  *
- * THE BUDGET IS A FIGURE, NOT A METER — a decision, recorded. The
- * summary row carries the ACTIVE budget's amount (restamped by trigger
- * on every budget or mode change, and `createBudget` upserts the
- * current month's row so a budget set before the first entry has a row
- * to ride on) but not its PERIOD nor its
- * non-billable rule, and `project_budget` is class A. "12 h of 40 h"
- * needs to know whether 40 h is the month or the whole project; drawing
- * a bar without knowing would be a wrong bar half the time. DATA_MODEL
- * §6.15 already puts the retainer's own columns
- * (`retainerIncludedSeconds/UsedSeconds`) on this table in Phase 4; the
- * meter lands with them.
+ * THE BUDGET SAYS WHAT IT IS FOR (slice 154). The summary row carries the
+ * ACTIVE budget's figure, whether it is for the whole project or for each
+ * week, month, quarter or year, and — of that month's hours — those an HOURS
+ * budget counts (restamped by trigger on every budget or mode change, and
+ * every write to a budget makes or takes the current month's row, so one set
+ * before the first entry has a row to ride on). Until then the figure stood alone beside
+ * every hour ever logged, and 20 h a month read as 240 h of 20 h. What is
+ * used is the months of the budget's CURRENT period added up: the same hours
+ * as the agency's own burn (`budgetBurns`), non-billable ones only when the
+ * budget counts them. A WEEKLY budget has no such sum — a week is no month's —
+ * and a money one none either: the amounts stand beside it.
  *
  * AN AMOUNT IS IN THE CURRENCY ITS HOURS WERE PRICED IN, not in the
  * project's (slice 141, C116 (b)). The two can differ — the workspace's
@@ -101,6 +102,14 @@ export type PortalHoursLive = {
   /** The ACTIVE money budget, when shared (BILLABLE_AMOUNT only), in the currency it was set in. */
   readonly budgetAmount: string | null;
   readonly budgetCurrency: string | null;
+  /** What the shared budget is for — null when none is shared. */
+  readonly budgetPeriod: BudgetPeriod | null;
+  /** Of an hours budget: the seconds that count towards it in its current period. Null for a weekly one and for money. */
+  readonly budgetUsedSeconds: number | null;
+  /** True when that leaves out non-billable time of the period: the page then says why the two sums differ. */
+  readonly budgetBillableOnly: boolean;
+  /** The budget's first day (a `@db.Date`), when hours of the period before it are left out too; null otherwise. */
+  readonly budgetFrom: Date | null;
   /** True when an amount is left out above because its hours are priced in more than one currency. */
   readonly amountsWithheld: boolean;
   /** Months with time logged, newest first, cut at `PORTAL_HOURS_MONTHS`. */
@@ -155,6 +164,24 @@ function monthAmount(
   if (row.billableAmount === null && row.currency === null) return { amount: null, currency: null };
   const amount = Number(row.billableAmount?.toString() ?? "0");
   return amount === 0 ? oneAmount([], billingCurrency) : { amount: money(amount), currency: row.currency };
+}
+
+/** The months (`YYYY-MM`) of the budget's period that `month` is in — null for a week, which no month row answers. */
+function monthsOf(period: BudgetPeriod, month: string): ((other: string) => boolean) | null {
+  const quarter = (m: string) => Math.floor((Number(m.slice(5, 7)) - 1) / 3);
+  const year = month.slice(0, 4);
+  switch (period) {
+    case "NONE":
+      return () => true;
+    case "WEEKLY":
+      return null;
+    case "MONTHLY":
+      return (other) => other === month;
+    case "QUARTERLY":
+      return (other) => other.startsWith(year) && quarter(other) === quarter(month);
+    case "YEARLY":
+      return (other) => other.startsWith(year);
+  }
 }
 
 export async function readPortalHours(
@@ -224,6 +251,10 @@ export async function readPortalHours(
           budgetSeconds: true,
           budgetAmount: true,
           budgetCurrency: true,
+          budgetPeriod: true,
+          budgetCountedSeconds: true,
+          budgetBillableOnly: true,
+          budgetFrom: true,
         },
         orderBy: [{ periodMonth: "desc" }],
       });
@@ -237,8 +268,8 @@ export async function readPortalHours(
         // the mode check here is the same rule said twice.
         ...(shares ? monthAmount(r, project.billingCurrency) : none),
       }));
-      // A zero row exists for the month a budget was set in before any
-      // entry (`createBudget` upserts it so the budget has a row to ride);
+      // A zero row exists for a month a budget was written in before any
+      // entry (`takeThisMonth` makes it so the budget has a row to ride);
       // it carries the budget, not a month worth listing.
       const months = all.filter((m) => m.seconds > 0);
       // "To date" is one figure over every month: none when a month has
@@ -271,13 +302,25 @@ export async function readPortalHours(
       // project's; the newest is read for the same reason "to date" is
       // summed rather than trusted — one row, one rule.
       const newest = rows[0] ?? null;
+      const budgetSeconds = newest?.budgetSeconds ?? null;
+      const budgetPeriod = budgetSeconds !== null || (shares && newest?.budgetAmount != null) ? (newest?.budgetPeriod ?? null) : null;
+      const inPeriod = budgetSeconds !== null && budgetPeriod !== null ? monthsOf(budgetPeriod, currentMonth) : null;
+      const counting = inPeriod === null ? [] : rows.filter((r) => inPeriod(isoDateOf(r.periodMonth).slice(0, 7)));
+      const used = counting.reduce((s, r) => s + (r.budgetCountedSeconds ?? 0), 0);
+      const billableOnly = newest?.budgetBillableOnly === true;
+      const inMonths = counting.reduce((s, r) => s + r.billableSeconds + (billableOnly ? 0 : r.nonBillableSeconds), 0);
       live = {
         mode,
         thisMonth: months.find((m) => m.month === currentMonth) ?? empty,
         toDate,
-        budgetSeconds: newest?.budgetSeconds ?? null,
+        budgetSeconds,
         budgetAmount: shares && newest?.budgetAmount != null ? money(Number(newest.budgetAmount.toString())) : null,
         budgetCurrency: shares && newest?.budgetAmount != null ? newest.budgetCurrency : null,
+        budgetPeriod,
+        budgetUsedSeconds: inPeriod === null ? null : used,
+        budgetBillableOnly: billableOnly && counting.some((r) => r.nonBillableSeconds > 0),
+        // Its first day falls inside the period, and hours were logged before it.
+        budgetFrom: used < inMonths ? (newest?.budgetFrom ?? null) : null,
         amountsWithheld: shares && toDate.amount === null,
         months: months.slice(0, PORTAL_HOURS_MONTHS),
         truncated: months.length > PORTAL_HOURS_MONTHS,

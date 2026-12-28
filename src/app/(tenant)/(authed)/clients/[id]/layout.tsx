@@ -16,7 +16,7 @@ export async function generateMetadata({
   return { title: client.name };
 }
 
-/** /clients/[id] shell: name + status, tabs Overview · Projects · Contacts · Files · Reports · Agreements · Contracts · Vault · Assets (UI.md §3.1). */
+/** /clients/[id] shell: name + status, tabs Overview · Projects · Contacts · Files · Reports · Agreements · Contracts · Invoices · Vault · Assets (UI.md §3.1). */
 export default async function ClientLayout({
   params,
   children,
@@ -47,6 +47,9 @@ export default async function ClientLayout({
     // Phase 4 slice 112c: the client's contracts — written in Fortleva or
     // signed elsewhere and put in — for `contract:view` and a direct assignment.
     ...(client.caps.viewContracts ? [{ href: `${base}/contracts`, label: t("tabs.contracts") }] : []),
+    // Slice 154: what the client has been billed, and what of it is unpaid —
+    // for `invoice:view` and a direct assignment.
+    ...(client.caps.viewInvoices ? [{ href: `${base}/invoices`, label: t("tabs.invoices") }] : []),
     // 3V: the client's logins and keys, behind the vault's own door (C52).
     ...(client.caps.viewCredentials ? [{ href: `${base}/vault`, label: t("tabs.vault") }] : []),
     // 3V: the client's domains, hosting, certificates and licences — not

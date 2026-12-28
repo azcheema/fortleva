@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/test";
 
-import { requireSeed, type E2ESeed } from "./fixtures/tenant";
+import { createBigProject, dropProject, requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
  * `/search` in a browser (UI.md §3.1; DATA_MODEL.md §6.19).
@@ -19,6 +19,12 @@ test.beforeAll(() => {
 });
 
 test.describe("search (owner)", () => {
+  let big: { projectId: string; key: string } | undefined;
+
+  test.afterAll(async () => {
+    if (big) await dropProject(big.projectId);
+  });
+
   test("a query finds the seeded task and its row opens the item peek", async ({ page }) => {
     await page.goto("/search");
     // Nothing typed is its own state — not "no results".
@@ -51,6 +57,41 @@ test.describe("search (owner)", () => {
 
     await page.goto("/search?q=zzzqqqnothingmatchesthis");
     await expect(page.locator('[data-slot="empty-state"]')).toContainText("Nothing matched");
+
+    // One kind alone holds for the next word too, so it is said, and can be left, where there is no answer to show.
+    await page.goto("/search?q=och&kind=tasks");
+    await expect(page.locator('[data-slot="empty-state"]')).toContainText("needs a word to go on");
+    await expect(page.getByTestId("search-only")).toContainText("Showing only: Tasks.");
+    await page.getByRole("link", { name: "Show everything" }).click();
+    await expect(page).toHaveURL(/\/search\?q=och$/, { timeout: 20_000 * SLOW });
+  });
+
+  test("a part of a word is enough", async ({ page }) => {
+    await page.goto("/search?q=granskn");
+    const hit = page.getByTestId("search-hit").filter({ hasText: "Designgranskning" });
+    await expect(hit.first()).toBeVisible({ timeout: 20_000 * SLOW });
+  });
+
+  test("a kind there is more of says so, shows it, and leads back to everything", async ({ page }) => {
+    // Twelve tasks called "Row 0001" and on: more than a page of every kind shows of one.
+    big = await createBigProject(seed.tenantId, 12);
+    await page.goto("/search?q=Row");
+    const rows = page.locator('[data-testid="search-hit"][data-entity-type="WORK_ITEM"]').filter({ hasText: "Row 00" });
+    await expect(rows).toHaveCount(5, { timeout: 20_000 * SLOW });
+
+    await page.getByRole("link", { name: "Show more: Tasks" }).click();
+    await expect(page).toHaveURL(/\/search\?q=Row&kind=tasks$/, { timeout: 20_000 * SLOW });
+    await expect(page.getByTestId("search-only")).toContainText("Showing only: Tasks.");
+    await expect(rows).toHaveCount(12, { timeout: 20_000 * SLOW });
+    await expect(page.locator('[data-testid="search-hit"]:not([data-entity-type="WORK_ITEM"])')).toHaveCount(0);
+
+    // Another word is looked for among the same kind.
+    await page.getByRole("searchbox", { name: "Search the workspace" }).fill("granskning");
+    await expect(page).toHaveURL(/\/search\?q=granskning&kind=tasks$/, { timeout: 20_000 * SLOW });
+
+    await page.getByRole("link", { name: "Show everything" }).click();
+    await expect(page).toHaveURL(/\/search\?q=granskning$/, { timeout: 20_000 * SLOW });
+    await expect(page.getByTestId("search-only")).toHaveCount(0);
   });
 
   test("G S reaches it", async ({ page }) => {

@@ -16,6 +16,7 @@ import {
   createBudget,
   createEntry,
   createRateCard,
+  deleteEntry,
   deleteReport,
   generateReport,
   getNoticeStatus,
@@ -351,6 +352,13 @@ describe("budgets + alerts", () => {
 describe("rollups", () => {
   it("project rollup reconciles with the rows and masks money for non-holders; team + agreement sums", async () => {
     const r = await projectRollup(ownerCtx(), project, { from: "2026-08-01", to: "2026-08-31" });
+    // What an estimate is measured against is every hour on a task that is still there, or on none,
+    // whatever month is shown (slice 154). None of August's is on a deleted one.
+    const empty = await projectRollup(ownerCtx(), project, { from: "2019-01-01", to: "2019-01-31" });
+    expect(empty.totals.seconds).toBe(0);
+    expect(empty.totals.loggedEver).toBe(r.totals.loggedEver);
+    expect(r.totals.loggedEver).toBeGreaterThanOrEqual(r.totals.seconds);
+    expect(r.totals.seconds).toBeGreaterThan(0);
     expect(r.totals.seconds).toBe(21600);
     expect(r.totals.billableSeconds).toBe(18000);
     expect([r.billingCurrency, r.totals.amounts]).toEqual(["SEK", [{ currency: "SEK", amount: "5000.00" }]]);
@@ -370,6 +378,27 @@ describe("rollups", () => {
     expect(c.seconds).toBe(5400);
     expect(c.hours).toBe(1.5);
     expect(c.amounts).toEqual([{ currency: "SEK", amount: "1500.00" }]);
+  });
+
+  it("measures every hour logged against every task's estimate: an archived one's too, a deleted one's no more (slice 154)", async () => {
+    const all = async () => {
+      const { estimateMinutes, loggedEver } = (await projectRollup(ownerCtx(), project, { from: "2026-08-01", to: "2026-08-31" })).totals;
+      return [estimateMinutes ?? 0, loggedEver] as const;
+    };
+    const [estimated, logged] = await all();
+    const { id } = await createItem(ownerCtx(), { projectId: project, title: "Estimated" });
+    const is = (data: { estimateMinutes?: number; archivedAt?: Date; deletedAt?: Date }) => f.platform.workItem.update({ where: { id }, data });
+    await is({ estimateMinutes: 120 });
+    const onIt = await createEntry(ownerCtx(), { workItemId: id, durationText: "30m", localDate: "2026-08-20", billable: false });
+    expect(await all()).toEqual([estimated + 120, logged + 1800]);
+    // An hour on no task stays, whatever happens to the tasks.
+    const onNone = await createEntry(ownerCtx(), { projectId: project, durationText: "15m", localDate: "2026-08-20", billable: false, description: "Meeting" });
+    await is({ archivedAt: new Date() });
+    expect(await all()).toEqual([estimated + 120, logged + 2700]);
+    await is({ deletedAt: new Date() });
+    expect(await all()).toEqual([estimated, logged + 900]);
+    for (const e of [onIt, onNone]) await deleteEntry(ownerCtx(), e.id);
+    expect(await all()).toEqual([estimated, logged]);
   });
 });
 
