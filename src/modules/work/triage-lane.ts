@@ -1,7 +1,7 @@
 import { assertInScope, isAuthorized, scopeWhere } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { withTenant } from "@/db";
-import { requireAccess } from "@/entitlements/resolver";
+import { hasAccess, requireAccess } from "@/entitlements/resolver";
 
 import { principalOf, type WorkCtx } from "./states";
 
@@ -110,6 +110,8 @@ export type TriageEntry = {
   readonly body: string | null;
   /** The contact who asked, resolved to a name, or null when a member filed it. */
   readonly reportedBy: string | null;
+  /** What lies on it (slice 153), the oldest first: often the request itself is in the picture. Empty for a member who may not open files. */
+  readonly files: readonly { readonly id: string; readonly name: string }[];
   readonly createdAt: Date;
   /** Set only on a row that was snoozed and has since come due. */
   readonly snoozedUntil: Date | null;
@@ -246,6 +248,23 @@ export async function listTriage(ctx: WorkCtx, projectId: string): Promise<Triag
           });
     const nameOf = new Map(contacts.map((c) => [c.id, c.name]));
 
+    // One read for every request's files, as the task's own panel lists them.
+    const files =
+      page.length > 0 && (await hasAccess(tx, ctx.tenantId, ctx.actor, "document:view"))
+        ? await tx.document.findMany({
+            where: {
+              tenantId: ctx.tenantId,
+              projectId,
+              attachedToType: "WORK_ITEM",
+              attachedToId: { in: page.map((r) => r.id) },
+              deletedAt: null,
+              kind: { in: ["GENERAL", "DELIVERABLE"] },
+            },
+            select: { id: true, name: true, attachedToId: true },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          })
+        : [];
+
     const snoozedCount = await tx.workItem.count({
       where: {
         tenantId: ctx.tenantId,
@@ -270,6 +289,7 @@ export async function listTriage(ctx: WorkCtx, projectId: string): Promise<Triag
         // than to a blank name: "somebody asked for this" is true and
         // an empty byline is not.
         reportedBy: r.reportedByContactId === null ? null : (nameOf.get(r.reportedByContactId) ?? null),
+        files: files.filter((f) => f.attachedToId === r.id).map(({ id, name }) => ({ id, name })),
         createdAt: r.createdAt,
         snoozedUntil: r.snoozedUntil,
       })),

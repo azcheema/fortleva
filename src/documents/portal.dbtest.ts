@@ -18,7 +18,7 @@ import {
   readPortalFileVersions,
   resolvePortalDownload,
 } from "./portal-writes";
-import { addVersion, commitUpload, createUpload, softDeleteDocument, type DocumentCtx } from "./service";
+import { addVersion, commitUpload, createUpload, listDocuments, softDeleteDocument, type DocumentCtx } from "./service";
 
 /**
  * THE PORTAL'S FILES AGAINST THE REAL SCHEMA (Phase 3, the portal
@@ -157,7 +157,13 @@ const version = async (documentId: string, scope: { clientId?: string; projectId
     ...scope,
   });
   await putBytes(presigned.uploadUrl, { ...presigned.headers }, body);
-  return addVersion(ctxOf("owner"), { documentId, fileObjectId: presigned.fileObjectId, note: "final" });
+  const { visibility, latestVersion } = (await listDocuments(ctxOf("owner"))).find((d) => d.id === documentId)!;
+  return addVersion(ctxOf("owner"), {
+    documentId,
+    fileObjectId: presigned.fileObjectId,
+    seen: { visibility, version: latestVersion },
+    note: "final",
+  });
 };
 
 const authzReason = async (p: Promise<unknown>): Promise<string> => {
@@ -355,7 +361,10 @@ describe("the files list", () => {
     // on every other kind (`signoff.dbtest.ts` drives it). `cameAt` since the
     // same-day mail (slice 152): when THEY could first see what they see now,
     // which is theirs to know, and nothing about what happened before it.
-    expect(keysOf(out.documents[0]!)).toEqual(["approval", "cameAt", "id", "kind", "name", "project", "version"]);
+    // `sentBy` since slice 153: who of THEIR OWN people sent it, null on what the
+    // agency put there (`client-files.dbtest.ts`).
+    expect(keysOf(out.documents[0]!)).toEqual(["approval", "cameAt", "id", "kind", "name", "project", "sentBy", "version"]);
+    expect(out.documents.map((d) => d.sentBy)).toEqual(out.documents.map(() => null));
     expect(out.documents[0]!.approval).toMatchObject({ status: "NOT_REQUESTED", canDecide: false });
     expect(out.documents[2]!.approval).toBeNull();
     expect(Object.keys(out.documents[0]!.version).sort()).toEqual(["at", "contentType", "number", "sizeBytes"]);
@@ -410,7 +419,15 @@ describe("the file layer's broker", () => {
     for (let i = 1; i < all.length; i++) {
       expect(all[i - 1]!.at.getTime()).toBeGreaterThanOrEqual(all[i]!.at.getTime());
     }
-    expect(Object.keys(all[0]!).sort()).toEqual(["at", "contentType", "documentId", "id", "sizeBytes", "versionNumber"]);
+    expect(Object.keys(all[0]!).sort()).toEqual([
+      "at",
+      "contentType",
+      "documentId",
+      "id",
+      "sentByContactId",
+      "sizeBytes",
+      "versionNumber",
+    ]);
     const newest = await readPortalFileVersions(principal(carol), [deliverableId, companyFileId], { newestPerDocument: true });
     expect(newest.map((v) => [v.documentId, v.versionNumber]).sort()).toEqual(
       [

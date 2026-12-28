@@ -556,7 +556,7 @@ describe("make private with children: an epic's subtree, measured from both plan
     const file = await plantFile(fx.T1, { visibility: "CLIENT_VISIBLE", kind: "DELIVERABLE", name: "mockups.txt" });
     fx.F = file.documentId;
     fx.fv = file.versionId;
-    await requestDocumentSignoff(ownerCtx(), fx.F);
+    await requestDocumentSignoff(ownerCtx(), fx.F, { version: 1, answeredAt: null });
     fx.cDoc = await rawComment({ subjectType: "DOCUMENT", subjectId: fx.F, visibility: "CLIENT_VISIBLE", words: "On the file" });
     fx.cFv = await rawComment({ subjectType: "FILE_VERSION", subjectId: fx.fv, visibility: "CLIENT_VISIBLE", words: "On version one" });
 

@@ -95,6 +95,10 @@ export const PORTAL_CAPABILITY_DEFS = {
   "portal.version.approve": { modules: ["portal"] },
   "portal.document.view": { modules: ["portal"] },
   "portal.document.download": { modules: ["portal"] },
+  // SENDING files to the agency (slice 153; founder decision C119 (b)): on the
+  // Files page, with a request, with a reply on a task. Both profiles: whoever may
+  // write to the agency may attach what the words are about.
+  "portal.document.upload": { modules: ["portal"] },
   "portal.deliverable.approve": { modules: ["portal"] },
   // The client's OWN COMPANY RECORD and the agreements it holds (Phase 3,
   // the portal files-and-services slice; PLAN Phase 3 "read surfaces:
@@ -190,6 +194,7 @@ export const PORTAL_PROFILES = {
     "portal.company.view",
     "portal.document.view",
     "portal.document.download",
+    "portal.document.upload",
     "portal.work_item.view",
     "portal.work_item.act",
     "portal.request.create",

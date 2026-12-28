@@ -1,6 +1,14 @@
 import { record } from "@/audit/record";
 import { deny } from "@/authz/errors";
 import { withTenant } from "@/db";
+import { isUuid } from "@/db/context";
+import {
+  assertUploadsArrived,
+  filesFacts,
+  fileUploads,
+  parseFileIds,
+  readUploads,
+} from "@/documents/contact-files";
 import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
 import { emit } from "@/notify/emit";
 import { whoHears } from "@/notify/who-hears";
@@ -10,9 +18,12 @@ import { authorizePortal, withPortalRead, type PortalPrincipal } from "@/portal"
 import { enterPortalGateShared } from "@/projects/portal-gate";
 
 import { writeContactActivity } from "./activity";
+import { tellOfPortalFiles } from "./files-announce";
+import { portalShownTaskTerms } from "./portal";
+import { createPortalComment, parsePortalComment } from "./portal-comment";
 import { lockItemRow } from "./rank-lock";
 import { REQUEST_BODY_MAX, REQUEST_TITLE_MAX } from "./request-limits";
-import { assertRequestBudget, createRequest } from "./requests";
+import { assertRequestBudget, createRequest, findSentRequest } from "./requests";
 
 /**
  * THE WORK MODULE'S BROKERED WRITES — the other half of the portal
@@ -91,6 +102,8 @@ export type PortalRequestInput = {
   readonly projectId: string;
   readonly title: string;
   readonly body: string | null;
+  /** The files that go with it: ids of the person's own uploads (`startPortalUpload`). */
+  readonly fileIds?: unknown;
 };
 
 /** The human key of the row that was created — `<Project.key>-<number>`. */
@@ -117,6 +130,18 @@ export type PortalRequestCreated = {
  * so it may be reported plainly, and doing it here means an empty form
  * never opens a transaction at all. Everything that could disclose
  * something about the agency happens after the gate.
+ *
+ * FILES GO WITH IT OR IT DOES NOT GO (slice 153, C119 (b)). They are on the task
+ * the request becomes, made in the same transaction: "here are our new pictures"
+ * never reaches the agency without the pictures. Whether every byte has come is
+ * asked before anything is written.
+ *
+ * PRESSED AGAIN after an answer that was lost, it answers with the request that was
+ * made (`findSentRequest`): known by its files, or, sent without any, by its words
+ * for as long as the press is fresh. Files that still wait beside sent ones were
+ * added in between: they are hung on that request, and the agency is told of them.
+ * Files that went with OTHER words are refused, and go with the new ones at the
+ * next press.
  */
 export async function createPortalRequest(
   principal: PortalPrincipal,
@@ -137,6 +162,7 @@ export async function createPortalRequest(
   // is on the public barrel and the next caller need not be a `FormData`
   // action. `authorizePortal` and `createRequest` each carry their own.
   if (!input.projectId) fail("INVALID_INPUT", "project");
+  const fileIds = parseFileIds(input.fileIds ?? []);
 
   // THE CHEAP FILTER, IN FRONT OF THE FAIL-CLOSED ONE. This is the
   // Upstash limiter, and it is a NO-OP today: Upstash is unprovisioned,
@@ -151,12 +177,24 @@ export async function createPortalRequest(
     fail("REQUEST_RATE_LIMITED", "front filter");
   }
 
-  await withPortalRead(principal, (tx) =>
-    authorizePortal(tx, principal, "portal.request.create", {
-      kind: "project",
-      projectId: input.projectId,
-    }),
-  );
+  await withPortalRead(principal, async (tx) => {
+    const project = { kind: "project", projectId: input.projectId } as const;
+    await authorizePortal(tx, principal, "portal.request.create", project);
+    if (fileIds.length > 0) await authorizePortal(tx, principal, "portal.document.upload", project);
+  });
+  const { waiting: files, sentTo } =
+    fileIds.length === 0
+      ? { waiting: [], sentTo: [] }
+      : await withTenant(principal.tenantId, { type: "system" }, (tx) => readUploads(tx, principal, fileIds));
+  const [went = null, ...elsewhere] = new Set(sentTo.map((at) => at.workItemId));
+  if (sentTo.length > 0 && (went === null || elsewhere.length > 0)) fail("FILES_GONE", "sent elsewhere");
+  await assertUploadsArrived(files);
+  const asked = {
+    projectId: input.projectId,
+    title,
+    body: body.length > 0 ? body : null,
+    reportedByContactId: principal.contactId,
+  };
 
   // **THE LOCK WAITS ARE BOUNDED, which `createItem` does not do and
   // this path cannot afford not to.** Three advisory locks are taken
@@ -194,37 +232,67 @@ export async function createPortalRequest(
         // is this code's job. Bounded by the lock wait below.
         await enterPortalGateShared(tx, input.projectId);
 
-        // The rate limit, first thing inside the write: a refusal must
+        // The same press again, whose answer was lost? Before the budget, which
+        // a press that makes nothing does not spend. New files alone say nothing
+        // about it: they are another request, even in the same words.
+        const again =
+          went !== null
+            ? await findSentRequest(tx, principal.tenantId, asked, { taskId: went, more: files.length > 0 })
+            : fileIds.length === 0
+              ? await findSentRequest(tx, principal.tenantId, asked, "words")
+              : null;
+        if (went !== null && again === null) return fail("FILES_GONE", "went with other words, or out of their sight");
+
+        // The rate limit, before anything is written: a refusal must
         // not consume a counter value or a rank (`requests.ts` explains
         // why it is a Postgres count and not the fail-open limiter).
-        await assertRequestBudget(tx, principal.tenantId, principal.contactId);
+        if (!again) await assertRequestBudget(tx, principal.tenantId, principal.contactId);
+        const created = again ?? (await createRequest(tx, principal.tenantId, asked));
 
-        const created = await createRequest(tx, principal.tenantId, {
-          projectId: input.projectId,
-          title,
-          body: body.length > 0 ? body : null,
-          reportedByContactId: principal.contactId,
-        });
+        if (!again) {
+          await record(tx, {
+            action: "portal.request_created",
+            targetType: "WorkItem",
+            targetId: created.id,
+            // The contact, not the system transaction — see `record()`'s
+            // own note on this field. Without it the one event family
+            // whose actor is not an employee would have no actor at all.
+            brokeredForContactId: principal.contactId,
+            // Ids and a number, never the title: an audit row is read by
+            // operators and retained far longer than the row it describes
+            // (SECURITY.md §7 — metadata is minimized by the caller).
+            metadata: {
+              projectId: created.projectId,
+              clientId: created.clientId,
+              number: created.number,
+            },
+          });
+        }
 
-        await record(tx, {
-          action: "portal.request_created",
-          targetType: "WorkItem",
-          targetId: created.id,
-          // The contact, not the system transaction — see `record()`'s
-          // own note on this field. Without it the one event family
-          // whose actor is not an employee would have no actor at all.
-          brokeredForContactId: principal.contactId,
-          // Ids and a number, never the title: an audit row is read by
-          // operators and retained far longer than the row it describes
-          // (SECURITY.md §7 — metadata is minimized by the caller).
-          metadata: {
+        const receivers = again
+          ? null
+          : await whoHears(tx, principal.tenantId, created, ["project:view", "work_item:view"]);
+        if (files.length > 0) {
+          // More files on a request the agency was told of before.
+          if (again) await tellOfPortalFiles(tx, principal.tenantId, created.id);
+          const documentIds = await fileUploads(tx, principal, files, {
             projectId: created.projectId,
-            clientId: created.clientId,
-            number: created.number,
-          },
-        });
-
-        const receivers = await whoHears(tx, principal.tenantId, created, ["project:view", "work_item:view"]);
+            workItemId: created.id,
+          });
+          await record(tx, {
+            action: "portal.files_sent",
+            targetType: "WorkItem",
+            targetId: created.id,
+            brokeredForContactId: principal.contactId,
+            metadata: {
+              clientId: created.clientId,
+              projectId: created.projectId,
+              ...filesFacts(files, documentIds),
+            },
+          });
+        }
+        const answer = { id: created.id, projectKey: created.projectKey, number: created.number };
+        if (receivers === null) return answer;
         await emit(tx, principal.tenantId, {
           kind: "work_item.request_received",
           entity: { type: "WorkItem", id: created.id },
@@ -252,7 +320,7 @@ export async function createPortalRequest(
           dedupeKey: `request:${created.id}`,
         });
 
-        return { id: created.id, projectKey: created.projectKey, number: created.number };
+        return answer;
       },
       // THREE bounded waits now (the gate, the budget key, the rank
       // queue), so the budget is sized for all three at once plus the
@@ -274,6 +342,121 @@ export async function createPortalRequest(
     if (isDeadlock(e)) fail("REQUEST_BUSY", "deadlock");
     throw e;
   }
+}
+
+/** What became of a reply with files: the words always went when this comes back; the files as it says. */
+export type PortalReplySent = { readonly itemId: string; readonly filesSent: boolean };
+
+/**
+ * REPLY WITH FILES on a shared task, or send files there without a word (slice 153;
+ * founder decision C119 (b)). A conversation is the work module's, so
+ * `portal.comment.create` is asked with or without words, beside
+ * `portal.document.upload`.
+ *
+ * TWO WRITES, BECAUSE THEY ARE OF TWO KINDS. The words are the contact's own row,
+ * written under their own principal (`createPortalComment`); a file is brokered,
+ * and the database takes none from a contact. So everything that can be wrong with
+ * the files is found first, then the words go, then the files. What is left to go
+ * wrong between the two is the agency closing the task or the portal in that
+ * second, or the database: then the words stand, `filesSent` is false, and the box
+ * keeps the files and says so. The other order would leave files without the words
+ * that explain them.
+ *
+ * The task is one the portal SHOWS, by the list's rule, as for a comment (C41), and
+ * is held still while they are hung on it. The files are the TASK's: they stand
+ * beside the conversation, for the client on the task's page and for the agency
+ * under its attachments. ONE NOTICE FOR ONE SENDING: the words' own when this press
+ * has told of them; else the files', which are then all there is to tell of, or all
+ * that is left of it.
+ *
+ * PRESSED AGAIN after an answer that was lost, the words find themselves said
+ * (`createPortalComment`) and the files find themselves sent (`readUploads`).
+ */
+export async function replyWithPortalFiles(
+  principal: PortalPrincipal,
+  itemId: string,
+  input: { readonly text: unknown; readonly fileIds: unknown },
+): Promise<PortalReplySent> {
+  const fileIds = parseFileIds(input.fileIds);
+  if (fileIds.length === 0) fail("INVALID_INPUT", "no files");
+  const words = typeof input.text === "string" && input.text.trim() === "" ? null : input.text;
+  if (words !== null) parsePortalComment(words);
+  if (typeof itemId !== "string" || !isUuid(itemId)) return deny("NOT_FOUND", "task");
+  if (!(await allow("portal.document_upload", principal.contactId))) fail("UPLOAD_RATE_LIMITED", "front filter");
+
+  const shown = await withPortalRead(principal, async (tx) => {
+    await authorizePortal(tx, principal, "portal.document.upload", { kind: "work_item", workItemId: itemId });
+    await authorizePortal(tx, principal, "portal.comment.create");
+    return tx.workItem.findFirst({
+      where: {
+        ...portalShownTaskTerms(principal),
+        id: itemId,
+        project: { archivedAt: null, portalEnabled: true },
+      },
+      select: { id: true, projectId: true },
+    });
+  });
+  if (!shown) return deny("NOT_FOUND", "task not shown");
+  const { waiting: files, sentTo } = await withTenant(principal.tenantId, { type: "system" }, (tx) =>
+    readUploads(tx, principal, fileIds),
+  );
+  if (sentTo.some((at) => at.workItemId !== itemId)) fail("FILES_GONE", "sent elsewhere");
+  await assertUploadsArrived(files);
+
+  const said = words === null ? null : await createPortalComment(principal, itemId, words, sentTo.map((file) => file.at));
+  if (files.length === 0) return { itemId, filesSent: true };
+
+  try {
+    await retryOnContention(() =>
+      withTenant(
+        principal.tenantId,
+        { type: "system" },
+        async (tx) => {
+          // The gate before any row lock or write, as the request takes it.
+          await enterPortalGateShared(tx, shown.projectId);
+          await lockItemRow(tx, principal.tenantId, itemId, "SHARE");
+          const item = await tx.workItem.findFirst({
+            where: {
+              ...portalShownTaskTerms(principal),
+              id: itemId,
+              // Moved meanwhile, it is behind another project's gate: refused.
+              projectId: shown.projectId,
+              project: { archivedAt: null, portalEnabled: true },
+            },
+            select: { id: true, projectId: true },
+          });
+          if (!item) return deny("NOT_FOUND", "task changed");
+          if (!said?.told) await tellOfPortalFiles(tx, principal.tenantId, item.id);
+          const documentIds = await fileUploads(tx, principal, files, {
+            projectId: item.projectId,
+            workItemId: item.id,
+          });
+          await record(tx, {
+            action: "portal.files_sent",
+            targetType: "WorkItem",
+            targetId: item.id,
+            brokeredForContactId: principal.contactId,
+            metadata: {
+              clientId: principal.clientId,
+              projectId: item.projectId,
+              ...filesFacts(files, documentIds),
+            },
+          });
+        },
+        { lockTimeoutMs: PORTAL_LOCK_WAIT_MS, timeoutMs: REQUEST_TX_MS },
+      ),
+    );
+  } catch (e) {
+    // The words are out and cannot be taken back, so this is no refusal of the reply.
+    if (words !== null) {
+      console.error("[portal] reply: the words were sent, the files were not", e);
+      return { itemId, filesSent: false };
+    }
+    if (isLockTimeout(e) || isDeadlock(e)) return fail("REQUEST_BUSY", "lock waits spent");
+    throw e;
+  }
+
+  return { itemId, filesSent: true };
 }
 
 /** What the tick left on the row — the canonical value the portal replaces its optimistic slice with (UI.md §7.2). */

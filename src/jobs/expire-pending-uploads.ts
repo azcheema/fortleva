@@ -15,6 +15,10 @@ import { getStorage } from "@/storage";
  * next hour, and is counted in `failed`. No commit counts on these bytes meanwhile:
  * a document's is refused from an hour earlier on, and a contract signed elsewhere
  * keeps a copy of its own (`src/documents/upload-age.ts`).
+ *
+ * WHAT IS LEFT SAYS NOTHING ABOUT ANYBODY (slice 153): what a file was called on
+ * somebody's computer goes with its bytes, and so does the client's person who chose
+ * it and never sent it.
  */
 
 /** So many in one hour, the oldest first; the rest in the next. */
@@ -56,7 +60,13 @@ export async function expirePendingUploads(
       : await withPlatform(
           SYSTEM,
           `release ${gone.length} abandoned upload(s) whose bytes are deleted`,
-          async (tx) => (await tx.fileObject.updateMany({ where: { id: { in: gone }, status: "PENDING" }, data: { status: "DELETED" } })).count,
+          async (tx) =>
+            (
+              await tx.fileObject.updateMany({
+                where: { id: { in: gone }, status: "PENDING" },
+                data: { status: "DELETED", originalFilename: null, createdByContactId: null },
+              })
+            ).count,
           { readOnly: false },
         );
   return { expired, failed: refusals.length };

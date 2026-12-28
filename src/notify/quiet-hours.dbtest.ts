@@ -263,17 +263,19 @@ describe("at send (the outbox drain)", () => {
     const texts: string[] = [];
     const swapped = setTransport(async (msg) => void texts.push(msg.text));
     const remind = async (hoursAgo: number) => {
-      const { mail } = await notify("project_update.due", { system: true, entity: { type: "Project", id: projectId }, project: projectId });
+      const { noteId, mail } = await notify("project_update.due", { system: true, entity: { type: "Project", id: projectId }, project: projectId });
       await f.platform.emailOutbox.update({ where: { id: mail.id }, data: { createdAt: new Date(Date.now() - hoursAgo * 3_600_000) } });
       expect(await drain()).toMatchObject({ sent: 1 });
-      return { said: texts.pop(), params: mail.params as Record<string, unknown> };
+      return { said: texts.pop(), params: mail.params as Record<string, unknown>, noteId };
     };
     try {
       const today = await remind(0);
-      expect(today.said).toBe(renderEmail("project_update.due", "en", today.params).text);
+      expect(today.said).toBe(renderEmail("project_update.due", "en", today.params, [today.noteId]).text);
+      // Opened from the mail, it is read in the inbox as well (slice 153).
+      expect(today.said).toContain(`/inbox/open/${today.noteId}?`);
       const later = await remind(26);
-      expect(later.said).toBe(renderEmail("project_update.due", "en", { ...later.params, late: "1" }).text);
-      expect(later.said).not.toBe(today.said);
+      expect(later.said).toBe(renderEmail("project_update.due", "en", { ...later.params, late: "1" }, [later.noteId]).text);
+      expect(later.said!.split("\n")[0]).not.toBe(today.said!.split("\n")[0]);
     } finally {
       setTransport(swapped);
     }

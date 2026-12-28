@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -8,6 +8,8 @@ import { devStorageConfig, isProduction } from "@/config";
 
 import {
   assertStorageKey,
+  CHECKSUM_HEADER,
+  checksumOf,
   type HeadResult,
   type PresignGetOptions,
   type PresignPutOptions,
@@ -21,14 +23,16 @@ import {
  * links to the dev-only route handler src/app/api/dev-storage/[...key].
  * Mirrors R2 semantics closely enough that the documents service does
  * not know which one it is talking to: PUT signs method + key + expiry
- * + Content-Type + Content-Length; GET signs method + key + expiry +
- * response headers. Refuses to run in production.
+ * + Content-Type + Content-Length + the file's SHA-256, and refuses bytes
+ * that do not match it; GET signs method + key + expiry + response
+ * headers. Refuses to run in production.
  */
 
 const SIG_PARAM = "X-Dev-Signature";
 const EXP_PARAM = "X-Dev-Expires";
 const CT_PARAM = "X-Dev-Content-Type";
 const CL_PARAM = "X-Dev-Content-Length";
+const CS_PARAM = "X-Dev-Checksum";
 const DISP_PARAM = "response-content-disposition";
 const RCT_PARAM = "response-content-type";
 
@@ -68,19 +72,22 @@ export class LocalDiskTransport implements StorageTransport {
   async presignPut(key: string, opts: PresignPutOptions): Promise<PresignedPut> {
     assertStorageKey(key);
     const exp = String(Math.floor(Date.now() / 1000) + opts.expiresSec);
+    const checksum = checksumOf(opts.sha256);
     const url = devStorageConfig.urlFor(key);
     url.searchParams.set(EXP_PARAM, exp);
     url.searchParams.set(CT_PARAM, opts.contentType);
     url.searchParams.set(CL_PARAM, String(opts.contentLength));
+    url.searchParams.set(CS_PARAM, checksum);
     url.searchParams.set(
       SIG_PARAM,
-      sign(["PUT", key, exp, opts.contentType, String(opts.contentLength)]),
+      sign(["PUT", key, exp, opts.contentType, String(opts.contentLength), checksum]),
     );
     return {
       url: url.toString(),
       headers: {
         "Content-Type": opts.contentType,
         "Content-Length": String(opts.contentLength),
+        [CHECKSUM_HEADER]: checksum,
       },
     };
   }
@@ -139,11 +146,12 @@ export class LocalDiskTransport implements StorageTransport {
     const exp = url.searchParams.get(EXP_PARAM) ?? "";
     const ct = url.searchParams.get(CT_PARAM) ?? "";
     const cl = url.searchParams.get(CL_PARAM) ?? "";
+    const checksum = url.searchParams.get(CS_PARAM) ?? "";
     const sig = url.searchParams.get(SIG_PARAM) ?? "";
     let expected: string;
     try {
       assertStorageKey(key);
-      expected = sign(["PUT", key, exp, ct, cl]);
+      expected = sign(["PUT", key, exp, ct, cl, checksum]);
     } catch {
       return new Response("bad key", { status: 400 });
     }
@@ -153,9 +161,15 @@ export class LocalDiskTransport implements StorageTransport {
     if ((request.headers.get("content-type") ?? "") !== ct) {
       return new Response("content-type mismatch", { status: 403 });
     }
+    if ((request.headers.get(CHECKSUM_HEADER) ?? "") !== checksum) {
+      return new Response("checksum header mismatch", { status: 403 });
+    }
     const body = Buffer.from(await request.arrayBuffer());
     if (String(body.byteLength) !== cl) {
       return new Response("content-length mismatch", { status: 403 });
+    }
+    if (createHash("sha256").update(body).digest("base64") !== checksum) {
+      return new Response("not the bytes that were announced", { status: 400 });
     }
     const path = this.pathFor(key);
     await mkdir(dirname(path), { recursive: true });

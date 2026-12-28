@@ -12,6 +12,8 @@ import type { R2Config } from "@/config";
 
 import {
   assertStorageKey,
+  CHECKSUM_HEADER,
+  checksumOf,
   type HeadResult,
   type PresignGetOptions,
   type PresignPutOptions,
@@ -22,8 +24,9 @@ import {
 /**
  * Cloudflare R2 (EU jurisdiction) over the S3 API (SECURITY.md §5,
  * ARC-01). R2 has no presigned POST — hence no content-length-range
- * policy — so Content-Length and Content-Type are signed INTO the PUT
- * URL and the service HEAD-verifies the real size before committing.
+ * policy — so Content-Length, Content-Type and the file's SHA-256 are
+ * signed INTO the PUT URL and the service HEAD-verifies the real size
+ * before committing.
  * Downloads: response-content-disposition=attachment, always.
  */
 export class R2Transport implements StorageTransport {
@@ -42,8 +45,8 @@ export class R2Transport implements StorageTransport {
       // first real use). Since aws-sdk-js-v3 3.729 the default is WHEN_SUPPORTED,
       // which puts the CRC32 of an EMPTY body into every presigned PUT URL — the
       // browser then uploads the real file, and an S3-compatible store refuses
-      // it for the mismatch. Our integrity checks are the signed
-      // Content-Length + Content-Type and the HEAD after the upload.
+      // it for the mismatch. The one checksum an upload does carry is the file's
+      // own (`presignPut`).
       requestChecksumCalculation: "WHEN_REQUIRED",
       responseChecksumValidation: "WHEN_REQUIRED",
       // A storage that has gone quiet must not hold a job, or a page, for good:
@@ -60,18 +63,27 @@ export class R2Transport implements StorageTransport {
       Key: key,
       ContentType: opts.contentType,
       ContentLength: opts.contentLength,
+      ChecksumSHA256: checksumOf(opts.sha256),
     });
-    // signableHeaders forces both into the signature so a mismatching
-    // upload is rejected by R2 itself.
+    // signableHeaders forces all three into the signature so a mismatching
+    // upload is rejected by R2 itself. The fingerprint is what keeps the address
+    // from being used twice: it stays good for its quarter of an hour, and without
+    // it whoever holds it could put other bytes of the same length in the place of
+    // a file somebody has opened already.
     const url = await getSignedUrl(this.client, cmd, {
       expiresIn: opts.expiresSec,
-      signableHeaders: new Set(["content-type", "content-length"]),
+      signableHeaders: new Set(["content-type", "content-length", CHECKSUM_HEADER]),
+      // The SDK moves an `x-amz-…` header into the address otherwise, where nothing R2
+      // writes says that it is read. Of the checksum they say that a PUT may carry it
+      // (release notes, 2023-06-16): one upload is tried by hand when the bucket is new.
+      unhoistableHeaders: new Set([CHECKSUM_HEADER]),
     });
     return {
       url,
       headers: {
         "Content-Type": opts.contentType,
         "Content-Length": String(opts.contentLength),
+        [CHECKSUM_HEADER]: checksumOf(opts.sha256),
       },
     };
   }

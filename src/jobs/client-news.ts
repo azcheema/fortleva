@@ -135,11 +135,20 @@ async function actsOf(tx: TenantDb, tenantId: string, clientIds: readonly string
 
   // A report has a mail of its own (`src/documents/report-mail.ts`), and an export is no client's.
   const files = { ...shown, deletedAt: null, kind: { in: ["GENERAL" as const, "DELIVERABLE" as const] } };
-  const shared = await tx.document.findMany({ where: { ...files, sharedAt: then }, select: { clientId: true, sharedAt: true } });
+  // What their own people sent (slice 153) is no news to them. With a version of ours on
+  // it, made while it was hidden from them, showing it again is.
+  const shared = await tx.document.findMany({
+    where: {
+      ...files,
+      sharedAt: then,
+      OR: [{ createdByContactId: null }, { versions: { some: { uploadedByContactId: null } } }],
+    },
+    select: { clientId: true, sharedAt: true },
+  });
   for (const d of shared) add(d.clientId, d.sharedAt);
 
   const versions = await tx.fileVersion.findMany({
-    where: { tenantId, createdAt: then, fileObject: { status: "COMMITTED" }, document: files },
+    where: { tenantId, createdAt: then, uploadedByContactId: null, fileObject: { status: "COMMITTED" }, document: files },
     select: { createdAt: true, document: { select: { clientId: true } } },
   });
   for (const v of versions) add(v.document.clientId, v.createdAt);

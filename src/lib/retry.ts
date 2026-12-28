@@ -72,8 +72,9 @@ export const retryOnDeadlock = <T>(fn: () => Promise<T>): Promise<T> =>
  * OR simply kept waiting — a caller that passes `withTenant`'s
  * `lockTimeoutMs` and therefore gets a 55P03 where it would otherwise
  * have waited with no end in sight (`isLockTimeout` has the
- * measurement). Callers: `setPortalEnabled`, the two work-module
- * brokers, the portal download (`src/documents/portal-writes.ts`), the
+ * measurement). Callers, among others: `setPortalEnabled`, the two work-module
+ * brokers, the three that tell the agency what a client did (`…-announce.ts`),
+ * the portal download (`src/documents/portal-writes.ts`), the
  * sharing UI's cascade and bulk share (`src/modules/work/visibility.ts`),
  * and the portal gate's reconcile passes (`src/projects/portal-gate.ts`,
  * slice 74).

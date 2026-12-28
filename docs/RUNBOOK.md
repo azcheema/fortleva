@@ -58,7 +58,7 @@ Local dev: copy the values into `.env.local` (git-ignored). `prisma.config.ts` l
 ## 3. Storage: buckets, keys, migration to any S3
 
 - Two buckets are planned: general (documents, exports) and continuity (sealed boxes, bucket lock; Phase 8). Keys are opaque `<tenantId>/<fileObjectId>`; the DB row (`FileObject`) is the source of truth for existence, size, sha256, kind.
-- Uploads never pass through the app (presigned PUT with signed `Content-Length` + `Content-Type`, HEAD-verified on commit). Downloads are presigned GETs with `Content-Disposition: attachment`, off-origin. Server-produced blobs (tenant export zips) are written with `putObject()`.
+- Uploads never pass through the app (presigned PUT with signed `Content-Length`, `Content-Type` and the file's SHA-256 *(slice 153)*, HEAD-verified on commit). Downloads are presigned GETs with `Content-Disposition: attachment`, off-origin. Server-produced blobs (tenant export zips) are written with `putObject()`.
 - **R2 → any S3:** point the endpoint builder in `src/config` and the four `R2_*` variables at the new storage, then `scripts/restore-backup.ts --only files` puts every file there (§4, case C); or copy them key for key with `rclone copy`, never `rclone sync`, which also DELETES at the target what the source has not. No key rewrite is needed; `FileObject.r2Key` is endpoint-agnostic.
 - Reconciliation: `src/jobs/expire-pending-uploads.ts` releases stale PENDING reservations — run by the hourly job (`/api/jobs/run`) since slice 122, for uploads presigned a day ago and never committed. *(Slice 146:)* its bytes, if any, are removed first, and the row becomes DELETED once they are gone, so what the storage refused is tried again the next hour; an upload that was refused at its end (no bytes yet, or not as many as announced) is left to this run too; and a document's cannot be finished later than 23 hours after it was begun, so the two never meet (`src/documents/upload-age.ts`). *(TODO: bucket↔DB orphan sweep once R2 env exists.)*
 
@@ -577,10 +577,10 @@ PowerShell otherwise writes every line you type, secrets too, to a file that sta
 10. **Cloudflare R2.** It wants a subscription with a means of payment first, though 10 GB are free. R2 → Overview → **Create bucket** `fortleva-prod`, and under Location **Specify jurisdiction** → **European Union**: that can never be changed. Then the bucket's Settings → **CORS Policy** → Add CORS policy → JSON:
 
     ```json
-    [{ "AllowedOrigins": ["https://app.fortleva.se"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type", "content-length"], "MaxAgeSeconds": 3600 }]
+    [{ "AllowedOrigins": ["https://app.fortleva.se"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type", "content-length", "x-amz-checksum-sha256"], "MaxAgeSeconds": 3600 }]
     ```
 
-    Without it every upload fails, because the page sends the file straight to R2. Then R2 → Overview → Account Details → API Tokens, **Manage** → **Create Account API token**: **Object Read & Write**, for that one bucket only, with no end date. It shows the key's id and its secret, once; the account id stands under Account Details. Three lines of the note.
+    Without it every upload fails, because the page sends the file straight to R2; without its last header too, which carries the file's fingerprint *(slice 153)*: R2 takes the very file that was announced and no other. Then R2 → Overview → Account Details → API Tokens, **Manage** → **Create Account API token**: **Object Read & Write**, for that one bucket only, with no end date. It shows the key's id and its secret, once; the account id stands under Account Details. Three lines of the note.
 
     **Try it before you go on**, since Fortleva has never used R2: in a window (the rule above) the four `R2_` lines as `$env:R2_ACCOUNT_ID = '…'` and so on, then `pnpm exec vitest run src/storage/transport.test.ts`. It uploads small files under `contract-test/`, reads them back, sees that a wrong one is refused, and deletes them. It must end with everything passed and nothing "skipped", which would mean that one of the four is missing.
 11. **Upstash.** Redis → **Create Database**: primary region **Frankfurt (`eu-central-1`)**, the plan **Pay as You Go** and not the free one, whose monthly number an attacker could use up, and a monthly **budget** of a few dollars, which mails you before it is reached. Never the development one. Two lines of the note: the REST URL, and the **Token**, not the Readonly Token.
@@ -603,7 +603,7 @@ PowerShell otherwise writes every line you type, secrets too, to a file that sta
 
     Then fill in the rest of the recovery sheet's back, all but the uptime checks and the backup (steps 17 and 18).
 16. **Try it.**
-    - A file: upload one on the page Files, and open it. If it does not go up, look at the CORS policy (step 10).
+    - A file: upload one on the page Files, and open it. If it does not go up, look at the CORS policy (step 10), at all three of its headers.
     - Mail: sign out, press "Forgot your password?" and give the daily address. The mail comes within a minute, and its headers say `dkim=pass` for `mailer.fortleva.se` (Gmail: Show original). You need not use its link.
     - The timers: Vercel → the project → Observability → Schedules → **Cron Jobs** has `/api/jobs/outbox` every five minutes and `/api/jobs/run` every hour, and their logs answer 200.
     - The doors: `https://ops.fortleva.se/ops/login` is the console's sign-in, and `https://app.fortleva.se/ops` is a 404. Anybody can make an account at `/signup`; it opens nothing until somebody invites it.

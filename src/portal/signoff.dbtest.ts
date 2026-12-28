@@ -12,8 +12,10 @@ import {
   addVersion,
   commitUpload,
   createUpload,
+  listDocuments,
   requestDocumentSignoff,
   withdrawDocumentSignoff,
+  type AskedAsSeen,
   type DocumentCtx,
 } from "@/documents/service";
 import { DomainError } from "@/lib/domain-error";
@@ -185,7 +187,12 @@ const version = async (documentId: string, scope: { clientId?: string; projectId
     ...scope,
   });
   await putBytes(presigned.uploadUrl, { ...presigned.headers }, body);
-  return addVersion(ctxOf("owner"), { documentId, fileObjectId: presigned.fileObjectId });
+  const { visibility, latestVersion } = (await listDocuments(ctxOf("owner"))).find((d) => d.id === documentId)!;
+  return addVersion(ctxOf("owner"), {
+    documentId,
+    fileObjectId: presigned.fileObjectId,
+    seen: { visibility, version: latestVersion },
+  });
 };
 
 const authzReason = async (p: Promise<unknown>): Promise<string> => {
@@ -212,6 +219,12 @@ const putToClient = async (id: string, link?: string, read: Partial<VersionSeen>
 /** Launched the same way. */
 const launch = async (id: string, read: Partial<VersionSeen> = {}) =>
   shipVersion(ctxOf("owner"), id, { seen: { ...(await seenOf(id)), ...read } });
+
+/** Asked about a file as its row does: with what stands there, but for what the test says was read instead. */
+const askAboutFile = async (id: string, read: Partial<AskedAsSeen> = {}) => {
+  const now = (await listDocuments(ctxOf("owner"))).find((d) => d.id === id)!;
+  return requestDocumentSignoff(ctxOf("owner"), id, { version: now.latestVersion, answeredAt: now.approvalDecidedAt, ...read });
+};
 
 /** The ask as the page in front of the reader has it: every answer names it. */
 const askOf = async (table: "projectVersion" | "document", id: string): Promise<Date> => {
@@ -353,13 +366,13 @@ beforeAll(async () => {
 
   // ── Documents, through the real upload path ────────────────────────
   deliverableId = await upload(SHOWN.deliverable, "CLIENT_VISIBLE", { projectId: pOn }, "DELIVERABLE");
-  await requestDocumentSignoff(owner, deliverableId);
+  await askAboutFile(deliverableId);
   companyDeliverableId = await upload(SHOWN.companyDeliverable, "CLIENT_VISIBLE", { clientId: acme }, "DELIVERABLE");
-  await requestDocumentSignoff(owner, companyDeliverableId);
+  await askAboutFile(companyDeliverableId);
   generalId = await upload(`notes-${run}.txt`, "CLIENT_VISIBLE", { projectId: pOn }, "GENERAL");
   internalDeliverableId = await upload(S.internalDeliverable, "INTERNAL", { projectId: pOn }, "DELIVERABLE");
   betaDeliverableId = await upload(S.betaDeliverable, "CLIENT_VISIBLE", { projectId: pBeta }, "DELIVERABLE");
-  await requestDocumentSignoff(owner, betaDeliverableId);
+  await askAboutFile(betaDeliverableId);
   // Bo answers his own ask with words that exist nowhere else.
   await answerDeliverable(principal(bo, beta), betaDeliverableId, "CHANGES_REQUESTED", S.betaNote);
 }, 180_000);
@@ -393,9 +406,9 @@ describe("the member's ask", () => {
     expect(await domainCode(putToClient(offShipped))).toBe("SIGNOFF_NOT_SHAREABLE");
     expect(await domainCode(putToClient(askedId))).toBe("SIGNOFF_ALREADY_REQUESTED");
 
-    expect(await domainCode(requestDocumentSignoff(owner, generalId))).toBe("SIGNOFF_NOT_SHAREABLE");
-    expect(await domainCode(requestDocumentSignoff(owner, internalDeliverableId))).toBe("SIGNOFF_NOT_SHAREABLE");
-    expect(await domainCode(requestDocumentSignoff(owner, deliverableId))).toBe("SIGNOFF_ALREADY_REQUESTED");
+    expect(await domainCode(askAboutFile(generalId))).toBe("SIGNOFF_NOT_SHAREABLE");
+    expect(await domainCode(askAboutFile(internalDeliverableId))).toBe("SIGNOFF_NOT_SHAREABLE");
+    expect(await domainCode(askAboutFile(deliverableId))).toBe("SIGNOFF_ALREADY_REQUESTED");
   });
 
   it("stamps the ask with the newest committed version, and audits it", async () => {
@@ -457,7 +470,7 @@ describe("what the projections say before any decision", () => {
       canDecide: true,
     });
     expect(documents.find((d) => d.id === generalId)!.approval).toBeNull();
-    expect(Object.keys(deliverable).sort()).toEqual(["approval", "cameAt", "id", "kind", "name", "project", "version"]);
+    expect(Object.keys(deliverable).sort()).toEqual(["approval", "cameAt", "id", "kind", "name", "project", "sentBy", "version"]);
     expectNoSentinel(documents);
     const forDan = await listPortalDocuments(principal(dan));
     expect(forDan.documents.find((d) => d.id === deliverableId)!.approval).toMatchObject({ canDecide: false });
@@ -742,8 +755,11 @@ describe("a new version of a deliverable", () => {
     expect(d.version.number).toBe(2);
     expect(d.approval).toMatchObject({ status: "CHANGES_REQUESTED", versionNumber: 1, canDecide: false });
     // Staff ask again, about v2; the old answer and its note go with the ask.
-    const ask = await requestDocumentSignoff(ctxOf("owner"), deliverableId);
+    const ask = await askAboutFile(deliverableId);
     expect(ask.versionNumber).toBe(2);
+    expect((await auditRows("document.approval_requested", deliverableId)).map((a) => a.metadata)).toContainEqual(
+      expect.objectContaining({ versionNumber: 2, previous: "CHANGES_REQUESTED" }),
+    );
     const asked = await f.platform.document.findFirstOrThrow({ where: { id: deliverableId } });
     expect(asked).toMatchObject({
       approvalStatus: "PENDING",
@@ -762,11 +778,11 @@ describe("a new version of a deliverable", () => {
     expect(await authzReason(answerDeliverable(principal(carol), deliverableId, "APPROVED"))).toBe("NOT_FOUND");
     // A standing approval of the newest version is nothing to ask about;
     // of an older one, it is.
-    await requestDocumentSignoff(ctxOf("owner"), deliverableId);
+    await askAboutFile(deliverableId);
     await answerDeliverable(principal(carol), deliverableId, "APPROVED");
-    expect(await domainCode(requestDocumentSignoff(ctxOf("owner"), deliverableId))).toBe("SIGNOFF_ALREADY_APPROVED");
+    expect(await domainCode(askAboutFile(deliverableId))).toBe("SIGNOFF_ALREADY_APPROVED");
     await version(deliverableId, { projectId: pOn }, `fourth draft ${run}\n`);
-    expect(await domainCode(requestDocumentSignoff(ctxOf("owner"), deliverableId))).toBe("resolved");
+    expect(await domainCode(askAboutFile(deliverableId))).toBe("resolved");
   });
 
   it("a version's approval is final until re-asked, and an approved version is not re-asked", async () => {
@@ -1089,7 +1105,7 @@ describe("a question about a file, taken back (slice 152)", () => {
   it("leaves the file where the client sees it, with nothing to answer", async () => {
     const id = await upload(`logo-${run}.txt`, "CLIENT_VISIBLE", { projectId: pOn }, "DELIVERABLE");
     // Who can answer comes back with the ask, so that the menu can say when nobody can.
-    expect((await requestDocumentSignoff(ctxOf("owner"), id)).approvers).toEqual([{ name: "Carol", invited: false }]);
+    expect((await askAboutFile(id)).approvers).toEqual([{ name: "Carol", invited: false }]);
     expect(await withdrawDocumentSignoff(ctxOf("owner"), id)).toEqual({ withdrawn: true });
     expect(await withdrawDocumentSignoff(ctxOf("owner"), id)).toEqual({ withdrawn: false });
     expect((await auditRows("document.approval_withdrawn", id))[0]).toMatchObject({
@@ -1099,8 +1115,56 @@ describe("a question about a file, taken back (slice 152)", () => {
     const file = (await listPortalDocuments(principal(carol))).documents.find((d) => d.id === id);
     expect(file!.approval).toMatchObject({ status: "NOT_REQUESTED", askedAt: null, canDecide: false });
     // The client was quicker: their answer stands.
-    await requestDocumentSignoff(ctxOf("owner"), id);
+    await askAboutFile(id);
     await answerDeliverable(principal(carol), id, "APPROVED");
     expect(await domainCode(withdrawDocumentSignoff(ctxOf("owner"), id))).toBe("SIGNOFF_ALREADY_ANSWERED");
+  });
+});
+
+describe("a question about a file is about what the member had before them (slice 153)", () => {
+  const stands = (id: string) =>
+    f.platform.document.findUniqueOrThrow({
+      where: { id },
+      select: { visibility: true, approvalStatus: true, approvalVersionNumber: true, approvalNote: true },
+    });
+
+  it("not about a version put there since, whether before or at that very moment", async () => {
+    const id = await upload(`poster-${run}.txt`, "CLIENT_VISIBLE", { projectId: pOn }, "DELIVERABLE");
+    await version(id, { projectId: pOn }, `poster two ${run}\n`);
+    expect(await domainCode(askAboutFile(id, { version: 1 }))).toBe("FILE_CHANGED");
+    const { fileObjectId } = await f.platform.fileVersion.findFirstOrThrow({ where: { documentId: id }, select: { fileObjectId: true } });
+    const asked = await whileHeld(
+      async (tx) => {
+        // As `addVersion` does it: the row first, then the version.
+        await tx.document.update({ where: { id }, data: { updatedAt: new Date() }, select: { id: true } });
+        await tx.fileVersion.create({ data: { tenantId: f.tenantId, documentId: id, versionNumber: 3, fileObjectId }, select: { id: true } });
+      },
+      () => domainCode(askAboutFile(id, { version: 2 })),
+    );
+    expect(asked).toBe("FILE_CHANGED");
+    expect(await stands(id)).toMatchObject({ approvalStatus: "NOT_REQUESTED", approvalVersionNumber: null });
+    expect(await auditRows("document.approval_requested", id)).toEqual([]);
+  });
+
+  it("not over an answer nobody here has read, which stands with its words", async () => {
+    const id = await upload(`flyer-${run}.txt`, "CLIENT_VISIBLE", { projectId: pOn }, "DELIVERABLE");
+    await askAboutFile(id);
+    await answerDeliverable(principal(carol), id, "CHANGES_REQUESTED", `Larger logo ${run}`);
+    // The page still said that they had been asked.
+    expect(await domainCode(askAboutFile(id, { answeredAt: null }))).toBe("SIGNOFF_ALREADY_ANSWERED");
+    // Nor when it is a second answer, after a colleague's question, and they have read the first.
+    expect(await domainCode(askAboutFile(id, { answeredAt: new Date("2026-01-01T10:00:00Z") }))).toBe("SIGNOFF_ALREADY_ANSWERED");
+    expect(await stands(id)).toMatchObject({ approvalStatus: "CHANGES_REQUESTED", approvalNote: `Larger logo ${run}` });
+    expect(await domainCode(askAboutFile(id))).toBe("resolved");
+  });
+
+  it("not about one a colleague is making private at that moment", async () => {
+    const id = await upload(`draft-${run}.txt`, "CLIENT_VISIBLE", { projectId: pOn }, "DELIVERABLE");
+    const asked = await whileHeld(
+      (tx) => tx.document.update({ where: { id }, data: { visibility: "INTERNAL" }, select: { id: true } }),
+      () => domainCode(askAboutFile(id)),
+    );
+    expect(asked).toBe("FILE_CHANGED");
+    expect(await stands(id)).toMatchObject({ visibility: "INTERNAL", approvalStatus: "NOT_REQUESTED" });
   });
 });

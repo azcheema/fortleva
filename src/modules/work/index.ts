@@ -326,12 +326,15 @@ export {
 // the broker next door.
 export {
   createPortalRequest,
+  // Slice 153: a client's reply with files, or files on a task without a word.
+  replyWithPortalFiles,
   // Phase 3 slice 6c (third commit): the contact's tick reaches the
   // barrel with the surface that calls it, the rule the hand-over
   // followed one commit earlier. Until now nothing outside its dbtest
   // could reach it, which bounded the blast radius of a writer a
   // client's browser can trigger.
   setPortalTaskDone,
+  type PortalReplySent,
   type PortalRequestCreated,
   type PortalRequestInput,
   type PortalTaskClaim,

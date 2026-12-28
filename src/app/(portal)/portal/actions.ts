@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { AuthzError } from "@/authz/errors";
 import { decidePortalDeliverable } from "@/documents/portal-signoff";
+import { startPortalUpload, type PortalUpload, type PortalUploadInput } from "@/documents/upload-portal-writes";
 import { fail } from "@/lib/domain-error";
-import { createPortalComment, setPortalTaskDone } from "@/modules/work";
+import { createPortalComment, replyWithPortalFiles, setPortalTaskDone } from "@/modules/work";
 import { runPortalAction } from "@/portal/action";
 import { requirePortalContext } from "@/portal/context";
 import type { SignoffResult } from "@/portal/signoff";
@@ -186,14 +187,45 @@ export async function decideDeliverableAction(
  * — the only place the comment is drawn on this plane — keyed on the id
  * the WRITER returned, never the argument. NOT a redirect: the reader
  * stays on the page, and the composer clears itself on success.
+ *
+ * WITH FILES (slice 153, C119 (b)) it is two things in a row, because the database
+ * takes the words from the contact and the files from the broker: the words first,
+ * then the files with them. Where only the words went, the answer is a yes with
+ * `filesSent: false`: calling it a no would have the reader send the same words
+ * twice. `fileIds` name uploads of their own that wait in the storage
+ * (`startUploadAction`), and nothing else is found by them.
  */
 export async function postCommentAction(
   itemId: string,
   text: string,
-): Promise<{ ok: true } | { ok: false; message: string }> {
+  fileIds: readonly string[],
+): Promise<{ ok: true; filesSent: boolean } | { ok: false; message: string; code?: string }> {
   const { principal } = await requirePortalContext();
-  const result = await runPortalAction("postComment", () => createPortalComment(principal, itemId, text));
+  if (!Array.isArray(fileIds) || fileIds.length === 0) {
+    const words = await runPortalAction("postComment", () => createPortalComment(principal, itemId, text));
+    if (!words.ok) return words;
+    revalidatePath(`/portal/tasks/${words.value.itemId}`);
+    return { ok: true, filesSent: true };
+  }
+  const result = await runPortalAction("replyWithFiles", () => replyWithPortalFiles(principal, itemId, { text, fileIds }));
   if (!result.ok) return result;
   revalidatePath(`/portal/tasks/${result.value.itemId}`);
-  return { ok: true };
+  return { ok: true, filesSent: result.value.filesSent };
+}
+
+/**
+ * OPENS THE STORAGE'S DOOR FOR ONE FILE the reader is about to send (slice 153;
+ * founder decision C119 (b)), from whichever of the three places it is sent from: a
+ * request, a task's conversation, the "Send files" page. It answers with an address
+ * that takes exactly that file's bytes for a quarter of an hour. Nothing is sent
+ * yet, and nobody at the agency could find it: that is the form's own press.
+ *
+ * What the browser says of the file is checked by the writer, which takes nothing
+ * of it on trust. No page is drawn again: nothing on one has changed.
+ */
+export async function startUploadAction(
+  file: PortalUploadInput,
+): Promise<{ ok: true; value: PortalUpload } | { ok: false; message: string }> {
+  const { principal } = await requirePortalContext();
+  return runPortalAction("startUpload", () => startPortalUpload(principal, file));
 }

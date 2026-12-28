@@ -47,11 +47,16 @@ const domainCodes = (): string[] => {
 const DISCLOSABLE = [
   "COMMENT_RATE_LIMITED",
   "DOWNLOAD_RATE_LIMITED",
+  "FILES_GONE",
+  "FILE_INCOMPLETE",
+  "FILE_NOT_ACCEPTED",
+  "FILE_SIZE_REFUSED",
   "INVALID_INPUT",
   "REQUEST_DAY_LIMITED",
   "REQUEST_RATE_LIMITED",
   "SIGNOFF_CHANGED",
   "SUBMISSION_RATE_LIMITED",
+  "UPLOAD_RATE_LIMITED",
 ];
 
 describe("what a contact may be told about a failed write", () => {
@@ -64,14 +69,14 @@ describe("what a contact may be told about a failed write", () => {
     for (const code of DISCLOSABLE) expect(codes).toContain(code);
   });
 
-  it("exactly seven codes are disclosable, over every code the product has", () => {
+  it("exactly twelve codes are disclosable, over every code the product has", () => {
     const disclosed = domainCodes().filter((code) =>
       portalDisclosableCode(new DomainError(code as DomainErrorCode)),
     );
     expect(disclosed).toEqual(DISCLOSABLE);
   });
 
-  it("the seven are returned as themselves, so the message is the code's own", () => {
+  it("the twelve are returned as themselves, so the message is the code's own", () => {
     for (const code of DISCLOSABLE) {
       expect(portalDisclosableCode(new DomainError(code as DomainErrorCode))).toBe(code);
     }

@@ -157,6 +157,20 @@ const KINDS = {
     email: { atLevel: "PARTICIPATING" },
   },
   /**
+   * Slice 153 (C119 (b)): a CLIENT sent files without a word, on their Files page
+   * or on a task. Files that come WITH words are told of by the words' own kind
+   * (`work_item.request_received`, `work_item.client_commented`), so one sending
+   * is one notice. AUDIENCE, class and level as those: the client is waiting for
+   * somebody to look, and the receivers are the nearest who can (`whoHears`).
+   * One unread row a day for each task, project or company: what comes while it is
+   * unread is not told a second time, but never for longer than that day.
+   */
+  "file.client_sent": {
+    audience: "MEMBER",
+    class: "INSTANT",
+    email: { atLevel: "PARTICIPATING" },
+  },
+  /**
    * Phase 3, sign-off: a CLIENT approved, or asked for changes to, a
    * shipped version or a delivered file the agency asked them to sign
    * off (`src/projects/portal-signoff.ts`, `src/documents/portal-signoff.ts`).

@@ -2,6 +2,7 @@ import { appUrl } from "@/config";
 import { isNotificationKind, type NotificationKind } from "./catalog";
 import { clientMailSubject, isClientTemplate, uuidParam, type ClientTemplateKey } from "./client-templates";
 import { MEMBER_DIGEST_MAIL, renderMemberDigest } from "./digest";
+import { openNotificationPath } from "./open-path";
 import { REPLY_ADDRESS_CHANGED_MAIL } from "./reply-address-mail-key";
 import { COMPANY_CHANGED_MAIL } from "./company-mail-key";
 import { INVOICE_DETAILS_CHANGED_MAIL } from "./invoice-details-mail-key";
@@ -89,6 +90,16 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
     sv: {
       subject: "En kund har kommenterat en uppgift",
       body: "En kund har skrivit en kommentar på en uppgift via portalen. Öppna uppgiften för att läsa den och svara.",
+    },
+  },
+  "file.client_sent": {
+    en: {
+      subject: "A client sent you files",
+      body: "A client sent you files through the portal. Open them to see what they are.",
+    },
+    sv: {
+      subject: "En kund har skickat filer till er",
+      body: "En kund har skickat filer till er via portalen. Öppna dem för att se vad det är.",
     },
   },
   "approval.decided": {
@@ -677,6 +688,13 @@ const linkFor = (
     const clientId = typeof params?.["clientId"] === "string" ? params["clientId"] : null;
     if (clientId) return new URL(`/clients/${clientId}/files`, appUrl);
   }
+  // Files a client sent without a word (slice 153): on a task, that task, as any
+  // notice about one; else the Files tab of the project, or of the company.
+  if (key === "file.client_sent" && !itemNumber) {
+    if (projectKey) return new URL(`/projects/${projectKey}/files`, appUrl);
+    const clientId = uuidParam(params, "clientId");
+    if (clientId) return new URL(`/clients/${clientId}/files`, appUrl);
+  }
   return projectKey && itemNumber
     ? new URL(`/projects/${projectKey}/backlog?item=${projectKey}-${itemNumber}`, appUrl)
     : new URL("/home", appUrl);
@@ -692,10 +710,15 @@ export function mailSubject(key: string, locale: string, agency: string): string
   return isMemberTemplate(key) ? COPY[key][locale === "sv" ? "sv" : "en"].subject : null;
 }
 
+/**
+ * `notificationIds` are the inbox rows the mail is about. The mail of ONE notification
+ * opens that one (`./open-path.ts`), and `linkFor`'s page is where every other leads.
+ */
 export function renderEmail(
   key: MemberTemplateKey,
   locale: string,
   params: Readonly<Record<string, unknown>> | null,
+  notificationIds: readonly string[] = [],
 ): { subject: string; text: string } {
   if (key === MEMBER_DIGEST_MAIL) {
     // Counts, never names (C68 (e)): the outbox puts `{ counts }` here from
@@ -708,5 +731,11 @@ export function renderEmail(
   }
   const lang = locale === "sv" ? "sv" : "en";
   const copy = key === "project_update.due" && params?.["late"] === "1" ? UPDATE_LATE_COPY[lang] : COPY[key][lang];
-  return { subject: copy.subject, text: `${copy.body}\n\n${linkFor(key, params).toString()}` };
+  const [only, more] = notificationIds;
+  const page = linkFor(key, params);
+  const link =
+    isNotificationKind(key) && only !== undefined && more === undefined
+      ? new URL(openNotificationPath(only, page), appUrl)
+      : page;
+  return { subject: copy.subject, text: `${copy.body}\n\n${link.toString()}` };
 }

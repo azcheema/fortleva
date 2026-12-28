@@ -839,7 +839,7 @@ export async function drainOutbox(
         try {
           // Only a colleague's comes this far: a client's were all asked about above.
           if (isClientTemplate(kind)) throw new Error("mailer: a client's mail among the team's");
-          toSend.push({ row, ...renderEmail(kind, row.locale, params), from: null });
+          toSend.push({ row, ...renderEmail(kind, row.locale, params, row.notification_ids), from: null });
         } catch (e) {
           const { outcome, data } = failed(row, e);
           await tx.emailOutbox.update({ where: { id: row.id }, data, select: { id: true } });
@@ -901,7 +901,7 @@ export async function drainOutbox(
         if (isClientTemplate(row.kind)) {
           const from = await fromTheAgency(row, mail.name);
           prepared.push({ row: theirs, ...renderClientEmail(row.kind, row.locale, from.agency, mail.paused ? { ...row.params, paused: "1" } : row.params), from });
-        } else prepared.push({ row: theirs, ...renderEmail(row.kind, row.locale, row.params), from: null });
+        } else prepared.push({ row: theirs, ...renderEmail(row.kind, row.locale, row.params, row.notification_ids), from: null });
       } catch (e) {
         const { outcome, data } = failed(row, e);
         noteFailure(row, e, await finaliseUnsent(row, data, outcome, only));

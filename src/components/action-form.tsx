@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useRef } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 
 /**
  * A FORM THAT KEEPS WHAT WAS TYPED — the only `<form action>` a client
@@ -23,11 +23,19 @@ import { startTransition, useEffect, useRef } from "react";
  * the browser's own reset — so `onReset` is where a field held in state goes
  * back to its first value; `"keep"` leaves it alone, for a form that shows
  * what is stored.
+ *
+ * `before` is what has to happen between the press and the sending, for a form
+ * that sends files (slice 153): their bytes go to the storage first. It is handed
+ * what the form is about to send, may add to it, and answers whether to go on;
+ * after a "no" nothing is sent and the form stands as it was; it says why itself.
+ * The words sent are those of the press, so the caller holds its fields still
+ * meanwhile, as it does while the action runs.
  */
 export function ActionForm({
   action,
   answer,
   saved,
+  before,
   children,
   ref,
   onSubmit,
@@ -38,13 +46,21 @@ export function ActionForm({
   /** The state `useFormAction` returned: the last answer, or null before the first. */
   answer: { ok: boolean } | null;
   saved: "clear" | "keep";
+  before?: (formData: FormData) => Promise<boolean>;
 }) {
   const form = useRef<HTMLFormElement | null>(null);
   const pressedFrom = useRef<Element | null>(null);
+  const preparing = useRef(false);
+  /** How many times `before` said no. */
+  const [heldBack, setHeldBack] = useState(0);
 
   useEffect(() => {
     if (!answer) return;
     if (answer.ok && saved === "clear") form.current?.reset();
+  }, [answer, saved]);
+
+  useEffect(() => {
+    if (!answer && heldBack === 0) return;
     // A control that is disabled while the answer is awaited drops focus to
     // <body>, where every single-key shortcut acts. It goes back where it was,
     // unless the member has moved on; a form with a better place for it after
@@ -52,7 +68,7 @@ export function ActionForm({
     // runs after this one.
     const from = pressedFrom.current;
     if (from instanceof HTMLElement && from.isConnected && document.activeElement === document.body) from.focus();
-  }, [answer, saved]);
+  }, [answer, heldBack]);
 
   return (
     <form
@@ -73,9 +89,18 @@ export function ActionForm({
         onSubmit?.(e);
         if (e.defaultPrevented) return;
         e.preventDefault();
+        if (preparing.current) return;
         pressedFrom.current = document.activeElement;
         const formData = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
-        startTransition(() => action(formData));
+        if (!before) return startTransition(() => action(formData));
+        preparing.current = true;
+        void before(formData)
+          .catch(() => false)
+          .then((go) => {
+            preparing.current = false;
+            if (go) startTransition(() => action(formData));
+            else setHeldBack((n) => n + 1);
+          });
       }}
     >
       {children}

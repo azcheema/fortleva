@@ -1,7 +1,8 @@
 /**
  * The storage seam (PLAN.md Phase 1 "File storage", SECURITY.md §5).
  * The app never streams file bytes: uploads go browser → bucket via a
- * presigned PUT that has Content-Length + Content-Type signed in;
+ * presigned PUT that has Content-Length, Content-Type and the file's
+ * own SHA-256 signed in, so the address takes those bytes and no others;
  * downloads are short-lived presigned GETs served off-origin with
  * Content-Disposition: attachment. Keys are opaque strings owned by
  * the documents service ("<tenantId>/<fileObjectId>").
@@ -10,6 +11,8 @@
 export type PresignPutOptions = {
   readonly contentType: string;
   readonly contentLength: number;
+  /** SHA-256 of the bytes that will come (64 hex): the storage refuses any others. */
+  readonly sha256: string;
   readonly expiresSec: number;
 };
 
@@ -51,6 +54,15 @@ export interface StorageTransport {
    * reconciliation job can abort strays where the backend supports it. */
   abortMultipart?(key: string, uploadId: string): Promise<void>;
 }
+
+/** The header a file's fingerprint travels in, by the S3 API's name. */
+export const CHECKSUM_HEADER = "x-amz-checksum-sha256";
+
+/** The fingerprint as that header says it: the same 32 bytes, in base64. */
+export const checksumOf = (sha256: string): string => {
+  if (!/^[0-9a-f]{64}$/i.test(sha256)) throw new Error("storage: sha256 must be 64 hex characters");
+  return Buffer.from(sha256, "hex").toString("base64");
+};
 
 /** Guard against path traversal / odd keys before they reach any backend. */
 const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;

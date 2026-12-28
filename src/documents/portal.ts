@@ -16,8 +16,9 @@ import { readPortalFileVersions } from "./portal-writes";
  * DATA_MODEL §6.8 says exists to drive exactly this grouping), which
  * project it belongs to if any, the newest version's number, date, size
  * and type, and — on a DELIVERABLE, since the sign-off slice — where
- * the ask to sign it off stands, with the version it was about. Nothing
- * else: no tags, no uploader, no anchor, no key.
+ * the ask to sign it off stands, with the version it was about; and on one
+ * their own people sent (slice 153) who that was. Nothing else: no tags,
+ * nobody at the agency, no anchor, no key.
  *
  * THE VERSION FACTS DO NOT COME FROM THIS TRANSACTION, and that is the
  * one thing this projection does that no other does. `file_version` is
@@ -58,9 +59,19 @@ export type PortalDocument = {
    * When it became theirs to see as it is now (slice 152): the day it was shared, or
    * the day of its newest version where that came later. A file is often uploaded,
    * checked, and shared days after. For the mails that say what is new; one shared
-   * before the database kept the day has its version's.
+   * before the database kept the day has its version's, and one their own people
+   * sent has none: nothing came to them.
    */
-  readonly cameAt: Date;
+  readonly cameAt: Date | null;
+  /**
+   * Which of the client's own people sent it as it stands (slice 153; C42's rule for
+   * a comment's author). Null for the agency's, a newer version of theirs included.
+   */
+  readonly sentBy: {
+    /** Null when the person is gone (the page says "Unknown"). */
+    readonly name: string | null;
+    readonly you: boolean;
+  } | null;
   /**
    * The sign-off ask on a DELIVERABLE, null on every other kind. Carries
    * the version number the ask was about beside the state, because the
@@ -78,7 +89,7 @@ export type PortalDocumentList = {
 };
 
 /**
- * The most files one read returns. A cap rather than a pager, for the
+ * The most files one read returns, of each side's. A cap rather than a pager, for the
  * reason `PORTAL_TASK_LIMIT` gives: a client with more shared files
  * than this is a signal about the tenant's sharing, not a paging
  * problem.
@@ -91,7 +102,8 @@ const isPortalKind = (kind: string): kind is PortalDocumentKind => kind in KIND_
 
 /**
  * THE CLIENT-VISIBLE FILES — every shared document of the contact's own
- * client, or of one portal-enabled project of it.
+ * client, or of one portal-enabled project of it, or the ones on one task
+ * (slice 153: what either side attached to it, drawn on the task's page).
  *
  * WHAT THE `where` DOES AND DOES NOT DO: the tenant, the client, the
  * visibility and `portal_enabled` (TRUE for a client-level document by
@@ -104,17 +116,22 @@ const isPortalKind = (kind: string): kind is PortalDocumentKind => kind in KIND_
  */
 export async function listPortalDocuments(
   principal: PortalPrincipal,
-  opts?: { readonly projectId?: string },
+  opts?: { readonly projectId?: string; readonly taskId?: string },
 ): Promise<PortalDocumentList> {
   const projectId = opts?.projectId;
-  const { rows, mayApprove } = await withPortalRead(principal, async (tx) => {
+  const taskId = opts?.taskId;
+  const { lists, mayApprove } = await withPortalRead(principal, async (tx) => {
     await authorizePortal(
       tx,
       principal,
       "portal.document.view",
       // A narrowed read names its resource; an unnarrowed list is gated
       // row by row (`PortalScopeRef`).
-      projectId ? { kind: "project", projectId } : undefined,
+      projectId
+        ? { kind: "project", projectId }
+        : taskId
+          ? { kind: "work_item", workItemId: taskId }
+          : undefined,
     );
     // MAY THIS READER SIGN A DELIVERABLE OFF — asked once, without
     // throwing, for every deliverable's `canDecide`: a collaborator reads
@@ -126,49 +143,56 @@ export async function listPortalDocuments(
       if (!(e instanceof AuthzError)) throw e;
       mayApprove = false;
     }
-    const rows = await tx.document.findMany({
-      where: {
-        tenantId: principal.tenantId,
-        clientId: principal.clientId,
-        visibility: "CLIENT_VISIBLE",
-        portalEnabled: true,
-        deletedAt: null,
-        kind: { notIn: ["EXPORT", "REPORT"] },
-        ...(projectId
-          ? { projectId, project: { archivedAt: null } }
-          : { OR: [{ projectId: null }, { project: { archivedAt: null } }] }),
-      },
-      select: {
-        id: true,
-        name: true,
-        kind: true,
-        approvalStatus: true,
-        approvalRequestedAt: true,
-        approvalDecidedAt: true,
-        approvalNote: true,
-        approvalVersionNumber: true,
-        sharedAt: true,
-        project: { select: { id: true, key: true, name: true } },
-      },
-      // THE CAP IS CUT BY `updatedAt`, which `addVersion` bumps, so a
-      // document whose newest version arrived yesterday stays inside the
-      // cap however old the document is — the final order is by the
-      // newest VERSION, which only the brokered read knows, and cutting by
-      // creation would have taken a stale document over a fresh version
-      // (code review). A rename bumps it too, which errs toward showing.
-      // `truncated` says more shared documents exist than the cap; a
-      // document inside the cap with no committed bytes yet is dropped
-      // below and not re-filled from beyond it — an upload in flight is
-      // a state that lasts minutes, and the cap is a signal about the
-      // tenant's sharing, not a pager.
-      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-      take: PORTAL_DOCUMENT_LIMIT + 1,
-    });
-    return { rows, mayApprove };
+    const firstPutThereBy = (contact: null | { readonly not: null }) =>
+      tx.document.findMany({
+        where: {
+          tenantId: principal.tenantId,
+          clientId: principal.clientId,
+          visibility: "CLIENT_VISIBLE",
+          portalEnabled: true,
+          deletedAt: null,
+          kind: { notIn: ["EXPORT", "REPORT"] },
+          createdByContactId: contact,
+          ...(projectId
+            ? { projectId, project: { archivedAt: null } }
+            : { OR: [{ projectId: null }, { project: { archivedAt: null } }] }),
+          ...(taskId ? { attachedToType: "WORK_ITEM" as const, attachedToId: taskId } : {}),
+        },
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          approvalStatus: true,
+          approvalRequestedAt: true,
+          approvalDecidedAt: true,
+          approvalNote: true,
+          approvalVersionNumber: true,
+          sharedAt: true,
+          project: { select: { id: true, key: true, name: true } },
+        },
+        // THE CAP IS CUT BY `updatedAt`, which `addVersion` bumps, so a
+        // document whose newest version arrived yesterday stays inside the
+        // cap however old the document is — the final order is by the
+        // newest VERSION, which only the brokered read knows, and cutting by
+        // creation would have taken a stale document over a fresh version
+        // (code review). A rename bumps it too, which errs toward showing.
+        // `truncated` says more shared documents exist than the cap; a
+        // document inside the cap with no committed bytes yet is dropped
+        // below and not re-filled from beyond it — an upload in flight is
+        // a state that lasts minutes, and the cap is a signal about the
+        // tenant's sharing, not a pager.
+        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+        take: PORTAL_DOCUMENT_LIMIT + 1,
+      });
+    // A CAP FOR EACH SIDE (slice 153): a client's own people may send a hundred files
+    // in an hour, and under one cap those took the agency's deliverables off the list.
+    const theAgencys = await firstPutThereBy(null);
+    const theirOwn = await firstPutThereBy({ not: null });
+    return { lists: [theAgencys, theirOwn], mayApprove };
   });
 
-  const truncated = rows.length > PORTAL_DOCUMENT_LIMIT;
-  const page = truncated ? rows.slice(0, PORTAL_DOCUMENT_LIMIT) : rows;
+  const truncated = lists.some((rows) => rows.length > PORTAL_DOCUMENT_LIMIT);
+  const page = lists.flatMap((rows) => rows.slice(0, PORTAL_DOCUMENT_LIMIT));
 
   // SEQUENTIAL, after the contact's transaction has closed — its own
   // two transactions, bounded by the ids just proved.
@@ -178,6 +202,7 @@ export async function listPortalDocuments(
     { newestPerDocument: true },
   );
   const newest = new Map(versions.map((v) => [v.documentId, v]));
+  const nameOf = await readSenders(principal, versions);
 
   const documents: PortalDocument[] = [];
   for (const row of page) {
@@ -197,7 +222,19 @@ export async function listPortalDocuments(
         sizeBytes: version.sizeBytes,
         contentType: version.contentType,
       },
-      cameAt: row.sharedAt !== null && row.sharedAt > version.at ? row.sharedAt : version.at,
+      cameAt:
+        version.sentByContactId !== null
+          ? null
+          : row.sharedAt !== null && row.sharedAt > version.at
+            ? row.sharedAt
+            : version.at,
+      sentBy:
+        version.sentByContactId === null
+          ? null
+          : {
+              name: nameOf.get(version.sentByContactId) ?? null,
+              you: version.sentByContactId === principal.contactId,
+            },
       approval:
         row.kind === "DELIVERABLE"
           ? {
@@ -219,6 +256,27 @@ export async function listPortalDocuments(
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
   return { documents, truncated };
+}
+
+/**
+ * The names of the client's own people who sent these, read under the reader's own
+ * principal: `contact`'s gate is the client match alone, so a colleague's name
+ * resolves and nobody else's can (`readPortalTask`'s reasoning for a comment).
+ */
+async function readSenders(
+  principal: PortalPrincipal,
+  versions: readonly { readonly sentByContactId: string | null }[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(versions.flatMap((v) => (v.sentByContactId === null ? [] : [v.sentByContactId])))];
+  if (ids.length === 0) return new Map();
+  const people = await withPortalRead(principal, async (tx) => {
+    await authorizePortal(tx, principal, "portal.document.view");
+    return tx.contact.findMany({
+      where: { tenantId: principal.tenantId, clientId: principal.clientId, id: { in: ids } },
+      select: { id: true, name: true },
+    });
+  });
+  return new Map(people.map((p) => [p.id, p.name]));
 }
 
 /**

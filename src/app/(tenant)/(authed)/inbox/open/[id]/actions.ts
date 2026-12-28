@@ -5,14 +5,16 @@ import { revalidatePath } from "next/cache";
 import { switchActiveTenant } from "@/auth/active-tenant";
 import { requireMemberSession } from "@/auth/session";
 import { isUuid } from "@/db/context";
+import { safeNext } from "@/lib/safe-next";
 import { requireTenantContext } from "@/members/tenant-context";
 import { markOpened, notificationTarget } from "@/notify/inbox";
 
 /**
- * A tap on a phone or browser notification (Phase 5 slice 106; C74 (a)):
+ * A tap on a phone or browser notification (Phase 5 slice 106; C74 (a)), or the
+ * link in its mail:
  * find the notification among the signed-in person's OWN rows — in the
  * workspace they are in first, then in the others they are an active member
- * of (a push carries no workspace; the design review's L1) — mark it read
+ * of (neither says which workspace; the design review's L1) — mark it read
  * there, as opening it from its inbox row does, and answer where to go: the
  * inbox's own link for it (scope-filtered by `notificationTarget`), else the
  * inbox.
@@ -20,10 +22,14 @@ import { markOpened, notificationTarget } from "@/notify/inbox";
  * A notification of ANOTHER workspace moves the session's workspace pointer
  * there first (`switchActiveTenant` — the picker's own write, which matches the
  * id against the person's memberships before writing anything): the tap was a
- * choice of that workspace. Nothing is said about an id that is not theirs —
- * it lands on the inbox like any other.
+ * choice of that workspace. Nothing is said about an id that is not theirs: it
+ * leads to the page the mail is about (`elsewhere`), as for a colleague a mail was
+ * forwarded to, or to the inbox like any other.
  */
-export async function openNotificationAction(id: unknown): Promise<{ href: string; switched: boolean }> {
+export async function openNotificationAction(
+  id: unknown,
+  elsewhere: unknown,
+): Promise<{ href: string; switched: boolean }> {
   const inbox = { href: "/inbox", switched: false };
   if (typeof id !== "string" || !isUuid(id)) return inbox;
   const ctx = await requireTenantContext();
@@ -49,5 +55,5 @@ export async function openNotificationAction(id: unknown): Promise<{ href: strin
     revalidatePath("/inbox");
     return { href: target.href ?? "/inbox", switched };
   }
-  return inbox;
+  return { href: safeNext(typeof elsewhere === "string" ? elsewhere : null, "/inbox"), switched: false };
 }

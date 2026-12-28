@@ -35,6 +35,7 @@ describe("the portal capability union", () => {
       "portal.credential.view",
       "portal.deliverable.approve",
       "portal.document.download",
+      "portal.document.upload",
       "portal.document.view",
       "portal.hours.view",
       "portal.invoice.pay",
@@ -99,6 +100,7 @@ describe("the portal capability union", () => {
       "portal.version.approve": null,
       "portal.document.view": null,
       "portal.document.download": null,
+      "portal.document.upload": null,
       "portal.deliverable.approve": null,
       "portal.company.view": null,
       "portal.service.view": null,
@@ -154,7 +156,7 @@ describe("the two v1 contact profiles", () => {
     // adding a row to the union is otherwise a silent grant to every
     // primary contact in the product.
     expect([...PORTAL_PROFILES.CONTACT_PRIMARY].sort()).toEqual([...PORTAL_CAPABILITIES].sort());
-    expect(PORTAL_PROFILES.CONTACT_PRIMARY.length).toBe(26);
+    expect(PORTAL_PROFILES.CONTACT_PRIMARY.length).toBe(27);
   });
 
   it("CONTACT_COLLABORATOR holds exactly the collaborator bundle", () => {
@@ -163,6 +165,7 @@ describe("the two v1 contact profiles", () => {
       "portal.company.view",
       "portal.credential.submit",
       "portal.document.download",
+      "portal.document.upload",
       "portal.document.view",
       "portal.project.view",
       "portal.report.view",
@@ -173,6 +176,22 @@ describe("the two v1 contact profiles", () => {
       "portal.work_item.act",
       "portal.work_item.view",
     ]);
+  });
+
+  it("whoever may write to the agency may send it files", () => {
+    // The request form and the box under a task draw the one place to add files
+    // without asking: a profile that held the words and not the files would be
+    // refused at the end of a sending.
+    for (const [profile, held] of Object.entries(PORTAL_PROFILES)) {
+      const bundle: readonly string[] = held;
+      if (!bundle.includes("portal.request.create") && !bundle.includes("portal.comment.create")) continue;
+      expect(bundle, profile).toContain("portal.document.upload");
+    }
+    // ...and no module can close the one without closing the other.
+    const { modules } = PORTAL_CAPABILITY_DEFS["portal.document.upload"];
+    for (const words of ["portal.request.create", "portal.comment.create"] as const) {
+      expect(PORTAL_CAPABILITY_DEFS[words].modules).toEqual(expect.arrayContaining([...modules]));
+    }
   });
 
   it("CONTACT_COLLABORATOR holds no money, signature, continuity, hours or sign-off", () => {

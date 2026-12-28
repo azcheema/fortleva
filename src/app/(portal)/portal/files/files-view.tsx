@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { Callout, Page, PageHeader, SectionCard } from "@/components/semantic";
+import { Button } from "@/components/ui/button";
 import { listPortalDocuments, type PortalDocument } from "@/documents/portal";
 import { portalReadOrNull, type PortalPrincipal } from "@/portal";
 
@@ -20,8 +21,9 @@ export const portalFileErrorOf = (raw: string | undefined): PortalFileError | un
   raw === "download" || raw === "rate" ? raw : undefined;
 
 /**
- * `/portal/files`, AS A COMPONENT — every shared file of the contact's
- * client, minus the decision about who is asking (UI.md §4; PLAN Phase
+ * `/portal/files`, AS A COMPONENT — every file between the contact's client and the
+ * agency, what their own people sent included (slice 153), minus the decision about
+ * who is asking (UI.md §4; PLAN Phase
  * 3 "read surfaces: … `Document`s/files (client-visible only, short-lived
  * signed URLs authorization-checked at issue time)").
  *
@@ -40,19 +42,26 @@ export const portalFileErrorOf = (raw: string | undefined): PortalFileError | un
  * are the same page, byte for byte, because a reason is a fact about
  * the agency (`src/portal/render.ts`).
  *
- * THE REFUSAL BANNER IS THE ONE THING THAT MAKES THE TWO ROUTES DIFFER,
- * and only when it is there: `/portal/files?error=…` is where a download
- * refused before the page's script ran lands (`noDownload`), `/view-as/files`
- * never carries one, and the byte comparison is drawn on the page without it.
+ * "SEND FILES" IS A LINK, the front page's rule for its own two: the form it leads
+ * to is one navigation on, where only a contact can be.
+ *
+ * A BANNER IS THE ONE THING THAT MAKES THE TWO ROUTES DIFFER, and only when it is
+ * there: `/portal/files?error=…` is where a download refused before the page's
+ * script ran lands (`noDownload`), `?sent=1` where files just sent do.
+ * `/view-as/files` never carries either, and the byte comparison is drawn on the
+ * page without them.
  */
 export async function PortalFilesView({
   principal,
   name,
   error,
+  sent = false,
 }: {
   principal: PortalPrincipal;
   name: string;
   error?: PortalFileError;
+  /** The reader's own files have just gone. */
+  sent?: boolean;
 }) {
   const t = await getTranslations("portal.files");
   // The budget refusal is the domain error's own sentence — the one
@@ -79,7 +88,23 @@ export async function PortalFilesView({
     <PortalFrame name={name} principal={principal} nav="files">
       <Page>
         <div className="flex flex-col gap-6">
-          <PageHeader title={t("title")} description={t("description")} />
+          <PageHeader
+            title={t("title")}
+            description={t("description")}
+            actions={
+              <Button asChild size="sm">
+                {/* No prefetch: rendered on the member plane too (View-as). */}
+                <Link href="/portal/files/send" prefetch={false}>
+                  {t("send.cta")}
+                </Link>
+              </Button>
+            }
+          />
+          {sent ? (
+            <Callout tone="success" role="status" title={t("send.sent")}>
+              {t("send.sentBody")}
+            </Callout>
+          ) : null}
           {refusal ? (
             // `alert`, never `status` (UI.md §9): a refusal the reader
             // must not miss, on the plane that has no toast to carry it.

@@ -8,6 +8,7 @@ import { AuthzError } from "@/authz/errors";
 import { handleAuthzRedirect } from "@/authz/redirects";
 import { UploadRejectedError } from "@/documents/allowlist";
 import {
+  addVersion,
   changeVisibility,
   commitUpload,
   createUpload,
@@ -206,6 +207,67 @@ export async function commitUploadAction(
   return result;
 }
 
+const addVersionSchema = z.object({
+  documentId: z.uuid(),
+  fileObjectId: z.uuid(),
+  /** The file as the member's page showed it. */
+  seen: z.object({
+    visibility: z.enum(["INTERNAL", "CLIENT_VISIBLE"]),
+    version: z.number().int().nonnegative(),
+    /** Which answer of the client's stood there: the question takes it away. */
+    answeredAt: z.date().nullable(),
+    /** Whether it said that the client is being asked: the new version takes that back. */
+    asked: z.boolean(),
+  }),
+  /** Ask the client to approve it as well. */
+  ask: z.boolean(),
+  returnTo: z.string().refine(isSafePath).default("/files"),
+});
+
+/**
+ * A new version of a file, whose bytes `presignUploadAction` opened the door for
+ * (slice 153). The question to the client is asked after it, in a transaction of its
+ * own: a version that is there stays when the question cannot be asked, and
+ * `caution` says what became of it.
+ */
+export async function addVersionAction(
+  raw: z.input<typeof addVersionSchema>,
+): Promise<ActionResult<{ versionNumber: number; name: string; caution: string | null }>> {
+  const { membership, actor } = await requireTenantContext();
+  const parsed = addVersionSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: (await getTranslations("files.errors"))("invalidRequest") };
+  const { documentId, fileObjectId, seen, ask, returnTo } = parsed.data;
+  const ctx = { tenantId: membership.tenantId, actor };
+  const added = await guard(returnTo, () => addVersion(ctx, { documentId, fileObjectId, seen }));
+  // After a refusal too: the file may be gone, or no longer what the page says.
+  revalidatePath(returnTo);
+  if (!added.ok) return added;
+  const { versionNumber, name, askTakenBack } = added.value;
+  const t = await getTranslations("files");
+  if (!ask) {
+    // A question a colleague had asked meanwhile: this page never said that it would go.
+    const caution = askTakenBack && !seen.asked ? t("newVersion.tookBack") : null;
+    return { ok: true, value: { versionNumber, name, caution } };
+  }
+  const asked = await guard(returnTo, async () => {
+    try {
+      return await requestDocumentSignoff(ctx, documentId, { version: versionNumber, answeredAt: seen.answeredAt });
+    } catch (e) {
+      // While the file went up they answered about the one before: nobody has read that yet.
+      if (e instanceof DomainError && e.code === "SIGNOFF_ALREADY_ANSWERED") return null;
+      throw e;
+    }
+  });
+  const caution = !asked.ok
+    ? t("newVersion.notAsked", { reason: asked.message })
+    : asked.value === null
+      ? t("newVersion.answered")
+      : asked.value.approvers.length > 0
+        ? null
+        : t("nobodyCanApprove");
+  return { ok: true, value: { versionNumber, name, caution } };
+}
+
 const returnToOf = (formData: FormData): string => {
   const v = formData.get("returnTo");
   return typeof v === "string" ? safeNext(v, "/files") : "/files";
@@ -245,19 +307,28 @@ async function fromRowMenu<T>(
   return said === null ? { ok: true } : { ok: true, caution: said };
 }
 
+/** The file as the row showed it when "Ask for approval" was pressed. */
+const askedInRowSchema = z.object({
+  version: z.coerce.number().int().nonnegative(),
+  /** When the answer that stood there was given; empty for none. */
+  answeredAt: z.union([z.literal("").transform(() => null), z.iso.datetime().transform((at) => new Date(at))]),
+});
+
 /**
- * Ask the client to approve a deliverable (Phase 3). The
+ * Ask the client to approve a deliverable (Phase 3), as the row showed it. The
  * service's own refusals — not a DELIVERABLE, not shared, no committed
- * file, an open ask, a standing approval of the newest version — are
- * `domainErrors.*` sentences, which `guard` falls back to.
+ * file, an open ask, a standing approval of the newest version, a file that is no
+ * longer what the row said — are `domainErrors.*` sentences, which `guard` falls back to.
  */
 export async function requestDocumentSignoffAction(formData: FormData): Promise<RowActionAnswer> {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = returnToOf(formData);
   const { membership, actor } = await requireTenantContext();
+  const seen = askedInRowSchema.safeParse(Object.fromEntries(formData));
+  if (!seen.success) return { ok: false, message: (await getTranslations("files.errors"))("invalidRequest") };
   return fromRowMenu(
     returnTo,
-    () => requestDocumentSignoff({ tenantId: membership.tenantId, actor }, documentId),
+    () => requestDocumentSignoff({ tenantId: membership.tenantId, actor }, documentId, seen.data),
     async ({ approvers }) => (approvers.length > 0 ? null : (await getTranslations("files"))("nobodyCanApprove")),
   );
 }
@@ -280,6 +351,8 @@ export async function deleteDocumentAction(formData: FormData): Promise<RowActio
 const visibilitySchema = z.object({
   documentId: z.uuid(),
   visibility: z.enum(["INTERNAL", "CLIENT_VISIBLE"]),
+  /** The newest version on the member's page: what they are showing the client. */
+  version: z.number().int().nonnegative(),
   returnTo: z.string().refine(isSafePath).default("/files"),
 });
 
@@ -303,11 +376,12 @@ export async function changeVisibilityAction(
     const t = await getTranslations("files.errors");
     return { ok: false, message: t("visibilityFailed") };
   }
-  const { documentId, visibility, returnTo } = parsed.data;
+  const { documentId, visibility, version, returnTo } = parsed.data;
   const { membership, actor } = await requireTenantContext();
   const result = await guard(returnTo, () =>
-    changeVisibility({ tenantId: membership.tenantId, actor }, documentId, visibility),
+    changeVisibility({ tenantId: membership.tenantId, actor }, documentId, visibility, version),
   );
-  if (result.ok) revalidatePath(returnTo);
+  // After a refusal too: the row that was pressed may say what is no longer so.
+  revalidatePath(returnTo);
   return result;
 }

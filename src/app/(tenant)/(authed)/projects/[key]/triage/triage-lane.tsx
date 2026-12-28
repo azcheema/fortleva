@@ -1,17 +1,20 @@
 "use client";
 
-import { CheckIcon, ClockIcon, CopyIcon, XIcon } from "lucide-react";
+import { CheckIcon, ClockIcon, CopyIcon, PaperclipIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { DownloadForm } from "@/components/download-form";
 import { isGoSequencePending, useScopeKeys } from "@/components/shell/use-hotkeys";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useReach } from "@/components/use-reach";
 import { focusedKeyApplies, focusedKeyGuards, keyEventShape, ownsArrows, rovingStep } from "@/lib/keymap";
 
+import { downloadAction } from "../../../files/actions";
 import { triageAction, triageDuplicateTargetsAction, type DuplicateTarget, type TriageActionInput } from "./actions";
 import { TriageAnswer, type AnswerMode } from "./triage-answer";
 
@@ -24,6 +27,7 @@ export type TriageRow = {
   title: string;
   body: string | null;
   reportedBy: string | null;
+  files: readonly { readonly id: string; readonly name: string }[];
   /** ISO instant. */
   createdAt: string;
   /** True for a row that was snoozed and has come due — it is back, and says so. */
@@ -382,6 +386,7 @@ export function TriageLane({
               // decides, and nothing here opens the rest. As TEXT, never markup.
               <p className="text-sm break-words whitespace-pre-wrap text-muted-foreground">{row.body}</p>
             ) : null}
+            {row.files.length > 0 ? <RequestFiles row={row} projectKey={projectKey} /> : null}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>{row.reportedBy ? t("reportedBy", { name: row.reportedBy }) : t("reportedByUnknown")}</span>
               <span>
@@ -453,5 +458,46 @@ export function TriageLane({
         />
       ) : null}
     </>
+  );
+}
+
+/** How many of a request's files its row names; the others are on the task's page. */
+const FILES_NAMED = 5;
+
+/** What came with the request, each a press away: this is where the member decides. */
+function RequestFiles({ row, projectKey }: { row: TriageRow; projectKey: string }) {
+  const t = useTranslations("projects.triage");
+  const tFiles = useTranslations("files");
+  const named = row.files.slice(0, FILES_NAMED);
+  const more = row.files.length - named.length;
+  return (
+    <ul data-slot="request-files" aria-label={t("files")} className="flex flex-wrap items-center gap-2">
+      {named.map((file) => (
+        <li key={file.id} className="max-w-full min-w-0">
+          <DownloadForm action={downloadAction} says="toast">
+            <input type="hidden" name="documentId" value={file.id} />
+            <input type="hidden" name="returnTo" value={`/projects/${projectKey}/triage`} />
+            <Button
+              type="submit"
+              variant="outline"
+              size="xs"
+              className="max-w-full"
+              title={file.name}
+              aria-label={tFiles("downloadName", { name: file.name })}
+            >
+              <PaperclipIcon aria-hidden="true" />
+              <span className="max-w-64 truncate">{file.name}</span>
+            </Button>
+          </DownloadForm>
+        </li>
+      ))}
+      {more > 0 ? (
+        <li>
+          <Button asChild variant="link" size="xs">
+            <Link href={`/projects/${projectKey}/items/${row.number}`}>{t("moreFiles", { count: more })}</Link>
+          </Button>
+        </li>
+      ) : null}
+    </ul>
   );
 }

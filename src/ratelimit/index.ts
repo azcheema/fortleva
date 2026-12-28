@@ -207,6 +207,16 @@ const POLICIES = {
    */
   "portal.document_download": { limit: 120, window: "15 m" },
   /**
+   * FILES SENT THROUGH THE PORTAL per CONTACT (slice 153): one for each file
+   * whose upload is started and one for each press on Send. The cheap filter in
+   * front of a fail-CLOSED Postgres budget (`assertUploadBudget`,
+   * `src/documents/upload-budget.ts`, which counts the upload rows and their
+   * bytes), and a no-op until Upstash is provisioned. Above the Postgres one, so
+   * the honest refusal is normally the one that fires; keyed on the contact id,
+   * as the others are.
+   */
+  "portal.document_upload": { limit: 150, window: "1 h" },
+  /**
    * THE PORTAL INVITATION ACCEPTANCE PAGE (Phase 3, the invite slice's
    * surfaces) — `/portal/invite/[token]`, the ONLY surface in this
    * product that takes a write from somebody with no session.

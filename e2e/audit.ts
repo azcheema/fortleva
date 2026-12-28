@@ -45,6 +45,8 @@ export type CraftAudit = {
   badInlineEdits: string[];
   /** Words touching the border of the box they stand in (slice 150). */
   flushText: string[];
+  /** A chip cut off by the box it stands in (slice 153). */
+  cutChips: string[];
   /** Row actions in a cell — or under a header cell — that is not pinned (sticky). */
   unpinnedRowActions: string[];
   /**
@@ -446,6 +448,36 @@ export function auditPage(): PageAudit {
     }
   }
 
+  // A chip is drawn whole. It says who can see a file or what a client answered, in a
+  // word, a colour and a shape, and one that ends at somebody else's edge has lost its
+  // last letters and half its shape: on a phone "Private to team" was 10px short, under
+  // a control pulled further left than it was allowed to be wide. A chip is told by what
+  // is drawn, a small filled pill with words in it, or by its name, whoever drew it. One
+  // that shortens its OWN words is fine: it ends in an ellipsis and in its own border.
+  const cutChips = new Set<string>();
+  for (const el of Array.from(document.querySelectorAll("span, a, li, [data-slot$=badge]"))) {
+    const text = (el.textContent ?? "").trim();
+    if (!text || !visible(el)) continue;
+    const chip = el.getBoundingClientRect();
+    if (!el.matches("[data-slot$=badge]")) {
+      const style = getComputedStyle(el);
+      const round = parseFloat(style.borderTopRightRadius) >= chip.height / 2 - 1;
+      if (chip.height > 28 || !round || parse(style.backgroundColor).a < 0.05) continue;
+    }
+    for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+      const { overflowX, position } = getComputedStyle(box);
+      // What lies past a scroller's edge is a scroll away, and another rule's business.
+      if (overflowX === "auto" || overflowX === "scroll" || position === "fixed") break;
+      if (overflowX === "visible") continue;
+      const b = box.getBoundingClientRect();
+      const cut = Math.max(chip.right - b.right, b.left - chip.left);
+      if (cut > 1) {
+        cutChips.add(`"${text.slice(0, 40)}" ${Math.round(cut)}px cut off by ${describe(box)}`);
+        break;
+      }
+    }
+  }
+
   // A table's row verbs live in its PINNED column (UI.md §10.12): a cell
   // holding them that is not sticky scrolls them away with the rest of the
   // row, and a pinned body under an unpinned header comes apart the moment
@@ -517,6 +549,7 @@ export function auditPage(): PageAudit {
       doubleHairlines,
       badInlineEdits,
       flushText: Array.from(flushText),
+      cutChips: Array.from(cutChips),
       unpinnedRowActions: Array.from(unpinnedRowActions),
       tabBarCurrent,
       tabStrip,

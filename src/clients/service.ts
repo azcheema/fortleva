@@ -892,9 +892,11 @@ export async function deleteContact(ctx: ClientCtx, contactId: string): Promise<
       })) > 0 ||
       (await tx.projectVersion.count({ where: { tenantId: ctx.tenantId, approvalByContactId: contactId } })) > 0 ||
       (await tx.document.count({ where: { tenantId: ctx.tenantId, approvalByContactId: contactId } })) > 0 ||
-      // The three a portal UPLOAD will write — no writer yet (checked
-      // 2026-09-29), counted now so the upload slice cannot reopen the
-      // same hole the sign-off opened. With them, all eight `*ContactId`
+      // The three a portal UPLOAD writes (slice 153), counted before it had a
+      // writer (2026-09-29) so that it could not reopen the hole the sign-off
+      // opened. Of the uploads only what was SENT: one that was started and
+      // never sent is no history, and the hourly run clears it. With them, all
+      // eight `*ContactId`
       // columns the schema then tagged "attribution, no FK" were here (twelve
       // since slice 96, below — every one pinned by
       // `attribution-columns.test.ts`). The two
@@ -904,7 +906,7 @@ export async function deleteContact(ctx: ClientCtx, contactId: string): Promise<
       // (polymorphic; a contact never acts through it).
       (await tx.document.count({ where: { tenantId: ctx.tenantId, createdByContactId: contactId } })) > 0 ||
       (await tx.fileVersion.count({ where: { tenantId: ctx.tenantId, uploadedByContactId: contactId } })) > 0 ||
-      (await tx.fileObject.count({ where: { tenantId: ctx.tenantId, createdByContactId: contactId } })) > 0 ||
+      (await tx.fileObject.count({ where: { tenantId: ctx.tenantId, createdByContactId: contactId, status: "COMMITTED" } })) > 0 ||
       // A client's ask to open their sealed logins (slice 93) — who asked,
       // confirmed or withdrew it, and the reason they wrote. Slice 93 added
       // three attribution columns and none was counted here, which reopened

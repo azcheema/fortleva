@@ -11,7 +11,7 @@ import { useReach } from "@/components/use-reach";
 import { openNotificationAction } from "./actions";
 
 /**
- * Opens the tapped notification (slice 106): once per mount — a re-render must
+ * Opens the notification that was tapped, or whose mail was (slice 106): once per mount — a re-render must
  * not open it twice — then goes where its inbox row would. After a workspace
  * switch it is a FULL navigation, as the picker's switch is: every segment the
  * router holds belongs to the other workspace.
@@ -22,7 +22,7 @@ import { openNotificationAction } from "./actions";
  * navigation it cannot fetch with the browser's own error page
  * (`use-reach.ts`).
  */
-export function OpenNotification({ id }: { id: string }) {
+export function OpenNotification({ id, elsewhere }: { id: string; elsewhere: string | null }) {
   const t = useTranslations("inbox.open");
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
@@ -35,12 +35,12 @@ export function OpenNotification({ id }: { id: string }) {
   const open = useCallback(
     () =>
       startOpening(async () => {
-        const r = await reach(() => openNotificationAction(id));
+        const r = await reach(() => openNotificationAction(id, elsewhere));
         if ("unreached" in r) setFailed(r.message);
         else if (r.switched) window.location.assign(r.href);
         else router.replace(r.href);
       }),
-    [id, reach, router],
+    [id, elsewhere, reach, router],
   );
   useEffect(() => {
     if (started.current) return;

@@ -126,6 +126,7 @@ export default async function ProjectTriagePage({
             title: e.title,
             body: e.body,
             reportedBy: e.reportedBy,
+            files: e.files,
             createdAt: e.createdAt.toISOString(),
             wasSnoozed: e.snoozedUntil !== null,
           }))}

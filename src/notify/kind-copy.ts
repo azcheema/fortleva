@@ -28,6 +28,7 @@ type KindCopyKey =
   | "requestReceived"
   | "completedByContact"
   | "clientCommented"
+  | "filesSent"
   | "approvalDecided"
   | "assetDue"
   | "agreementEnding"
@@ -54,6 +55,7 @@ export const KIND_MESSAGE_KEY: Record<NotificationKind, KindCopyKey> = {
   "work_item.request_received": "requestReceived",
   "work_item.completed_by_contact": "completedByContact",
   "work_item.client_commented": "clientCommented",
+  "file.client_sent": "filesSent",
   "approval.decided": "approvalDecided",
   "budget.threshold_reached": "budgetThreshold",
   "expiration.asset_due": "assetDue",

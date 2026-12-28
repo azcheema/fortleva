@@ -91,6 +91,8 @@ export default async function ProjectFilesPage({
         <DocumentsTable
           documents={documents}
           returnTo={returnTo}
+          showPlace={false}
+          canAddVersion={canUpload}
           canDelete={project.caps.deleteDocuments}
           canChangeVisibility={project.caps.changeDocumentVisibility}
           canRequestSignoff={project.caps.editDocuments && project.portalEnabled && project.status !== "ARCHIVED"}

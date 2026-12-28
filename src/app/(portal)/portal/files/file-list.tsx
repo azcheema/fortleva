@@ -17,18 +17,19 @@ import { downloadDocumentAction } from "./actions";
  * the one-screen project page's "Files & deliverables" section (UI.md
  * §4 item 6). Grouped by KIND in the projection's fixed order —
  * deliverables, then everything else (reports have their own page since
- * Phase 6 slice 115, `/portal/reports`) — under a small
- * heading each, so a client reads down the same few headings on every
- * card; a kind with nothing in it is absent, not drawn empty.
+ * Phase 6 slice 115, `/portal/reports`), and last what the reader's own
+ * people sent (slice 153) — under a small heading each, so a client reads
+ * down the same few headings on every card; a kind with nothing in it is
+ * absent, not drawn empty.
  *
  * WHAT A ROW SAYS: the name, then one line of facts — which version,
  * how big, when it was shared — and the download. On a DELIVERABLE,
  * since the sign-off slice, the ask to approve it: the approve /
  * ask-for-changes control where the reader may answer, the state in
  * words otherwise, and the decision with the version it was about once
- * one stands (UI.md §4 item 6's other half). Nothing else: no uploader,
- * no tags, no visibility badge (on this plane everything is by
- * definition visible).
+ * one stands (UI.md §4 item 6's other half). One of their own says who
+ * sent it and when. Nothing else: nobody at the agency, no tags, no
+ * visibility badge (on this plane everything is by definition visible).
  *
  * THE DOWNLOAD IS A FORM POST, NOT A LINK, for the reason the member
  * plane's `DownloadButton` is: the action mints a short-lived off-origin
@@ -53,11 +54,21 @@ export function PortalFileList({
   returnTo: string;
 }) {
   const t = useTranslations("portal.files");
+  const tComments = useTranslations("portal.comments");
   const locale = useLocale();
-  const groups = PORTAL_DOCUMENT_KINDS.map((kind) => ({
-    kind,
-    documents: documents.filter((d) => d.kind === kind),
-  })).filter((g) => g.documents.length > 0);
+  const groups = [
+    ...PORTAL_DOCUMENT_KINDS.map((kind) => ({
+      kind,
+      documents: documents.filter((d) => d.sentBy === null && d.kind === kind),
+    })),
+    { kind: "SENT" as const, documents: documents.filter((d) => d.sentBy !== null) },
+  ].filter((g) => g.documents.length > 0);
+
+  /** One text for the line: who sent it is theirs to know, which version is the agency's bookkeeping. */
+  const senderLine = (sentBy: NonNullable<PortalDocument["sentBy"]>, at: Date): string => {
+    const date = formatDate(locale, at);
+    return sentBy.you ? t("sentByYou", { date }) : t("sentBy", { name: sentBy.name ?? tComments("unknown"), date });
+  };
 
   return (
     <div className="divide-y divide-border">
@@ -78,9 +89,13 @@ export function PortalFileList({
                     {d.name}
                   </span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                    <span>{t("version", { number: d.version.number })}</span>
+                    {d.sentBy ? null : <span>{t("version", { number: d.version.number })}</span>}
                     <span className="num">{formatBytes(locale, d.version.sizeBytes)}</span>
-                    <span>{t("shared", { date: formatDate(locale, d.version.at) })}</span>
+                    <span>
+                      {d.sentBy
+                        ? senderLine(d.sentBy, d.version.at)
+                        : t("shared", { date: formatDate(locale, d.version.at) })}
+                    </span>
                   </span>
                   {/* THE ASK, on the deliverable it is about. The version
                       the ask names is printed beside the state when it is

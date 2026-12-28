@@ -89,6 +89,16 @@ export type DomainErrorCode =
   // READER's own behaviour. A spent lock wait on that path is VAULT_BUSY,
   // which is not disclosed.
   | "SUBMISSION_RATE_LIMITED"
+  // A client's files (slice 153, `src/documents/upload-portal-writes.ts`). All
+  // five are disclosed, being about the reader's own files or their own pace: as
+  // many as one person may send for now; a kind of file that is not taken; one
+  // that is empty or too large; one whose bytes did not all come; and files that
+  // were sent already, or lay unsent for a day.
+  | "UPLOAD_RATE_LIMITED"
+  | "FILE_NOT_ACCEPTED"
+  | "FILE_SIZE_REFUSED"
+  | "FILE_INCOMPLETE"
+  | "FILES_GONE"
   // The vault (Phase 3V slice 1 — src/modules/vault/reveal.ts): this member
   // has revealed, copied or generated codes as many times as the tenant's
   // `vault.revealBudgetPerHour` allows in the last hour. A fact about the
@@ -185,6 +195,11 @@ export type DomainErrorCode =
   // question back and asked again since this page was opened, so the answer
   // was about something they have not read.
   | "SIGNOFF_CHANGED"
+  // A file that is no longer what the member's page says (slice 153): shared or
+  // hidden since, or with a newer version. A new version of it would go to other
+  // people than they think or hide a colleague's; sharing it would show the client
+  // one the member has not seen.
+  | "FILE_CHANGED"
   // Work tree (2W — trigger tokens map 1:1 in src/modules/work/db-errors.ts)
   | "HAS_VISIBLE_CHILDREN" // make-private refused while client-visible subtasks/comments/attachments live
   // The sharing UI (Phase 3 slice 72 — src/modules/work/visibility.ts): a

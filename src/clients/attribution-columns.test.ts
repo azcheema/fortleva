@@ -22,6 +22,9 @@ import { describe, expect, it } from "vitest";
  * field, or pointing it at another model leaves its pair unmatched; a new
  * attribution column with no count fails the same way. The floor below
  * stops a schema rename from turning the walk into a loop over nothing.
+ *
+ * One count may say more than whose it is: an upload counts once it was SENT
+ * (`status: "COMMITTED"`, slice 153).
  */
 
 const ROOT = join(__dirname, "..", "..");
@@ -56,6 +59,9 @@ const deleteContactBody = (): string => {
   return service.slice(start, next === -1 ? undefined : next);
 };
 
+/** What a count may ask beside whose it is, as a piece of the pattern below. */
+const more = (delegate: string): string => (delegate === "fileObject" ? `,\\s*status:\\s*"COMMITTED"` : "");
+
 describe("contact attribution columns", () => {
   it("the schema walk finds them all (a floor, so it cannot pass vacuously)", () => {
     const columns = attributionColumns();
@@ -69,7 +75,7 @@ describe("contact attribution columns", () => {
     const body = deleteContactBody();
     const missing = attributionColumns().filter(([delegate, field]) => {
       const count = new RegExp(
-        `tx\\.${delegate}\\.count\\(\\s*\\{\\s*where:\\s*\\{\\s*tenantId:\\s*ctx\\.tenantId,\\s*${field}:\\s*contactId\\s*\\},?\\s*\\},?\\s*\\)`,
+        `tx\\.${delegate}\\.count\\(\\s*\\{\\s*where:\\s*\\{\\s*tenantId:\\s*ctx\\.tenantId,\\s*${field}:\\s*contactId${more(delegate)}\\s*\\},?\\s*\\},?\\s*\\)`,
       );
       return !count.test(body);
     });

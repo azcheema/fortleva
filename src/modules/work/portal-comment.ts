@@ -14,6 +14,7 @@ import { guarded } from "./db-errors";
 import { portalShownTaskTerms } from "./portal";
 import { PORTAL_COMMENT_MAX, portalCommentDoc } from "./portal-comment-input";
 import { lockItemRow } from "./rank-lock";
+import { ONE_PRESS_MS, SAME_PRESS_MS } from "./same-press";
 
 /**
  * A CLIENT COMMENTS ON A SHARED TASK — a CENSUS WRITE, under the
@@ -65,7 +66,10 @@ import { lockItemRow } from "./rank-lock";
  *      id — which is what makes the wait cycle-free.
  *   4. This contact's COMMENT BUDGET: the per-contact advisory key, then
  *      a count. After the gate (the request broker's order), before the
- *      row lock, so a refusal waits on nothing a member holds.
+ *      row lock, so a refusal waits on nothing a member holds. Between the
+ *      key and the count, whether these words stand there already
+ *      (`saidAlready`): then that comment is the answer, and nothing is
+ *      written or counted. The agency is told of it if it never was.
  *   5. The TASK, locked FOR SHARE and then re-read by the list's rule —
  *      the member writer's discipline (`comments.ts`): the task cannot be
  *      made private, deleted, archived or moved to a hidden category
@@ -108,10 +112,7 @@ const PORTAL_COMMENT_TX_MS = 3 * PORTAL_COMMENT_LOCK_WAIT_MS + 5_000;
 export const PORTAL_COMMENT_WINDOW_MINUTES = 60;
 export const PORTAL_COMMENT_WINDOW_LIMIT = 20;
 
-async function assertCommentBudget(tx: TenantDb, principal: PortalPrincipal): Promise<void> {
-  // The database's clock, returned by the statement that takes the lock
-  // (`contact-budget-lock.ts` explains why never `Date.now()`).
-  const now = await lockContactBudget(tx, "portal_comment", principal.contactId);
+async function assertCommentBudget(tx: TenantDb, principal: PortalPrincipal, now: Date): Promise<void> {
   const since = new Date(now.getTime() - PORTAL_COMMENT_WINDOW_MINUTES * 60_000);
   // The client and visibility terms are `portal_gate`'s, restated so the
   // planner takes `(tenant_id, client_id, visibility)`: there is no index
@@ -127,6 +128,97 @@ async function assertCommentBudget(tx: TenantDb, principal: PortalPrincipal): Pr
     },
   });
   if (used >= PORTAL_COMMENT_WINDOW_LIMIT) fail("COMMENT_RATE_LIMITED");
+}
+
+/**
+ * THE COMMENT THIS PRESS HAS WRITTEN ALREADY, if it has (slice 153): the answer to the
+ * first was lost on its way back, so the person presses Send again, and without this
+ * their words stood there twice, with no way to take one back.
+ *
+ * WORDS ALONE know it while they are the LAST thing said on the task, theirs, and a
+ * moment old (`SAME_PRESS_MS`). Anything said in between makes them an answer to that,
+ * and they are written: swallowing somebody's "yes" would be worse than showing it twice.
+ * So does what the agency shows them in between without a new word: a note it had kept to
+ * itself or has changed, a file it has put on the task or changed, one of theirs among
+ * them. And so does a file from somebody else at the client.
+ *
+ * FILES KNOW IT HOWEVER LATE THE SECOND PRESS IS, and whatever has been said since: the
+ * same ones came with an earlier press (`filesCameAt`, one moment for each). The words go
+ * before their files, so what they went with was the last thing said when they came, a
+ * moment before (`ONE_PRESS_MS`); or it came after them, when they had been sent without a
+ * word and the words went with them at the press after that.
+ */
+async function saidAlready(
+  tx: TenantDb,
+  principal: PortalPrincipal,
+  itemId: string,
+  text: string,
+  now: Date,
+  filesCameAt: readonly Date[],
+): Promise<{ readonly id: string; readonly createdAt: Date } | null> {
+  const onTask = {
+    tenantId: principal.tenantId,
+    clientId: principal.clientId,
+    visibility: "CLIENT_VISIBLE",
+    subjectType: "WORK_ITEM",
+    subjectId: itemId,
+    deletedAt: null,
+  } as const;
+  /** The last thing said in that time, if it is this person's and in these words. */
+  const lastOf = async (when: { readonly gt: Date; readonly lte?: Date }) => {
+    const last = await tx.comment.findFirst({
+      where: { ...onTask, createdAt: when },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true, createdAt: true, authorContactId: true },
+    });
+    if (!last || last.authorContactId !== principal.contactId) return null;
+    // The database compares: no portal read takes the plain text of a comment out.
+    const same = await tx.comment.count({ where: { tenantId: principal.tenantId, id: last.id, bodyText: text } });
+    if (same === 0) return null;
+    const since = { ...when, gt: last.createdAt };
+    // The agency's own by when they could be read, as `listPortalAgencyReplies` has it, or read otherwise.
+    const notes = await tx.comment.count({
+      where: { ...onTask, authorContactId: null, OR: [{ sharedAt: since }, { editedAt: since }] },
+    });
+    if (notes > 0) return null;
+    const files = await tx.document.count({
+      where: {
+        tenantId: principal.tenantId,
+        clientId: principal.clientId,
+        visibility: "CLIENT_VISIBLE",
+        attachedToType: "WORK_ITEM",
+        attachedToId: itemId,
+        deletedAt: null,
+        updatedAt: since,
+        // Their own came with their words, and counts once the agency has changed it: a new
+        // row's two moments are one and the same.
+        OR: [
+          { createdByContactId: null },
+          { createdByContactId: { not: principal.contactId } },
+          { updatedAt: { gt: tx.document.fields.createdAt } },
+        ],
+      },
+    });
+    return files === 0 ? { id: last.id, createdAt: last.createdAt } : null;
+  };
+  // Those of one press came at one moment, and are asked about once.
+  for (const came of new Set(filesCameAt.map((at) => at.getTime()))) {
+    const wentWith = await lastOf({ gt: new Date(came - ONE_PRESS_MS), lte: new Date(came) });
+    if (wentWith) return wentWith;
+    const after = await tx.comment.findFirst({
+      where: {
+        ...onTask,
+        authorContactId: principal.contactId,
+        bodyText: text,
+        createdAt: { gt: new Date(came), lt: new Date(came + SAME_PRESS_MS) },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true, createdAt: true },
+    });
+    if (after) return after;
+  }
+  // No end to this one: the first press can have begun after this transaction did.
+  return lastOf({ gt: new Date(now.getTime() - SAME_PRESS_MS) });
 }
 
 /**
@@ -156,16 +248,20 @@ export type PortalCommentCreated = {
   /** The task it landed on — the page to revalidate. */
   readonly itemId: string;
   readonly createdAt: Date;
+  /** Whether this very press told the agency of it: no earlier one had, and it got through. */
+  readonly told: boolean;
 };
 
 /**
  * WRITE ONE COMMENT on a shared task, as the contact. See the header for
- * the order and the reasons.
+ * the order and the reasons. `filesCameAt`: when each of the files that go with
+ * these words was sent, if an earlier press sent it (`replyWithPortalFiles`).
  */
 export async function createPortalComment(
   principal: PortalPrincipal,
   itemId: string,
   input: unknown,
+  filesCameAt: readonly Date[] = [],
 ): Promise<PortalCommentCreated> {
   // The reader's own input first: a blank or over-long comment never
   // opens a transaction, and it is the one refusal the plane explains.
@@ -185,7 +281,7 @@ export async function createPortalComment(
     fail("COMMENT_RATE_LIMITED", "front filter");
   }
 
-  let created: PortalCommentCreated & { readonly projectId: string };
+  let created: Omit<PortalCommentCreated, "told">;
   try {
     created = await retryOnContention(() =>
       withCensusWrite(
@@ -213,8 +309,14 @@ export async function createPortalComment(
             // 3. The gate — first, before any write or row lock.
             await enterPortalGateShared(tx, probe.projectId);
 
-            // 4. The budget — after the gate, before the row lock.
-            await assertCommentBudget(tx, principal);
+            // 4. The person's key — after the gate, before the row lock — and
+            //    behind it: the same press again, or the budget. The clock is the
+            //    database's, returned by the statement that takes the lock
+            //    (`contact-budget-lock.ts` explains why never `Date.now()`).
+            const now = await lockContactBudget(tx, "portal_comment", principal.contactId);
+            const said = await saidAlready(tx, principal, probe.id, body.text, now, filesCameAt);
+            if (said) return { ...said, itemId: probe.id };
+            await assertCommentBudget(tx, principal, now);
 
             // 5. Lock the task, then read it by the list's rule. The
             //    project's switch is read from the PROJECT (slice 74), and
@@ -254,7 +356,7 @@ export async function createPortalComment(
               metadata: { workItemId: task.id, projectId: task.projectId, clientId: principal.clientId },
             });
 
-            return { id: row.id, itemId: task.id, createdAt: row.createdAt, projectId: task.projectId };
+            return { id: row.id, itemId: task.id, createdAt: row.createdAt };
           }),
         { lockTimeoutMs: PORTAL_COMMENT_LOCK_WAIT_MS, timeoutMs: PORTAL_COMMENT_TX_MS },
       ),
@@ -271,11 +373,13 @@ export async function createPortalComment(
   // AFTER THE COMMIT, AND NEVER ALLOWED TO UNDO IT (the sign-off
   // writers' rule): the comment is saved and the member panel draws it
   // from the row; the inbox row and the history row are the courtesy,
-  // and their loss is logged rather than reported as a refusal.
+  // and their loss is logged rather than reported as a refusal. Asked for at a
+  // second press too: it says it once, and the first may never have got there.
+  let told = false;
   try {
-    await announcePortalComment(principal, { itemId: created.itemId, commentId: created.id });
+    told = await announcePortalComment(principal, { itemId: created.itemId, commentId: created.id });
   } catch (e) {
     console.error("[portal] createComment: comment saved, announcement failed", e);
   }
-  return { id: created.id, itemId: created.itemId, createdAt: created.createdAt };
+  return { ...created, told };
 }

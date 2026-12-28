@@ -14,6 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useReach } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { chosenFileFrom, type ChosenFile } from "@/lib/file-field";
+import { sha256Hex } from "@/lib/send-file";
 import { cn } from "@/lib/utils";
 
 import { commitUploadAction, presignUploadAction, type UploadTarget } from "./actions";
@@ -37,13 +38,6 @@ import { commitUploadAction, presignUploadAction, type UploadTarget } from "./ac
  * "Client can see" swaps the reassurance for a caution that names who
  * will be able to open it.
  */
-
-const sha256Hex = async (file: File): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-};
 
 const STEPS = ["preparing", "uploading", "finishing"] as const;
 type Step = (typeof STEPS)[number];
@@ -119,11 +113,11 @@ export function UploadForm({
     if (!presign.ok) return setPhase({ kind: "error", message: presign.message });
 
     setPhase({ kind: "busy", step: "uploading" });
-    // Content-Length is a forbidden request header for fetch — the browser
-    // sets it from the body; only Content-Type is sent explicitly.
+    // As they were signed. Content-Length is one of them and is forbidden to
+    // fetch, which drops it: the browser sets it from the body.
     const put = await fetch(presign.value.uploadUrl, {
       method: "PUT",
-      headers: { "Content-Type": presign.value.contentType },
+      headers: presign.value.headers,
       body: file,
     }).catch(() => null);
     if (!put || !put.ok) {

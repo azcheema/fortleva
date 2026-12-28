@@ -64,6 +64,10 @@ const walk = (dir: string, out: string[] = []): string[] => {
 
 const isTest = (file: string): boolean => /\.(test|dbtest)\.tsx?$/.test(file);
 
+/** A census writer: the contact's own transaction, for the few rows the database takes from one. */
+const callsCensusWrite = (file: string): boolean =>
+  readFileSync(file, "utf8").includes("withCensusWrite(") && file !== join(SRC, "portal", "authorize.ts");
+
 /** Every brokered-write module in the product, by the conventional name. */
 const brokerFiles = (): string[] =>
   walk(SRC).filter((f) => f.endsWith("portal-writes.ts") && !isTest(f));
@@ -304,6 +308,8 @@ const ANNOUNCER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "@/notify/emit:emit",
     // The receivers' read — the nearest people who can open it, never nobody (C117).
     "@/notify/who-hears:whoHears",
+    // The bounded wait's second try.
+    "@/lib/retry:retryOnContention",
   ],
   [join("modules", "work", "comment-announce.ts")]: [
     "@/db:withTenant",
@@ -312,6 +318,10 @@ const ANNOUNCER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "@/notify/who-hears:whoHears",
     // The ONE writer beyond `emit`: the task's history row naming the contact.
     "./activity:writeContactActivity",
+    // The person's own key, held while it asks whether this comment was told of
+    // before (slice 153), and the bounded waits' second try.
+    "@/portal/contact-budget-lock:lockContactBudget",
+    "@/lib/retry:retryOnContention",
   ],
   [join("modules", "contracts", "sign-announce.ts")]: [
     "@/db:withTenant",
@@ -320,6 +330,8 @@ const ANNOUNCER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "@/notify/emit:emit",
     // The client signer's "it's signed" mail — the one outbox writer (C85 (b)).
     "./mail:enqueueContractMail",
+    // The bounded wait's second try.
+    "@/lib/retry:retryOnContention",
     // THE DELIBERATE EXCEPTION to "writes through emit alone, audits nothing",
     // which this pin holds for the announcer's OWN text only: the signed copy
     // drawn and archived as SYSTEM — a file in storage, its `file_object` row,
@@ -401,6 +413,84 @@ const valueImports = (source: ts.SourceFile): string[] => {
   }
   return imported;
 };
+
+/** A call that waits for somebody else's lock: a helper named for it, or a budget behind the person's key. */
+const WAITS = /^(lock[A-Z]|enterPortalGate|assert\w*Budget$|findSentRequest$)/;
+
+/** What changes a row, and so waits for whoever holds it. */
+const WRITES = /^(create|update|upsert|delete)(Many|ManyAndReturn)?$|^\$executeRaw/;
+
+/** The top-level function a call stands in. */
+const openedBy = (node: ts.Node): string => {
+  let name = "";
+  for (let at: ts.Node | undefined = node; at; at = at.parent) {
+    if (ts.isFunctionDeclaration(at) && at.name) name = at.name.text;
+  }
+  return name;
+};
+
+/**
+ * THE TRANSACTIONS A CONTACT CAUSES, each by its file and the function that opens it, with
+ * whether it says how long it waits for somebody else's lock (`lockTimeoutMs` in its options,
+ * or options handed in by the vault's `boundedVaultWrite`, which are nothing else), whether
+ * it asks for one by name, and whether it writes to a table itself.
+ */
+const transactionsOf = (file: string): { where: string; bounded: boolean; asks: boolean; writes: boolean }[] => {
+  const source = parse(file);
+  const out: { where: string; bounded: boolean; asks: boolean; writes: boolean }[] = [];
+  visit(source, (node) => {
+    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
+    const callback = { withTenant: 2, withCensusWrite: 1 }[node.expression.text];
+    const body = callback === undefined ? undefined : node.arguments[callback];
+    if (callback === undefined || !body) return;
+    let asks = false;
+    let writes = false;
+    visit(body, (inner) => {
+      if (ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && WAITS.test(inner.expression.text)) asks = true;
+      if (ts.isPropertyAccessExpression(inner) && WRITES.test(inner.name.text)) writes = true;
+    });
+    const options = node.arguments[callback + 1];
+    const bounded =
+      options !== undefined &&
+      (ts.isObjectLiteralExpression(options)
+        ? options.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === "lockTimeoutMs")
+        : ts.isIdentifier(options) && importedFrom(source, "./ctx").includes("boundedVaultWrite"));
+    out.push({ where: `${relative(SRC, file).replaceAll("\\", "/")}:${openedBy(node)}`, bounded, asks, writes });
+  });
+  return out;
+};
+
+/**
+ * THOSE THAT SAY NOTHING ABOUT WAITING, because they wait for nobody: each reads, or adds
+ * one audit row of its own. By name, and once for each, so that a limit taken off a writer
+ * is a line too many here, whichever lock it waits for and however deep that is called: the
+ * sign-off writers wait at their `update`, and name no lock at all. None of them may write
+ * to a table itself (their audit row goes through `record`).
+ */
+const WAITS_FOR_NOBODY: readonly string[] = [
+  "documents/portal-writes.ts:readPortalFileVersions",
+  // Which of these files has an earlier press sent (`readUploads`): three asks of the same.
+  "documents/upload-portal-writes.ts:sendPortalFiles",
+  "modules/work/portal-writes.ts:createPortalRequest",
+  "modules/work/portal-writes.ts:replyWithPortalFiles",
+  "modules/invoicing/portal-writes.ts:readPortalInvoicePayment",
+  "modules/vault/portal-writes.ts:readPortalLoginsDoor",
+  "modules/vault/sealed-portal-writes.ts:listSealedPortalLogins",
+  "modules/vault/sealed-portal-writes.ts:portalHasSealedLogins",
+  "modules/vault/sealed-portal-writes.ts:readSealedPortalState",
+  "modules/vault/submission-portal-writes.ts:countPortalLoginAsks",
+  "modules/vault/submission-portal-writes.ts:listPortalLoginAsks",
+  "modules/vault/submission-portal-writes.ts:portalCanSendLogins",
+  "modules/vault/submission-portal-writes.ts:readPortalLoginAsk",
+  "modules/vault/submission-portal-writes.ts:readPortalSubmissions",
+  // Who will be told, read before the write and outside its locks: two for an answer to an ask.
+  "modules/vault/submission-portal-writes.ts:submitPortalCredential",
+  "modules/vault/submission-portal-writes.ts:submitPortalCredential",
+  "modules/vault/submission-portal-writes.ts:declinePortalLoginAsk",
+  // The one audit row of a wrong password.
+  "modules/vault/portal-writes.ts:startPortalLoginsDoor",
+  "modules/vault/sealed-portal-writes.ts:askToOpenSealedLogins",
+];
 
 const isBrokeredRead = (file: string, name: string): boolean =>
   BROKERED_READS.some(([suffix, fn]) => file.endsWith(suffix) && fn === name);
@@ -544,6 +634,32 @@ describe("brokered portal writes", () => {
         [...(ALARM_IMPORTS[suffix] ?? [])].sort(),
       );
     }
+  });
+
+  it("every broker, announcer, alarm and census write says how long it waits for somebody else's lock", () => {
+    // A transaction's own time limit ends no wait inside Postgres. Without
+    // `lockTimeoutMs` a client's press hangs for as long as a member's bulk edit
+    // does, and what comes after the wait is refused: a comment's telling was lost
+    // that way, with a log line for the only trace (slice 153's fourth review). The
+    // rule asked for a lock's name inside the callback at first, and six writers wait
+    // without one (the fifth): it names those that need no limit now.
+    const files = new Set([
+      ...brokerFiles(),
+      ...walk(SRC).filter((f) => !isTest(f) && [...ANNOUNCERS, ...ALARMS].some((suffix) => f.endsWith(suffix))),
+      ...walk(SRC).filter((f) => !isTest(f) && callsCensusWrite(f)),
+    ]);
+    const all = [...files].flatMap(transactionsOf);
+    const silent = all.filter((t) => !t.bounded);
+    expect(silent.map((t) => t.where).sort()).toEqual([...WAITS_FOR_NOBODY].sort());
+    expect(silent.filter((t) => t.asks || t.writes).map((t) => t.where)).toEqual([]);
+    // The control: the work module's brokers, its comment, the vault's doors and more.
+    expect(all.length - silent.length).toBeGreaterThan(20);
+    expect(all.filter((t) => t.writes).length).toBeGreaterThan(5);
+  });
+
+  it("recording a contract's PDF, which a client's signature causes too, says it as well", () => {
+    const writers = transactionsOf(join(SRC, "modules/contracts/pdf-store.ts")).filter((t) => t.writes);
+    expect(writers.map((t) => [t.where, t.bounded])).toEqual([["modules/contracts/pdf-store.ts:makePdf", true]]);
   });
 
   it("only the audit seam and the brokers may name `brokeredForContactId`", () => {

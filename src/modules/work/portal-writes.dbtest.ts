@@ -592,6 +592,8 @@ describe("the rate budget", () => {
     for (let i = 0; i < REQUEST_WINDOW_LIMIT; i++) {
       await createPortalRequest(principal(), { projectId: pOn, title: `Budget ${i} ${run}`, body: null });
     }
+    // The last of them pressed again, because its answer was lost, is no further one (slice 153).
+    await createPortalRequest(principal(), { projectId: pOn, title: `Budget ${REQUEST_WINDOW_LIMIT - 1} ${run}`, body: null });
     await expect(
       createPortalRequest(principal(), { projectId: pOn, title: `One too many ${run}`, body: null }),
     ).rejects.toMatchObject({ code: "REQUEST_RATE_LIMITED" });
@@ -611,7 +613,9 @@ describe("the rate budget", () => {
     const copies = keys.map((rank, i) => ({ ...row, id: randomUUID(), number: 500_000 + i, rank, createdAt: ago(1 + (i % 20)) }));
     await f.platform.workItem.createMany({ data: copies.map((c) => ({ ...c, rootId: c.id })) });
     await f.platform.workItem.update({ where: { id }, data: { createdAt: ago(23) }, select: { id: true } });
-    const another = () => createPortalRequest(principal(), { projectId: pOn, title: `One too many ${run}`, body: null });
+    // Each in words of its own: the same ones again are the same press.
+    let n = 0;
+    const another = () => createPortalRequest(principal(), { projectId: pOn, title: `One too many ${n++} ${run}`, body: null });
     await expect(another()).rejects.toMatchObject({ code: "REQUEST_DAY_LIMITED" });
     expect(await requestsOf(pOn)).toHaveLength(REQUEST_DAY_LIMIT);
     // The oldest falls out of the day, and there is room for one again.

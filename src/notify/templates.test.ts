@@ -80,6 +80,45 @@ describe("the Fortnox stop's mails", () => {
 });
 
 /**
+ * THE MAIL OF ONE NOTIFICATION OPENS THAT ONE (slice 153): read from the mail, it is read
+ * in the inbox too, or the next thing about the same task would never be told.
+ */
+describe("a notification's own mail", () => {
+  const NOTE = "0192f3a4-5b6c-7d8e-9f01-23456789abcf";
+  const OTHER = "0192f3a4-5b6c-7d8e-9f01-23456789abd0";
+  const TASK = { projectKey: "ACME", itemNumber: "12" };
+  const linkOf = (text: string) => {
+    const url = new URL(text.trim().split("\n").at(-1) ?? "");
+    return url.pathname + url.search;
+  };
+
+  it("leads to the notification, in either language, and names the page for whoever it is forwarded to", () => {
+    for (const locale of ["en", "sv"]) {
+      const link = linkOf(renderEmail("work_item.client_commented", locale, TASK, [NOTE]).text);
+      expect(link.split("?")[0]).toBe(`/inbox/open/${NOTE}`);
+      expect(new URLSearchParams(link.split("?")[1]).get("to")).toBe("/projects/ACME/backlog?item=ACME-12");
+    }
+  });
+
+  it("names the very thing on that page, where the mail is about one of many", () => {
+    const params = { link: "asset", clientId: OTHER, assetId: NOTE };
+    const link = linkOf(renderEmail("expiration.asset_due", "en", params, [NOTE]).text);
+    expect(new URLSearchParams(link.split("?")[1]).get("to")).toBe(`/clients/${OTHER}/assets#asset-${NOTE}`);
+  });
+
+  it("without one, or about several, it leads to the page itself", () => {
+    for (const ids of [[], [NOTE, OTHER]]) {
+      expect(linkOf(renderEmail("work_item.client_commented", "en", TASK, ids).text)).toBe("/projects/ACME/backlog?item=ACME-12");
+    }
+  });
+
+  it("a mail no notification stands behind keeps its own page, whatever it was made from", () => {
+    const params = { clientId: NOTE };
+    expect(linkOf(renderEmail(DOOR_ALARM_MEMBER_MAIL, "en", params, [OTHER]).text)).toBe(`/clients/${NOTE}/contacts`);
+  });
+});
+
+/**
  * MAIL THAT WAS GIVEN UP (slice 146): Settings says what such a mail was about
  * in its own subject's words, and the owners' notice leads to that list.
  */

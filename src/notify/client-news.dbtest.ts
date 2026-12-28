@@ -206,22 +206,28 @@ async function update(at: Date, where: Shared = {}): Promise<string> {
   return id;
 }
 
-/** A file whose newest version came at `uploadedAt`, shown to the client at `sharedAt`. */
-async function file(input: Where & { readonly uploadedAt: Date; readonly sharedAt?: Date }): Promise<string> {
-  const where = placed(input);
-  const [id, objectId] = [randomUUID(), randomUUID()];
+async function bytes(at: Date): Promise<string> {
+  const id = randomUUID();
   await f.platform.fileObject.create({
     data: {
-      id: objectId,
+      id,
       tenantId: f.tenantId,
-      r2Key: `${f.tenantId}/${objectId}`,
-      sha256: objectId.replace(/-/g, "").padEnd(64, "0"),
+      r2Key: `${f.tenantId}/${id}`,
+      sha256: id.replace(/-/g, "").padEnd(64, "0"),
       sizeBytes: BigInt(5),
       contentType: "text/plain",
       status: "COMMITTED",
-      committedAt: input.uploadedAt,
+      committedAt: at,
     },
   });
+  return id;
+}
+
+/** A file whose first version came at `uploadedAt`, shown to the client at `sharedAt`; sent by one of theirs where `from` says who. */
+async function file(input: Where & { readonly uploadedAt: Date; readonly sharedAt?: Date; readonly from?: Person }): Promise<string> {
+  const where = placed(input);
+  const [id, objectId] = [randomUUID(), await bytes(input.uploadedAt)];
+  const from = input.from ? ids[input.from] : null;
   await planted((tx) =>
     tx.document.create({
       data: {
@@ -229,11 +235,20 @@ async function file(input: Where & { readonly uploadedAt: Date; readonly sharedA
         ...where,
         name: `${NAMES.file} ${id.slice(0, 6)}.pdf`,
         sharedAt: input.sharedAt ?? null,
-        versions: { create: { versionNumber: 1, fileObjectId: objectId, createdAt: input.uploadedAt } },
+        createdByContactId: from,
+        versions: {
+          create: { versionNumber: 1, fileObjectId: objectId, createdAt: input.uploadedAt, uploadedByContactId: from },
+        },
       },
     }),
   );
   return id;
+}
+
+/** The agency's own version of it, put there later. */
+async function ourVersion(documentId: string, at: Date): Promise<void> {
+  const data = { tenantId: f.tenantId, documentId, versionNumber: 2, fileObjectId: await bytes(at), createdAt: at };
+  await f.platform.fileVersion.create({ data, select: { id: true } });
 }
 
 async function approvalAsked(at: Date, where: Where = {}): Promise<string> {
@@ -626,6 +641,26 @@ describe("who is owed one, and when", () => {
       await nothingHappened();
       await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId } });
     }
+  });
+
+  it("none for what their own people sent, shown to them again or not; one for our version of it, also when that was made out of their sight (slice 153)", async () => {
+    const forget = async () => {
+      await nothingHappened();
+      await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId } });
+    };
+    const counted = async () => (await countClientNews(await principalOf("carl"), ago(120), NOW))!.files;
+    await file({ uploadedAt: ago(60), sharedAt: ago(60), from: "anna" });
+    await file({ uploadedAt: ago(5000), sharedAt: ago(60), from: "anna" });
+    expect(await enqueueClientNews(f.tenantId, NOW)).toBe(0);
+    expect(await counted()).toBe(0);
+    await forget();
+    await ourVersion(await file({ uploadedAt: ago(5000), sharedAt: ago(5000), from: "anna" }), ago(60));
+    expect(await enqueueClientNews(f.tenantId, NOW)).toBe(2);
+    expect(await counted()).toBe(1);
+    await forget();
+    await ourVersion(await file({ uploadedAt: ago(5000), sharedAt: ago(60), from: "anna" }), ago(3000));
+    expect(await enqueueClientNews(f.tenantId, NOW)).toBe(2);
+    expect(await counted()).toBe(1);
   });
 
   it("tells of the days between, when the last one was closed only now, days after it was made: sent, dropped or given up", async () => {
@@ -1061,7 +1096,7 @@ describe("the moments the database keeps for it, through the services that make 
     const id = await file({ uploadedAt: ago(3000), visibility: "INTERNAL" });
     expect(await sharedAt(id)).toBeNull();
     const since = await dbNow();
-    await changeVisibility(owner(), id, "CLIENT_VISIBLE");
+    await changeVisibility(owner(), id, "CLIENT_VISIBLE", 1);
     const at = await sharedAt(id);
     expect(soon(at, since)).toBe(true);
     await f.platform.document.update({ where: { id }, data: { name: `Renamed ${run}` }, select: { id: true } });

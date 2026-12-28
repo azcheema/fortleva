@@ -89,6 +89,8 @@ export default async function ClientFilesPage({
         <DocumentsTable
           documents={documents}
           returnTo={returnTo}
+          showPlace={false}
+          canAddVersion={canUpload}
           canDelete={client.caps.deleteDocuments}
           canChangeVisibility={client.caps.changeDocumentVisibility}
           canRequestSignoff={client.caps.editDocuments && client.status === "ACTIVE"}

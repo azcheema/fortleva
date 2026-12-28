@@ -53,6 +53,7 @@ export async function countClientNews(principal: PortalPrincipal, since: Date, u
     answered: answered?.shown ?? 0,
     finished: finished?.shown ?? 0,
     updates: (updates ?? []).filter((u) => isNew(u.cameAt)).length,
-    files: (files?.documents ?? []).filter((d) => isNew(d.cameAt) && !askedAbout.has(d.id)).length,
+    // Never one their own people sent (`cameAt` is null).
+    files: (files?.documents ?? []).filter((d) => d.cameAt !== null && isNew(d.cameAt) && !askedAbout.has(d.id)).length,
   };
 }

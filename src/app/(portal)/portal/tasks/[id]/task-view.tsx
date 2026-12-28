@@ -4,9 +4,11 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { RichText } from "@/components/rich-text/render";
 import { Callout, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
+import { listPortalDocuments } from "@/documents/portal";
 import { isWaitingOnYou, readPortalTask, type PortalComment } from "@/modules/work";
 import { portalReadOrNull, type PortalPrincipal } from "@/portal";
 
+import { PortalFileList } from "../../files/file-list";
 import { PortalFrame } from "../../portal-frame";
 import { PortalTaskDone } from "../../task-done";
 import { CategoryChip, PortalTasksEmpty, TaskMeta } from "../../task-list";
@@ -29,7 +31,8 @@ import { PortalCommentComposer } from "./comment-composer";
  * WHAT IS ON IT: the task as the list shows it (its title, its category,
  * its facts line, the agency's answer on an answered request, the reader's
  * own "I've done my part" where it applies — the row's components, so the
- * page and the row cannot drift), then the conversation: the task's
+ * page and the row cannot drift), its files, from either side (slice 153; absent
+ * when there are none), then the conversation: the task's
  * CLIENT_VISIBLE comments oldest first, each signed by the client's own
  * person or the agency's name (C42 — never a member's), then the box to
  * write in. Nothing else: no description (not on UI.md §11's list), no
@@ -40,9 +43,10 @@ import { PortalCommentComposer } from "./comment-composer";
  * View-as render a minute later, and the byte comparison would measure
  * the clock.
  *
- * ONE READ, through `portalReadOrNull`: a task that is not this client's,
- * not shared, cancelled, archived, or on a project switched off or
- * archived renders the plane's one uniform empty page.
+ * TWO READS, one after the other, each through `portalReadOrNull`: a task that is
+ * not this client's, not shared, cancelled, archived, or on a project switched off
+ * or archived renders the plane's one uniform empty page, and its files are asked
+ * for only once it is there.
  */
 export async function PortalTaskView({
   principal,
@@ -58,6 +62,10 @@ export async function PortalTaskView({
   const format = await getFormatter();
 
   const page = await portalReadOrNull("readPortalTask", () => readPortalTask(principal, taskId));
+  const list = page
+    ? await portalReadOrNull("listPortalDocuments", () => listPortalDocuments(principal, { taskId: page.task.id }))
+    : null;
+  const files = list?.documents ?? [];
 
   // Who wrote it, as the client may be told (C42): their own person, or
   // the agency — never a member.
@@ -126,6 +134,14 @@ export async function PortalTaskView({
                     itemId={page.task.id}
                     markedDoneAt={page.task.markedDoneAt?.toISOString() ?? null}
                   />
+                </SectionCard>
+              ) : null}
+
+              {files.length > 0 ? (
+                <SectionCard title={t("task.filesTitle")} description={t("task.filesDescription")} contentClassName="p-0">
+                  {/* A refusal before the page's script runs is drawn by the files
+                      page: this one has no place for it. */}
+                  <PortalFileList documents={files} returnTo="/portal/files" />
                 </SectionCard>
               ) : null}
 

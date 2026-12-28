@@ -91,14 +91,16 @@ export type ContractUploadTicket = {
 /** Step 1 — `contract:create`: a presigned PUT for one signed PDF. */
 export async function presignContractUpload(ctx: ContractsCtx, input: ContractUploadIntent): Promise<ContractUploadTicket> {
   const clientId = idOf(input.clientId, "client");
-  const name = typeof input.fileName === "string" ? input.fileName.trim() : "";
+  const fileName = typeof input.fileName === "string" ? input.fileName : "";
   const size = typeof input.sizeBytes === "number" ? input.sizeBytes : Number.NaN;
   const sha256 = typeof input.sha256 === "string" ? input.sha256.toLowerCase() : "";
   if (!SHA256.test(sha256)) fail("INVALID_INPUT", "sha256");
+  let name: string;
   let contentType: string;
   try {
-    const checked = validateUpload({ name, contentType: typeof input.contentType === "string" ? input.contentType : "", sizeBytes: size });
+    const checked = validateUpload({ name: fileName, contentType: typeof input.contentType === "string" ? input.contentType : "", sizeBytes: size });
     if (checked.extension !== "pdf") fail("CONTRACT_UPLOAD_INVALID", "not a pdf");
+    name = checked.name;
     contentType = checked.contentType;
   } catch (e) {
     if (e instanceof UploadRejectedError) return fail("CONTRACT_UPLOAD_INVALID", e.code);
@@ -128,7 +130,7 @@ export async function presignContractUpload(ctx: ContractsCtx, input: ContractUp
       select: { id: true },
     });
   });
-  const presigned = await getStorage().presignPut(key, { contentType, contentLength: size, expiresSec: PUT_EXPIRES_SEC });
+  const presigned = await getStorage().presignPut(key, { contentType, contentLength: size, sha256, expiresSec: PUT_EXPIRES_SEC });
   return { fileObjectId, uploadUrl: presigned.url, headers: presigned.headers };
 }
 
@@ -162,12 +164,13 @@ async function assertSignedByToday(tx: TenantDb, tenantId: string, signedOn: Dat
  * contract put in (SIGNED, not shown).
  *
  * THE VERIFIED BYTES ARE WRITTEN AGAIN, TO A KEY OF THEIR OWN (the pre-apply
- * review's medium): the presigned PUT stays valid for its fifteen minutes and
- * signs only the type and length, so the placeholder's key could be written
- * over after the check — the record of what was signed would then point at
- * other bytes, unaudited. The contract's file is the copy the server checked,
- * at a key no presigned URL names; the placeholder is DELETED and its bytes
- * removed once the record stands. (A deviation from "the app never streams a
+ * review's medium): the presigned PUT stays valid for its fifteen minutes, and
+ * if the placeholder's key could be written over after the check, the record of
+ * what was signed would point at other bytes, unaudited. The storage is told to
+ * take none but the announced ones since slice 153 (`presignPut`); a record that
+ * must stand on its own does not rest on that alone. The contract's file is the
+ * copy the server checked, at a key no presigned URL names; the placeholder is
+ * DELETED and its bytes removed once the record stands. (A deviation from "the app never streams a
  * user's bytes" — SECURITY §5 records why: this file is evidence.)
  */
 export async function commitContractUpload(ctx: ContractsCtx, input: ContractUploadCommit): Promise<{ id: string }> {

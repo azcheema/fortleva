@@ -361,6 +361,14 @@ export async function PortalProjectView({
                 <SectionCard
                   title={t("files.projectTitle")}
                   description={t("files.projectDescription")}
+                  actions={
+                    <Button asChild variant="outline" size="sm">
+                      {/* No prefetch: rendered on the member plane too (View-as). */}
+                      <Link href={`/portal/files/send?project=${project.id}`} prefetch={false}>
+                        {t("files.send.cta")}
+                      </Link>
+                    </Button>
+                  }
                   contentClassName="p-0"
                 >
                   <div data-slot="portal-project-files" className="flex flex-col">

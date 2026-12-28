@@ -97,3 +97,18 @@ export const HIDE_FROM: Record<ColumnPriority, string> = {
   lower: "@min-[61.5rem]/data-table:hidden",
   lowest: "@min-[71rem]/data-table:hidden",
 }
+
+/**
+ * What is only SPOKEN while a rung's column is hidden: read out at every width,
+ * drawn from that width up. For what stands beside a name in its cell. A name
+ * yields there and a chip does not (`shrink-0`), so on a phone two chips left no
+ * name at all (the Files table, slice 153): the chip keeps its icon and its words
+ * go here. Same rungs, same reason to live here, same complete class strings.
+ */
+export const SPOKEN_BELOW: Record<ColumnPriority, string> = {
+  high: "",
+  medium: "@max-[38rem]/data-table:sr-only",
+  low: "@max-[46rem]/data-table:sr-only",
+  lower: "@max-[61.5rem]/data-table:sr-only",
+  lowest: "@max-[71rem]/data-table:sr-only",
+}

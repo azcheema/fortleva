@@ -58,15 +58,16 @@ import { assertDownloadBudget } from "./download-budget";
  * rows it reads are the file-layer children of document rows a
  * contact-principal read returned under `portal_gate`, and it can
  * return nothing about a document that read did not. What it adds is a
- * version number, a date, a size and a content type — never a member
- * id (the uploader's column is on both tripwire lists, which is why
- * this comment cannot spell it), never a key. PLAN §0 named this read
+ * version number, a date, a size and a content type, and which of the
+ * client's OWN people sent it, where one did (slice 153) — never a
+ * member id (the uploader's column is on both tripwire lists, which is
+ * why this comment cannot spell it), never a key. PLAN §0 named this read
  * as the files slice's before the slice began.
  *
- * WHAT IS DELIBERATELY NOT HERE. No presign for an UPLOAD: contact
- * uploads are a later slice (SECURITY §5 "Upload path"), and a broker
+ * WHAT IS DELIBERATELY NOT HERE. No presign for an UPLOAD: a broker
  * that can mint a PUT is a different thing from one that can mint a
- * GET. No approval write: `Document`'s approval columns are the
+ * GET, and has a file of its own (`./upload-portal-writes.ts`, slice
+ * 153). No approval write: `Document`'s approval columns are the
  * sign-off slice's, which owns what a decision means for both a
  * version and a deliverable.
  */
@@ -238,7 +239,8 @@ export async function resolvePortalDownload(
 
 /**
  * One version of a shared file, as the portal may know it: which
- * document, which number, when, how big, what type. No key, no uploader.
+ * document, which number, when, how big, what type. No key, and nobody
+ * at the agency.
  */
 export type PortalFileVersion = {
   readonly id: string;
@@ -247,6 +249,8 @@ export type PortalFileVersion = {
   readonly at: Date;
   readonly sizeBytes: number;
   readonly contentType: string;
+  /** The client's own person who sent it (slice 153); null for the agency's. For the caller to name, never for a page. */
+  readonly sentByContactId: string | null;
 };
 
 /**
@@ -294,6 +298,7 @@ export async function readPortalFileVersions(
               id: true,
               versionNumber: true,
               createdAt: true,
+              uploadedByContactId: true,
               fileObject: { select: { sizeBytes: true, contentType: true } },
             },
           },
@@ -310,6 +315,7 @@ export async function readPortalFileVersions(
           at: v.createdAt,
           sizeBytes: Number(v.fileObject.sizeBytes),
           contentType: v.fileObject.contentType,
+          sentByContactId: v.uploadedByContactId,
         });
       }
       return out;
@@ -328,6 +334,7 @@ export async function readPortalFileVersions(
         documentId: true,
         versionNumber: true,
         createdAt: true,
+        uploadedByContactId: true,
         fileObject: { select: { sizeBytes: true, contentType: true } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -340,6 +347,7 @@ export async function readPortalFileVersions(
       at: v.createdAt,
       sizeBytes: Number(v.fileObject.sizeBytes),
       contentType: v.fileObject.contentType,
+      sentByContactId: v.uploadedByContactId,
     }));
   });
 }

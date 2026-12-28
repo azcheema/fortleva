@@ -84,15 +84,17 @@ const said = async (p: Promise<unknown>): Promise<string> => {
   }
 };
 
-/** The browser's half: PUT the bytes to the presigned URL (the dev storage's own handler). */
-const putBytes = async (uploadUrl: string, headers: Readonly<Record<string, string>>, body: Uint8Array) => {
+/** The browser's half: PUT the bytes to the presigned URL (the dev storage's own handler). Answers with its status. */
+const tryBytes = async (uploadUrl: string, headers: Readonly<Record<string, string>>, body: Uint8Array): Promise<number> => {
   const key = new URL(uploadUrl, "http://localhost").pathname
     .replace(/^\/api\/dev-storage\//, "")
     .split("/")
     .map(decodeURIComponent)
     .join("/");
-  const res = await storage.handlePut(new Request(new URL(uploadUrl, "http://localhost"), { method: "PUT", headers, body: Buffer.from(body) }), key);
-  expect(res.status).toBe(200);
+  return (await storage.handlePut(new Request(new URL(uploadUrl, "http://localhost"), { method: "PUT", headers, body: Buffer.from(body) }), key)).status;
+};
+const putBytes = async (uploadUrl: string, headers: Readonly<Record<string, string>>, body: Uint8Array) => {
+  expect(await tryBytes(uploadUrl, headers, body)).toBe(200);
 };
 
 /** Put a signed PDF in, all three steps, as `memberId` — the contract's id. */
@@ -108,7 +110,12 @@ async function putIn(
     sizeBytes: bytes.byteLength,
     sha256: opts.announced ?? sha(bytes),
   });
-  await putBytes(ticket.uploadUrl, ticket.headers, bytes);
+  if (opts.announced === undefined) await putBytes(ticket.uploadUrl, ticket.headers, bytes);
+  else {
+    // The storage takes none but the announced bytes: these are laid there past it.
+    expect(await tryBytes(ticket.uploadUrl, ticket.headers, bytes)).toBe(400);
+    await storage.putObject(`${f.tenantId}/${ticket.fileObjectId}`, bytes);
+  }
   const { id } = await commitContractUpload(ctx, {
     fileObjectId: ticket.fileObjectId,
     clientId: acme,
@@ -214,8 +221,11 @@ describe("putting a signed PDF in", () => {
     expect(file.originalFilename).toBe("replay-signed.pdf");
     expect((await f.platform.fileObject.findFirstOrThrow({ where: { id: ticket.fileObjectId }, select: { status: true } })).status).toBe("DELETED");
     expect(await storage.getObject(placeholderKey)).toBeNull();
-    // Someone replays the URL with other bytes of the same length: the record is untouched.
-    await putBytes(ticket.uploadUrl, ticket.headers, pdf("the forgery, as hoped!!"));
+    // Someone replays the URL with other bytes of the same length: the storage takes none of them, and were it to, the record is elsewhere.
+    const forgery = pdf("the forgery, as hoped!!");
+    expect(forgery.byteLength).toBe(bytes.byteLength);
+    expect(await tryBytes(ticket.uploadUrl, ticket.headers, forgery)).toBe(400);
+    await storage.putObject(placeholderKey, forgery);
     expect(sha((await storage.getObject(file.r2Key))!)).toBe(sha(bytes));
   });
 

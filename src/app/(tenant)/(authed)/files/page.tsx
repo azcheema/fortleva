@@ -114,6 +114,8 @@ export default async function FilesPage({
           <DocumentsTable
             documents={documents}
             returnTo="/files"
+            showPlace
+            canAddVersion={caps.canUpload}
             canDelete={caps.canDelete}
             canChangeVisibility={caps.canChangeVisibility}
             canRequestSignoff={caps.canRequestSignoff}

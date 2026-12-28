@@ -6,9 +6,11 @@ import { deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { removeBytes, standsAfterAll } from "@/documents/unrecorded";
 import { requireAccess } from "@/entitlements/resolver";
-import { fail } from "@/lib/domain-error";
+import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
+import { errorTag } from "@/lib/error-tag";
 import { attachmentDisposition } from "@/lib/http-download";
 import { newId } from "@/lib/ids";
+import { retryOnContention } from "@/lib/retry";
 import { readPreferences } from "@/preferences/service";
 import { getStorage } from "@/storage";
 
@@ -55,14 +57,15 @@ export type ContractPdfKind = "sent" | "signed";
 
 type Principal = { readonly type: "member"; readonly id: string } | { readonly type: "system" };
 
-class LostRace extends Error {}
+class LostRace extends Error {
+  constructor() {
+    super("The contract could not take this PDF any more");
+    this.name = "LostRace";
+  }
+}
 
-/** What a log line may say about an error: its name and code, never its message. */
-const errorTag = (e: unknown): string => {
-  if (!(e instanceof Error)) return typeof e;
-  const code = (e as { code?: unknown }).code;
-  return typeof code === "string" || typeof code === "number" ? `${e.name} (${code})` : e.name;
-};
+/** No longer than this for the contract's row, or for the workspace's while a file is counted, and then again: a client who has just signed is waiting. */
+const RECORD_LOCK_WAIT_MS = 3000;
 
 export type ContractPdf = {
   readonly fileObjectId: string;
@@ -189,41 +192,48 @@ async function makePdf(
   }
 
   try {
-    await withTenant(tenantId, principal, async (tx) => {
-      await tx.fileObject.create({
-        data: {
-          id: fileObjectId,
-          tenantId,
-          r2Key,
-          kind: "CONTRACT_PDF",
-          sha256,
-          sizeBytes: BigInt(bytes.byteLength),
-          contentType: "application/pdf",
-          originalFilename: fileName,
-          status: "COMMITTED",
-          committedAt: now,
-          createdByMemberId: principal.type === "member" ? principal.id : null,
+    await retryOnContention(() =>
+      withTenant(
+        tenantId,
+        principal,
+        async (tx) => {
+          await tx.fileObject.create({
+            data: {
+              id: fileObjectId,
+              tenantId,
+              r2Key,
+              kind: "CONTRACT_PDF",
+              sha256,
+              sizeBytes: BigInt(bytes.byteLength),
+              contentType: "application/pdf",
+              originalFilename: fileName,
+              status: "COMMITTED",
+              committedAt: now,
+              createdByMemberId: principal.type === "member" ? principal.id : null,
+            },
+            select: { id: true },
+          });
+          // Set once: whoever records first wins; the guard refuses any change after.
+          const set =
+            kind === "sent"
+              ? await tx.contract.updateMany({ where: { id: contractId, pdfFileId: null, status: { not: "DRAFT" } }, data: { pdfFileId: fileObjectId } })
+              : await tx.contract.updateMany({ where: { id: contractId, signedPdfFileId: null, status: "SIGNED" }, data: { signedPdfFileId: fileObjectId } });
+          if (set.count === 0) throw new LostRace();
+          await tx.tenant.update({
+            where: { id: tenantId },
+            data: { storageUsedBytes: { increment: BigInt(bytes.byteLength) } },
+            select: { id: true },
+          });
+          await record(tx, {
+            action: "contract.pdf_generated",
+            targetType: "Contract",
+            targetId: contractId,
+            metadata: { kind, fileObjectId, sha256, sizeBytes: bytes.byteLength, templateVersion: CONTRACT_PDF_TEMPLATE_VERSION },
+          });
         },
-        select: { id: true },
-      });
-      // Set once: whoever records first wins; the guard refuses any change after.
-      const set =
-        kind === "sent"
-          ? await tx.contract.updateMany({ where: { id: contractId, pdfFileId: null, status: { not: "DRAFT" } }, data: { pdfFileId: fileObjectId } })
-          : await tx.contract.updateMany({ where: { id: contractId, signedPdfFileId: null, status: "SIGNED" }, data: { signedPdfFileId: fileObjectId } });
-      if (set.count === 0) throw new LostRace();
-      await tx.tenant.update({
-        where: { id: tenantId },
-        data: { storageUsedBytes: { increment: BigInt(bytes.byteLength) } },
-        select: { id: true },
-      });
-      await record(tx, {
-        action: "contract.pdf_generated",
-        targetType: "Contract",
-        targetId: contractId,
-        metadata: { kind, fileObjectId, sha256, sizeBytes: bytes.byteLength, templateVersion: CONTRACT_PDF_TEMPLATE_VERSION },
-      });
-    });
+        { lockTimeoutMs: RECORD_LOCK_WAIT_MS, timeoutMs: 2 * RECORD_LOCK_WAIT_MS + 5_000 },
+      ),
+    );
   } catch (e) {
     // What the contract points at NOW decides (the invoice store's reasoning):
     // the upload goes only when the contract is not ours.
@@ -236,7 +246,10 @@ async function makePdf(
     if (recorded?.fileObjectId === fileObjectId) return { ...recorded, created: true };
     await removeBytes(r2Key);
     if (recorded) return recorded;
-    if (e instanceof LostRace) return fail("CONTRACT_PDF_UNAVAILABLE");
+    if (e instanceof LostRace || isLockTimeout(e) || isDeadlock(e)) {
+      console.error(`contract pdf: not recorded (contract ${contractId}): ${errorTag(e)}`);
+      return fail("CONTRACT_PDF_UNAVAILABLE");
+    }
     throw e;
   }
   return { fileObjectId, r2Key, fileName, created: true };

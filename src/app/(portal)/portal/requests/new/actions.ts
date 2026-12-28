@@ -61,6 +61,8 @@ export async function submitRequestAction(
       projectId: field(formData, "projectId") ?? "",
       title: field(formData, "title") ?? "",
       body: field(formData, "body"),
+      // Its files (slice 153): uploads of their own that wait in the storage.
+      fileIds: formData.getAll("fileIds"),
     });
     // Never rendered: the redirect below runs on every success. The
     // runner's contract is a message, so this is the shape rather than

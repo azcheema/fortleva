@@ -94,7 +94,7 @@ test.describe("portal task page", () => {
     const composer = page.locator('[data-slot="portal-comment-composer"]');
     // The two facts the reader needs BEFORE sending.
     await expect(composer).toContainText(`${seed.tenantName} will see this.`);
-    await expect(composer).toContainText("can't be edited or deleted");
+    await expect(composer).toContainText("can't be changed or taken back");
     const input = page.getByTestId("portal-comment-input");
     const send = page.getByTestId("portal-comment-send");
     // Nothing typed, nothing to send.

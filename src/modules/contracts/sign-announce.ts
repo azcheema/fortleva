@@ -1,9 +1,13 @@
 import { withTenant } from "@/db";
+import { retryOnContention } from "@/lib/retry";
 import { emit } from "@/notify/emit";
 import type { NotificationReason } from "@/notify/reasons";
 
 import { enqueueContractMail } from "./mail";
 import { ensureContractPdfAsSystem } from "./pdf-store";
+
+/** No longer than this for a row somebody holds, and then again: the client is waiting for their answer. What is lost all the same is logged. */
+const TELLING_LOCK_WAIT_MS = 3000;
 
 /**
  * TELLING EVERYONE ONCE A CLIENT HAS SIGNED OR DECLINED A CONTRACT — the one
@@ -41,45 +45,52 @@ export async function announceContractDecision(
   contractId: string,
   decision: "SIGNED" | "DECLINED",
 ): Promise<void> {
-  await withTenant(tenantId, { type: "system" }, async (tx) => {
-    // In SEQUENCE on the one connection (AGENTS.md).
-    const contract = await tx.contract.findFirst({
-      where: { tenantId, clientId, id: contractId, status: decision },
-      select: { clientId: true, sentByMemberId: true },
-    });
-    if (!contract) return;
-    const sender = contract.sentByMemberId
-      ? await tx.member.findFirst({ where: { tenantId, id: contract.sentByMemberId, status: "ACTIVE" }, select: { id: true } })
-      : null;
-    // "You asked" — the sender asked the client for this signature. A sender
-    // who has LEFT (no longer an active member) hands it to the workspace's
-    // active OWNERS, so a client's answer never goes unheard (founder decision
-    // C85 (f), 2026-10-11 — only in that case; otherwise the sender alone).
-    const receivers = new Map<string, NotificationReason>(
-      sender
-        ? [[sender.id, "REQUESTER"]]
-        : (
-            await tx.member.findMany({
-              where: { tenantId, status: "ACTIVE", memberRoles: { some: { role: { isSystem: true, templateKey: "owner" } } } },
-              select: { id: true },
-              orderBy: { id: "asc" },
-            })
-          ).map((m): [string, NotificationReason] => [m.id, "OWNER"]),
-    );
-    if (receivers.size > 0) {
-      await emit(tx, tenantId, {
-        kind: decision === "SIGNED" ? "contract.signed" : "contract.declined",
-        entity: { type: "Contract", id: contractId },
-        // NO ACTOR: no employee did this (the sign-off announcer's point).
-        clientId: contract.clientId,
-        receivers,
-        params: { contractId, clientId: contract.clientId },
-        // A contract is decided once: one row per contract.
-        dedupeKey: `contract:${contractId}`,
-      });
-    }
-    if (decision === "SIGNED") await enqueueContractMail(tx, tenantId, clientId, contractId, "signed");
-  });
+  await retryOnContention(() =>
+    withTenant(
+      tenantId,
+      { type: "system" },
+      async (tx) => {
+        // In SEQUENCE on the one connection (AGENTS.md).
+        const contract = await tx.contract.findFirst({
+          where: { tenantId, clientId, id: contractId, status: decision },
+          select: { clientId: true, sentByMemberId: true },
+        });
+        if (!contract) return;
+        const sender = contract.sentByMemberId
+          ? await tx.member.findFirst({ where: { tenantId, id: contract.sentByMemberId, status: "ACTIVE" }, select: { id: true } })
+          : null;
+        // "You asked" — the sender asked the client for this signature. A sender
+        // who has LEFT (no longer an active member) hands it to the workspace's
+        // active OWNERS, so a client's answer never goes unheard (founder decision
+        // C85 (f), 2026-10-11 — only in that case; otherwise the sender alone).
+        const receivers = new Map<string, NotificationReason>(
+          sender
+            ? [[sender.id, "REQUESTER"]]
+            : (
+                await tx.member.findMany({
+                  where: { tenantId, status: "ACTIVE", memberRoles: { some: { role: { isSystem: true, templateKey: "owner" } } } },
+                  select: { id: true },
+                  orderBy: { id: "asc" },
+                })
+              ).map((m): [string, NotificationReason] => [m.id, "OWNER"]),
+        );
+        if (receivers.size > 0) {
+          await emit(tx, tenantId, {
+            kind: decision === "SIGNED" ? "contract.signed" : "contract.declined",
+            entity: { type: "Contract", id: contractId },
+            // NO ACTOR: no employee did this (the sign-off announcer's point).
+            clientId: contract.clientId,
+            receivers,
+            params: { contractId, clientId: contract.clientId },
+            // A contract is decided once: one row per contract.
+            dedupeKey: `contract:${contractId}`,
+          });
+        }
+        if (decision === "SIGNED") await enqueueContractMail(tx, tenantId, clientId, contractId, "signed");
+      },
+      { lockTimeoutMs: TELLING_LOCK_WAIT_MS, timeoutMs: TELLING_LOCK_WAIT_MS + 5_000 },
+    ),
+  );
   if (decision === "SIGNED") {
     try {
       await ensureContractPdfAsSystem(tenantId, contractId, "signed");

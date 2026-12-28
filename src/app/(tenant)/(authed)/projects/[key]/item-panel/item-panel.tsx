@@ -620,6 +620,8 @@ export async function ItemPanel({
                 <DocumentsTable
                   documents={documents}
                   returnTo={returnTo}
+                  showPlace={false}
+                  canAddVersion={caps.uploadDocuments}
                   canDelete={caps.deleteDocuments}
                   canChangeVisibility={caps.changeDocumentVisibility}
                   // An attachment marked a deliverable is asked about from

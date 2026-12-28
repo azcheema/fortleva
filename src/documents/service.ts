@@ -5,7 +5,7 @@ import {
   type CascadeSubject,
   type WorkItemDeletedReason,
 } from "@/comments/cascade";
-import { requireAccess, parseEntitlements } from "@/entitlements/resolver";
+import { accessibleCodes, parseEntitlements, requireAccess } from "@/entitlements/resolver";
 import { assertInScope, scopeWhere, type MemberActor } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { readApprovers, type Approver } from "@/clients/approvers";
@@ -16,7 +16,7 @@ import { newId } from "@/lib/ids";
 import { retryOnDeadlock } from "@/lib/retry";
 import { getStorage } from "@/storage";
 
-import { validateUpload } from "./allowlist";
+import { nameForVersion, validateUpload } from "./allowlist";
 import { COMMITTED_WITHIN_MS } from "./upload-age";
 
 /**
@@ -69,13 +69,15 @@ const anchorOf = (input: {
   return { type: input.attachedToType, id: input.attachedToId };
 };
 
-const PUT_EXPIRES_SEC = 15 * 60;
+/** How long an address in the storage takes one file's bytes (SECURITY.md §5). */
+export const PUT_EXPIRES_SEC = 15 * 60;
 const GET_EXPIRES_SEC = 60;
 
 const memberPrincipal = (ctx: DocumentCtx) =>
   ({ type: "member", id: ctx.actor.memberId }) as const;
 
-const storageKeyFor = (tenantId: string, fileObjectId: string): string =>
+/** Where a file's bytes lie. The workspace first: a key says whose they are. */
+export const storageKeyFor = (tenantId: string, fileObjectId: string): string =>
   `${tenantId}/${fileObjectId}`;
 
 // ── Quota ────────────────────────────────────────────────────────────
@@ -130,9 +132,8 @@ export type CreateUploadInput = {
 export type CreateUploadResult = {
   fileObjectId: string;
   uploadUrl: string;
+  /** Signed with the address: sent verbatim, or the storage refuses the bytes. */
   headers: Readonly<Record<string, string>>;
-  /** Canonical type the object was presigned with — send it verbatim. */
-  contentType: string;
 };
 
 /**
@@ -211,6 +212,18 @@ async function assertDocumentInScope(
   else if (doc.clientId) await assertInScope(tx, actor, { clientId: doc.clientId });
 }
 
+/** What `isArchived` reads of what a file belongs to. */
+const ARCHIVE_OF = {
+  client: { select: { status: true } },
+  project: { select: { archivedAt: true } },
+} as const;
+
+/** The client or the project is archived: nothing new is put on it, and nobody there is asked anything. */
+const isArchived = (doc: {
+  client: { status: string } | null;
+  project: { archivedAt: Date | null } | null;
+}): boolean => doc.client?.status === "ARCHIVED" || Boolean(doc.project?.archivedAt);
+
 const assertVisibilityTarget = (
   visibility: Visibility,
   clientId: string | null | undefined,
@@ -228,7 +241,7 @@ export async function createUpload(
   ctx: DocumentCtx,
   input: CreateUploadInput,
 ): Promise<CreateUploadResult> {
-  const { contentType } = validateUpload(input);
+  const { name, contentType } = validateUpload(input);
   const anchor = anchorOf(input);
   // Anchored: the client comes from the item, checked inside the tx.
   if (!anchor) assertVisibilityTarget(input.visibility ?? "INTERNAL", input.clientId ?? input.projectId);
@@ -252,7 +265,7 @@ export async function createUpload(
         sha256: input.sha256.toLowerCase(),
         sizeBytes: BigInt(input.sizeBytes),
         contentType,
-        originalFilename: input.name.trim(),
+        originalFilename: name,
         status: "PENDING",
         createdByMemberId: ctx.actor.memberId,
       },
@@ -262,9 +275,10 @@ export async function createUpload(
   const presigned = await getStorage().presignPut(key, {
     contentType,
     contentLength: input.sizeBytes,
+    sha256: input.sha256,
     expiresSec: PUT_EXPIRES_SEC,
   });
-  return { fileObjectId, uploadUrl: presigned.url, headers: presigned.headers, contentType };
+  return { fileObjectId, uploadUrl: presigned.url, headers: presigned.headers };
 }
 
 type CommittedObject = {
@@ -289,11 +303,11 @@ type CommittedObject = {
  * Exported for `./reports.ts` (slice 115), whose report commit is this same
  * HEAD-verify with its own row — never a second copy of it.
  */
-export async function commitFileObject(
+export async function commitFileObject<T>(
   ctx: DocumentCtx,
   fileObjectId: string,
-  work: (tx: TenantDb, obj: CommittedObject) => Promise<void>,
-): Promise<void> {
+  work: (tx: TenantDb, obj: CommittedObject) => Promise<T>,
+): Promise<T> {
   const storage = getStorage();
 
   // Pass 1: authorize + find the pending object (permission before existence).
@@ -316,7 +330,7 @@ export async function commitFileObject(
   }
 
   // Pass 2: commit + caller's rows + audit — ONE transaction.
-  await withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
+  return withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "document:upload");
     const flipped = await tx.fileObject.updateMany({
       where: {
@@ -341,7 +355,7 @@ export async function commitFileObject(
       targetId: obj.id,
       metadata: { sizeBytes: Number(obj.sizeBytes), contentType: obj.contentType },
     });
-    await work(tx, {
+    return work(tx, {
       id: obj.id,
       sizeBytes: Number(obj.sizeBytes),
       originalFilename: obj.originalFilename,
@@ -454,27 +468,39 @@ export async function commitUpload(
  * When it DOES void, it is audited (`document.approval_voided`): an ask
  * vanishing from the client's card is a change a person can see, and an
  * operator asked why must find it in the log.
+ *
+ * `seen` IS THE FILE AS THE MEMBER HAD IT BEFORE THEM (slice 153). Shared meanwhile,
+ * the new version would be in front of the client the moment it is there; with a
+ * newer version meanwhile, it would put a colleague's work out of sight unread, or
+ * be the same file twice after an answer that was lost on the way. Both are refused.
+ * THE ROW IS TAKEN FIRST, by the write that asks this: of two versions at once the
+ * second waits and is told, and `changeVisibility`, which counts the versions after
+ * its own write, waits for this one or is waited for.
+ *
+ * Answers with the name it has now (`nameForVersion`), and whether a question to the
+ * client was taken back with it, for the page that did not show one.
  */
 export async function addVersion(
   ctx: DocumentCtx,
-  input: { documentId: string; fileObjectId: string; note?: string },
-): Promise<{ versionNumber: number }> {
-  let versionNumber = 0;
-  await commitFileObject(ctx, input.fileObjectId, async (tx, obj) => {
+  input: { documentId: string; fileObjectId: string; seen: SeenFile; note?: string },
+): Promise<{ versionNumber: number; name: string; askTakenBack: boolean }> {
+  const versionNumber = input.seen.version + 1;
+  return commitFileObject(ctx, input.fileObjectId, async (tx, obj) => {
     const doc = await tx.document.findFirst({
       // Never a workspace EXPORT (slice 136b, NOT_A_FILE), nor a client REPORT (slice 115): a report has no new versions — it
       // is hidden or deleted and uploaded again (`./reports.ts`).
       where: { id: input.documentId, deletedAt: null, kind: { notIn: [...NOT_A_FILE] } },
-      select: {
-        id: true,
-        clientId: true,
-        projectId: true,
-        versions: { orderBy: { versionNumber: "desc" }, take: 1, select: { versionNumber: true } },
-      },
+      select: { id: true, clientId: true, projectId: true, ...ARCHIVE_OF },
     });
     if (!doc) deny("NOT_FOUND");
     await assertDocumentInScope(tx, ctx.actor, doc!);
-    versionNumber = (doc!.versions[0]?.versionNumber ?? 0) + 1;
+    if (isArchived(doc!)) fail("ARCHIVED");
+    const [taken] = await tx.document.updateManyAndReturn({
+      where: { id: doc!.id, deletedAt: null, visibility: input.seen.visibility },
+      data: { updatedAt: new Date() },
+      select: { name: true },
+    });
+    if (!taken || (await newestVersionNumber(tx, doc!.id)) !== input.seen.version) fail("FILE_CHANGED");
     await tx.fileVersion.create({
       data: {
         tenantId: ctx.tenantId,
@@ -500,9 +526,49 @@ export async function addVersion(
         metadata: { clientId: doc!.clientId, projectId: doc!.projectId, newVersionNumber: versionNumber },
       });
     }
-    await tx.document.update({ where: { id: doc!.id }, data: { updatedAt: new Date() }, select: { id: true } });
+    await record(tx, {
+      action: "document.version_added",
+      targetType: "Document",
+      targetId: doc!.id,
+      metadata: {
+        versionNumber,
+        fileObjectId: obj.id,
+        visibility: input.seen.visibility,
+        clientId: doc!.clientId,
+        projectId: doc!.projectId,
+      },
+    });
+    const name = nameForVersion(taken!.name, obj.originalFilename ?? "");
+    if (name !== taken!.name) {
+      await tx.document.update({ where: { id: doc!.id }, data: { name }, select: { id: true } });
+      await record(tx, {
+        action: "document.renamed",
+        targetType: "Document",
+        targetId: doc!.id,
+        metadata: { from: taken!.name, to: name, versionNumber },
+      });
+    }
+    return { versionNumber, name, askTakenBack: voided.count === 1 };
   });
-  return { versionNumber };
+}
+
+/** A file as a page showed it: who could open it, and its newest version. */
+export type SeenFile = { readonly visibility: Visibility; readonly version: number };
+
+/**
+ * What a member had read when they asked the client about a file: which version was
+ * the newest, and which answer stood there (when it was given; null for none).
+ */
+export type AskedAsSeen = { readonly version: number; readonly answeredAt: Date | null };
+
+/** 0 before the first. Read by whoever already holds the document's row. */
+async function newestVersionNumber(tx: TenantDb, documentId: string): Promise<number> {
+  const newest = await tx.fileVersion.findFirst({
+    where: { documentId },
+    orderBy: { versionNumber: "desc" },
+    select: { versionNumber: true },
+  });
+  return newest?.versionNumber ?? 0;
 }
 
 /**
@@ -517,9 +583,16 @@ export async function addVersion(
  *
  * Refused where the client could not see or fetch the row: not a
  * DELIVERABLE, not CLIENT_VISIBLE, a project whose portal is off or
- * that is archived, or a file with no committed bytes yet. Refused as
+ * that is archived (or its client is), or a file with no committed bytes yet. Refused as
  * already open on PENDING, and as nothing-to-ask when the newest version
  * is the one the client already approved.
+ *
+ * AND REFUSED WHEN IT IS NOT WHAT THE MEMBER HAD BEFORE THEM (slice 153; `VersionSeen`
+ * of `@/projects/versions` is the same rule for a version). The client would be asked
+ * about a colleague's file nobody here has looked at; and asking again takes their last
+ * answer away, words and all, which must have been read. THE ROW IS TAKEN FIRST, by the
+ * write itself, and the versions counted after it, as `addVersion` does: of the two at
+ * once the second waits, and is told.
  *
  * `approvers` is who can answer (slice 152): a client with nobody who may is
  * asked all the same, and the member is told that nobody can.
@@ -527,6 +600,7 @@ export async function addVersion(
 export async function requestDocumentSignoff(
   ctx: DocumentCtx,
   documentId: string,
+  seen: AskedAsSeen,
 ): Promise<{ requestedAt: Date; versionNumber: number; approvers: Approver[] }> {
   return withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "document:edit");
@@ -544,7 +618,7 @@ export async function requestDocumentSignoff(
         portalEnabled: true,
         approvalStatus: true,
         approvalVersionNumber: true,
-        project: { select: { archivedAt: true } },
+        ...ARCHIVE_OF,
         versions: {
           where: { fileObject: { status: "COMMITTED" } },
           orderBy: { versionNumber: "desc" },
@@ -557,7 +631,7 @@ export async function requestDocumentSignoff(
     await assertDocumentInScope(tx, ctx.actor, doc!);
     if (doc!.kind !== "DELIVERABLE") fail("SIGNOFF_NOT_SHAREABLE", "not a deliverable");
     if (doc!.visibility !== "CLIENT_VISIBLE" || !doc!.portalEnabled) fail("SIGNOFF_NOT_SHAREABLE", "not shared");
-    if (doc!.project?.archivedAt) fail("ARCHIVED");
+    if (isArchived(doc!)) fail("ARCHIVED");
     const newest = doc!.versions[0]?.versionNumber;
     if (newest === undefined) fail("SIGNOFF_NOT_SHAREABLE", "no committed version");
     if (doc!.approvalStatus === "PENDING") fail("SIGNOFF_ALREADY_REQUESTED");
@@ -566,18 +640,24 @@ export async function requestDocumentSignoff(
     }
     const requestedAt = new Date();
     const { count } = await tx.document.updateMany({
-      where: { id: doc!.id, approvalStatus: { not: "PENDING" } },
+      where: {
+        id: doc!.id,
+        deletedAt: null,
+        visibility: "CLIENT_VISIBLE",
+        approvalStatus: { not: "PENDING" },
+        approvalDecidedAt: seen.answeredAt,
+      },
       data: {
         approvalStatus: "PENDING",
         approvalRequestedAt: requestedAt,
         approvalDecidedAt: null,
         approvalByContactId: null,
         approvalNote: null,
-        approvalVersionNumber: newest!,
+        approvalVersionNumber: seen.version,
       },
     });
-    // A colleague asked since the row was read.
-    if (count === 0) fail("SIGNOFF_ALREADY_REQUESTED");
+    if (count === 0) await refuseAsChanged(tx, doc!.id, seen);
+    if ((await newestVersionNumber(tx, doc!.id)) !== seen.version) fail("FILE_CHANGED");
     await record(tx, {
       action: "document.approval_requested",
       targetType: "Document",
@@ -585,14 +665,27 @@ export async function requestDocumentSignoff(
       metadata: {
         clientId: doc!.clientId,
         projectId: doc!.projectId,
-        versionNumber: newest!,
-        previous: doc!.approvalStatus,
+        versionNumber: seen.version,
+        // An answer goes by its moment, so this is the one the write took away; without one it was not asked.
+        previous: seen.answeredAt === null ? "NOT_REQUESTED" : doc!.approvalStatus,
       },
     });
     // A shared file has a client (`changeVisibility`, and the row's own CHECK).
     const approvers = doc!.clientId === null ? [] : await readApprovers(tx, ctx.tenantId, doc!.clientId);
-    return { requestedAt, versionNumber: newest!, approvers };
+    return { requestedAt, versionNumber: seen.version, approvers };
   });
+}
+
+/** Why a file was not as the member had seen it. */
+async function refuseAsChanged(tx: TenantDb, documentId: string, seen: AskedAsSeen): Promise<never> {
+  const now = await tx.document.findFirst({
+    where: { id: documentId, deletedAt: null },
+    select: { approvalStatus: true, approvalDecidedAt: true },
+  });
+  if (now?.approvalStatus === "PENDING") fail("SIGNOFF_ALREADY_REQUESTED");
+  const answered = now?.approvalDecidedAt ?? null;
+  if (answered !== null && answered.getTime() !== seen.answeredAt?.getTime()) fail("SIGNOFF_ALREADY_ANSWERED");
+  return fail("FILE_CHANGED");
 }
 
 /**
@@ -644,6 +737,12 @@ export type DocumentListItem = {
   visibility: Visibility;
   clientId: string | null;
   projectId: string | null;
+  /** The project or the client it belongs to is archived: nothing new is put on it. */
+  archived: boolean;
+  /** Whose it is, in the list that spans them all: null for one of the workspace's own. */
+  place: DocumentPlace | null;
+  /** Set when somebody at the client sent the newest version (slice 153): their name, or null once they are deleted. */
+  sentBy: { name: string | null } | null;
   versionCount: number;
   latestVersion: number;
   sizeBytes: number;
@@ -656,6 +755,13 @@ export type DocumentListItem = {
   /** The contact who decided, by NAME — resolved on the member plane. */
   approvalByName: string | null;
   approvalNote: string | null;
+};
+
+/** By name, as far as the member may open the pages those names stand on (`client:view`, `project:view`). */
+export type DocumentPlace = {
+  client: string | null;
+  /** Null for a file of the client's own as well, on no project. */
+  project: { key: string; name: string } | null;
 };
 
 export type DocumentFilter = {
@@ -698,6 +804,8 @@ export async function listDocuments(
       where: { deletedAt: null, kind: { notIn: [...NOT_A_FILE] }, ...where },
       orderBy: { updatedAt: "desc" },
       include: {
+        client: { select: { name: true, status: true } },
+        project: { select: { key: true, name: true, archivedAt: true } },
         _count: { select: { versions: true } },
         versions: {
           orderBy: { versionNumber: "desc" },
@@ -706,13 +814,25 @@ export async function listDocuments(
         },
       },
     });
-    // The deciding contacts' NAMES, one sequential statement for the
-    // whole page (`approvalByContactId` is attribution with no FK).
-    const deciderIds = [...new Set(rows.map((d) => d.approvalByContactId).filter((v): v is string => v !== null))];
-    const deciders = deciderIds.length
-      ? await tx.contact.findMany({ where: { id: { in: deciderIds } }, select: { id: true, name: true } })
+    // The NAMES of the client's people here, who decided and who sent, in one
+    // sequential statement for the whole page (both columns are attribution
+    // with no FK).
+    const contactIds = [
+      ...new Set(
+        rows
+          .flatMap((d) => [d.approvalByContactId, d.versions[0]?.uploadedByContactId ?? null])
+          .filter((v): v is string => v !== null),
+      ),
+    ];
+    const contacts = contactIds.length
+      ? await tx.contact.findMany({ where: { id: { in: contactIds } }, select: { id: true, name: true } })
       : [];
-    const deciderName = new Map(deciders.map((c) => [c.id, c.name]));
+    const contactName = new Map(contacts.map((c) => [c.id, c.name]));
+    // Asked only where the list spans them all: every other one stands on that very page.
+    const spansAll = !filter.attachedToWorkItemId && !filter.projectId && !filter.clientId;
+    const named = spansAll
+      ? await accessibleCodes(tx, ctx.tenantId, ctx.actor, ["client:view", "project:view"])
+      : new Set<string>();
     return rows.map((d) => {
       const latest = d.versions[0];
       return {
@@ -722,6 +842,15 @@ export async function listDocuments(
         visibility: d.visibility,
         clientId: d.clientId,
         projectId: d.projectId,
+        archived: isArchived(d),
+        place:
+          spansAll && d.client
+            ? {
+                client: named.has("client:view") ? d.client.name : null,
+                project: d.project && named.has("project:view") ? { key: d.project.key, name: d.project.name } : null,
+              }
+            : null,
+        sentBy: latest?.uploadedByContactId ? { name: contactName.get(latest.uploadedByContactId) ?? null } : null,
         versionCount: d._count.versions,
         latestVersion: latest?.versionNumber ?? 0,
         sizeBytes: Number(latest?.fileObject.sizeBytes ?? 0n),
@@ -730,7 +859,7 @@ export async function listDocuments(
         approvalStatus: d.approvalStatus,
         approvalVersionNumber: d.approvalVersionNumber,
         approvalDecidedAt: d.approvalDecidedAt,
-        approvalByName: d.approvalByContactId ? (deciderName.get(d.approvalByContactId) ?? null) : null,
+        approvalByName: d.approvalByContactId ? (contactName.get(d.approvalByContactId) ?? null) : null,
         approvalNote: d.approvalNote,
       };
     });
@@ -879,11 +1008,25 @@ export async function renameDocument(
   });
 }
 
-/** Flip INTERNAL ⇄ CLIENT_VISIBLE — the audited worst-bug lever (§5). */
+/**
+ * Flip INTERNAL ⇄ CLIENT_VISIBLE — the audited worst-bug lever (§5).
+ *
+ * To SHARE one, the member names the version they had before them (slice 153): the
+ * client opens the newest, and a colleague may have put a draft there since the
+ * page was drawn. To HIDE one, nothing is asked.
+ */
+export function changeVisibility(ctx: DocumentCtx, documentId: string, visibility: "INTERNAL"): Promise<void>;
+export function changeVisibility(
+  ctx: DocumentCtx,
+  documentId: string,
+  visibility: Visibility,
+  seenVersion: number,
+): Promise<void>;
 export async function changeVisibility(
   ctx: DocumentCtx,
   documentId: string,
   visibility: Visibility,
+  seenVersion?: number,
 ): Promise<void> {
   // RETRIED ON A DEADLOCK, and told when every attempt is spent (Phase 3
   // slice 72). An attachment's flip locks the document and then its task
@@ -894,7 +1037,7 @@ export async function changeVisibility(
   // victim reached the member as an unmapped error — a 500 on the very
   // control that makes a file private (rank-lock.ts has the list).
   try {
-    await retryOnDeadlock(() => changeVisibilityOnce(ctx, documentId, visibility));
+    await retryOnDeadlock(() => changeVisibilityOnce(ctx, documentId, visibility, seenVersion));
   } catch (e) {
     if (isDeadlock(e)) fail("VISIBILITY_BUSY", "deadlock");
     throw e;
@@ -905,6 +1048,7 @@ async function changeVisibilityOnce(
   ctx: DocumentCtx,
   documentId: string,
   visibility: Visibility,
+  seenVersion: number | undefined,
 ): Promise<void> {
   await withTenant(ctx.tenantId, memberPrincipal(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "document:change_visibility");
@@ -937,6 +1081,9 @@ async function changeVisibilityOnce(
       assertAnchorVisibility(visibility, item?.visibility ?? "INTERNAL");
     }
     await tx.document.update({ where: { id: doc!.id }, data: { visibility } });
+    // After the write, which holds the row: `addVersion` takes it first as well, so
+    // no version can come between this and the client.
+    if (visibility === "CLIENT_VISIBLE" && (await newestVersionNumber(tx, doc!.id)) !== seenVersion) fail("FILE_CHANGED");
     await record(tx, {
       action: "document.visibility_changed",
       targetType: "Document",

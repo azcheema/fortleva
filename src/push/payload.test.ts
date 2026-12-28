@@ -6,7 +6,7 @@ import { NOTIFICATION_KINDS, type NotificationKind } from "@/notify/catalog";
 import { KIND_MESSAGE_KEY } from "@/notify/kind-copy";
 import { isWorkMail } from "@/notify/work-mail";
 
-import { PUSH_KINDS, encodePushPayload, isPushKind, pushOpenPath, pushPayload } from "./payload";
+import { PUSH_KINDS, encodePushPayload, isPushKind, pushPayload } from "./payload";
 import { PADDED_PLAINTEXT_BYTES } from "./web-push";
 
 const ID = "0199c2a0-1234-7abc-8def-0123456789ab";
@@ -51,8 +51,7 @@ describe("what a push says (C74 (a): what happened, never a name)", () => {
 
   it("opens /inbox/open/<id> and carries the id, and nothing else", () => {
     const payload = pushPayload(ID, "comment.mentioned", "en");
-    expect(payload).toEqual({ v: 1, id: ID, title: "Fortleva", body: en.inbox.kind.mentioned, url: pushOpenPath(ID) });
-    expect(payload.url).toBe(`/inbox/open/${ID}`);
+    expect(payload).toEqual({ v: 1, id: ID, title: "Fortleva", body: en.inbox.kind.mentioned, url: `/inbox/open/${ID}` });
   });
 
   it("fits the constant padded size in either language, so every push is the same length on the wire", () => {

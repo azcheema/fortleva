@@ -126,7 +126,7 @@ describe("presign gates", () => {
       createUpload(ctx, { name: "evil.html", contentType: "text/html", sizeBytes: 10, sha256: sha("x") }),
     ).rejects.toBeInstanceOf(UploadRejectedError);
     await expect(
-      createUpload(ctx, { name: "logo.svg", contentType: "image/svg+xml", sizeBytes: 10, sha256: sha("x") }),
+      createUpload(ctx, { name: "setup.exe", contentType: "application/x-msdownload", sizeBytes: 10, sha256: sha("x") }),
     ).rejects.toBeInstanceOf(UploadRejectedError);
     expect(await platform().fileObject.count({ where: { tenantId } })).toBe(0);
   });
@@ -231,6 +231,7 @@ describe("presign → PUT → commit", () => {
     const { versionNumber } = await addVersion(ctx, {
       documentId,
       fileObjectId: presign.fileObjectId,
+      seen: { visibility: "INTERNAL", version: 1 },
       note: "revised",
     });
     expect(versionNumber).toBe(2);
@@ -293,7 +294,7 @@ describe("presign → PUT → commit", () => {
   });
 
   it("changeVisibility to CLIENT_VISIBLE is refused without a client (schema CHECK's twin)", async () => {
-    await expect(changeVisibility(ctx, documentId, "CLIENT_VISIBLE")).rejects.toMatchObject({
+    await expect(changeVisibility(ctx, documentId, "CLIENT_VISIBLE", 2)).rejects.toMatchObject({
       code: "CLIENT_REQUIRED",
     });
     const doc = await platform().document.findUniqueOrThrow({ where: { id: documentId } });
@@ -418,7 +419,7 @@ describe("the visibility lever on a client document (both directions persist)", 
     expect(await stored()).toBe("INTERNAL");
     expect(await listed()).toBe("INTERNAL");
 
-    await changeVisibility(ctx, documentId, "CLIENT_VISIBLE");
+    await changeVisibility(ctx, documentId, "CLIENT_VISIBLE", 1);
     expect(await stored()).toBe("CLIENT_VISIBLE");
     expect(await listed()).toBe("CLIENT_VISIBLE");
 
@@ -674,7 +675,7 @@ describe("work-item attachments (2W-A ship gates)", () => {
     // flipped visible either — the TYPED refusal at the seam (the raw
     // trigger belt is pinned by the raw-insert test above).
     const stillAttached = await uploadAttached("stays.txt", visibleItemId);
-    await expect(changeVisibility(ctx, stillAttached, "CLIENT_VISIBLE")).rejects.toMatchObject({
+    await expect(changeVisibility(ctx, stillAttached, "CLIENT_VISIBLE", 1)).rejects.toMatchObject({
       code: "ANCHOR_INTERNAL",
     });
     // Restore for the portal test below.
@@ -878,7 +879,7 @@ describe("work-item attachments (2W-A ship gates)", () => {
 
   it("flipping an anchored doc visible under an INTERNAL item is the typed ANCHOR_INTERNAL at the seam", async () => {
     const doc = await uploadAttached("seam-flip.txt", internalItemId);
-    await expect(changeVisibility(ctx, doc, "CLIENT_VISIBLE")).rejects.toMatchObject({
+    await expect(changeVisibility(ctx, doc, "CLIENT_VISIBLE", 1)).rejects.toMatchObject({
       code: "ANCHOR_INTERNAL",
     });
   });

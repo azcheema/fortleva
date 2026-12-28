@@ -51,6 +51,28 @@
       "clear": "Remove {name}",
       "replace": "Replace file"
     },
+    "files": {
+      "hint": "Drop files here, or choose them",
+      "dropNow": "Drop them here",
+      "choose": "Choose files",
+      "chooseMore": "Add more files",
+      "list": "Files to send",
+      "arrived": "Uploaded",
+      "progress": "Sending files",
+      "step": "File {nth} of {total}",
+      "chosen": "{count, plural, =1 {1 file chosen} other {# files chosen}}",
+      "onItsWay": "Sending file {nth} of {total}",
+      "stop": "Stop",
+      "unreadable": "This file can't be read any more. It may have been moved or deleted. Remove it here and choose it again.",
+      "notThrough": "This file did not get through. Check your connection and send again.",
+      "refused": {
+        "kind": "{name} can't be sent here. Put it in a zip file and send that instead.",
+        "size": "{name} is too large. A file can be at most {mb} MB.",
+        "empty": "{name} is empty.",
+        "name": "{name} has a name that can't be used. Rename it and choose it again."
+      },
+      "leftOut": "{count, plural, =1 {1 file was left out.} other {# files were left out.}} At most {max} can go at a time. Many pictures? Put them in one zip file."
+    },
     "actionsFor": "Actions for {name}",
     "halfDate": "That date is not complete, or does not exist, so it was not saved.",
     "loadFailed": "Could not load the options — check your connection and try again.",
@@ -355,6 +377,7 @@
       "requestReceived": "A client sent a request",
       "completedByContact": "A client marked their task as done",
       "clientCommented": "A client commented on a task",
+      "filesSent": "A client sent files",
       "approvalDecided": "A client answered a request for approval",
       "assetDue": "A renewal is coming up",
       "agreementEnding": "An agreement is ending",
@@ -1964,13 +1987,14 @@
   "files": {
     "title": "{tenant} — files",
     "shortTitle": "Files",
-    "subtitle": "Every file in your scope: workspace files plus the ones on your clients and projects.",
+    "subtitle": "Your team's own files, and those of your clients and projects: what you share with them and what they send you.",
     "empty": {
       "title": "No files yet",
       "description": "Upload the first file — it stays private to your team until a client is attached."
     },
     "columns": {
       "name": "Name",
+      "place": "Belongs to",
       "size": "Size",
       "versions": "Versions",
       "updated": "Updated",
@@ -2023,6 +2047,23 @@
     },
     "tableLabel": "Files",
     "downloadName": "Download {name}",
+    "from": "From {name}",
+    "fromClient": "From the client",
+    "someClient": "A client",
+    "newVersion": {
+      "open": "Upload a new version",
+      "title": "Upload a new version",
+      "description": "Version {number} of {name}. Everyone who opens the file gets this one from now on.",
+      "shared": "The client sees the new version as soon as it is uploaded.",
+      "private": "The file is private to your team, and so is the new version.",
+      "asked": "The client has been asked to approve version {number}. That question is taken back, because they would be approving something else.",
+      "ask": "Ask the client to approve the new version",
+      "submit": "Upload version {number}",
+      "done": "Version {number} of {name} is uploaded",
+      "notAsked": "The new version is uploaded, but the client was not asked. {reason}",
+      "answered": "The new version is uploaded, but the client was not asked. Since you opened this page they have answered about the previous version: read that first, then ask.",
+      "tookBack": "The client had been asked about the previous version since you opened this page. That question is now taken back."
+    },
     "deleteConfirm": "Delete {name}?",
     "deliverable": "Deliverable",
     "requestSignoff": "Ask for approval",
@@ -2122,7 +2163,7 @@
     "INVITE_IN_FLIGHT": "An invitation to this person is already on its way. Give it a moment, then try again.",
     "ACCESS_TRANSITION_INVALID": "Their portal access has moved on since this page was loaded. Reload it to see where it stands.",
     "CONTACT_HAS_ACCESS": "This person still has portal access, so their record cannot be deleted. Ending their access is permanent.",
-    "CONTACT_HAS_HISTORY": "This person has written in the portal or answered a request to approve something, so their record is kept and cannot be deleted. They already have no access.",
+    "CONTACT_HAS_HISTORY": "This person has written or sent files in the portal, or answered a request to approve something, so their record is kept and cannot be deleted. They already have no access.",
     "CONTACT_ACCESS_BUSY": "Someone else was changing this client's work at the same moment, so nothing was changed. Try again in a moment.",
     "REQUEST_ANSWER_IS_THE_CLIENTS": "You have already replied to this request, so it cannot be deleted — your reply is the client's to keep. Archive it instead.",
     "REQUEST_RATE_LIMITED": "You have sent several requests in a short time. Wait a few minutes and try again.",
@@ -2158,6 +2199,7 @@
     "VERSION_APPROVED": "The client has approved this version as it is. Add a new version for changes.",
     "VERSION_NAME_STANDS": "The client has answered about this version by this name. Hide it from the client before you rename it.",
     "SIGNOFF_CHANGED": "This has changed since you opened the page, so your answer was not sent. Copy anything you have written, then load the page again.",
+    "FILE_CHANGED": "This page was not up to date. Now it shows the file as it is. Look at it, then try again.",
     "ACCOUNT_IS_YOURS": "That is your own account. Manage your sign-in on your Account page.",
     "ACCOUNT_IS_OPERATORS": "This person's sign-in is managed by Fortleva's operator, not from here.",
     "ACCOUNT_IN_OTHER_WORKSPACE": "This person also belongs to another Fortleva workspace, so their two-factor cannot be reset from here. Fortleva support can do it.",
@@ -2174,6 +2216,11 @@
     "LAYOUT_NAME_TAKEN": "There is already a layout with that name.",
     "LAYOUT_BUSY": "Someone changed the layouts at the same moment. Reload the page and try again.",
     "SUBMISSION_RATE_LIMITED": "You have sent several logins in a short time. Wait a while and try again.",
+    "UPLOAD_RATE_LIMITED": "You have sent as many files as you can for now. Try again later.",
+    "FILE_NOT_ACCEPTED": "That kind of file can't be sent here. Put it in a zip file and send that instead.",
+    "FILE_SIZE_REFUSED": "A file can be at most 100 MB, and not empty.",
+    "FILE_INCOMPLETE": "A file did not come through whole. Press Send again.",
+    "FILES_GONE": "Some of these files waited too long, or were already sent with something else. Try again, and they are sent from the start.",
     "LOGIN_ASKS_OFF": "Clients can't send logins right now, so they can't be asked for one. Turn on \"Logins sent by clients\" in Settings → Vault.",
     "LOGIN_ASK_CONTACT": "That person can't be asked for a login. Only someone at this client with access to the portal can.",
     "LOGIN_ASK_LIMIT": "That person already has many open asks. Cancel some, or wait for answers, before asking for more.",
@@ -3378,6 +3425,8 @@
       "askedOn": "Asked {date}",
       "wasSnoozed": "Snoozed, now due",
       "row": "{key}: {title}",
+      "files": "Files sent with the request",
+      "moreFiles": "{count, plural, =1 {1 more file} other {# more files}}",
       "verbs": {
         "ACCEPT": "Accept",
         "DECLINE": "Decline",
@@ -4430,6 +4479,8 @@
       "body": "More detail",
       "bodyHint": "Optional. Anything that helps: links, dates, examples.",
       "bodyPlaceholder": "Tell us anything that helps us get it right.",
+      "files": "Files",
+      "filesHint": "Optional. Pictures, texts, a sketch. What you send can't be taken back, and your colleagues who can sign in here can open it too.",
       "submit": "Send request",
       "submitting": "Sending…",
       "back": "Back to your projects"
@@ -4536,22 +4587,41 @@
     },
     "files": {
       "title": "Files",
-      "description": "Files and deliverables {agency} has shared with you.",
+      "description": "Files {agency} has shared with you, and the ones you have sent.",
       "projectTitle": "Files & deliverables",
-      "projectDescription": "What {agency} has delivered and shared on this project.",
-      "company": "Shared with your company",
+      "projectDescription": "What {agency} has delivered and shared on this project, and what you have sent.",
+      "company": "For your whole company",
       "companyDescription": "Files that are not tied to one project.",
       "kinds": {
         "DELIVERABLE": "Deliverables",
-        "GENERAL": "Other files"
+        "GENERAL": "Other files",
+        "SENT": "Sent by your company"
       },
       "version": "Version {number}",
       "shared": "Added {date}",
+      "sentBy": "Sent by {name}, {date}",
+      "sentByYou": "Sent by you, {date}",
       "download": "Download",
       "downloadName": "Download {name}",
       "truncated": "Showing the first {count} files. Ask {agency} if something is missing.",
       "errors": {
         "download": "That file could not be downloaded just now. Try again, or get in touch with {agency}."
+      },
+      "send": {
+        "cta": "Send files",
+        "title": "Send files",
+        "description": "Pictures, texts, your logo: whatever {agency} needs from you. They are told as soon as it has come.",
+        "cardTitle": "Your files",
+        "cardDescription": "Once they are sent you can't take them back. Your colleagues who can sign in here can open them too.",
+        "project": "What are they for?",
+        "noProject": "No particular project",
+        "files": "Files",
+        "submit": "Send files",
+        "submitting": "Sending…",
+        "back": "Back to your files",
+        "sent": "Your files have been sent",
+        "sentBody": "{agency} has been told. You'll find them below.",
+        "none": "Choose at least one file."
       },
       "approvalVersion": "The approval is about version {number}"
     },
@@ -4616,7 +4686,9 @@
     "task": {
       "title": "Task",
       "back": "Back to the project",
-      "replyTitle": "Reply from {agency}"
+      "replyTitle": "Reply from {agency}",
+      "filesTitle": "Files",
+      "filesDescription": "Files that belong to this task."
     },
     "comments": {
       "title": "Comments",
@@ -4628,11 +4700,14 @@
       "edited": "(edited)",
       "truncated": "Showing the latest {count} comments.",
       "label": "Write a comment",
-      "hint": "{agency} will see this. A comment can't be edited or deleted once it's sent.",
+      "hint": "{agency} will see this. Your colleagues who can sign in here see it too. What you send can't be changed or taken back.",
       "placeholder": "Ask a question or leave a note for {agency}.",
+      "files": "Files",
       "send": "Send",
       "sending": "Sending…",
-      "sent": "Comment sent."
+      "sent": "Comment sent.",
+      "filesSent": "Your files have been sent.",
+      "filesNotSent": "Your comment was sent, but not the files. Press Send to try them again."
     },
     "logins": {
       "title": "Logins",

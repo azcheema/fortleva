@@ -171,6 +171,10 @@ export const AUDIT_EVENTS = {
   // Files & visibility
   "document.created": TENANT,
   "document.renamed": TENANT,
+  // A new version of a file that is already there (slice 153): `{ versionNumber,
+  // fileObjectId, visibility, clientId, projectId }`, beside the bytes' own
+  // `file.uploaded`. For a shared file it is the moment the client could open it.
+  "document.version_added": TENANT,
   "file.uploaded": TENANT,
   "file.downloaded": TENANT,
   "document.visibility_changed": TENANT,
@@ -478,6 +482,14 @@ export const AUDIT_EVENTS = {
   // 2026-09-12 carve-out); a client's is in this family because it is on
   // the short list of acts a client can perform on the agency's board.
   "portal.comment_created": TENANT,
+  // FILES FROM A CLIENT (slice 153, C119 (b)), brokered. The first: an address in
+  // the storage was opened for one file's bytes (target the FileObject, metadata
+  // its size and type). The second: one press on Send, whatever number of files,
+  // on the task, the project or the client they were sent for; metadata counts
+  // them and names their documents by id, never by name. An upload that was
+  // started and never sent has the first and not the second.
+  "portal.upload_started": TENANT,
+  "portal.files_sent": TENANT,
   "workflow.changed": TENANT,
   "label.created": TENANT,
   "label.deleted": TENANT,

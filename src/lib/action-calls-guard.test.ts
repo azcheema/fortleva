@@ -21,9 +21,10 @@ import { describe, expect, it } from "vitest";
  *      other function: a `try` around `start(async () => …)` catches nothing
  *      that happens inside it. A runner is one of `RUNNERS`, or a function of
  *      the file's own that answers for the function it is handed (`ownRunners`);
- *   2. handed on as a value, it goes to `useFormAction(…)` or to a component's
- *      prop — never to `useActionState(…)`, which has no answer for a call
- *      nobody answered;
+ *   2. handed on as a value, it goes to `useFormAction(…)`, to a component's
+ *      prop, or into a row menu's item as its `formAction`, which `<RowActions>`
+ *      runs through `useReach` — never to `useActionState(…)`, which has no
+ *      answer for a call nobody answered;
  *   3. the component it is handed to calls it as rule 1 says: a prop whose type
  *      is `(…) => Promise<…>` counts as an action, unless `HANDED_ANSWERED`
  *      says who answers for it.
@@ -187,6 +188,7 @@ function unansweredIn(source: string, fileName: string, isAction: (specifier: st
       let rule: number | null = null;
       if (ts.isCallExpression(parent) && parent.expression === node) rule = answered(parent, runners) ? null : 1;
       else if (ts.isCallExpression(parent)) rule = nameOf(parent.expression) === "useFormAction" ? null : 2;
+      else if (ts.isPropertyAssignment(parent) && parent.initializer === node && parent.name.getText(file) === "formAction") rule = null;
       else if (!ts.isJsxExpression(parent)) rule = 2;
       if (rule !== null) {
         const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
@@ -259,6 +261,14 @@ describe("the scanner can fail", () => {
         const [state, action] = useActionState(save, null);
         const verb = editing ? save : load;`),
     ).toEqual(["f.tsx:4 save (rule 2)", "f.tsx:5 save (rule 2)", "f.tsx:5 load (rule 2)"]);
+  });
+
+  it("rule 2: into a row menu's item as its `formAction`, and as nothing else there", () => {
+    expect(scan(`const items = [{ key: "a", formAction: save }, { key: "b", onSelect: load }];`)).toEqual(["f.tsx:3 load (rule 2)"]);
+    // Which is somebody who waits for a no.
+    expect(readFileSync(join(process.cwd(), "src/components/semantic/row-actions.tsx"), "utf8")).toContain(
+      "const r = await reach(() => action(fd));",
+    );
   });
 
   it("a function of the file's own is a runner only when it answers for what it is handed", () => {

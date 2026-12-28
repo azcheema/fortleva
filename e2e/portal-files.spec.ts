@@ -46,7 +46,7 @@ test.describe("portal files", () => {
     await expect(nav.getByRole("link", { name: "Your company" })).toBeVisible();
 
     // The company's own file, under its card.
-    const company = page.locator('[data-slot="section-card"]', { hasText: "Shared with your company" });
+    const company = page.locator('[data-slot="section-card"]', { hasText: "For your whole company" });
     await expect(company.locator('[data-slot="portal-file"]', { hasText: seed.clientVisibleDocName })).toBeVisible();
 
     // The project's card: the deliverable first, at version 2, and the

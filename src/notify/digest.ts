@@ -263,6 +263,11 @@ export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
     ["1 task has new comments from a client", "# tasks have new comments from clients"],
     ["1 uppgift har nya kommentarer från en kund", "# uppgifter har nya kommentarer från kunder"],
   ),
+  // One for each task, project or company files came to on one day: never how many files.
+  "file.client_sent": line(
+    ["1 notification about new files from a client", "# notifications about new files from clients"],
+    ["1 avisering om nya filer från en kund", "# aviseringar om nya filer från kunder"],
+  ),
   "approval.decided": line(
     ["A client answered 1 request for approval", "Clients answered # requests for approval"],
     ["En kund har svarat på 1 begäran om godkännande", "Kunder har svarat på # begäranden om godkännande"],

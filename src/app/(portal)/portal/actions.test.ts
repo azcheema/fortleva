@@ -15,7 +15,8 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/portal/context", () => ({ requirePortalContext: async () => ({ principal: {} }) }));
 vi.mock("@/documents/portal-signoff", () => ({ decidePortalDeliverable: stands }));
 vi.mock("@/projects/portal-signoff", () => ({ decidePortalVersion: stands }));
-vi.mock("@/modules/work", () => ({ createPortalComment: vi.fn(), setPortalTaskDone: vi.fn() }));
+vi.mock("@/documents/upload-portal-writes", () => ({ startPortalUpload: vi.fn() }));
+vi.mock("@/modules/work", () => ({ createPortalComment: vi.fn(), replyWithPortalFiles: vi.fn(), setPortalTaskDone: vi.fn() }));
 // What it says to whom is `action.test.ts`'s: here, which refusal reaches it.
 vi.mock("@/portal/action", () => ({
   runPortalAction: async (_label: string, fn: () => Promise<unknown>) => {

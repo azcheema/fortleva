@@ -31,10 +31,13 @@ import { changeVisibilityAction } from "./actions";
 export function VisibilitySelect({
   documentId,
   value,
+  version,
   returnTo,
 }: {
   documentId: string;
   value: Visibility;
+  /** The newest version this page shows: the one that is shared, or none is. */
+  version: number;
   returnTo: string;
 }) {
   const reach = useReach();
@@ -44,10 +47,14 @@ export function VisibilitySelect({
   return (
     <VisibilityInlineEdit
       value={current}
+      // The chip stands under its heading; the box round it reaches into the padding. So the
+      // box is as wide as its chip and not as its cell, or it would cut the chip's end off.
+      fit
+      className="-ml-2.5 max-w-none"
       onCommit={(next) => {
         startTransition(async () => {
           setCurrent(next);
-          const result = await reach(() => changeVisibilityAction({ documentId, visibility: next, returnTo }));
+          const result = await reach(() => changeVisibilityAction({ documentId, visibility: next, version, returnTo }));
           if (!result.ok) toast.error(result.message);
         });
       }}

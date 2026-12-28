@@ -60,7 +60,14 @@ import type { TenantDb } from "@/db";
 export type ContactBudget =
   | "portal_request"
   | "portal_download"
+  // Slice 153: the files a contact sends (`src/documents/upload-budget.ts`) —
+  // taken first in its system transaction, which takes no other lock.
+  | "portal_upload"
   | "portal_comment"
+  // Slice 153: telling the agency of a comment (`src/modules/work/comment-announce.ts`)
+  // — taken FIRST in a system transaction of its own, once the comment has
+  // committed, so it waits on nobody but another telling of the same person's.
+  | "portal_comment_told"
   | "portal_logins"
   | "portal_logins_reveal"
   // Phase 3V slice 96: a login handed over through the portal

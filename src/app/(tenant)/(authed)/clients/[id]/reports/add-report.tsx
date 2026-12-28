@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useReach } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
 import { chosenFileFrom, type ChosenFile } from "@/lib/file-field";
+import { sha256Hex } from "@/lib/send-file";
 
 import { presignUploadAction } from "../../../files/actions";
 import { commitReportUploadAction } from "./actions";
@@ -25,13 +26,6 @@ import { MonthPicker } from "./month-picker";
  * (`commitReportUploadAction`). A report is always uploaded private and says
  * so: nobody at the client sees it until someone presses Publish.
  */
-
-const sha256Hex = async (file: File): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-};
 
 const STEPS = ["preparing", "uploading", "finishing"] as const;
 type Step = (typeof STEPS)[number];
@@ -91,7 +85,7 @@ export function AddReport({
     setPhase({ kind: "busy", step: "uploading" });
     const put = await fetch(presign.value.uploadUrl, {
       method: "PUT",
-      headers: { "Content-Type": presign.value.contentType },
+      headers: presign.value.headers,
       body: file,
     }).catch(() => null);
     if (!put || !put.ok) {

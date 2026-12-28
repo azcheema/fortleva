@@ -51,6 +51,28 @@
       "clear": "Ta bort {name}",
       "replace": "Byt fil"
     },
+    "files": {
+      "hint": "Släpp filer här, eller välj dem",
+      "dropNow": "Släpp dem här",
+      "choose": "Välj filer",
+      "chooseMore": "Lägg till fler filer",
+      "list": "Filer att skicka",
+      "arrived": "Uppladdad",
+      "progress": "Skickar filer",
+      "step": "Fil {nth} av {total}",
+      "chosen": "{count, plural, =1 {1 fil vald} other {# filer valda}}",
+      "onItsWay": "Skickar fil {nth} av {total}",
+      "stop": "Avbryt",
+      "unreadable": "Filen går inte att läsa längre. Den kan ha flyttats eller tagits bort. Ta bort den här och välj den igen.",
+      "notThrough": "Filen kom inte fram. Kontrollera anslutningen och skicka igen.",
+      "refused": {
+        "kind": "{name} går inte att skicka här. Lägg den i en zip-fil och skicka den i stället.",
+        "size": "{name} är för stor. En fil får vara högst {mb} MB.",
+        "empty": "{name} är tom.",
+        "name": "{name} har ett namn som inte går att använda. Byt namn på filen och välj den igen."
+      },
+      "leftOut": "{count, plural, =1 {1 fil kom inte med.} other {# filer kom inte med.}} Högst {max} får plats åt gången. Många bilder? Lägg dem i en zip-fil."
+    },
     "actionsFor": "Åtgärder för {name}",
     "halfDate": "Datumet är inte fullständigt, eller finns inte, så det sparades inte.",
     "loadFailed": "Det gick inte att läsa in alternativen — kontrollera uppkopplingen och försök igen.",
@@ -355,6 +377,7 @@
       "requestReceived": "En kund har skickat en förfrågan",
       "completedByContact": "En kund har markerat sin uppgift som klar",
       "clientCommented": "En kund har kommenterat en uppgift",
+      "filesSent": "En kund har skickat filer",
       "approvalDecided": "En kund har svarat på en begäran om godkännande",
       "assetDue": "En förnyelse närmar sig",
       "agreementEnding": "Ett avtal löper ut",
@@ -1964,13 +1987,14 @@
   "files": {
     "title": "{tenant} — filer",
     "shortTitle": "Filer",
-    "subtitle": "Alla filer i ditt omfång: arbetsytans filer plus de som ligger på dina kunder och projekt.",
+    "subtitle": "Teamets egna filer och de som hör till era kunder och projekt: det ni delar med dem och det de skickar till er.",
     "empty": {
       "title": "Inga filer ännu",
       "description": "Ladda upp den första filen — den är privat för teamet tills en kund kopplas."
     },
     "columns": {
       "name": "Namn",
+      "place": "Hör till",
       "size": "Storlek",
       "versions": "Versioner",
       "updated": "Uppdaterad",
@@ -2023,6 +2047,23 @@
     },
     "tableLabel": "Filer",
     "downloadName": "Ladda ner {name}",
+    "from": "Från {name}",
+    "fromClient": "Från kunden",
+    "someClient": "En kund",
+    "newVersion": {
+      "open": "Ladda upp en ny version",
+      "title": "Ladda upp en ny version",
+      "description": "Version {number} av {name}. Alla som öppnar filen får den här från och med nu.",
+      "shared": "Kunden ser den nya versionen så snart den är uppladdad.",
+      "private": "Filen är privat för teamet, och det är den nya versionen också.",
+      "asked": "Kunden har ombetts godkänna version {number}. Frågan tas tillbaka, eftersom de annars skulle godkänna något annat.",
+      "ask": "Be kunden godkänna den nya versionen",
+      "submit": "Ladda upp version {number}",
+      "done": "Version {number} av {name} är uppladdad",
+      "notAsked": "Den nya versionen är uppladdad, men kunden fick ingen fråga. {reason}",
+      "answered": "Den nya versionen är uppladdad, men kunden fick ingen fråga. Sedan du öppnade sidan har de lämnat sitt svar om den förra versionen: läs det först och fråga sedan.",
+      "tookBack": "Kunden hade fått en fråga om den förra versionen sedan du öppnade sidan. Den frågan är nu tillbakadragen."
+    },
     "deleteConfirm": "Ta bort {name}?",
     "deliverable": "Leverans",
     "requestSignoff": "Be om godkännande",
@@ -2122,7 +2163,7 @@
     "INVITE_IN_FLIGHT": "En inbjudan till den här personen är redan på väg. Vänta ett ögonblick och försök igen.",
     "ACCESS_TRANSITION_INVALID": "Portalåtkomsten har hunnit ändras sedan sidan laddades. Ladda om den för att se hur det ser ut nu.",
     "CONTACT_HAS_ACCESS": "Personen har fortfarande portalåtkomst, så posten kan inte raderas. Att avsluta åtkomsten är permanent.",
-    "CONTACT_HAS_HISTORY": "Personen har skrivit i portalen eller svarat på en begäran om godkännande, så posten behålls och kan inte raderas. Personen saknar redan åtkomst.",
+    "CONTACT_HAS_HISTORY": "Personen har skrivit eller skickat filer i portalen, eller svarat på en begäran om godkännande, så posten behålls och kan inte raderas. Personen saknar redan åtkomst.",
     "CONTACT_ACCESS_BUSY": "Någon annan ändrade i den här kundens arbete i samma stund, så ingenting ändrades. Försök igen om en stund.",
     "REQUEST_ANSWER_IS_THE_CLIENTS": "Du har redan svarat på den här förfrågan, så den kan inte raderas — ditt svar tillhör kunden. Arkivera den i stället.",
     "REQUEST_RATE_LIMITED": "Du har skickat flera förfrågningar på kort tid. Vänta några minuter och försök igen.",
@@ -2158,6 +2199,7 @@
     "VERSION_APPROVED": "Kunden har godkänt den här versionen som den är. Lägg till en ny version för ändringar.",
     "VERSION_NAME_STANDS": "Kunden har svarat på frågan om versionen med det här namnet. Dölj den för kunden innan du byter namn på den.",
     "SIGNOFF_CHANGED": "Det här har ändrats sedan du öppnade sidan, så ditt svar skickades inte. Kopiera det du eventuellt har skrivit och ladda sedan om sidan.",
+    "FILE_CHANGED": "Sidan var inte uppdaterad. Nu visas filen som den är. Titta på den och försök sedan igen.",
     "ACCOUNT_IS_YOURS": "Det är ditt eget konto. Hantera din inloggning på sidan Konto.",
     "ACCOUNT_IS_OPERATORS": "Den här personens inloggning hanteras av Fortlevas operatör, inte härifrån.",
     "ACCOUNT_IN_OTHER_WORKSPACE": "Den här personen tillhör även en annan arbetsyta i Fortleva, så tvåfaktorsautentiseringen kan inte återställas härifrån. Fortlevas support kan göra det.",
@@ -2174,6 +2216,11 @@
     "LAYOUT_NAME_TAKEN": "Det finns redan en mall med det namnet.",
     "LAYOUT_BUSY": "Någon ändrade mallarna i samma stund. Ladda om sidan och försök igen.",
     "SUBMISSION_RATE_LIMITED": "Du har skickat flera inloggningar på kort tid. Vänta en stund och försök igen.",
+    "UPLOAD_RATE_LIMITED": "Du har skickat så många filer som det går för tillfället. Försök igen senare.",
+    "FILE_NOT_ACCEPTED": "Den sortens fil går inte att skicka här. Lägg den i en zip-fil och skicka den i stället.",
+    "FILE_SIZE_REFUSED": "En fil får vara högst 100 MB och inte tom.",
+    "FILE_INCOMPLETE": "En fil kom inte fram i sin helhet. Tryck på Skicka igen.",
+    "FILES_GONE": "Några av filerna väntade för länge eller har redan skickats med något annat. Försök igen, så skickas de från början.",
     "LOGIN_ASKS_OFF": "Kunder kan inte skicka inloggningar just nu, så de kan inte heller bli ombedda om en. Slå på ”Inloggningar som kunder skickar” under Inställningar → Valv.",
     "LOGIN_ASK_CONTACT": "Den personen kan inte bli ombedd om en inloggning. Det kan bara någon hos kunden som har tillgång till portalen.",
     "LOGIN_ASK_LIMIT": "Den personen har redan många obesvarade förfrågningar. Avbryt några, eller vänta på svar, innan du ber om fler.",
@@ -3378,6 +3425,8 @@
       "askedOn": "Skickad {date}",
       "wasSnoozed": "Uppskjuten, nu aktuell",
       "row": "{key}: {title}",
+      "files": "Filer som följde med förfrågan",
+      "moreFiles": "{count, plural, =1 {1 fil till} other {# filer till}}",
       "verbs": {
         "ACCEPT": "Acceptera",
         "DECLINE": "Avböj",
@@ -4430,6 +4479,8 @@
       "body": "Mer information",
       "bodyHint": "Frivilligt. Allt som hjälper: länkar, datum, exempel.",
       "bodyPlaceholder": "Berätta gärna allt som hjälper oss att göra rätt.",
+      "files": "Filer",
+      "filesHint": "Frivilligt. Bilder, texter, en skiss. Det du skickar kan inte tas tillbaka, och dina kollegor som kan logga in här kan också öppna det.",
       "submit": "Skicka förfrågan",
       "submitting": "Skickar…",
       "back": "Tillbaka till dina projekt"
@@ -4536,22 +4587,41 @@
     },
     "files": {
       "title": "Filer",
-      "description": "Filer och leveranser som {agency} har delat med dig.",
+      "description": "Filer som {agency} har delat med er, och de som ni har skickat.",
       "projectTitle": "Filer och leveranser",
-      "projectDescription": "Det som {agency} har levererat och delat i projektet.",
-      "company": "Delat med ditt företag",
+      "projectDescription": "Det som {agency} har levererat och delat i projektet, och det som ni har skickat.",
+      "company": "För hela företaget",
       "companyDescription": "Filer som inte hör till ett visst projekt.",
       "kinds": {
         "DELIVERABLE": "Leveranser",
-        "GENERAL": "Övriga filer"
+        "GENERAL": "Övriga filer",
+        "SENT": "Skickade av ert företag"
       },
       "version": "Version {number}",
       "shared": "Tillagd {date}",
+      "sentBy": "Skickad av {name} {date}",
+      "sentByYou": "Skickad av dig {date}",
       "download": "Ladda ner",
       "downloadName": "Ladda ner {name}",
       "truncated": "Visar de första {count} filerna. Hör av dig till {agency} om något saknas.",
       "errors": {
         "download": "Filen kunde inte laddas ner just nu. Försök igen eller hör av dig till {agency}."
+      },
+      "send": {
+        "cta": "Skicka filer",
+        "title": "Skicka filer",
+        "description": "Bilder, texter, er logotyp: det som {agency} behöver från er. De får veta det så snart filerna har kommit fram.",
+        "cardTitle": "Dina filer",
+        "cardDescription": "När de har skickats kan du inte ta tillbaka dem. Dina kollegor som kan logga in här kan också öppna dem.",
+        "project": "Vad gäller de?",
+        "noProject": "Inget särskilt projekt",
+        "files": "Filer",
+        "submit": "Skicka filer",
+        "submitting": "Skickar…",
+        "back": "Tillbaka till dina filer",
+        "sent": "Dina filer har skickats",
+        "sentBody": "{agency} har fått veta det. Du hittar filerna här nedanför.",
+        "none": "Välj minst en fil."
       },
       "approvalVersion": "Godkännandet gäller version {number}"
     },
@@ -4616,7 +4686,9 @@
     "task": {
       "title": "Uppgift",
       "back": "Tillbaka till projektet",
-      "replyTitle": "Svar från {agency}"
+      "replyTitle": "Svar från {agency}",
+      "filesTitle": "Filer",
+      "filesDescription": "Filer som hör till uppgiften."
     },
     "comments": {
       "title": "Kommentarer",
@@ -4628,11 +4700,14 @@
       "edited": "(redigerad)",
       "truncated": "Visar de senaste {count} kommentarerna.",
       "label": "Skriv en kommentar",
-      "hint": "{agency} ser det här. En kommentar kan inte ändras eller tas bort när den har skickats.",
+      "hint": "{agency} ser det här. Dina kollegor som kan logga in här ser det också. Det du skickar kan inte ändras eller tas tillbaka.",
       "placeholder": "Ställ en fråga eller lämna en anteckning till {agency}.",
+      "files": "Filer",
       "send": "Skicka",
       "sending": "Skickar…",
-      "sent": "Kommentaren har skickats."
+      "sent": "Kommentaren har skickats.",
+      "filesSent": "Dina filer har skickats.",
+      "filesNotSent": "Kommentaren skickades, men inte filerna. Tryck på Skicka för att försöka med dem igen."
     },
     "logins": {
       "title": "Inloggningar",

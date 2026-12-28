@@ -7,6 +7,7 @@ import {
   ClipboardCheckIcon,
   FileChartColumnIcon,
   FileClockIcon,
+  FileInputIcon,
   FileSignatureIcon,
   FileXIcon,
   GaugeIcon,
@@ -39,6 +40,8 @@ export const KIND_ICON: Record<NotificationKind, React.ComponentType<LucideProps
   "work_item.request_received": InboxIcon,
   "work_item.completed_by_contact": CircleCheckIcon,
   "work_item.client_commented": MessagesSquareIcon,
+  // A file coming in, beside the signed, the refused and the clocked ones.
+  "file.client_sent": FileInputIcon,
   "approval.decided": ClipboardCheckIcon,
   "budget.threshold_reached": GaugeIcon,
   // The Renewals rail entry's glyph, so the reminder and the page match.

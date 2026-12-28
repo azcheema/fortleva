@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import { r2Config } from "@/config";
 
 import { LocalDiskTransport } from "./local";
 import { R2Transport } from "./r2";
-import { assertStorageKey, type StorageTransport } from "./transport";
+import { assertStorageKey, CHECKSUM_HEADER, checksumOf, type StorageTransport } from "./transport";
 
 /**
  * StorageTransport contract (PLAN.md 1b "storage transport contract
@@ -21,6 +22,7 @@ type Uploader = (url: string, headers: Record<string, string>, body: Uint8Array)
 type Downloader = (url: string) => Promise<{ status: number; body: Uint8Array; headers: Headers }>;
 
 const BODY = new TextEncoder().encode("hello, storage contract\n");
+const sha = (b: Uint8Array | string): string => createHash("sha256").update(b).digest("hex");
 
 function contract(
   label: string,
@@ -38,6 +40,7 @@ function contract(
       const put = await transport.presignPut(key, {
         contentType: "text/plain",
         contentLength: BODY.byteLength,
+        sha256: sha(BODY),
         expiresSec: 60,
       });
       expect(put.headers["Content-Type"]).toBe("text/plain");
@@ -49,10 +52,29 @@ function contract(
       expect(head?.sizeBytes).toBe(BODY.byteLength);
     });
 
+    it("the address takes the bytes it was signed for and no others, not even as many", async () => {
+      const k = `${key}.once`;
+      const put = await transport.presignPut(k, {
+        contentType: "text/plain",
+        contentLength: BODY.byteLength,
+        sha256: sha(BODY),
+        expiresSec: 60,
+      });
+      expect(await upload(put.url, { ...put.headers }, BODY)).toBeLessThan(300);
+      const other = BODY.map((b) => b ^ 1);
+      // With the header that was signed, and with one that fits the other bytes.
+      expect(await upload(put.url, { ...put.headers }, other)).toBeGreaterThanOrEqual(400);
+      const itsOwn = Buffer.from(sha(other), "hex").toString("base64");
+      expect(await upload(put.url, { ...put.headers, [CHECKSUM_HEADER]: itsOwn }, other)).toBeGreaterThanOrEqual(400);
+      expect(Buffer.from((await transport.getObject(k))!).equals(Buffer.from(BODY))).toBe(true);
+      await transport.delete(k);
+    });
+
     it("a PUT that violates the signed Content-Type or Content-Length is refused", async () => {
       const put = await transport.presignPut(`${key}.bad`, {
         contentType: "text/plain",
         contentLength: BODY.byteLength,
+        sha256: sha(BODY),
         expiresSec: 60,
       });
       const wrongType = await upload(put.url, { ...put.headers, "Content-Type": "text/html" }, BODY);
@@ -141,6 +163,7 @@ describe("LocalDiskTransport signatures", () => {
     const put = await t.presignPut("sig/test.txt", {
       contentType: "text/plain",
       contentLength: 3,
+      sha256: sha("abc"),
       expiresSec: 60,
     });
     const url = new URL(put.url);
@@ -161,7 +184,7 @@ describe("LocalDiskTransport signatures", () => {
 });
 
 describe("R2Transport, without an account: what a signed upload address asks for", () => {
-  it("asks for no checksum — the address could only carry an empty file's, and R2 refuses the real one", async () => {
+  it("signs the file's own fingerprint as a header, and asks for no other checksum", async () => {
     const r2 = new R2Transport({
       accountId: "test",
       endpoint: "https://r2.test.invalid",
@@ -169,10 +192,25 @@ describe("R2Transport, without an account: what a signed upload address asks for
       accessKeyId: "test-key",
       secretAccessKey: "test-secret",
     });
-    const { url } = await r2.presignPut("presign/test.txt", { contentType: "text/plain", contentLength: 3, expiresSec: 60 });
-    const asked = [...new URL(url).searchParams.keys()].map((name) => name.toLowerCase());
-    expect(asked).toContain("x-amz-signature");
-    expect(asked.filter((name) => name.includes("checksum"))).toEqual([]);
+    const { url, headers } = await r2.presignPut("presign/test.txt", {
+      contentType: "text/plain",
+      contentLength: 3,
+      sha256: sha("abc"),
+      expiresSec: 60,
+    });
+    const asked = new Map([...new URL(url).searchParams].map(([name, value]) => [name.toLowerCase(), value]));
+    expect(asked.get("x-amz-signedheaders")).toBe(`content-length;content-type;host;${CHECKSUM_HEADER}`);
+    expect(headers).toEqual({
+      "Content-Type": "text/plain",
+      "Content-Length": "3",
+      [CHECKSUM_HEADER]: "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=",
+    });
+    // None in the address itself: the SDK's own would be an EMPTY file's, and R2 refuses the real one for it.
+    expect([...asked.keys()].filter((name) => name.includes("checksum"))).toEqual([]);
+  });
+
+  it("will not sign for a fingerprint that is none", () => {
+    for (const none of ["", "abc", "g".repeat(64), "a".repeat(63)]) expect(() => checksumOf(none)).toThrow(/64 hex/);
   });
 });
 

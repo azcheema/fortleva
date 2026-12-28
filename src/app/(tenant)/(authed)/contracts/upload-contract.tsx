@@ -22,15 +22,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useReach } from "@/components/use-reach";
 import { isActionRedirect } from "@/lib/action-redirect";
+import { sha256Hex } from "@/lib/send-file";
 
 import { commitContractUploadAction, presignContractUploadAction } from "./actions";
-
-const sha256Hex = async (file: File): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-};
 
 const STEPS = ["preparing", "uploading", "finishing"] as const;
 type Step = (typeof STEPS)[number];

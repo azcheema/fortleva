@@ -14,7 +14,7 @@ export { DataTable, ROW_HEIGHT, type Density } from "./data-table";
 export { Disclosure } from "./disclosure";
 export { EntityChip, EntityTile } from "./entity-chip";
 export { Field, Pending } from "./field";
-export { FileDropField, type FileDropFieldProps } from "./file-drop-field";
+export { FileDropField, FilesDropField, type FileDropFieldProps } from "./file-drop-field";
 export { HealthChip } from "./health-chip";
 export { InlineEdit, VisibilityInlineEdit, type InlineEditProps } from "./inline-edit";
 export { KeyboardHint } from "./keyboard-hint";

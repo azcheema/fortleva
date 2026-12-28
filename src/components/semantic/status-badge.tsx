@@ -20,10 +20,13 @@ export function StatusBadge<D extends StatusDomain>({
   domain,
   value,
   className,
+  labelClassName,
 }: {
   domain: D;
   value: StatusValue<D>;
   className?: string;
+  /** For where the word has no room and the icon has: `SPOKEN_BELOW`, never `hidden`. */
+  labelClassName?: string;
 }) {
   const t = useTranslations("states");
   // One lookup, widened: the generic props already made the caller
@@ -46,7 +49,7 @@ export function StatusBadge<D extends StatusDomain>({
       )}
     >
       <StatusIcon name={spec.icon} className="size-3 shrink-0" />
-      <span>{label}</span>
+      <span className={labelClassName}>{label}</span>
     </span>
   );
 }

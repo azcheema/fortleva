@@ -4,10 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuthzError } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { DomainError } from "@/lib/domain-error";
-import { setupTenant } from "@/members/dbtest-fixture";
+import { setupTenant, whileHeld } from "@/members/dbtest-fixture";
 import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
+import { lockContactBudget } from "@/portal/contact-budget-lock";
 
-import { createComment, deleteComment, updateComment } from "./comments";
+import { announcePortalComment } from "./comment-announce";
+import { createComment, deleteComment, setCommentVisibility, updateComment } from "./comments";
 import { describeError } from "./dbtest-locks";
 import {
   assignItem,
@@ -25,6 +27,7 @@ import {
   PORTAL_COMMENT_WINDOW_MINUTES,
 } from "./portal-comment";
 import { createPortalRequest } from "./portal-writes";
+import { SAME_PRESS_MS } from "./same-press";
 import { changeState } from "./states";
 import { triageItem } from "./triage";
 import { makeItemPrivate } from "./visibility";
@@ -131,6 +134,8 @@ let eva: string;
 let frida: string;
 /** The C45 block's own writer, so its comments spend no other case's budget (code review, slice 76). */
 let gil: string;
+/** Who presses Send twice, for the same reason. */
+let hal: string;
 
 /** Rows the portal's list does not show — every one refused by the writer and by the page. */
 let hidden: ReadonlyArray<readonly [label: string, id: string]>;
@@ -348,6 +353,7 @@ beforeAll(async () => {
   eva = randomUUID();
   frida = randomUUID();
   gil = randomUUID();
+  hal = randomUUID();
   const up = run.slice(0, 3).toUpperCase();
   projectKey = `PCO${up}`;
   projectName = `Site ${run}`;
@@ -408,6 +414,7 @@ beforeAll(async () => {
       contact(eva, acme, "Eva", "CONTACT_PRIMARY", "ACTIVE"),
       contact(frida, acme, "Frida", "CONTACT_PRIMARY", "ACTIVE"),
       contact(gil, acme, "Gil", "CONTACT_PRIMARY", "ACTIVE"),
+      contact(hal, acme, "Hal", "CONTACT_COLLABORATOR", "ACTIVE"),
     ],
   });
   gates = await resolvePortalModuleGates(f.tenantId);
@@ -472,6 +479,7 @@ afterAll(async () => {
   await db.workflowState.deleteMany({ where: { tenantId } });
   // `nextCounter` mints a `tenant_counter` row per project, RESTRICT to `tenant`.
   await db.tenantCounter.deleteMany({ where: { tenantId } });
+  await db.document.deleteMany({ where: { tenantId } });
   await db.memberProject.deleteMany({ where: { tenantId } });
   await db.contact.deleteMany({ where: { tenantId } });
   await db.project.deleteMany({ where: { tenantId } });
@@ -489,7 +497,7 @@ describe("a client comments on a shared task", () => {
       const t = await newTask("Shared with the client");
       const text = `Could you also check the footer contrast? ${run}`;
       const out = await createPortalComment(principal(carol), t.id, text);
-      expect(Object.keys(out).sort()).toEqual(["createdAt", "id", "itemId"]);
+      expect(Object.keys(out).sort()).toEqual(["createdAt", "id", "itemId", "told"]);
       expect(out.itemId).toBe(t.id);
 
       // THE ROW, read past RLS.
@@ -757,6 +765,216 @@ describe("what the contact typed", () => {
       const out = await createPortalComment(principal(carol), t.id, text);
       const row = await f.platform.comment.findUniqueOrThrow({ where: { id: out.id }, select: { bodyText: true } });
       expect(row.bodyText).toBe(text);
+    },
+    CASE_MS,
+  );
+});
+
+describe("pressed again after an answer that was lost (slice 153)", () => {
+  it(
+    "is the comment that was written, until somebody has said something since or the press is old",
+    async () => {
+      const t = await newTask("Said once");
+      const words = `Yes\n\nboth of them ${run}`;
+      const say = (text: string) => createPortalComment(principal(hal), t.id, text);
+      const first = await say(words);
+      expect(first.told).toBe(true);
+      const once = await census();
+      // The same moment as the row has, so the page's own copy is replaced by itself.
+      expect(await say(words)).toEqual({ ...first, told: false });
+      expect(await say(`  ${words}\n`)).toEqual({ ...first, told: false });
+      // What the team writes to itself is nothing the person has seen.
+      await createComment(ownerCtx(), t.id, { doc: doc(`Between us ${run}`), visibility: "INTERNAL" });
+      expect((await say(words)).id).toBe(first.id);
+      expect(await census()).toMatchObject({ audited: once.audited, inbox: once.inbox });
+
+      // An answer to what the agency asked meanwhile, in the very same word.
+      await createComment(ownerCtx(), t.id, { doc: doc(`And the third one? ${run}`), visibility: "CLIENT_VISIBLE" });
+      const second = await say(words);
+      expect(second.id).not.toBe(first.id);
+      // A colleague's in the same words is the colleague's.
+      const theirs = await createPortalComment(principal(dan), t.id, words);
+      expect(theirs.id).not.toBe(second.id);
+
+      // An hour later it is somebody saying it once more.
+      const third = await say(words);
+      await f.platform.comment.update({
+        where: { id: third.id },
+        data: { createdAt: new Date(third.createdAt.getTime() - SAME_PRESS_MS - 1000) },
+        select: { id: true },
+      });
+      await f.platform.comment.deleteMany({ where: { id: { in: [first.id, second.id, theirs.id] } } });
+      await f.platform.comment.deleteMany({ where: { tenantId: f.tenantId, subjectId: t.id, authorMemberId: { not: null } } });
+      expect((await say(words)).id).not.toBe(third.id);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "is an answer to a note the team had kept to itself and has shown them since",
+    async () => {
+      const t = await newTask("Shown since");
+      const say = () => createPortalComment(principal(hal), t.id, `Yes ${run}`);
+      const note = await createComment(ownerCtx(), t.id, { doc: doc(`Is Monday all right? ${run}`), visibility: "INTERNAL" });
+      const first = await say();
+      expect((await say()).id).toBe(first.id);
+      // Older than their own words, and nothing they could read until now.
+      await setCommentVisibility(ownerCtx(), note.id, "CLIENT_VISIBLE", { editedAt: null });
+      const second = await say();
+      expect(second.id).not.toBe(first.id);
+      expect((await say()).id).toBe(second.id);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "is an answer to a note the team has changed since, and to a file it has shown or changed",
+    async () => {
+      const t = await newTask("Changed since");
+      const say = async () => (await createPortalComment(principal(hal), t.id, `Yes ${run}`)).id;
+      const note = await createComment(ownerCtx(), t.id, { doc: doc(`Is Monday all right? ${run}`), visibility: "CLIENT_VISIBLE" });
+      const said = [await say()];
+      /** Another "Yes", and it is the last word from then on. */
+      const saidAgain = async (after: string) => {
+        const id = await say();
+        expect(said, after).not.toContain(id);
+        said.push(id);
+        expect(await say(), after).toBe(id);
+      };
+      expect(await say()).toBe(said[0]);
+      await updateComment(ownerCtx(), note.id, {
+        doc: doc(`Is Tuesday all right? ${run}`),
+        seen: { visibility: "CLIENT_VISIBLE", editedAt: null },
+      });
+      await saidAgain("the note asks something else now");
+
+      const hang = (data: { visibility: "INTERNAL" | "CLIENT_VISIBLE"; createdByContactId?: string }) =>
+        f.platform.document.create({
+          data: { tenantId: f.tenantId, clientId: acme, projectId: pOn, name: `page.png ${run}`, attachedToType: "WORK_ITEM", attachedToId: t.id, ...data },
+          select: { id: true },
+        });
+      // What the team keeps to itself, and what they had sent themselves, says nothing.
+      const page = await hang({ visibility: "INTERNAL" });
+      const theirs = await hang({ visibility: "CLIENT_VISIBLE", createdByContactId: hal });
+      expect(await say()).toBe(said[1]);
+      await f.platform.document.update({ where: { id: page.id }, data: { visibility: "CLIENT_VISIBLE" }, select: { id: true } });
+      await saidAgain("the file is theirs to open now");
+      await f.platform.document.update({ where: { id: page.id }, data: { name: `page-2.png ${run}` }, select: { id: true } });
+      await saidAgain("the file is another one now");
+      await f.platform.document.update({ where: { id: theirs.id }, data: { name: `page-3.png ${run}` }, select: { id: true } });
+      await saidAgain("the team has corrected the file they had sent");
+      await hang({ visibility: "CLIENT_VISIBLE", createdByContactId: dan });
+      await saidAgain("a colleague has put one there");
+    },
+    CASE_MS,
+  );
+
+  it(
+    "is written once when two come at the same moment, though the second began before the first was there",
+    async () => {
+      const t = await newTask("Two at once");
+      const words = `Both thumbs on the button ${run}`;
+      const theirs = { tenantId: f.tenantId, subjectType: "WORK_ITEM", subjectId: t.id, bodyText: words } as const;
+      const second = await whileHeld(
+        (tx) => lockContactBudget(tx as unknown as TenantDb, "portal_comment", hal),
+        () => createPortalComment(principal(hal), t.id, words),
+        // The second waits for the person's key by now: these words are younger than its transaction.
+        () => f.platform.comment.createMany({ data: { ...theirs, authorContactId: hal, body: doc(words), visibility: "CLIENT_VISIBLE" } }),
+      );
+      const rows = await f.platform.comment.findMany({ where: theirs, select: { id: true } });
+      expect(rows).toEqual([{ id: second.id }]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "tells the agency when the first never got that far, and once however many come at the same moment",
+    async () => {
+      const t = await newTask("Told once");
+      const words = `Can you see this? ${run}`;
+      const say = () => createPortalComment(principal(hal), t.id, words);
+      const history = { where: { tenantId: f.tenantId, workItemId: t.id, field: "comment" } };
+      const inbox = { where: { tenantId: f.tenantId, kind: "work_item.client_commented", entityId: t.id } };
+      const told = async () => [
+        await f.platform.workItemActivity.count(history),
+        await f.platform.notification.count(inbox),
+      ];
+      const first = await say();
+      const once = await told();
+      expect(once[0]).toBe(1);
+      expect(once[1]).toBeGreaterThan(0);
+      // The server went away between the comment and the word of it: neither was written.
+      const line = await f.platform.workItemActivity.findFirstOrThrow(history);
+      await f.platform.notification.deleteMany(inbox);
+      await f.platform.workItemActivity.deleteMany(history);
+      // Hidden and shown again since: a line about that is not the word of it.
+      await f.platform.workItemActivity.createMany({
+        data: { ...line, id: randomUUID(), field: "commentVisibility", oldValue: "INTERNAL", newValue: "CLIENT_VISIBLE" },
+      });
+      const both = await Promise.all([say(), say()]);
+      expect(both.map((c) => c.id)).toEqual([first.id, first.id]);
+      expect(both.map((c) => c.told).sort()).toEqual([false, true]);
+      expect(await told()).toEqual(once);
+      // Read by now: the same press is not news again.
+      await f.platform.notification.updateMany({ ...inbox, data: { readAt: new Date() } });
+      await say();
+      expect(await told()).toEqual(once);
+      // The first is still at it, and what it has written nobody can see yet: the second waits to be shown.
+      const { id, ...written } = await f.platform.workItemActivity.findFirstOrThrow(history);
+      await f.platform.workItemActivity.delete({ where: { id }, select: { id: true } });
+      const second = await whileHeld(
+        async (tx) => {
+          await lockContactBudget(tx as unknown as TenantDb, "portal_comment_told", hal);
+          await tx.workItemActivity.createMany({ data: { ...written, id } });
+        },
+        () => announcePortalComment(principal(hal), { itemId: t.id, commentId: first.id }),
+      );
+      expect(second).toBe(false);
+      expect(await told()).toEqual(once);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "tells the agency at once while somebody there has the task in a long edit",
+    async () => {
+      const t = await newTask("Being edited");
+      const { id } = await createPortalComment(principal(hal), t.id, `Is it ready? ${run}`);
+      const all = { where: { tenantId: f.tenantId, workItemId: t.id, commentId: id } };
+      await f.platform.workItemActivity.deleteMany(all);
+      // Kept until the telling is done: one that waited for the task would never be.
+      await f.platform.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM work_item WHERE id = ${t.id} FOR NO KEY UPDATE`;
+          expect(await announcePortalComment(principal(hal), { itemId: t.id, commentId: id })).toBe(true);
+        },
+        { timeout: 60_000 },
+      );
+      expect(await f.platform.workItemActivity.count(all)).toBe(1);
+    },
+    CASE_MS,
+  );
+
+  it(
+    "spends nothing of the budget, which may be gone by then",
+    async () => {
+      const t = await newTask("Said last");
+      const last = `The last one there is room for ${run}`;
+      const used = await f.platform.comment.count({ where: { tenantId: f.tenantId, authorContactId: hal } });
+      await f.platform.comment.createMany({
+        data: Array.from({ length: PORTAL_COMMENT_WINDOW_LIMIT - 1 - used }, (_, i) => ({
+          tenantId: f.tenantId,
+          subjectType: "WORK_ITEM" as const,
+          subjectId: t.id,
+          authorContactId: hal,
+          body: doc(`Planted ${i} ${run}`),
+          bodyText: `Planted ${i} ${run}`,
+          visibility: "CLIENT_VISIBLE" as const,
+        })),
+      });
+      const first = await createPortalComment(principal(hal), t.id, last);
+      expect(await createPortalComment(principal(hal), t.id, last)).toEqual({ ...first, told: false });
+      expect(await domainCode(createPortalComment(principal(hal), t.id, `One more ${run}`))).toBe("COMMENT_RATE_LIMITED");
     },
     CASE_MS,
   );

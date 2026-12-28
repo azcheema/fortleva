@@ -1,5 +1,6 @@
 import { NOTIFICATION_KINDS, emailAllowed, isNotificationKind, type EmailLevelValue, type NotificationKind } from "@/notify/catalog";
 import { GENERIC_COPY_KEY, KIND_MESSAGE_KEY } from "@/notify/kind-copy";
+import { openNotificationPath } from "@/notify/open-path";
 import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
@@ -17,16 +18,14 @@ import sv from "@/messages/sv.json";
  *
  * The tap opens `/inbox/open/<id>` (`src/app/(tenant)/(authed)/inbox/open/[id]`),
  * which re-resolves the notification for whoever is signed in — so the payload
- * carries an id, never a destination someone else's access decided.
+ * carries an id, never a destination someone else's access decided. The worker
+ * accepts only this shape.
  *
  * The whole payload is encrypted end to end for the device (RFC 8291,
  * `./web-push.ts`): the push service carries it and cannot read it.
  */
 
 export const PUSH_PAYLOAD_VERSION = 1;
-
-/** The tap's destination for one notification — the worker accepts only this shape. */
-export const pushOpenPath = (notificationId: string): string => `/inbox/open/${notificationId}`;
 
 export type PushPayload = {
   readonly v: typeof PUSH_PAYLOAD_VERSION;
@@ -80,7 +79,7 @@ export function pushPayload(notificationId: string, kind: string, locale: string
     id: notificationId,
     title: messages.push.title,
     body: messages.inbox.kind[key],
-    url: pushOpenPath(notificationId),
+    url: openNotificationPath(notificationId),
   };
 }
 

@@ -6,7 +6,8 @@ import { fail } from "@/lib/domain-error";
 import { normalizeDescription } from "@/lib/rich-text/normalize";
 
 import { portalCommentDoc } from "./portal-comment-input";
-import { bottomRank, lockContactRequestBudget, lockProjectRanks } from "./rank-lock";
+import { bottomRank, lockContactRequestBudget, lockItemRow, lockProjectRanks } from "./rank-lock";
+import { SAME_PRESS_MS } from "./same-press";
 import { ensureProjectStates } from "./states";
 
 /**
@@ -83,6 +84,69 @@ export type CreatedRequest = {
   readonly projectId: string;
   readonly projectKey: string;
 };
+
+/**
+ * THE REQUEST THIS PRESS HAS MADE ALREADY, if it has (slice 153): the answer to the
+ * first was lost on its way back, so the person presses Send again, and without this
+ * the agency had the same request twice.
+ *
+ * `by` says how it is known. FILES know it for certain: they hang on the request they
+ * went with. WORDS ALONE know it while the press is fresh (`SAME_PRESS_MS`) and only
+ * of the person's newest request, so whoever means to ask the same again later can.
+ * Either way it is the same words in the same project; other words are another request.
+ * `more` says that further files are to be hung on it: then it has to be one they can
+ * still see, on a project that is open, as a new request would be asked to be.
+ *
+ * TAKES THE PERSON'S BUDGET KEY, so that two presses at once come one after the
+ * other, and is asked BEFORE the budget: a press that makes nothing spends nothing.
+ * Told apart by the text as it was typed, which is why it lives here and not in the
+ * broker: a portal file may not name that column.
+ */
+export async function findSentRequest(
+  tx: TenantDb,
+  tenantId: string,
+  press: RequestInput,
+  by: { readonly taskId: string; readonly more: boolean } | "words",
+): Promise<CreatedRequest | null> {
+  // `createRequest`'s belt, for the same reason.
+  if (!press.projectId || !press.reportedByContactId) throw new Error("findSentRequest: a project and a contact");
+  const now = await lockContactRequestBudget(tx, press.reportedByContactId);
+  // Held still, because more files may be hung on it.
+  if (by !== "words") await lockItemRow(tx, tenantId, by.taskId, "SHARE");
+  const found = await tx.workItem.findFirst({
+    where: {
+      tenantId,
+      reportedByContactId: press.reportedByContactId,
+      source: "PORTAL",
+      deletedAt: null,
+      ...(by === "words" ? { createdAt: { gte: new Date(now.getTime() - SAME_PRESS_MS) } } : { id: by.taskId }),
+      ...(by !== "words" && by.more
+        ? { visibility: "CLIENT_VISIBLE" as const, project: { archivedAt: null, portalEnabled: true } }
+        : {}),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      number: true,
+      clientId: true,
+      projectId: true,
+      project: { select: { key: true } },
+    },
+  });
+  if (!found || found.projectId !== press.projectId) return null;
+  // The database compares the words: nothing on this plane reads them out.
+  const same = await tx.workItem.count({
+    where: { tenantId, id: found.id, title: press.title, descriptionText: press.body },
+  });
+  if (same !== 1) return null;
+  return {
+    id: found.id,
+    number: found.number,
+    clientId: found.clientId,
+    projectId: found.projectId,
+    projectKey: found.project.key,
+  };
+}
 
 /**
  * Create a `kind = REQUEST` row in the project's hidden TRIAGE state.

@@ -307,6 +307,8 @@ async function visit(
 
   // Words keep off the edge of the card they stand in.
   expect.soft(craft.flushText, `${at}: text flush against the edge of its box`).toEqual([]);
+  // A chip is drawn whole.
+  expect.soft(craft.cutChips, `${at}: a chip cut off by the box it stands in`).toEqual([]);
 
   // §10.15.1 — a bordered table inside a padded card is two hairlines.
   expect.soft(craft.doubleHairlines, `${at}: bordered DataTable inside a padded SectionCard`).toEqual([]);

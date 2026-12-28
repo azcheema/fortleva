@@ -66,7 +66,7 @@ export async function countClientSummary(
   const answered = await quiet(() => listPortalTasks(principal, { requestsAnsweredWithin: within }));
   const finished = await quiet(() => listPortalTasks(principal, { doneWithin: within, requestsOnly: true }));
   // NEW: files shared since the last summary, or with a new version since
-  // (`cameAt`).
+  // (`cameAt`, which is null for one their own people sent).
   const files = await quiet(() => listPortalDocuments(principal));
   // WAITING: what is asked of THIS person's decision — empty, not refused,
   // for a profile that cannot sign (the projections' own rule).
@@ -89,7 +89,7 @@ export async function countClientSummary(
     replies: (replies ?? []).filter((r) => inWindow(r.repliedAt)).length,
     answered: answered?.shown ?? 0,
     finished: finished?.shown ?? 0,
-    files: (files?.documents ?? []).filter((d) => inWindow(d.cameAt)).length,
+    files: (files?.documents ?? []).filter((d) => d.cameAt !== null && inWindow(d.cameAt)).length,
     signoffs: (versions?.length ?? 0) + (deliverables?.length ?? 0),
     contracts: contracts ?? 0,
     tasks: tasks?.shown ?? 0,

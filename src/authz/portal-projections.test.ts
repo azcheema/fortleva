@@ -365,6 +365,10 @@ const STRUCTURAL_ONLY_SURFACES = [
   // this tier refuses, so it is `ask-lock.ts`'s, outside both tiers, as
   // `contact-budget-lock.ts` is.)
   join("modules", "vault", "ask-rows.ts"),
+  // …and `contact-files.ts` (slice 153): the writes behind the three brokers that
+  // take a client's files. It says the seam's name nowhere, and what it makes is
+  // shown to a client the moment it exists.
+  join("documents", "contact-files.ts"),
 ];
 
 /**

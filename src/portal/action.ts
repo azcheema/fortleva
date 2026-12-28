@@ -65,6 +65,14 @@ const PORTAL_DISCLOSABLE: ReadonlySet<DomainErrorCode> = new Set<DomainErrorCode
   // "You have sent several logins in a short time." — the same shape, for
   // a login handed over through the portal (Phase 3V slice 96).
   "SUBMISSION_RATE_LIMITED",
+  // The files they send (slice 153): too many for now, a kind that is not taken,
+  // empty or too large, not all there, sent already. Each is about their own
+  // files. A workspace whose storage is full is not on this list.
+  "UPLOAD_RATE_LIMITED",
+  "FILE_NOT_ACCEPTED",
+  "FILE_SIZE_REFUSED",
+  "FILE_INCOMPLETE",
+  "FILES_GONE",
   // "Check what you typed." — their own input, echoed back at them.
   "INVALID_INPUT",
   // "This has changed since you opened the page …" — about the page in front of
@@ -77,7 +85,7 @@ const PORTAL_DISCLOSABLE: ReadonlySet<DomainErrorCode> = new Set<DomainErrorCode
  * The disclosure decision, as a PURE function — so that the rule can be
  * tested over every code the product has without a request context, a
  * translation catalogue or a running Next. `action.test.ts` enumerates
- * them and asserts that exactly the listed seven get through; a test that could only
+ * them and asserts that exactly the listed twelve get through; a test that could only
  * reach this rule through `getTranslations` would have covered the
  * translation lookup and not the thing that matters.
  */

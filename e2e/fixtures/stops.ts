@@ -173,6 +173,7 @@ export const emptyStops = (w: EmptyWorkspaces): Record<"empty" | "begun" | "port
       ["project", portal],
       ["project-updates", `${portal}/updates`],
       ["files", "/portal/files"],
+      ["files-send", "/portal/files/send"],
       ["company", "/portal/company"],
       ["reports", "/portal/reports"],
       ["invoices", "/portal/invoices"],
@@ -450,6 +451,18 @@ export const stops = (seed: E2ESeed): Stop[] => {
     { name: "project-updates", path: `${project}/updates` },
     { name: "project-update-new", path: `${project}/updates/new` },
     { name: "files", path: "/files" },
+    {
+      // Slice 153: a new version of a file the client has been asked to approve, which
+      // is the dialog with everything in it. Never pressed: nothing is uploaded.
+      name: "file-new-version",
+      path: "/files",
+      drive: async (page) => {
+        const row = page.locator('[data-slot="table-row"]', { hasText: seed.deliverableDocName });
+        await row.locator('button[aria-haspopup="menu"]').click();
+        await page.getByRole("menuitem").first().click();
+        await expect(page.getByTestId("new-version")).toBeVisible();
+      },
+    },
     // 3V slice 86: the tenant's /vault — the door under the page header, as
     // the owner (no authenticator) meets it. The open page is `vault.spec.ts`'s.
     { name: "vault", path: "/vault" },
@@ -557,6 +570,8 @@ export const stops = (seed: E2ESeed): Stop[] => {
     // under the project's card, the company's own file under its own;
     // the record and the one shared agreement with its fee.
     { name: "portal-files", path: "/portal/files", session: "contact" },
+    // Where a client sends files without a word (slice 153, C119 (b)).
+    { name: "portal-files-send", path: "/portal/files/send", session: "contact" },
     // Phase 6 slice 115 (C91): the client's Reports page — last month's card
     // with the seed's published report and its download; the draft nowhere.
     { name: "portal-reports", path: "/portal/reports", session: "contact" },

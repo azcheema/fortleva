@@ -269,6 +269,8 @@ describe("the portal switch's by-id belts (slice 74, C40)", () => {
       // Slice 76 (C45): the tasks "Your agency replied" may name, by id list.
       [join("modules", "work", "portal.ts"), "listPortalAgencyReplies", "findMany", 1],
       [join("modules", "work", "portal-comment.ts"), "createPortalComment", "findFirst", 2],
+      // Slice 153: files on a task, asked under the contact and again as the system.
+      [join("modules", "work", "portal-writes.ts"), "replyWithPortalFiles", "findFirst", 2],
     ];
     const archiveHidden = (where: ts.Expression): boolean => {
       const o = unwrap(where);

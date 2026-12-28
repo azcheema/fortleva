@@ -161,6 +161,9 @@ const DBTEST_PREFIXES = [
   "bkye-",
   "bulk-",
   "census-",
+  // Slice 153, files from a client and a new version from the agency —
+  // `src/documents/client-files.dbtest.ts`, `setupTenant("cfil")`.
+  "cfil-",
   // Phase 3, the invite slice — `src/clients/contact-access.dbtest.ts`,
   // which calls `setupTenant("cinv")` POSITIONALLY, so the first of the
   // two regeneration greps finds it unaided. (The shorthand-property
@@ -885,7 +888,7 @@ async function provision(seedFile: string): Promise<void> {
     "../../src/projects/milestones"
   );
   const { createVersion, requestVersionSignoff, shipVersion } = await import("../../src/projects/versions");
-  const { addVersion, commitUpload, createUpload, requestDocumentSignoff } = await import(
+  const { addVersion, commitUpload, createUpload, listDocuments, requestDocumentSignoff } = await import(
     "../../src/documents/service"
   );
   const { commitReportUpload, publishReport: publishClientReport } = await import("../../src/documents/reports");
@@ -1017,7 +1020,8 @@ async function provision(seedFile: string): Promise<void> {
   /** A further version of a document, through the real service — one more entry on the client's rail. */
   const version = async (documentId: string, scope: { clientId?: string; projectId?: string }, text: string) => {
     const fileObjectId = await putBytes(`v-${run}.txt`, new TextEncoder().encode(text), scope);
-    await addVersion(ctx, { documentId, fileObjectId, note: "Slutversion" });
+    const { visibility, latestVersion } = (await listDocuments(ctx)).find((d) => d.id === documentId)!;
+    await addVersion(ctx, { documentId, fileObjectId, seen: { visibility, version: latestVersion }, note: "Slutversion" });
   };
 
   // ── Phase 3, the portal files slice ────────────────────────────────
@@ -1468,7 +1472,7 @@ async function provision(seedFile: string): Promise<void> {
   // (the service refuses an ask on a portal-off project): version 1.1,
   // shipped above, and the shared deliverable at its second version.
   await requestVersionSignoff(ctx, pendingVersionId, { seen: pendingSeen, link: PENDING_VERSION_PAGE });
-  await requestDocumentSignoff(ctx, deliverableDocId);
+  await requestDocumentSignoff(ctx, deliverableDocId, { version: 2, answeredAt: null });
 
   // ONE PUBLISHED PROGRESS UPDATE (Phase 3, DATA_MODEL §6.16), through
   // the real publish path so the number, the snapshots and the audit

@@ -281,12 +281,15 @@ test.describe("swedish · widths", () => {
 
         // THE PAGE, before its tables, and on every stop: the English walk
         // asks the same of the same probe, with the same pixel of rounding.
-        const { overflow } = await measure(page, auditPage);
+        const { overflow, craft } = await measure(page, auditPage);
         if (overflow.scrollWidth > overflow.clientWidth + 1) {
           findings.push(
             `${stop.name} at ${SV_WIDTHS[0]}px: the page is ${overflow.scrollWidth - overflow.clientWidth}px wider than the screen — ${overflow.offenders.join(", ") || "no element named: text runs past its own box, or an open layer locks the page's scroll"}`,
           );
         }
+
+        // A chip cut off by its box: "Privat för teamet" is the longest there is.
+        for (const cut of craft.cutChips) findings.push(`${stop.name} at ${SV_WIDTHS[0]}px: ${cut}`);
 
         if (!tableOnDesktop && !(await hasTable())) continue;
 

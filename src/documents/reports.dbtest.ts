@@ -412,14 +412,15 @@ describe("publishing", () => {
   });
 
   it("the Files paths cannot touch a report — only its own verbs can", async () => {
-    expect(await reason(changeVisibility(ctxOf("owner"), internalId, "CLIENT_VISIBLE"))).toBe("NOT_FOUND");
+    expect(await reason(changeVisibility(ctxOf("owner"), internalId, "CLIENT_VISIBLE", 1))).toBe("NOT_FOUND");
     expect(await reason(changeVisibility(ctxOf("owner"), reportId, "INTERNAL"))).toBe("NOT_FOUND");
     expect(await reason(renameDocument(ctxOf("owner"), reportId, "renamed"))).toBe("NOT_FOUND");
     expect(await reason(softDeleteDocument(ctxOf("owner"), reportId))).toBe("NOT_FOUND");
     const fileObjectId = await bytesFor(ids.acme, `v2-${run}.txt`);
-    expect(await reason(addVersion(ctxOf("owner"), { documentId: reportId, fileObjectId }))).toBe("NOT_FOUND");
+    const seen = { visibility: "CLIENT_VISIBLE", version: 1 } as const;
+    expect(await reason(addVersion(ctxOf("owner"), { documentId: reportId, fileObjectId, seen }))).toBe("NOT_FOUND");
     // Sign-off answers NOT_FOUND too — never "not a deliverable", which would say it exists.
-    expect(await reason(requestDocumentSignoff(ctxOf("owner"), reportId))).toBe("NOT_FOUND");
+    expect(await reason(requestDocumentSignoff(ctxOf("owner"), reportId, { version: 1, answeredAt: null }))).toBe("NOT_FOUND");
     expect((await f.platform.document.findUniqueOrThrow({ where: { id: reportId } })).visibility).toBe("CLIENT_VISIBLE");
     // The member's download goes through (it asks `report:view` too — the
     // module test below switches that off).
