@@ -263,7 +263,10 @@ async function visit(
 
   // Nothing renders as a picture of nothing.
   expect.soft(audit.images.brokenImgs, `${at}: broken images`).toEqual([]);
-  expect.soft(audit.images.svgs, `${at}: icons present`).toBeGreaterThan(0);
+  // A client's page can be words alone: the agency's mark is its initials (slice 151).
+  if (!stop.path.startsWith("/portal")) {
+    expect.soft(audit.images.svgs, `${at}: icons present`).toBeGreaterThan(0);
+  }
 
   if (device === "mobile") {
     expect

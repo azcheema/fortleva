@@ -7,6 +7,7 @@ import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-p
 import { createTranslator } from "next-intl";
 
 import { registerPdfFonts } from "@/lib/pdf-fonts";
+import { streamSafe } from "@/lib/unicode";
 import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
@@ -276,6 +277,6 @@ export function MadeReportPdf({ print }: { readonly print: MadeReportPrint }) {
 
 export async function renderMadeReportPdf(print: MadeReportPrint): Promise<Uint8Array> {
   registerPdfFonts();
-  const buffer = await renderToBuffer(<MadeReportPdf print={print} />);
+  const buffer = await renderToBuffer(<MadeReportPdf print={streamSafe(print)} />);
   return new Uint8Array(buffer);
 }

@@ -46,50 +46,50 @@ describe("clientDigestHasNews", () => {
 
 describe("renderContactDigest", () => {
   it("is null when there is nothing to say", () => {
-    expect(renderContactDigest("en", NONE, LINKS)).toBeNull();
-    expect(renderContactDigest("sv", { junk: 4 }, LINKS)).toBeNull();
+    expect(renderContactDigest("en", NONE, "Naxdor", LINKS)).toBeNull();
+    expect(renderContactDigest("sv", { junk: 4 }, "Naxdor", LINKS)).toBeNull();
   });
 
   it("says what is new and what is waiting, each under its own heading, with both links", () => {
-    const mail = renderContactDigest("en", { updates: 1, replies: 3, signoffs: 2 }, LINKS)!;
-    expect(mail.subject).toBe("Your weekly summary from your agency");
-    expect(mail.text).toContain("New since your last summary:\n- 1 new update from your agency\n- Your agency replied on 3 tasks");
-    expect(mail.text).toContain("Waiting for you:\n- 2 things are waiting for your sign-off");
-    expect(mail.text).toContain(LINKS.portal);
-    expect(mail.text).toContain(LINKS.unsubscribe);
+    const mail = renderContactDigest("en", { updates: 1, replies: 3, signoffs: 2 }, "Naxdor", LINKS)!;
+    expect(mail.subject).toBe("Naxdor: your weekly summary");
+    expect(mail.text).toContain("New since your last summary:\n- 1 new update\n- 3 tasks with a new reply");
+    expect(mail.text).toContain("Waiting for you:\n- 2 things to approve");
+    expect(mail.text).toContain(`Open the portal:\n${LINKS.portal}`);
+    expect(mail.text).toContain(`the client portal of Naxdor.\nStop these emails: ${LINKS.unsubscribe}`);
   });
 
   it("leaves out a heading with nothing under it", () => {
-    const waitingOnly = renderContactDigest("en", { tasks: 1 }, LINKS)!;
+    const waitingOnly = renderContactDigest("en", { tasks: 1 }, "Naxdor", LINKS)!;
     expect(waitingOnly.text).not.toContain("New since your last summary");
-    expect(waitingOnly.text).toContain("- 1 task is waiting for you");
+    expect(waitingOnly.text).toContain("- 1 task to do");
     // A contract waiting for the reader's signature (slice 112b2, C85 (d)).
-    expect(renderContactDigest("en", { contracts: 2 }, LINKS)!.text).toContain("Waiting for you:\n- 2 contracts are waiting for your signature");
-    const newOnly = renderContactDigest("en", { files: 2 }, LINKS)!;
+    expect(renderContactDigest("en", { contracts: 2 }, "Naxdor", LINKS)!.text).toContain("Waiting for you:\n- 2 contracts to sign");
+    const newOnly = renderContactDigest("en", { files: 2 }, "Naxdor", LINKS)!;
     expect(newOnly.text).not.toContain("Waiting for you");
   });
 
   it("counts published reports as NEW, right after the updates (slice 115, C91 (c))", () => {
-    const mail = renderContactDigest("en", { updates: 1, reports: 2, files: 1 }, LINKS)!;
+    const mail = renderContactDigest("en", { updates: 1, reports: 2, files: 1 }, "Naxdor", LINKS)!;
     expect(mail.text).toContain(
-      "New since your last summary:\n- 1 new update from your agency\n- 2 new reports from your agency\n- 1 file was shared with you or updated",
+      "New since your last summary:\n- 1 new update\n- 2 new reports\n- 1 file shared with you or changed",
     );
     expect(mail.text).not.toContain("Waiting for you");
-    expect(renderContactDigest("sv", { reports: 1 }, LINKS)!.text).toContain("- 1 ny rapport från din byrå");
+    expect(renderContactDigest("sv", { reports: 1 }, "Naxdor", LINKS)!.text).toContain("- 1 ny rapport");
   });
 
   it("writes Swedish for a Swedish reader", () => {
-    const mail = renderContactDigest("sv", { updates: 2, logins: 1 }, LINKS)!;
-    expect(mail.subject).toBe("Din veckosammanfattning från din byrå");
-    expect(mail.text).toContain("- 2 nya uppdateringar från din byrå");
-    expect(mail.text).toContain("Väntar på dig:\n- Din byrå har bett dig om 1 inloggning");
+    const mail = renderContactDigest("sv", { updates: 2, logins: 1 }, "Naxdor", LINKS)!;
+    expect(mail.subject).toBe("Naxdor: din veckosammanfattning");
+    expect(mail.text).toContain("- 2 nya uppdateringar");
+    expect(mail.text).toContain("Väntar på dig:\n- 1 inloggning att skicka");
   });
 
   it("has a line in both languages for every count", () => {
     for (const key of CLIENT_DIGEST_COUNTS) {
       for (const locale of ["en", "sv"]) {
         for (const n of [1, 4]) {
-          const mail = renderContactDigest(locale, { [key]: n }, LINKS)!;
+          const mail = renderContactDigest(locale, { [key]: n }, "Naxdor", LINKS)!;
           expect(mail, `${locale} ${key} ${n}`).not.toBeNull();
           expect(mail.text).toContain(n === 1 ? "1" : "4");
         }

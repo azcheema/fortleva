@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 
 import { readClientSummaryLink } from "@/notify/client-summary";
 import { readClientSummaryToken } from "@/notify/client-summary-token";
+import { agencyFace } from "@/portal/agency";
 import { allowStrict, clientIp } from "@/ratelimit";
 
 import { SummarySwitchForm, SummaryUnavailable } from "./summary-switch-form";
@@ -32,8 +33,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * link alone, and starts it again only for the person themselves, signed in
  * to their portal (C69 — nobody at the agency may).
  *
- * THE PAGE NAMES NOBODY — not the person, their address, their company or
- * the agency: a forwarded mail's link must not tell its reader whose it was.
+ * THE PAGE NAMES THE AGENCY AND NOBODY ELSE (slice 151; C119 (a)) — not the
+ * person, their address or their company: a forwarded mail's link must not tell
+ * its reader whose it was. That the agency sent it, the mail itself says.
  */
 export default async function UnsubscribePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -44,5 +46,7 @@ export default async function UnsubscribePage({ params }: { params: Promise<{ to
   }
   const link = await readClientSummaryLink(token);
   if (!link) return <SummaryUnavailable />;
-  return <SummarySwitchForm token={token} on={link.on} />;
+  // Two of its three: the form runs in the browser, and draws no reply address.
+  const { name, privacyUrl } = await agencyFace(who.tenantId);
+  return <SummarySwitchForm agency={{ name, privacyUrl }} token={token} on={link.on} />;
 }

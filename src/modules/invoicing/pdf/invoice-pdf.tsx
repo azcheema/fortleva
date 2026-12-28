@@ -8,6 +8,7 @@ import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-p
 import { createTranslator } from "next-intl";
 
 import { registerPdfFonts } from "@/lib/pdf-fonts";
+import { streamSafe } from "@/lib/unicode";
 import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
@@ -404,7 +405,7 @@ export function InvoicePdf({ invoice }: { readonly invoice: InvoicePrint }) {
 /** The PDF's bytes. */
 export async function renderInvoicePdf(invoice: InvoicePrint): Promise<Uint8Array> {
   registerPdfFonts();
-  const buffer = await renderToBuffer(<InvoicePdf invoice={invoice} />);
+  const buffer = await renderToBuffer(<InvoicePdf invoice={streamSafe(invoice)} />);
   return new Uint8Array(buffer);
 }
 

@@ -1,11 +1,12 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { allowDevMailOutbox, amazonSesConfig, isProduction, mailFrom, mailTransportKind } from "@/config";
+import { allowDevMailOutbox, amazonSesConfig, isProduction, mailTransportKind } from "@/config";
 import { isAddressSuppressed } from "@/db";
 
 import { amazonSesTransport, MailRefusedError, MailUnansweredError, RecipientRefusedError } from "./amazon-ses";
 import { describeAttachments, type MailAttachment } from "./attachment";
+import { fromHeader } from "./sender";
 
 export type { MailAttachment } from "./attachment";
 
@@ -21,7 +22,8 @@ export { ANSWER_WITHIN_MS } from "./amazon-ses";
 
 /**
  * The one-interface mail adapter (ARC-09): everything that sends email
- * goes through send(). A deployment with Amazon SES credentials sends
+ * goes through send(), and what goes to a client's person through
+ * `sendToClient` (`./client-mail.ts`), which is this with the agency's name on it. A deployment with Amazon SES credentials sends
  * through Amazon SES (`./amazon-ses.ts`, Phase 5 slice 103); every process
  * serving itself on loopback — dev, the dbtests, the e2e harness — uses
  * the dev transport, which logs to console and appends to
@@ -52,6 +54,8 @@ export { ANSWER_WITHIN_MS } from "./amazon-ses";
 
 export type MailMessage = {
   readonly to: string;
+  /** The sender's name in place of ours: the agency's, on mail to its clients. Set by `./client-mail.ts` alone. */
+  readonly fromName?: string;
   readonly subject: string;
   readonly text: string;
   readonly html?: string;
@@ -169,6 +173,7 @@ export async function send(msg: MailMessage): Promise<SendOutcome> {
       console.warn("[mailer] MAIL_DEV_OUTBOX=1 — production build writing to .dev-outbox, NOT sending");
     }
   }
-  await transport({ ...msg, from: mailFrom.header });
+  const { fromName, ...rest } = msg;
+  await transport({ ...rest, from: fromHeader(fromName) });
   return "sent";
 }

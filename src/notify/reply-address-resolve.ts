@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { TenantDb } from "@/db";
 
+import { COMPANY_CHANGED_MAIL } from "./company-mail-key";
 import { INVOICE_DETAILS_CHANGED_MAIL } from "./invoice-details-mail-key";
 import { INVOICE_PAY_LINK_ISSUED_MAIL } from "./invoice-pay-link-mail-key";
 import { INTEGRATION_MAIL_KEYS } from "./integration-mail-keys";
@@ -43,6 +44,7 @@ export const REPLY_TO_PENDING_KEY = "mail.replyToPending";
  */
 export const MAIL_WITHOUT_REPLY_TO: ReadonlySet<string> = new Set([
   REPLY_ADDRESS_CHANGED_MAIL,
+  COMPANY_CHANGED_MAIL,
   INVOICE_DETAILS_CHANGED_MAIL,
   INVOICE_PAY_LINK_ISSUED_MAIL,
   ...INTEGRATION_MAIL_KEYS,

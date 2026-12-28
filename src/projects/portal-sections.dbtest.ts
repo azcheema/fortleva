@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { setupTenant } from "@/members/dbtest-fixture";
-import { listPortalTasks, listPortalTimeline, listPortalUpdates } from "@/modules/work";
+import { isWaitingOnYou, listPortalTasks, listPortalTimeline, listPortalUpdates } from "@/modules/work";
 import { createUpdateDraft, publishUpdate } from "@/modules/work/updates";
 import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 
 import { completeMilestone, createMilestone } from "./milestones";
-import { findPortalProjectByKey } from "./portal";
+import { findPortalProjectByKey, listPortalProjectCards, readPortalProjectSummary } from "./portal";
 import { readPortalPreview } from "./portal-preview";
 import { getProjectByKey, setPortalSection, type ProjectCtx } from "./service";
 import { createVersion, shipVersion } from "./versions";
@@ -359,6 +359,61 @@ describe("the portal's reads", () => {
   });
 });
 
+describe("the front page (slice 151)", () => {
+  /** A day the fixture's milestone is still ahead of, whatever day this runs. */
+  const now = new Date("2027-01-15T12:00:00Z");
+
+  it("has a card for every project whose portal is on, with the facts its page is headed by", async () => {
+    // Off, and archived with its portal still on: neither has a card.
+    for (const over of [{ portalEnabled: false }, { portalEnabled: true, status: "ARCHIVED" as const, archivedAt: now }]) {
+      const id = randomUUID();
+      await f.platform.project.create({
+        data: { id, tenantId: f.tenantId, clientId: acme, key: `P${id.slice(0, 6).toUpperCase()}`, name: `Not shown ${id}`, ...over },
+      });
+    }
+    const cards = await listPortalProjectCards(principal(), { now });
+    // By name: "App …" and "Site …".
+    expect(cards.map((c) => c.id)).toEqual([pB, pA]);
+    expect(Object.keys(cards[0]!).sort()).toEqual(["id", "key", "name", "summary"]);
+    expect(cards[1]!.summary).toEqual(await readPortalProjectSummary(principal(), pA, { now }));
+    expect(cards[1]!.summary).toMatchObject({ nextMilestone: { name: `Launch ${run}` }, milestones: { done: 1, total: 2 } });
+    expect(cards[0]!.summary).toEqual({ phase: null, nextMilestone: null, milestones: { done: 0, total: 0 } });
+
+    // The member's preview asks for one, and a project that is not theirs is refused.
+    expect(await listPortalProjectCards(principal(), { now, projectId: pA })).toEqual([cards[1]]);
+    await notFound(listPortalProjectCards(principal(), { projectId: randomUUID() }));
+
+    await setPortalSection(owner, pA, "milestones", false);
+    try {
+      expect((await listPortalProjectCards(principal(), { now })).map((c) => c.summary === null)).toEqual([false, true]);
+    } finally {
+      await showAll(pA);
+    }
+  });
+
+  it("lists what the reader was asked to do: agreed to, not yet ticked, whatever the Tasks switch says", async () => {
+    const mine = `For Carol ${run}`;
+    const rows = [
+      await item({ projectId: pA, title: mine, category: "TODO", visibility: "CLIENT_VISIBLE" }),
+      await item({ projectId: pA, title: `Ticked ${run}`, category: "IN_PROGRESS", visibility: "CLIENT_VISIBLE" }),
+    ];
+    await f.platform.workItem.updateMany({ where: { id: { in: rows } }, data: { assigneeContactId: carol } });
+    await f.platform.workItem.update({ where: { id: rows[1]! }, data: { contactCompletedAt: new Date() } });
+    await setPortalSection(owner, pA, "tasks", false);
+    try {
+      const waiting = await listPortalTasks(principal(), { waitingOnYou: true });
+      expect(waiting).toMatchObject({ shown: 1, truncated: false });
+      expect(titles(waiting, pA)).toEqual([mine]);
+      // The rows the project's page offers a tick on, less the one that is ticked.
+      const whole = (await listPortalTasks(principal())).projects.flatMap((p) => p.tasks);
+      expect(whole.filter((t) => isWaitingOnYou(t) && t.markedDoneAt === null).map((t) => t.title)).toEqual([mine]);
+    } finally {
+      await showAll(pA);
+      await f.platform.workItem.deleteMany({ where: { id: { in: rows } } });
+    }
+  });
+});
+
 describe("the Portal tab's preview", () => {
   it("draws the home's card as the switches leave it, and says why when they leave nothing", async () => {
     // Project B: one shared task, no post. Hiding Tasks leaves the card
@@ -370,6 +425,8 @@ describe("the Portal tab's preview", () => {
       const hidden = await readPortalPreview(owner, pB);
       expect(hidden.blockers).toEqual(["SECTIONS_HIDDEN"]);
       expect(hidden.tasks).toBeNull();
+      // The client still has the project's card, with its name (slice 151).
+      expect(hidden.card).toMatchObject({ id: pB, name: `App ${run}` });
       // Project A with Tasks hidden: the card is its requests and its post.
       await setPortalSection(owner, pA, "tasks", false);
       const a = await readPortalPreview(owner, pA);
@@ -381,6 +438,25 @@ describe("the Portal tab's preview", () => {
     } finally {
       await showAll(pA);
       await showAll(pB);
+    }
+  });
+
+  it("a plan alone is something to look at, and a hidden one is shared all the same (slice 151)", async () => {
+    // Project B with its one shared task out of the way: the card would be its name alone.
+    await f.platform.workItem.updateMany({ where: { tenantId: f.tenantId, projectId: pB }, data: { visibility: "INTERNAL" } });
+    const reasons = async () => (await readPortalPreview(owner, pB)).blockers;
+    try {
+      expect(await reasons()).toEqual(["NOTHING_SHARED"]);
+      const plan = await createMilestone(owner, { projectId: pB, name: `Plan ${run}`, visibility: "CLIENT_VISIBLE" });
+      expect(await reasons()).toEqual([]);
+      await setPortalSection(owner, pB, "milestones", false);
+      expect(await reasons()).toEqual(["SECTIONS_HIDDEN"]);
+      await f.platform.milestone.update({ where: { id: plan.id }, data: { visibility: "INTERNAL" } });
+      expect(await reasons()).toEqual(["NOTHING_SHARED"]);
+      await f.platform.milestone.delete({ where: { id: plan.id } });
+    } finally {
+      await showAll(pB);
+      await f.platform.workItem.updateMany({ where: { tenantId: f.tenantId, projectId: pB, title: T.otherProjectTask }, data: { visibility: "CLIENT_VISIBLE" } });
     }
   });
 });

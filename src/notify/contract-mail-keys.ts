@@ -18,5 +18,3 @@
  */
 export const CONTRACT_SENT_MAIL = "portal.contract_sent" as const;
 export const CONTRACT_SIGNED_MAIL = "portal.contract_signed" as const;
-
-export const CONTRACT_MAIL_KEYS = [CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL] as const;

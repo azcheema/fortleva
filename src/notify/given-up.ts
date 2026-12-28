@@ -160,11 +160,12 @@ export async function readGivenUpMail(ctx: GivenUpCtx, locale: string, now: Date
     if (rows.length === 0) return { mails: [], more: 0 };
     const all = rows.length < LISTED_AT_MOST ? rows.length : await tx.emailOutbox.count({ where });
     const answers = await mailsNow(tx, ctx.tenantId, rows);
+    const { name } = await tx.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true } });
     return {
       mails: rows.map((r) => {
         const mail = answers.get(r.id)!;
         const goesTo = mail.go && mail.to !== r.toEmail.toLowerCase() ? mail.to : null;
-        return { id: r.id, to: r.toEmail, goesTo, about: mailSubject(r.kind, locale), writtenAt: r.createdAt };
+        return { id: r.id, to: r.toEmail, goesTo, about: mailSubject(r.kind, locale, name), writtenAt: r.createdAt };
       }),
       more: all - rows.length,
     };

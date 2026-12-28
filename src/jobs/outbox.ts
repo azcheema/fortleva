@@ -4,12 +4,14 @@ import type { Prisma } from "@/generated/prisma/client";
 import { errorTag } from "@/lib/error-tag";
 import { todayIn } from "@/lib/due-date";
 import { isMailRefusal, isRecipientRefusal, isUnanswered, send, type SendOutcome } from "@/mailer";
+import { sendToClient, type FromAgency } from "@/mailer/client-mail";
 import { isEmailLevel, isNotificationKind, NOTIFICATION_KINDS } from "@/notify/catalog";
 import { CONTACT_DIGEST_MAIL, renderContactDigest } from "@/notify/client-digest";
 import { clientSummaryToken } from "@/notify/client-summary-token";
+import { isClientTemplate, renderClientEmail } from "@/notify/client-templates";
 import { isUuid } from "@/db/context";
 import { portalReportMonth } from "@/documents/portal";
-import { REPORT_MAIL_NOT_VISIBLE, REPORT_MAIL_UNWANTED, REPORT_PUBLISHED_MAIL } from "@/notify/report-mail";
+import { renderReportMail, REPORT_MAIL_NOT_VISIBLE, REPORT_MAIL_UNWANTED, REPORT_PUBLISHED_MAIL } from "@/notify/report-mail";
 import { synthesiseContactPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
 import { isTellable, tellOwnersMailGivenUp } from "@/notify/given-up";
@@ -145,14 +147,21 @@ type ClaimedRow = {
   lease: string;
 };
 
+/** Judged by rules of their own, below; every other mail that is not a colleague's work mail is asked of `mailsNow`. */
+type OwnRules = typeof MEMBER_DIGEST_MAIL | typeof CONTACT_DIGEST_MAIL | typeof REPORT_PUBLISHED_MAIL;
+const hasOwnRules = (kind: EmailTemplateKey): kind is OwnRules =>
+  kind === MEMBER_DIGEST_MAIL || kind === CONTACT_DIGEST_MAIL || kind === REPORT_PUBLISHED_MAIL;
+
 /** A mail to be asked about before it goes (`mailsNow`); the claim has seen that its kind is a template. */
-type AskedRow = ClaimedRow & { kind: EmailTemplateKey };
+type AskedRow = ClaimedRow & { kind: Exclude<EmailTemplateKey, OwnRules> };
 
 type Outcome = "sent" | "skipped" | "suppressed" | "failed" | "dead" | "held";
 type Prepared = {
   row: ClaimedRow;
   subject: string;
   text: string;
+  /** A client's person is written to by the agency (slice 151); null for a colleague, who is by Fortleva. */
+  from: FromAgency | null;
   /** RFC 8058's one-click address — the clients' weekly summary only (slice 101). */
   listUnsubscribe?: string;
 };
@@ -166,25 +175,40 @@ type Prepared = {
  *   - `report` (slice 115, C91 (c)): a report published to them — is it
  *     still theirs to see, and which month is it (`portalReportMonth`)?
  */
-type Recount =
-  | {
-      type: "summary";
-      row: ClaimedRow;
-      contact: { id: string; tenantId: string; clientId: string };
-      since: Date;
-      until: Date;
-    }
-  | {
-      type: "report";
-      row: ClaimedRow;
-      contact: { id: string; tenantId: string; clientId: string };
-      documentId: string;
-    };
+type Recount = {
+  row: ClaimedRow;
+  contact: { id: string; tenantId: string; clientId: string };
+  /** By the name on their record. */
+  person: string;
+} & ({ type: "summary"; since: Date; until: Date } | { type: "report"; documentId: string });
 
 const SYSTEM = { type: "system", job: "outbox" } as const;
 
-/** Judged by rules of their own, below; every other mail that is not a colleague's work mail is asked of `mailsNow`. */
-const OWN_RULES: ReadonlySet<string> = new Set([MEMBER_DIGEST_MAIL, CONTACT_DIGEST_MAIL, REPORT_PUBLISHED_MAIL]);
+/** What a mail needs to know of the workspace it belongs to. */
+type Workspace = {
+  /** What it calls itself: whom its clients' mail is from. Null when it could not be read, and then none of theirs goes. */
+  readonly name: string | null;
+  /** WHERE A REPLY GOES (slice 100, C68 (c), (f)). */
+  readonly replyTo: string | undefined;
+};
+
+/**
+ * Under its OWN system principal, outside the claim (whose rows are leased). One
+ * that cannot be read is logged by name and code, and its team's mail goes without
+ * a reply address: a reply that bounces is a smaller failure than a notice that
+ * never leaves.
+ */
+async function readWorkspace(tenantId: string): Promise<Workspace> {
+  try {
+    return await withTenant(tenantId, { type: "system" }, async (tx) => {
+      const { name } = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true } });
+      return { name, replyTo: (await resolveReplyAddress(tx, tenantId)) ?? undefined };
+    });
+  } catch (e) {
+    console.error(`outbox: tenant ${tenantId}: its name and reply address could not be read: ${errorTag(e)}`);
+    return { name: null, replyTo: undefined };
+  }
+}
 
 /**
  * A work mail held back since it was made, by its receiver's quiet hours, by a
@@ -240,6 +264,19 @@ export async function drainOutbox(
       ? { status: "DEAD" as const, lockedAt: null, lastError: PORTAL_CLOSED.message }
       : { status: "QUEUED" as const, lockedAt: null, lastError: NOT_SENT.closed, sendAfter: new Date(Date.now() + PORTAL_ASKED_EVERY_MS) };
     noteFailure(row, longEnough ? PORTAL_CLOSED : NOT_CLOSED, await finaliseUnsent(row, data, longEnough ? "dead" : "held", only));
+  };
+  // Each workspace once, however many of its mails there are.
+  const workspaces = new Map<string, Promise<Workspace>>();
+  const workspaceOf = (tenantId: string): Promise<Workspace> => {
+    const known = workspaces.get(tenantId) ?? readWorkspace(tenantId);
+    workspaces.set(tenantId, known);
+    return known;
+  };
+  /** Whom a client's mail is from, and to whom; a workspace nobody could read the name of is a try in vain. */
+  const fromTheAgency = async (row: ClaimedRow, person: string | null): Promise<FromAgency> => {
+    const { name } = await workspaceOf(row.tenant_id);
+    if (name === null) throw new Error("mailer: the workspace's name could not be read");
+    return { agency: name, locale: row.locale, person };
   };
   // The lease starts at the claim (`locked_at = now()` in it); every budget
   // below is measured from just before it, so it can only err early.
@@ -319,7 +356,7 @@ export async function drainOutbox(
       const reportRows = claimed.filter((r) => r.kind === REPORT_PUBLISHED_MAIL);
       const contactStanding = new Map<
         string,
-        { status: string; invited: boolean; tenantStatus: string; clientId: string; email: string; clientArchived: boolean }
+        { name: string; status: string; invited: boolean; tenantStatus: string; clientId: string; email: string; clientArchived: boolean }
       >();
       const contactStopped = new Set<string>();
       const clientSummaryOff = new Set<string>();
@@ -332,6 +369,7 @@ export async function drainOutbox(
             id: true,
             tenantId: true,
             clientId: true,
+            name: true,
             email: true,
             portalStatus: true,
             invitedAt: true,
@@ -340,6 +378,7 @@ export async function drainOutbox(
           },
         })) {
           contactStanding.set(`${c.tenantId}:${c.id}`, {
+            name: c.name,
             status: c.portalStatus,
             invited: c.invitedAt !== null,
             tenantStatus: c.tenant.status,
@@ -564,7 +603,7 @@ export async function drainOutbox(
         }
         // Asked after this claim, in the workspace's own transaction: who it is
         // for now, at which address, and whether it is still true.
-        if (!OWN_RULES.has(kind) && !(row.receiver_type === "MEMBER" && isWorkMail(kind))) {
+        if (!hasOwnRules(kind) && !(row.receiver_type === "MEMBER" && isWorkMail(kind))) {
           toAsk.push({ ...row, kind });
           continue;
         }
@@ -618,6 +657,7 @@ export async function drainOutbox(
             type: "summary",
             row,
             contact: { id: row.receiver_id, tenantId: row.tenant_id, clientId: person.clientId },
+            person: person.name,
             since: since!,
             until: until!,
           });
@@ -652,6 +692,7 @@ export async function drainOutbox(
             type: "report",
             row,
             contact: { id: row.receiver_id, tenantId: row.tenant_id, clientId: person.clientId },
+            person: person.name,
             documentId,
           });
           continue;
@@ -714,8 +755,9 @@ export async function drainOutbox(
           params = { counts };
         }
         try {
-          const msg = renderEmail(kind, row.locale, params);
-          toSend.push({ row, subject: msg.subject, text: msg.text });
+          // Only a colleague's comes this far: a client's were all asked about above.
+          if (isClientTemplate(kind)) throw new Error("mailer: a client's mail among the team's");
+          toSend.push({ row, ...renderEmail(kind, row.locale, params), from: null });
         } catch (e) {
           const { outcome, data } = failed(row, e);
           await tx.emailOutbox.update({ where: { id: row.id }, data, select: { id: true } });
@@ -770,8 +812,11 @@ export async function drainOutbox(
         continue;
       }
       try {
-        const msg = renderEmail(row.kind, row.locale, mail.paused ? { ...row.params, paused: "1" } : row.params);
-        prepared.push({ row: { ...row, to_email: mail.to }, subject: msg.subject, text: msg.text });
+        const theirs = { ...row, to_email: mail.to };
+        if (isClientTemplate(row.kind)) {
+          const from = await fromTheAgency(row, mail.name);
+          prepared.push({ row: theirs, ...renderClientEmail(row.kind, row.locale, from.agency, mail.paused ? { ...row.params, paused: "1" } : row.params), from });
+        } else prepared.push({ row: theirs, ...renderEmail(row.kind, row.locale, row.params), from: null });
       } catch (e) {
         const { outcome, data } = failed(row, e);
         noteFailure(row, e, await finaliseUnsent(row, data, outcome, only));
@@ -823,25 +868,27 @@ export async function drainOutbox(
       // Rendered inside a try, as the claim's renders are (both reviews' nit):
       // a throw here must fail this row, never the whole drain.
       try {
-        const msg = renderEmail(REPORT_PUBLISHED_MAIL, row.locale, { month });
-        prepared.push({ row, subject: msg.subject, text: msg.text });
+        const from = await fromTheAgency(row, item.person);
+        prepared.push({ row, ...renderReportMail(row.locale, month, from.agency, new URL("/portal/reports", appUrl).toString()), from });
       } catch (e) {
         const { outcome, data } = failed(row, e);
         noteFailure(row, e, await finaliseUnsent(row, data, outcome, only));
       }
       continue;
     }
-    let mail: { subject: string; text: string } | null = null;
+    let mail: { subject: string; text: string; from: FromAgency } | null = null;
     let refused = false;
     try {
       const principal = await synthesiseContactPrincipal(row.tenant_id, item.contact);
       const counts = await countClientSummary(principal, item.since, item.until);
       if (counts === null) refused = true;
       else {
-        mail = renderContactDigest(row.locale, counts, {
+        const from = await fromTheAgency(row, item.person);
+        const words = renderContactDigest(row.locale, counts, from.agency, {
           portal: new URL("/portal", appUrl).toString(),
           unsubscribe: new URL(`/portal/unsubscribe/${clientSummaryToken(row.tenant_id, row.receiver_id)}`, appUrl).toString(),
         });
+        if (words !== null) mail = { ...words, from };
       }
     } catch (e) {
       // The NAME and code only, in the log and in the row's `lastError` (the
@@ -871,31 +918,12 @@ export async function drainOutbox(
     }
     prepared.push({
       row,
-      subject: mail.subject,
-      text: mail.text,
+      ...mail,
       listUnsubscribe: new URL(
         `/api/client-summary/unsubscribe/${clientSummaryToken(row.tenant_id, row.receiver_id)}`,
         appUrl,
       ).toString(),
     });
-  }
-
-  // WHERE A REPLY GOES (slice 100, C68 (c), (f)): every outbox mail belongs
-  // to a workspace, and carries that workspace's reply address — once per
-  // workspace per drain, each under its OWN system principal, outside the
-  // claim (its rows are leased). A workspace whose address cannot be read is
-  // logged by name and code and its mail goes without one: a reply that
-  // bounces is a smaller failure than a notice that never leaves.
-  const replyTo = new Map<string, string | undefined>();
-  for (const tenantId of new Set(prepared.map((p) => p.row.tenant_id))) {
-    try {
-      const address = await withTenant(tenantId, { type: "system" }, (tx) => resolveReplyAddress(tx, tenantId));
-      replyTo.set(tenantId, address ?? undefined);
-    } catch (e) {
-      replyTo.set(tenantId, undefined);
-      const code = typeof e === "object" && e !== null && "code" in e ? ` (${String((e as { code: unknown }).code)})` : "";
-      console.error(`outbox: reply address for tenant ${tenantId} unreadable: ${e instanceof Error ? e.name : typeof e}${code}`);
-    }
   }
 
   // One row's failure never blocks the next: each send + finalise is
@@ -926,7 +954,7 @@ export async function drainOutbox(
     // A security notice to the workspace's own members carries none: a reply
     // to it would go to an address an admin may have set
     // (`MAIL_WITHOUT_REPLY_TO`).
-    const address = MAIL_WITHOUT_REPLY_TO.has(item.row.kind) ? undefined : replyTo.get(item.row.tenant_id);
+    const address = MAIL_WITHOUT_REPLY_TO.has(item.row.kind) ? undefined : (await workspaceOf(item.row.tenant_id)).replyTo;
     const { outcome, transportDown, sendError } = await sendAndFinalise(item, address, only);
     noteFailure(item.row, sendError, outcome);
     // Only a SENT mail proves the transport up; a refusal of one recipient or
@@ -1109,7 +1137,7 @@ async function sendAndFinalise(
 }
 
 async function sendAndFinaliseRow(
-  { row, subject, text, listUnsubscribe }: Prepared,
+  { row, subject, text, from, listUnsubscribe }: Prepared,
   replyTo: string | undefined,
   only: string | undefined,
 ): Promise<{ outcome: Outcome; sendError: unknown }> {
@@ -1118,13 +1146,14 @@ async function sendAndFinaliseRow(
   // Where it went, which for most mails is asked just before (`mailsNow`).
   const toEmail = row.to_email;
   try {
-    outcome = await send({
+    const letter = {
       to: row.to_email,
       subject,
       text,
       ...(replyTo ? { replyTo } : {}),
       ...(listUnsubscribe ? { listUnsubscribe } : {}),
-    });
+    };
+    outcome = await (from === null ? send(letter) : sendToClient(from, letter));
   } catch (e) {
     sendError = e;
   }

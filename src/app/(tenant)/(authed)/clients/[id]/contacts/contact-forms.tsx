@@ -1,6 +1,6 @@
 "use client";
 
-import { MailIcon, PauseIcon, PlayIcon, Trash2Icon, UserMinusIcon } from "lucide-react";
+import { LanguagesIcon, MailIcon, PauseIcon, PlayIcon, Trash2Icon, UserMinusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -26,6 +26,7 @@ import {
   createContactAction,
   deleteContactAction,
   inviteContactAction,
+  setContactLanguageAction,
   setContactPortalAccessAction,
   updateContactAction,
 } from "../actions";
@@ -34,6 +35,7 @@ import { AddressTrigger, ChangeAddressDialog } from "./change-address";
 import { CONTACT_GRID } from "./grid";
 
 const PROFILES = ["CONTACT_PRIMARY", "CONTACT_COLLABORATOR"] as const;
+const LANGUAGES = ["sv", "en"] as const;
 
 /**
  * The "Last visit …" line under the address, a whole sentence
@@ -133,6 +135,7 @@ export function ContactRowForm({
    * | SUSPENDED | Resume · End access | `takeAccess` |
    * | REVOKED | Invite | `invite` |
    * | REVOKED | Delete record | `erase` |
+   * | any | Write in Swedish / English | `edit` — the permission and a live client |
    *
    * The right-hand column is the fix for an archived client losing the
    * only control that ends portal access — see `page.tsx` for why the
@@ -183,6 +186,20 @@ export function ContactRowForm({
       icon: MailIcon,
       onSelect: () => run(() => inviteContactAction(clientId, contact.id, contact.portalStatus)),
     });
+  }
+  // THE LANGUAGE IS ONE CLICK, NOT A SEVENTH FIELD OF THE ROW (slice 151): said
+  // once about a person, mostly when they are added. The one they do not have is
+  // offered; both for somebody added before anybody was asked.
+  if (can.edit) {
+    for (const language of LANGUAGES) {
+      if (language === contact.locale) continue;
+      items.push({
+        key: `language-${language}`,
+        label: t(`language.write.${language}`),
+        icon: LanguagesIcon,
+        onSelect: () => run(() => setContactLanguageAction(clientId, contact.id, language)),
+      });
+    }
   }
   // EVERYTHING BELOW IGNORES THE CLIENT'S STATUS, because every one of
   // them TAKES ACCESS AWAY or erases a record, and an archived client must
@@ -285,17 +302,14 @@ export function ContactRowForm({
       />
     );
 
-  // With a line under it the address cell is two lines tall (or three), so
-  // the row aligns to the TOP: every value shares the first line, and the
-  // lines hang under the address rather than pushing it above its
-  // neighbours.
-  const lines = signIn !== null || undeliverable;
-  const align = lines ? "items-start" : "items-center";
-  // Top-aligned, a READ-ONLY value (an archived client, seen by a manager)
-  // is a bare 20px line beside the 28px chip-and-actions cell, so it sat
-  // 4px high; `min-h-7` gives it the editable resting box's height. Only
-  // with a line: a centred row never needed it.
-  const readOnlyClass = lines ? "min-h-7 px-2.5" : "px-2.5";
+  // Two cells have a line under them, the address (their last visit) and the
+  // portal profile (their language), so the row aligns to the TOP: every value
+  // shares the first line and the lines hang under it. Both keep their height
+  // when there is nothing to say, so every row is as tall as the next.
+  // Top-aligned, a READ-ONLY value (an archived client, seen by a manager) is a
+  // bare 20px line beside the 28px chip-and-actions cell, so it sat 4px high;
+  // `min-h-7` gives it the editable resting box's height.
+  const readOnlyClass = "min-h-7 px-2.5";
 
   const values = (readOnly: boolean) => (
     <>
@@ -312,33 +326,31 @@ export function ContactRowForm({
         display={<span className="font-medium">{contact.name}</span>}
         className={readOnly ? readOnlyClass : undefined}
       />
-      {!lines ? (
-        emailField(readOnly)
-      ) : (
-        // UNDER THE ADDRESS, NOT A SEVENTH COLUMN. The card is capped near
-        // 1030px and the six tracks are sized to their longest values
-        // (`grid.ts`); a fixed track for the date truncated "PORTAL
-        // PROFILE", the phone number and the name at 1440px. The address
-        // is the widest track and the identity the person signs in with,
-        // and a whole sentence needs no header — so no label trick for a
-        // phone, where the headers are hidden, or for a screen reader,
-        // for which the header row is `aria-hidden`. The undelivered note
-        // (slice 103) is a fact about the ADDRESS, so it hangs there too.
-        <div className="flex min-w-0 flex-col">
-          {emailField(readOnly)}
-          {signIn !== null ? (
-            <span
-              data-slot="contact-sign-in"
-              className={cn("min-h-4 px-2.5 text-xs", signIn.lockedOut ? "text-(--tone-caution-fg)" : "text-muted-foreground")}
-            >
-              {signIn.text}
-            </span>
-          ) : null}
-          {undeliverable ? (
-            <UndeliverableNote slot="contact-undeliverable" text={t("undeliverable")} className="px-2.5" />
-          ) : null}
-        </div>
-      )}
+      {/*
+        UNDER THE ADDRESS, NOT A SEVENTH COLUMN. The card is capped near
+        1030px and the six tracks are sized to their longest values
+        (`grid.ts`); a fixed track for the date truncated "PORTAL
+        PROFILE", the phone number and the name at 1440px. The address
+        is the widest track and the identity the person signs in with,
+        and a whole sentence needs no header — so no label trick for a
+        phone, where the headers are hidden, or for a screen reader,
+        for which the header row is `aria-hidden`. The undelivered note
+        (slice 103) is a fact about the ADDRESS, so it hangs there too.
+      */}
+      <div className="flex min-w-0 flex-col">
+        {emailField(readOnly)}
+        {signIn !== null ? (
+          <span
+            data-slot="contact-sign-in"
+            className={cn("min-h-4 px-2.5 text-xs", signIn.lockedOut ? "text-(--tone-caution-fg)" : "text-muted-foreground")}
+          >
+            {signIn.text}
+          </span>
+        ) : null}
+        {undeliverable ? (
+          <UndeliverableNote slot="contact-undeliverable" text={t("undeliverable")} className="px-2.5" />
+        ) : null}
+      </div>
       <InlineEdit
         kind="text"
         name="title"
@@ -361,26 +373,36 @@ export function ContactRowForm({
         display={<span className="num">{contact.phone}</span>}
         className={readOnly ? readOnlyClass : undefined}
       />
-      <InlineEdit
-        kind="select"
-        name="portalProfile"
-        value={contact.portalProfile}
-        label={t("profile")}
-        placeholder={profileLabel}
-        options={profiles}
-        readOnly={readOnly}
-        density="table"
-        // A setting, not a fact about the person: it reads at hint
-        // weight until someone goes looking for it.
-        display={<span className="text-xs text-muted-foreground">{profileLabel}</span>}
-        className={readOnly ? readOnlyClass : undefined}
-      />
+      <div className="flex min-w-0 flex-col">
+        <InlineEdit
+          kind="select"
+          name="portalProfile"
+          value={contact.portalProfile}
+          label={t("profile")}
+          placeholder={profileLabel}
+          options={profiles}
+          readOnly={readOnly}
+          density="table"
+          // A setting, not a fact about the person: it reads at hint
+          // weight until someone goes looking for it.
+          display={<span className="text-xs text-muted-foreground">{profileLabel}</span>}
+          className={readOnly ? readOnlyClass : undefined}
+        />
+        <span data-slot="contact-language" className="min-h-4 px-2.5 text-xs text-muted-foreground">
+          {contact.locale ? (
+            <>
+              <span className="sr-only">{t("language.label")}: </span>
+              {t(`language.names.${contact.locale}`)}
+            </>
+          ) : null}
+        </span>
+      </div>
     </>
   );
 
   if (!can.edit) {
     return (
-      <li className={`grid ${CONTACT_GRID} ${align} px-3 py-1.5 text-sm`}>
+      <li className={`grid ${CONTACT_GRID} items-start px-3 py-1.5 text-sm`}>
         {values(true)}
         {trailing}
       </li>
@@ -389,7 +411,7 @@ export function ContactRowForm({
 
   return (
     <li className="px-3 py-1.5">
-      <AutoForm action={updateContactAction} className={`grid ${CONTACT_GRID} ${align}`}>
+      <AutoForm action={updateContactAction} className={`grid ${CONTACT_GRID} items-start`}>
         <input type="hidden" name="clientId" value={clientId} />
         <input type="hidden" name="contactId" value={contact.id} />
         {values(false)}
@@ -413,6 +435,7 @@ export function ContactRowForm({
 export function CreateContactForm({
   clientId,
   canInvite,
+  language,
 }: {
   clientId: string;
   /**
@@ -421,6 +444,8 @@ export function CreateContactForm({
    * added, and the tick is not offered: `inviteContact` would refuse it.
    */
   canInvite: boolean;
+  /** The workspace's own, chosen until the member says otherwise. */
+  language: (typeof LANGUAGES)[number];
 }) {
   const t = useTranslations("clients.contacts");
   const [state, action, pending] = useFormAction(createContactAction);
@@ -434,7 +459,7 @@ export function CreateContactForm({
     }
   }, [state]);
   return (
-    <ActionForm action={action} answer={state} saved="clear" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-6">
+    <ActionForm action={action} answer={state} saved="clear" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
       <input type="hidden" name="clientId" value={clientId} />
       <Field label={t("name")} htmlFor="ct-name">
         <Input id="ct-name" ref={nameRef} name="name" required disabled={pending} />
@@ -462,33 +487,43 @@ export function CreateContactForm({
           ))}
         </NativeSelect>
       </Field>
-      <Button type="submit" disabled={pending}>
-        {pending ? t("adding") : t("add")}
-      </Button>
-      {/*
-        THE SHORTCUT FOR THE COMMON CASE (founder decision, 2026-09-23).
-        The row keeps its own Invite verb — every contact that exists
-        today was added before there was anything to tick — and this
-        saves the second trip for the ones added from now on.
+      <Field label={t("language.label")} htmlFor="ct-language">
+        <NativeSelect id="ct-language" name="locale" defaultValue={language} disabled={pending}>
+          {LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {t(`language.names.${l}`)}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <div className="col-span-2 flex flex-wrap items-center justify-between gap-3 sm:col-span-3">
+        {/*
+          THE SHORTCUT FOR THE COMMON CASE (founder decision, 2026-09-23).
+          The row keeps its own Invite verb — every contact that exists
+          today was added before there was anything to tick — and this
+          saves the second trip for the ones added from now on.
 
-        A Radix `<Checkbox>` rather than `<NativeCheckbox>`: this is an
-        `<ActionForm>`, not an `<AutoForm>`, so nothing here needs
-        a bubbling `change` event, and Radix's hidden bubble input posts
-        the value. Inside an AutoForm it would have auto-submitted the
-        row on every toggle.
+          A Radix `<Checkbox>` rather than `<NativeCheckbox>`: this is an
+          `<ActionForm>`, not an `<AutoForm>`, so nothing here needs
+          a bubbling `change` event, and Radix's hidden bubble input posts
+          the value. Inside an AutoForm it would have auto-submitted the
+          row on every toggle.
 
-        It sits on its own full-width row under the six fields because
-        it is a DECISION about the person rather than a fact about them:
-        folding it into the grid beside "Phone" would read as another
-        field to fill in.
-      */}
-      {canInvite ? (
-        <Label className="col-span-2 flex items-center gap-2.5 font-normal sm:col-span-6">
-          <Checkbox name="invite" value="1" disabled={pending} />
-          {t("inviteOnAdd")}
-        </Label>
-      ) : null}
-      {state && !state.ok ? <FormMessage state={state} className="col-span-2 sm:col-span-6" /> : null}
+          It stands under the six fields, beside the button, because it is
+          a DECISION about the person rather than a fact about them: in the
+          grid beside "Phone" it would read as another field to fill in.
+        */}
+        {canInvite ? (
+          <Label className="flex items-center gap-2.5 font-normal">
+            <Checkbox name="invite" value="1" disabled={pending} />
+            {t("inviteOnAdd")}
+          </Label>
+        ) : null}
+        <Button type="submit" disabled={pending}>
+          {pending ? t("adding") : t("add")}
+        </Button>
+      </div>
+      {state && !state.ok ? <FormMessage state={state} className="col-span-2 sm:col-span-3" /> : null}
     </ActionForm>
   );
 }

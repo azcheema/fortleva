@@ -114,7 +114,7 @@ const guardSays = async (p: Promise<unknown>, words: string): Promise<boolean> =
 const right: PasswordCheck = async () => "ok";
 const mailbox: { to: string; text: string }[] = [];
 let previousTransport: MailTransport | undefined;
-const compose: LoginsCodeMail = ({ code }) => ({ subject: "Your code", text: `code ${code}` });
+const compose: LoginsCodeMail = ({ code }) => ({ subject: "Your code", text: `code ${code}`, locale: "en" });
 const lastCodeTo = (to: string): string => {
   const mail = mailbox.filter((m) => m.to === to).at(-1);
   const code = mail?.text.match(/code ([0-9]{6})/)?.[1];

@@ -228,6 +228,7 @@ describe("the certificate URL is pinned to AWS's host AND its certificate path",
     // (A trailing dot on the host is refused by the host check itself.)
     ["a trailing dot on the host", `https://${HOST}./SimpleNotificationService-abc.pem`],
     ["not a URL", "SimpleNotificationService-abc.pem"],
+    ["one longer than any of theirs", `https://${HOST}/SimpleNotificationService-${"a".repeat(2048)}.pem`],
   ])("refuses %s", (_why, url) => {
     expect(isPinnedCertUrl(url, HOST)).toBe(false);
   });

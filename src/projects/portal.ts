@@ -158,15 +158,37 @@ export type PortalProjectSummary = {
   readonly milestones: { readonly done: number; readonly total: number };
 };
 
+/** The reader's clock and zone — the request's (`getTimeZone()`), so View-as and the portal agree. */
+type ReaderClock = { readonly now?: Date; readonly timeZone?: string };
+
+const todayOf = (clock: ReaderClock): string =>
+  localDateString(clock.now ?? new Date(), clock.timeZone ?? DEFAULT_TIMEZONE);
+
+/** The rules above, over one project's shared, uncancelled milestones: soonest due first, undated last. */
+const summaryOf = (
+  rows: readonly (PortalMilestoneRef & { readonly status: string })[],
+  today: string,
+): PortalProjectSummary => {
+  const ref = (m: PortalMilestoneRef): PortalMilestoneRef => ({ id: m.id, name: m.name, dueAt: m.dueAt });
+  const inProgress = rows.find((m) => m.status === "IN_PROGRESS");
+  // `dueAt` is a DAY encoded as UTC midnight (the member form writes
+  // `${day}T00:00:00Z`), so its day is read in UTC — `formatDay`'s own
+  // rule — while "today" is the reader's. Running the column through
+  // the reader's zone would move a milestone due today to yesterday
+  // for any zone west of UTC (the fix review's note).
+  const next = rows.find((m) => m.status !== "DONE" && m.dueAt !== null && m.dueAt.toISOString().slice(0, 10) >= today);
+  return {
+    phase: inProgress ? ref(inProgress) : null,
+    nextMilestone: next && next.dueAt ? { ...ref(next), dueAt: next.dueAt } : null,
+    milestones: { done: rows.filter((m) => m.status === "DONE").length, total: rows.length },
+  };
+};
+
 export async function readPortalProjectSummary(
   principal: PortalPrincipal,
   projectId: string,
-  /** The reader's clock and zone — the request's (`getTimeZone()`), so View-as and the portal agree. */
-  clock: { readonly now?: Date; readonly timeZone?: string } = {},
+  clock: ReaderClock = {},
 ): Promise<PortalProjectSummary> {
-  const now = clock.now ?? new Date();
-  const timeZone = clock.timeZone ?? DEFAULT_TIMEZONE;
-  const today = localDateString(now, timeZone);
   return withPortalRead(principal, async (tx) => {
     await authorizePortal(tx, principal, "portal.project.view", { kind: "project", projectId });
     // Tenant, client, visibility and the portal switch are `portal_gate`'s
@@ -189,21 +211,67 @@ export async function readPortalProjectSummary(
       // the agency's).
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { id: "asc" }],
     });
-    const ref = (m: (typeof rows)[number]): PortalMilestoneRef => ({ id: m.id, name: m.name, dueAt: m.dueAt });
-    const inProgress = rows.find((m) => m.status === "IN_PROGRESS");
-    // `dueAt` is a DAY encoded as UTC midnight (the member form writes
-    // `${day}T00:00:00Z`), so its day is read in UTC — `formatDay`'s own
-    // rule — while "today" is the reader's. Running the column through
-    // the reader's zone would move a milestone due today to yesterday
-    // for any zone west of UTC (the fix review's note).
-    const next = rows.find(
-      (m) => m.status !== "DONE" && m.dueAt !== null && m.dueAt.toISOString().slice(0, 10) >= today,
-    );
-    return {
-      phase: inProgress ? ref(inProgress) : null,
-      nextMilestone: next && next.dueAt ? { ...ref(next), dueAt: next.dueAt } : null,
-      milestones: { done: rows.filter((m) => m.status === "DONE").length, total: rows.length },
-    };
+    return summaryOf(rows, todayOf(clock));
+  });
+}
+
+/** A project as its card on the client's front page names it. */
+export type PortalProjectCard = {
+  readonly id: string;
+  readonly key: string;
+  readonly name: string;
+  /** The facts its own page is headed by; null where the agency does not show its milestones (C47). */
+  readonly summary: PortalProjectSummary | null;
+};
+
+/**
+ * EVERY PROJECT A CLIENT HAS WITH THE AGENCY, for the cards of the portal's
+ * front page (slice 151; C119): the ones whose portal is on and that are not
+ * archived, by name. Until then a project had a card only once a task or an
+ * update had been shared in it, so a client signing in for the first time was
+ * told that nothing had been shared with them, on the page that should have led
+ * to their project. What is IN a card still follows the section switches (C47).
+ */
+export async function listPortalProjectCards(
+  principal: PortalPrincipal,
+  /** `projectId` narrows the read to one project, for the member's preview of its card. */
+  opts: ReaderClock & { readonly projectId?: string } = {},
+): Promise<readonly PortalProjectCard[]> {
+  const { projectId } = opts;
+  return withPortalRead(principal, async (tx) => {
+    await authorizePortal(tx, principal, "portal.project.view", projectId ? { kind: "project", projectId } : undefined);
+    const projects = await tx.project.findMany({
+      where: {
+        tenantId: principal.tenantId,
+        clientId: principal.clientId,
+        portalEnabled: true,
+        archivedAt: null,
+        ...(projectId ? { id: projectId } : {}),
+      },
+      select: { id: true, key: true, name: true, portalShowMilestones: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    });
+    // The rows `readPortalProjectSummary` reads, for all of them at once.
+    const milestones = await tx.milestone.findMany({
+      where: {
+        tenantId: principal.tenantId,
+        clientId: principal.clientId,
+        projectId: { in: projects.filter((p) => p.portalShowMilestones).map((p) => p.id) },
+        visibility: "CLIENT_VISIBLE",
+        portalEnabled: true,
+        status: { not: "CANCELLED" },
+        project: { archivedAt: null },
+      },
+      select: { id: true, name: true, status: true, dueAt: true, projectId: true },
+      orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+    });
+    const today = todayOf(opts);
+    return projects.map((p) => ({
+      id: p.id,
+      key: p.key,
+      name: p.name,
+      summary: p.portalShowMilestones ? summaryOf(milestones.filter((m) => m.projectId === p.id), today) : null,
+    }));
   });
 }
 
@@ -250,12 +318,17 @@ export async function listPortalProjects(
  * client, SHIPPED and the portal switch are `portal_gate`'s on this
  * table; the project's archive is the projection's own term, as
  * everywhere on this plane.
+ *
+ * `projectId` narrows the READ to one project, for the agency's preview of
+ * it: a member may reach that one alone (`PortalTaskListOptions`).
  */
 export async function listPortalPendingVersions(
   principal: PortalPrincipal,
+  opts?: { readonly projectId?: string },
 ): Promise<readonly PortalPendingApproval[]> {
+  const projectId = opts?.projectId;
   return withPortalRead(principal, async (tx) => {
-    await authorizePortal(tx, principal, "portal.project.view");
+    await authorizePortal(tx, principal, "portal.project.view", projectId ? { kind: "project", projectId } : undefined);
     try {
       await authorizePortal(tx, principal, "portal.version.approve");
     } catch (e) {
@@ -270,6 +343,7 @@ export async function listPortalPendingVersions(
         portalEnabled: true,
         approvalStatus: "PENDING",
         project: { archivedAt: null },
+        ...(projectId ? { projectId } : {}),
       },
       select: {
         id: true,

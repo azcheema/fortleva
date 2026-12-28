@@ -1,5 +1,6 @@
 import { entitlementsSchema, type Entitlements } from "@/entitlements/resolver";
 import { LOCALES, type AppLocale } from "@/i18n/config";
+import { normalized } from "@/lib/unicode";
 
 /**
  * Preference vocabulary + pure materialisation (no database import so
@@ -76,6 +77,7 @@ export type TenantPreferences = {
   finance: FinancePreferences;
   vault: VaultPreferences;
   mail: MailPreferences;
+  portal: PortalPreferences;
   reports: ReportPreferences;
   onboarding: OnboardingPreferences;
 };
@@ -270,6 +272,59 @@ export const MAIL_PREF_KEYS: Readonly<Record<keyof MailPreferences, string>> = {
 };
 export const MAIL_DEFAULTS: MailPreferences = { clientSummary: true };
 
+/** What a workspace shows its clients about itself besides its name (slice 151; founder decision C119 (a)). */
+export type PortalPreferences = {
+  /** The agency's own privacy page, linked from the foot of the portal; null while there is none. */
+  privacyUrl: string | null;
+};
+export const PORTAL_PREF_KEYS: Readonly<Record<keyof PortalPreferences, string>> = {
+  privacyUrl: "portal.privacyUrl",
+};
+
+const PRIVACY_URL_MAX = 500;
+/**
+ * The address of a privacy page, as it is linked for clients, or null for
+ * anything else: https, on a named host, with nobody's name or password in it.
+ * An address written as people write one, "naxdor.se/integritet", is given its
+ * https here. Read at the write and again at every read, so that a value stored
+ * some other way is a link that is not drawn.
+ */
+export function privacyPageUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const written = raw.trim();
+  if (written === "" || written.length > PRIVACY_URL_MAX) return null;
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]{0,20}:/i.test(written) ? written : `https://${written}`);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || !url.hostname.includes(".")) return null;
+  // As it is stored: what was written can grow ("ö" is six signs there), and is read here again.
+  return url.href.length > PRIVACY_URL_MAX ? null : url.href;
+}
+
+export const WORKSPACE_NAME_MAX = 60;
+/** What is looked at in the first place: a form may send a megabyte. */
+const WORKSPACE_NAME_WRITTEN_MAX = 200;
+/**
+ * The name a workspace goes by, or null when it is no name: clients read it at
+ * the top of their portal, in its sentences and as the sender of every mail, so
+ * it is one line of plain writing. No control or direction marks, which could
+ * make a sender read as somebody else's, nor the start of a mail header's encoded
+ * word. And nothing that is plainly an address; a bare "Booking.com" may stand,
+ * since companies are called that, though a mailbox may make a link of it.
+ */
+export function workspaceNameOf(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > WORKSPACE_NAME_WRITTEN_MAX) return null;
+  const name = normalized(raw, "NFC").replace(/\s+/g, " ").trim();
+  if (name === "" || name.length > WORKSPACE_NAME_MAX) return null;
+  if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}<>{}@]|:\/\/|=\?/u.test(name) || !/[\p{L}\p{N}]/u.test(name)) return null;
+  // "Booking.com" is a company's name; "www.booking.com", "booking.com/pay" and "booking.com:8080" are addresses.
+  if (/(?<![\p{L}\p{N}])www\.|\.\p{L}{2,}(?:[/?#]|:\d)/iu.test(name)) return null;
+  return name;
+}
+
 export type ReportPreferences = {
   /**
    * On the 1st, Fortleva drafts the month that just ended for every client
@@ -300,7 +355,7 @@ export const ONBOARDING_PREF_KEYS: Readonly<Record<keyof OnboardingPreferences, 
 };
 export const ONBOARDING_DEFAULTS: OnboardingPreferences = { checklist: true };
 
-const DEFAULTS: Omit<TenantPreferences, "modules" | "defaultLocale" | "time" | "finance" | "vault" | "mail" | "reports" | "onboarding"> = {
+const DEFAULTS: Omit<TenantPreferences, "modules" | "defaultLocale" | "time" | "finance" | "vault" | "mail" | "portal" | "reports" | "onboarding"> = {
   timezone: "Europe/Stockholm",
   weekStart: "MONDAY",
   showIsoWeek: true,
@@ -390,6 +445,7 @@ export function materializePreferences(
       allowContactSubmission: bool(VAULT_PREF_KEYS.allowContactSubmission, VAULT_DEFAULTS.allowContactSubmission),
     },
     mail: { clientSummary: bool(MAIL_PREF_KEYS.clientSummary, MAIL_DEFAULTS.clientSummary) },
+    portal: { privacyUrl: privacyPageUrl(map.get(PORTAL_PREF_KEYS.privacyUrl)) },
     reports: { draftMonthly: bool(REPORT_PREF_KEYS.draftMonthly, REPORT_DEFAULTS.draftMonthly) },
     onboarding: { checklist: bool(ONBOARDING_PREF_KEYS.checklist, ONBOARDING_DEFAULTS.checklist) },
   };

@@ -85,6 +85,13 @@ async function shareFromRail(page: Page): Promise<void> {
     "CLIENT_VISIBLE",
     { timeout: 20_000 * SLOW },
   );
+  // The description stays the team's own, and says so beside the writing (slice 151).
+  await expect(page.getByTestId("description").locator('[data-slot="visibility-badge"]')).toHaveAttribute(
+    "data-visibility",
+    "INTERNAL",
+    { timeout: 20_000 * SLOW },
+  );
+  await expect(page.getByTestId("description-private")).toContainText("Only your team sees the description.");
 }
 
 test("quick create: \"Client can see\" reaches the portal, the next starts private, ⌘⇧Enter keeps it, a portal-off project sends private, and the select never creates", async ({

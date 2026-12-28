@@ -1,18 +1,15 @@
 import { appUrl } from "@/config";
-import { isUuid } from "@/db/context";
 import { isNotificationKind, type NotificationKind } from "./catalog";
-import { CONTACT_DIGEST_MAIL } from "./client-digest";
-import { CONTRACT_MAIL_KEYS, CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "./contract-mail-keys";
+import { clientMailSubject, isClientTemplate, uuidParam, type ClientTemplateKey } from "./client-templates";
 import { MEMBER_DIGEST_MAIL, renderMemberDigest } from "./digest";
 import { REPLY_ADDRESS_CHANGED_MAIL } from "./reply-address-mail-key";
+import { COMPANY_CHANGED_MAIL } from "./company-mail-key";
 import { INVOICE_DETAILS_CHANGED_MAIL } from "./invoice-details-mail-key";
 import { INVOICE_PAY_LINK_ISSUED_MAIL } from "./invoice-pay-link-mail-key";
 import { INTEGRATION_CONNECTED_MAIL, INTEGRATION_DISCONNECTED_MAIL, INTEGRATION_MAIL_KEYS } from "./integration-mail-keys";
-import { DOOR_ALARM_CONTACT_MAIL, DOOR_ALARM_MAIL_KEYS, DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
-import { LOGIN_ASK_MAIL } from "./login-ask-mail-key";
+import { DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
 import { MEMBER_INVITED_MAIL, MEMBER_JOINED_MAIL, MEMBER_MAIL_KEYS } from "./member-mail-keys";
-import { renderReportMail, REPORT_PUBLISHED_MAIL } from "./report-mail";
-import { SEALED_CONTACT_MAIL, SEALED_MAIL_KEYS, SEALED_MEMBER_MAIL } from "./sealed-mail-keys";
+import { SEALED_MEMBER_MAIL } from "./sealed-mail-keys";
 import { VAULT_EXPORTED_MAIL } from "./vault-export-mail-key";
 import { WEEKLY_REMINDER_KIND } from "./weekly-reminder";
 
@@ -22,6 +19,9 @@ import { WEEKLY_REMINDER_KIND } from "./weekly-reminder";
  * deep link is built from ids in `params`. Proper templating (digests,
  * rich bodies) is Phase 5; adding a template here without both locales
  * is a type error.
+ *
+ * THE TEAM'S MAIL, which is from Fortleva. A client's people are written to by
+ * the agency, in its own name: `./client-templates.ts` (slice 151).
  *
  * A TEMPLATE KEY IS NOT A NOTIFICATION KIND, and this file is where the
  * two part company. `EmailOutbox.kind` is documented in the schema as a
@@ -39,24 +39,22 @@ type Copy = { readonly subject: string; readonly body: string };
 /** Templates that are not also a fan-out kind. */
 const EXTRA_TEMPLATES = [
   WEEKLY_REMINDER_KIND,
-  ...SEALED_MAIL_KEYS,
+  ...Object.values(SEALED_MEMBER_MAIL),
   VAULT_EXPORTED_MAIL,
-  LOGIN_ASK_MAIL,
-  ...DOOR_ALARM_MAIL_KEYS,
+  DOOR_ALARM_MEMBER_MAIL,
   MEMBER_DIGEST_MAIL,
   REPLY_ADDRESS_CHANGED_MAIL,
-  CONTACT_DIGEST_MAIL,
+  COMPANY_CHANGED_MAIL,
   INVOICE_DETAILS_CHANGED_MAIL,
   INVOICE_PAY_LINK_ISSUED_MAIL,
-  ...CONTRACT_MAIL_KEYS,
   ...INTEGRATION_MAIL_KEYS,
   ...MEMBER_MAIL_KEYS,
-  REPORT_PUBLISHED_MAIL,
 ] as const;
 
-export type EmailTemplateKey = NotificationKind | (typeof EXTRA_TEMPLATES)[number];
+export type MemberTemplateKey = NotificationKind | (typeof EXTRA_TEMPLATES)[number];
+export type EmailTemplateKey = MemberTemplateKey | ClientTemplateKey;
 
-const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
+const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   "work_item.assigned": {
     en: { subject: "A task was assigned to you", body: "A task in Fortleva was assigned to you." },
     sv: { subject: "En uppgift tilldelades dig", body: "En uppgift i Fortleva tilldelades dig." },
@@ -246,19 +244,6 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
       body: "En kund säger att de inte har en inloggning som ert team bad dem om, och kan ha lämnat en kommentar. Öppna fliken Valv för att läsa den.",
     },
   },
-  // Phase 3V slice 98 — to the ONE contact the agency asked for a login
-  // (C66 (b); `login-ask-mail-key.ts`). At most one per person per 12 hours. LINKS, NOT DATA: the
-  // portal page says what the agency needs.
-  [LOGIN_ASK_MAIL]: {
-    en: {
-      subject: "Your agency asked you for a login",
-      body: "Your agency has asked you to send them a login through your client portal. Sign in to see what they need and send it securely there. Never send a password by email.",
-    },
-    sv: {
-      subject: "Din byrå har bett dig om en inloggning",
-      body: "Din byrå har bett dig skicka en inloggning till dem via kundportalen. Logga in för att se vad de behöver och skicka den säkert där. Skicka aldrig ett lösenord via e-post.",
-    },
-  },
   // Phase 3V slice 93 — a client's ask to open their SEALED logins
   // (`sealed-mail-keys.ts`). Security notices, sent whatever the reader's
   // email level; LINKS, NOT DATA — no client, login or reason is named.
@@ -322,16 +307,6 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
       body: "De inloggningar som ni håller förseglade åt en kund har öppnats för kunden, i 7 dagar. Varje visning loggas. Byt lösenorden när de har låsts igen.",
     },
   },
-  [SEALED_CONTACT_MAIL]: {
-    en: {
-      subject: "News about your request to open your sealed logins",
-      body: "There is news about your request to open the logins your agency keeps sealed for you. Sign in to the portal to see it.",
-    },
-    sv: {
-      subject: "Nytt om din begäran att öppna dina förseglade inloggningar",
-      body: "Det finns nytt om din begäran att öppna de inloggningar som din byrå håller förseglade åt dig. Logga in i kundportalen för att se det.",
-    },
-  },
   // Phase 3V slice 95 — somebody exported logins (C63 (b); `vault-export-
   // mail-key.ts`). A security notice to every holder of `credential:export`,
   // the exporter included, whatever their email level; LINKS, NOT DATA — no
@@ -347,8 +322,8 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
     },
   },
   // Phase 3V slice 99 — the client's door's alarm (C67 (b), (c);
-  // `door-alarm-mail-keys.ts`). The owners' is a security notice, sent
-  // whatever their email level; the client person's tells them what to do.
+  // `door-alarm-mail-keys.ts`), to the owners: a security notice, sent
+  // whatever their email level. The client person's own is a client's mail.
   // LINKS, NOT DATA — no client, person, login or attempt is named. The
   // kind's own copy below is never mailed (`contact.logins_alarm` has no
   // `email` block — the notice IS its mail); it is here because every kind
@@ -361,16 +336,6 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
     sv: {
       subject: "Någon misslyckas upprepade gånger med att öppna en kunds inloggningar",
       body: "Någon som är inloggad på en kunds portalkonto har upprepade gånger angett fel lösenord eller fel kod från e-posten på sidan med inloggningar. Det kanske inte är den personen. Se vem i Fortleva och pausa personens tillgång till portalen om det behövs.",
-    },
-  },
-  [DOOR_ALARM_CONTACT_MAIL]: {
-    en: {
-      subject: "Was this you? Failed attempts to open your logins",
-      body: "Someone signed in to your client portal account kept getting the password or the emailed code wrong when opening the logins your agency keeps for you. If this wasn't you, set a new password with the link below — that also signs everyone else out of your account.",
-    },
-    sv: {
-      subject: "Var det du? Misslyckade försök att öppna dina inloggningar",
-      body: "Någon som är inloggad på ditt konto i kundportalen har upprepade gånger angett fel lösenord eller fel kod från e-posten när de försökte öppna de inloggningar som din byrå har åt dig. Om det inte var du, välj ett nytt lösenord via länken nedan – då loggas också alla andra ut från ditt konto.",
     },
   },
   "contact.logins_alarm": {
@@ -408,6 +373,19 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
     sv: {
       subject: "Svarsadressen för er arbetsyta har ändrats",
       body: "Svar på arbetsytans e-post – från ert team och era kunder – går nu till en ny adress. Se den i Fortleva under Inställningar, Preferenser. Om ni inte väntade er detta, ändra den där.",
+    },
+  },
+  // Slice 151 — the workspace's name or its privacy page, as its clients read
+  // them, changed (C119 (a); `company-mail-key.ts`). A security notice to every
+  // owner, whatever their level; LINKS, NOT DATA — neither is in it.
+  [COMPANY_CHANGED_MAIL]: {
+    en: {
+      subject: "Your company's name or privacy page was changed",
+      body: "The company name your clients see, or the privacy page their portal links to, was changed. See what it is now, and who changed it, in Fortleva under Settings, Preferences. If you did not expect this, change it back there.",
+    },
+    sv: {
+      subject: "Ert företagsnamn eller er integritetssida har ändrats",
+      body: "Företagsnamnet som era kunder ser, eller integritetssidan som deras portal länkar till, har ändrats. Se vad det är nu, och vem som ändrade det, i Fortleva under Inställningar, Preferenser. Om ni inte väntade er detta, ändra tillbaka där.",
     },
   },
   // Phase 4 slice 107 — what the invoices say about the workspace changed:
@@ -483,21 +461,6 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
       body: "Någon har accepterat en inbjudan och kan nu logga in i er arbetsyta. Se vem, och vilka roller personen har, i Fortleva under Medlemmar. Om ni inte väntade er detta, stäng av personen där.",
     },
   },
-  // Phase 5 slice 101 — a client person's weekly summary (C69;
-  // `client-digest.ts`). The real mail is `renderContactDigest`, rendered by
-  // the outbox with the person's own unsubscribe link; this copy is only what
-  // a row would read with that branch bypassed — kept because every template
-  // has copy, and it names nothing.
-  [CONTACT_DIGEST_MAIL]: {
-    en: {
-      subject: "Your weekly summary from your agency",
-      body: "There is news in your agency's client portal. Sign in to see it.",
-    },
-    sv: {
-      subject: "Din veckosammanfattning från din byrå",
-      body: "Det finns nytt i din byrås kundportal. Logga in för att se det.",
-    },
-  },
   // Phase 5 slice 102 — a project's progress update is due today (C70).
   // LINKS, NOT DATA: neither the project nor its client is named; the inbox
   // names the project under the reader's own principal. The late reminders'
@@ -550,41 +513,6 @@ const COPY: Record<EmailTemplateKey, Record<"en" | "sv", Copy>> = {
       body: "En kund har tackat nej till ett kontrakt som ni skickade till dem för underskrift, och kan ha skrivit varför. Öppna det för att läsa svaret.",
     },
   },
-  // Phase 4 slice 112b2 — to the client's SIGNER (C85 (b); `contract-mail-keys.ts`).
-  // LINKS, NOT DATA: the portal page says what the contract is.
-  [CONTRACT_SENT_MAIL]: {
-    en: {
-      subject: "Your agency sent you a contract to sign",
-      body: "Your agency has sent you a contract to read and sign. Sign in to your client portal to read it, then sign it or decline it there.",
-    },
-    sv: {
-      subject: "Din byrå har skickat ett kontrakt till dig för underskrift",
-      body: "Din byrå har skickat ett kontrakt som du ska läsa och skriva under. Logga in i kundportalen för att läsa det, och skriv sedan under eller tacka nej där.",
-    },
-  },
-  // Phase 6 slice 115 — a report published to the client (C91 (c);
-  // `report-mail.ts`). The FALLBACK copy only: `renderEmail` hands the key to
-  // `renderReportMail` with the month the outbox read at send, as the person.
-  [REPORT_PUBLISHED_MAIL]: {
-    en: {
-      subject: "Your agency shared a new report",
-      body: "Your agency has published a new report in your client portal.",
-    },
-    sv: {
-      subject: "Din byrå har delat en ny rapport",
-      body: "Din byrå har publicerat en ny rapport i kundportalen.",
-    },
-  },
-  [CONTRACT_SIGNED_MAIL]: {
-    en: {
-      subject: "Your contract is signed",
-      body: "The contract you signed is now signed by both sides. Your signed copy is in your client portal, where you can download it.",
-    },
-    sv: {
-      subject: "Ditt kontrakt är undertecknat",
-      body: "Kontraktet som du skrev under är nu undertecknat av båda parter. Ditt undertecknade exemplar finns i kundportalen, där du kan ladda ner det.",
-    },
-  },
   "time.weekly_reminder": {
     en: {
       subject: "Your weekly time reminder",
@@ -613,41 +541,20 @@ const UPDATE_LATE_COPY: Record<"en" | "sv", Copy> = {
   },
 };
 
-/**
- * "Was this you?" to a person whose access has been paused meanwhile, or
- * everybody's with it when the portal was closed (slice 146): the link brings them
- * nothing until it is open again. `params.paused` is the worker's own flag.
- */
-const DOOR_ALARM_PAUSED_COPY: Record<"en" | "sv", Copy> = {
-  en: {
-    subject: COPY[DOOR_ALARM_CONTACT_MAIL].en.subject,
-    body: "Someone signed in to your client portal account kept getting the password or the emailed code wrong when opening the logins your agency keeps for you. If this wasn't you, tell your agency. Your access is paused just now: once it is open again, set a new password with the link below.",
-  },
-  sv: {
-    subject: COPY[DOOR_ALARM_CONTACT_MAIL].sv.subject,
-    body: "Någon som är inloggad på ditt konto i kundportalen har upprepade gånger angett fel lösenord eller fel kod från e-posten när de försökte öppna de inloggningar som din byrå har åt dig. Om det inte var du, säg till din byrå. Din tillgång är pausad just nu: välj ett nytt lösenord via länken nedan när den har öppnats igen.",
-  },
-};
-
-export const isEmailTemplate = (key: string): key is EmailTemplateKey =>
+const isMemberTemplate = (key: string): key is MemberTemplateKey =>
   isNotificationKind(key) || (EXTRA_TEMPLATES as readonly string[]).includes(key);
-
-/** A param that is a uuid, or null. */
-const uuidParam = (params: Readonly<Record<string, unknown>> | null, key: string): string | null => {
-  const v = params?.[key];
-  return typeof v === "string" && isUuid(v) ? v : null;
-};
+/** Does this build know such a mail, the team's or a client's? */
+export const isEmailTemplate = (key: string): key is EmailTemplateKey => isMemberTemplate(key) || isClientTemplate(key);
 
 /** Where each template sends the reader. Item-scoped kinds deep-link to
  * the peek when `params` names one; everything else has one home. */
 const linkFor = (
-  key: EmailTemplateKey,
+  key: MemberTemplateKey,
   params: Readonly<Record<string, unknown>> | null,
 ): URL => {
   if (key === "time.weekly_reminder") return new URL("/time", appUrl);
   if (key === MEMBER_DIGEST_MAIL) return new URL("/inbox", appUrl);
-  if (key === CONTACT_DIGEST_MAIL) return new URL("/portal", appUrl);
-  if (key === REPLY_ADDRESS_CHANGED_MAIL) return new URL("/settings/preferences", appUrl);
+  if (key === REPLY_ADDRESS_CHANGED_MAIL || key === COMPANY_CHANGED_MAIL) return new URL("/settings/preferences", appUrl);
   if (key === INVOICE_DETAILS_CHANGED_MAIL) return new URL("/settings/invoicing", appUrl);
   if (key === MEMBER_INVITED_MAIL || key === MEMBER_JOINED_MAIL) return new URL("/members", appUrl);
   // The Fortnox connection (slice 114): its card on Settings → Invoicing.
@@ -667,40 +574,18 @@ const linkFor = (
   // An export (slice 95): the exports page, behind the vault's door, says
   // who exported what and when — the mail itself names nothing.
   if (key === VAULT_EXPORTED_MAIL) return new URL("/vault/exports", appUrl);
-  // A sealed ask (slice 93): an answerer's mail opens the ask itself —
-  // `credential:unseal`, which every answerer holds, reads it; the id came
-  // from the vault, never a person, and is held to a uuid's shape. The
-  // client's opens their Logins page.
-  if (key === SEALED_CONTACT_MAIL) return new URL("/portal/logins", appUrl);
-  // The door's alarm (slice 99): the owners' opens the client's Contacts
-  // tab, where that person's portal access is paused — the id came from the
-  // vault, never a person, and is held to a uuid's shape. The client
-  // person's opens the portal's "forgot your password" page: a reset there
-  // signs every other session out.
+  // The door's alarm (slice 99): the client's Contacts tab, where that
+  // person's portal access is paused — the id came from the vault, never a
+  // person, and is held to a uuid's shape.
   if (key === DOOR_ALARM_MEMBER_MAIL) {
     const clientId = uuidParam(params, "clientId");
     return new URL(clientId ? `/clients/${clientId}/contacts` : "/clients", appUrl);
   }
-  if (key === DOOR_ALARM_CONTACT_MAIL) return new URL("/portal/reset-password", appUrl);
-  // A contract (slice 112b2): the client's mails open it in their portal, the
-  // agency's on its page. The id came from the contracts module, never a
-  // person, and is held to a uuid's shape.
-  if (key === CONTRACT_SENT_MAIL || key === CONTRACT_SIGNED_MAIL) {
-    const contractId = uuidParam(params, "contractId");
-    return new URL(contractId ? `/portal/contracts/${contractId}` : "/portal", appUrl);
-  }
-  // A report (slice 115): the client's Reports page — the person's own list.
-  if (key === REPORT_PUBLISHED_MAIL) return new URL("/portal/reports", appUrl);
+  // A contract (slice 112b2): its page. The id came from the contracts module,
+  // never a person, and is held to a uuid's shape.
   if (key === "contract.signed" || key === "contract.declined") {
     const contractId = uuidParam(params, "contractId");
     return new URL(contractId ? `/contracts/${contractId}` : "/contracts", appUrl);
-  }
-  // A login asked of a contact (slice 98): the ask's own page in their
-  // portal, which answers only to the one contact asked. The id came from
-  // the vault, never a person, and is held to a uuid's shape.
-  if (key === LOGIN_ASK_MAIL) {
-    const askId = uuidParam(params, "askId");
-    return new URL(askId ? `/portal/send-login?ask=${askId}` : "/portal", appUrl);
   }
   // A decline (slice 98): the Vault tab where the ask is listed — the
   // project's for a project's ask, else the client's. The fan-out chose
@@ -716,6 +601,9 @@ const linkFor = (
     const clientId = uuidParam(params, "clientId");
     return new URL(clientId ? `/clients/${clientId}/vault` : "/vault", appUrl);
   }
+  // A sealed ask (slice 93): an answerer's mail opens the ask itself —
+  // `credential:unseal`, which every answerer holds, reads it; the id came
+  // from the vault, never a person, and is held to a uuid's shape.
   if ((Object.values(SEALED_MEMBER_MAIL) as string[]).includes(key)) {
     const requestId = uuidParam(params, "requestId");
     return new URL(requestId ? `/vault/requests/${requestId}` : "/vault", appUrl);
@@ -799,12 +687,13 @@ const linkFor = (
  * mail that was given up (`src/notify/given-up.ts`). It names nothing, as no
  * subject does. A key this build does not know (a deploy taken back) is null.
  */
-export function mailSubject(key: string, locale: string): string | null {
-  return isEmailTemplate(key) ? COPY[key][locale === "sv" ? "sv" : "en"].subject : null;
+export function mailSubject(key: string, locale: string, agency: string): string | null {
+  if (isClientTemplate(key)) return clientMailSubject(key, locale, agency);
+  return isMemberTemplate(key) ? COPY[key][locale === "sv" ? "sv" : "en"].subject : null;
 }
 
 export function renderEmail(
-  key: EmailTemplateKey,
+  key: MemberTemplateKey,
   locale: string,
   params: Readonly<Record<string, unknown>> | null,
 ): { subject: string; text: string } {
@@ -817,17 +706,7 @@ export function renderEmail(
     });
     if (digest) return digest;
   }
-  if (key === REPORT_PUBLISHED_MAIL) {
-    // The month the outbox read at send, as the person (`report-mail.ts`).
-    return renderReportMail(locale, params?.["month"], linkFor(key, params).toString());
-  }
   const lang = locale === "sv" ? "sv" : "en";
-  const says = (flag: string): boolean => params?.[flag] === "1";
-  const copy =
-    key === "project_update.due" && says("late")
-      ? UPDATE_LATE_COPY[lang]
-      : key === DOOR_ALARM_CONTACT_MAIL && says("paused")
-        ? DOOR_ALARM_PAUSED_COPY[lang]
-        : COPY[key][lang];
+  const copy = key === "project_update.due" && params?.["late"] === "1" ? UPDATE_LATE_COPY[lang] : COPY[key][lang];
   return { subject: copy.subject, text: `${copy.body}\n\n${linkFor(key, params).toString()}` };
 }

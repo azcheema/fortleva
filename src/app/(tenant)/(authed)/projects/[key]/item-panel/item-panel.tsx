@@ -556,6 +556,7 @@ export async function ItemPanel({
           surface={panelSurfaceOf(surface)}
           doc={item.description}
           token={item.descriptionToken}
+          fromClient={item.fromClient}
           visibility={item.visibility}
           editable={canEdit}
           // ⌘⇧O makes a CHILD, so it is offered on exactly the items the

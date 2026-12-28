@@ -188,6 +188,7 @@ export async function createContactAction(
       title: field(formData, "title"),
       phone: field(formData, "phone"),
       portalProfile: profileOf(field(formData, "portalProfile")),
+      locale: field(formData, "locale"),
     });
     if (!invite) return t("added", { name: name.trim() });
     // **TWO CALLS, TWO TRANSACTIONS, TWO AUDIT ROWS** (`contact.created`
@@ -400,6 +401,20 @@ export async function updateContactAction(formData: FormData): Promise<FormResul
     return tCommon("saved");
   });
   if (r.ok) revalidatePath(path(clientId.data, "/contacts"));
+  return r;
+}
+
+/** The language the portal and our mails greet this person in (slice 151): one click in the row's menu. */
+export async function setContactLanguageAction(clientId: string, contactId: string, language: "sv" | "en"): Promise<FormResult> {
+  if (!uuid.safeParse(clientId).success || !uuid.safeParse(contactId).success) return invalid();
+  if (language !== "sv" && language !== "en") return invalid();
+  const ctx = await ctxOf();
+  const t = await getTranslations("clients.contacts");
+  const r = await runForm(path(clientId, "/contacts"), async () => {
+    await updateContact(ctx, contactId, { locale: language });
+    return t(`language.set.${language}`);
+  });
+  if (r.ok) revalidatePath(path(clientId, "/contacts"));
   return r;
 }
 

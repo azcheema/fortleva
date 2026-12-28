@@ -225,12 +225,17 @@ export async function listPortalDocuments(
  * name, the version number the ask names, and the project; the control
  * itself lives on the files list and the project page, where the file
  * layer's broker has been consulted.
+ *
+ * `projectId` narrows the read to one project, as
+ * `listPortalPendingVersions` says.
  */
 export async function listPortalPendingDeliverables(
   principal: PortalPrincipal,
+  opts?: { readonly projectId?: string },
 ): Promise<readonly PortalPendingApproval[]> {
+  const projectId = opts?.projectId;
   return withPortalRead(principal, async (tx) => {
-    await authorizePortal(tx, principal, "portal.document.view");
+    await authorizePortal(tx, principal, "portal.document.view", projectId ? { kind: "project", projectId } : undefined);
     try {
       await authorizePortal(tx, principal, "portal.deliverable.approve");
     } catch (e) {
@@ -246,7 +251,9 @@ export async function listPortalPendingDeliverables(
         deletedAt: null,
         kind: "DELIVERABLE",
         approvalStatus: "PENDING",
-        OR: [{ projectId: null }, { project: { archivedAt: null } }],
+        ...(projectId
+          ? { projectId, project: { archivedAt: null } }
+          : { OR: [{ projectId: null }, { project: { archivedAt: null } }] }),
       },
       select: {
         id: true,

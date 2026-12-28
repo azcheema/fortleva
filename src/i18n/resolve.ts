@@ -3,8 +3,10 @@ import { cache } from "react";
 
 import { getMemberSession, getPortalSession } from "@/auth/session";
 import { isViewAsRequest, resolveViewAsTarget } from "@/clients/view-as-context";
+import { ASKED_FOR_HEADER } from "@/config";
 import { withTenant } from "@/db";
 import { getActiveMembership } from "@/members/tenant-context";
+import { agencyFace } from "@/portal/agency";
 import { isTimezone, readPreferences, type TenantPreferences } from "@/preferences/service";
 
 import { DEFAULT_LOCALE, DEFAULT_TIMEZONE, isLocale, negotiateLocale, type AppLocale } from "./config";
@@ -115,6 +117,37 @@ export const resolveMemberLocale = cache(async (): Promise<AppLocale> => {
     return negotiated ?? DEFAULT_LOCALE;
   } catch {
     return DEFAULT_LOCALE;
+  }
+});
+
+/**
+ * WHOSE PORTAL THIS REQUEST DRAWS (slice 151), for the portal's sentences
+ * (`./agency.ts`), or null: nobody is signed in.
+ *
+ * Somebody who works at one agency and is the client of another has both sign-ins
+ * in the same browser, and the page that was asked for says which of them counts:
+ * the portal's own pages carry the name of the agency they are a client of, and
+ * the agency's own pages theirs, for the one place there that draws the portal's
+ * sentences (a project's Portal tab, which shows the member what the client
+ * sees). Under View-as it is the contact who is looked through, as everything on
+ * that page is.
+ */
+export const resolveAgencyName = cache(async (): Promise<string | null> => {
+  try {
+    if (await isViewAsRequest()) {
+      const target = await resolveViewAsTarget();
+      return target ? (await agencyFace(target.tenantId)).name : null;
+    }
+    // A page behind a sign-in says which it is (`src/proxy.ts`).
+    const page = (await headers()).get(ASKED_FOR_HEADER);
+    if (page !== null && !/^\/portal(?:[/?]|$)/.test(page)) {
+      const member = await getMemberSession();
+      return member ? ((await getActiveMembership(member))?.tenantName ?? null) : null;
+    }
+    const contact = (await getPortalSession())?.user as { tenantId?: string | null } | undefined;
+    return contact?.tenantId ? (await agencyFace(contact.tenantId)).name : null;
+  } catch {
+    return null;
   }
 });
 

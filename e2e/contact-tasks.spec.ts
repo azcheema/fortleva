@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from "./fixtures/
 
 import { actionAnswered } from "./fixtures/actions";
 import { SLOW, createOwnTask, deleteOwnTasks, picker, pressUntil, rail, searchField } from "./fixtures/keys";
-import { CONTACT_STORAGE_STATE, requireSeed } from "./fixtures/tenant";
+import { addClientVisibleComment, CONTACT_STORAGE_STATE, requireSeed } from "./fixtures/tenant";
 
 /**
  * A TASK THE AGENCY HANDS TO THE CLIENT (Phase 3 slice 6c) — the member
@@ -72,8 +72,30 @@ async function portalSays(browser: Browser, title: string, present: boolean): Pr
     await expect(page.getByRole("heading", { name: "Shared with you" })).toBeVisible({
       timeout: 30_000 * SLOW,
     });
-    if (present) await expect(page.getByText(title)).toBeVisible({ timeout: 30_000 * SLOW });
+    // In its project's list, not under "Waiting on you", where a task given to
+    // this person stands as well (slice 151).
+    if (present) await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible({ timeout: 30_000 * SLOW });
     else await expect(page.getByText(title)).toHaveCount(0);
+  } finally {
+    await contact.close();
+  }
+}
+
+/**
+ * A task they were asked to do, and that the agency has answered since, is ONE
+ * row on "Waiting on you", and the row says both (slice 151): on the front page
+ * and on the project's.
+ */
+async function waitsOnceAnswered(browser: Browser, title: string): Promise<void> {
+  const contact = await browser.newContext({ storageState: CONTACT_STORAGE_STATE, locale: "en-US" });
+  try {
+    const page = await contact.newPage();
+    for (const address of ["/portal", `/portal/projects/${seed.projectKey}`]) {
+      await page.goto(address);
+      const row = page.locator('[data-slot="portal-action-items"] > li', { hasText: title });
+      await expect(row).toHaveCount(1, { timeout: 30_000 * SLOW });
+      await expect(row).toContainText(`${seed.tenantName} replied`);
+    }
   } finally {
     await contact.close();
   }
@@ -133,7 +155,7 @@ test.describe("handing a task to the client", () => {
     page,
     browser,
   }) => {
-    const { title } = await createOwnTask(page, seed, "Hand over", created);
+    const { title, number } = await createOwnTask(page, seed, "Hand over", created);
 
     // NOT YET THEIRS: a new task is INTERNAL, the product's default
     // everywhere, and nobody holds it.
@@ -202,6 +224,9 @@ test.describe("handing a task to the client", () => {
     // AND THE CLIENT CAN REALLY SEE IT — a different cookie, a different
     // table, a different secret.
     await portalSays(browser, title, true);
+
+    await addClientVisibleComment(seed.projectId, number);
+    await waitsOnceAnswered(browser, title);
   });
 
   test("taking the task back leaves the client's copy shared and the picker empty", async ({ page }) => {

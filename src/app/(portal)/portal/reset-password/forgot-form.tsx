@@ -94,7 +94,7 @@ export function ForgotPasswordForm({ minutes, cap }: { minutes: number; cap: num
       {sentTo === null ? (
         <AuthShell
           plane="portal"
-          eyebrow={t("portalReset.eyebrow")}
+          agency={null}
           title={t("portalReset.title")}
           description={t("portalReset.subtitle")}
           footer={signInLink}
@@ -120,7 +120,7 @@ export function ForgotPasswordForm({ minutes, cap }: { minutes: number; cap: num
       ) : (
         <AuthShell
           plane="portal"
-          eyebrow={t("portalReset.eyebrow")}
+          agency={null}
           title={t("portalReset.sentTitle")}
           description={sentMessage}
         >

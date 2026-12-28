@@ -16,6 +16,8 @@ describe("matchesQuery", () => {
     expect(matchesQuery("Café", "cafe")).toBe(true);
     expect(matchesQuery("Resume", "résumé")).toBe(true);
     expect(matchesQuery("Backend", "bakc")).toBe(false);
+    // Forty accents on one letter are put in rows of thirty with a sign between them (`unicode.ts`): it is no letter either.
+    expect(matchesQuery("Cafe", `cafe${String.fromCodePoint(0x301).repeat(40)}`)).toBe(true);
   });
 
   it("a blank needle matches everything", () => {

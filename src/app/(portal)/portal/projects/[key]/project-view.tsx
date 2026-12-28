@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { getLocale, getTimeZone, getTranslations } from "next-intl/server";
+import { getTimeZone, getTranslations } from "next-intl/server";
 
-import { Callout, HealthChip, Page, PageHeader, ProgressMeter, SectionCard } from "@/components/semantic";
+import { Callout, HealthChip, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { listPortalDocuments } from "@/documents/portal";
-import { formatDay } from "@/lib/format";
 import { readPortalHours } from "@/modules/time";
 import { isWaitingOnYou, listPortalAgencyReplies, listPortalTasks, listPortalTimeline, listPortalUpdates } from "@/modules/work";
 import { portalReadOrNull, type PortalPrincipal } from "@/portal";
@@ -15,7 +14,7 @@ import { PortalFileList } from "../../files/file-list";
 import type { PortalFileError } from "../../files/files-view";
 import { PortalFrame } from "../../portal-frame";
 
-import { AgencyReplyItem, LatestUpdate, PortalTasksEmpty, ProjectTasks, TaskRow } from "../../task-list";
+import { AgencyReplyItem, hasFacts, LatestUpdate, PortalTasksEmpty, ProjectFacts, ProjectTasks, TaskRow } from "../../task-list";
 import { ProjectHours } from "./project-hours";
 import { PortalTimeline } from "./project-timeline";
 
@@ -91,7 +90,6 @@ export async function PortalProjectView({
 }) {
   const t = await getTranslations("portal");
   const tDomain = await getTranslations("domainErrors");
-  const locale = await getLocale();
   // The request's zone — the product default on the portal plane, and
   // pinned to the same on `/view-as` — decides which day is "today" for
   // the header's "next milestone".
@@ -149,7 +147,7 @@ export async function PortalProjectView({
     : null;
 
   // The eighth (Phase 3 slice 76, C45): this project's tasks whose newest
-  // shared comment is the agency's — "Your agency replied" rows on the
+  // shared comment is the agency's — "Naxdor replied" rows on the
   // "Waiting on you" card, as on the home. Sequential, like the rest.
   const replies = project
     ? await portalReadOrNull("listPortalAgencyReplies", () =>
@@ -161,11 +159,12 @@ export async function PortalProjectView({
   const tasks = list?.projects[0] ?? null;
   const sectionTasks = sectionList?.projects[0] ?? null;
   const waiting = tasks?.tasks.filter(isWaitingOnYou) ?? [];
-  // ONE ROW PER TASK: a task the reader was handed AND the agency last
-  // spoke on is already on this card as its tick row, whose title opens
-  // the same page — a second row for it would read as two things waiting
-  // (code review). The home's card lists no tick rows, so it keeps both.
+  // ONE ROW PER TASK, here and on the home: a task the reader was handed AND
+  // the agency last spoke on is already on this card as its tick row, whose
+  // title opens the same page — a second row for it would read as two things
+  // waiting (code review). The tick row says that it was answered, and when.
   const waitingIds = new Set(waiting.map((task) => task.id));
+  const answeredAt = new Map((replies ?? []).map((reply) => [reply.taskId, reply.repliedAt]));
   const replied = (replies ?? []).filter((reply) => !waitingIds.has(reply.taskId));
   const events = timeline?.entries ?? [];
   const documents = files?.documents ?? [];
@@ -205,20 +204,7 @@ export async function PortalProjectView({
     replied.length === 0 &&
     !(showFiles && documents.length > 0) &&
     !hasHours &&
-    !(summary && summary.milestones.total > 0);
-
-  // The header's one sentence, built from the summary's two facts. The
-  // phase's own end is the next thing due when they are the same row,
-  // and that reads as one fact, not two.
-  const phase = summary?.phase ?? null;
-  const next = summary?.nextMilestone ?? null;
-  const facts: string[] = [];
-  if (phase) facts.push(t("project.phase", { name: phase.name }));
-  // `formatDay`, not `formatDate`: a milestone's due date is a day encoded
-  // as UTC midnight, and the task list's `targetDate` takes the same
-  // formatter for the same reason.
-  if (next && phase && next.id === phase.id) facts.push(t("project.phaseDue", { date: formatDay(locale, next.dueAt) }));
-  else if (next) facts.push(t("project.nextMilestone", { name: next.name, date: formatDay(locale, next.dueAt) }));
+    !hasFacts(summary);
 
   return (
     <PortalFrame name={name} principal={principal} nav="home">
@@ -227,22 +213,7 @@ export async function PortalProjectView({
           <PageHeader
             title={project ? project.name : t("project.title")}
             badges={latest ? <HealthChip value={latest.health} /> : null}
-            description={
-              project && (facts.length > 0 || (summary && summary.milestones.total > 0)) ? (
-                <span data-slot="portal-project-facts" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {facts.map((fact) => (
-                    <span key={fact}>{fact}</span>
-                  ))}
-                  {summary && summary.milestones.total > 0 ? (
-                    <ProgressMeter
-                      value={summary.milestones.done}
-                      total={summary.milestones.total}
-                      label={t("project.milestonesProgress", summary.milestones)}
-                    />
-                  ) : null}
-                </span>
-              ) : undefined
-            }
+            description={hasFacts(summary) ? <ProjectFacts summary={summary} /> : undefined}
             actions={
               <Button asChild variant="outline" size="sm">
                 {/* No prefetch: rendered on the member plane too (View-as). */}
@@ -332,7 +303,7 @@ export async function PortalProjectView({
                       </li>
                     ))}
                     {waiting.map((task) => (
-                      <TaskRow key={task.id} task={task} />
+                      <TaskRow key={task.id} task={task} repliedAt={answeredAt.get(task.id)} />
                     ))}
                     {replied.map((reply) => (
                       <AgencyReplyItem key={`reply-${reply.taskId}`} reply={reply} showProject={false} />

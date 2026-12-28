@@ -13,8 +13,10 @@ import { THEME_COLOR_LIGHT } from "@/lib/theme";
  * <meta name="theme-color" media=…>). It is a request-time route on
  * purpose: the ops host (platform plane, MFA-mandatory admin) must stay
  * un-installable, so the manifest 404s there — decided by `planeForHost`
- * from src/config (INV-D2), never a hardcoded hostname. The portal gets
- * its own manifest in Phase 3 (CP3).
+ * from src/config (INV-D2), never a hardcoded hostname. The clients'
+ * pages link no manifest (`src/app/(portal)/layout.tsx`), but for their
+ * "not found", where Next puts it back: this one's name and first page are
+ * the staff's.
  */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const host = (await headers()).get("host") ?? "";

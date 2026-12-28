@@ -42,6 +42,7 @@
  *        tsx e2e/fixtures/seed-cli.ts reset-update-schedule <tenantId> <projectKey>
  *        tsx e2e/fixtures/seed-cli.ts reset-update-layouts <tenantId>
  *        tsx e2e/fixtures/seed-cli.ts reset-invoice-details <tenantId>
+ *        tsx e2e/fixtures/seed-cli.ts reset-company-face <tenantId> <name>
  *        tsx e2e/fixtures/seed-cli.ts ready-invoicing <tenantId> <clientId>
  *        tsx e2e/fixtures/seed-cli.ts forget-fortnox <tenantId>
  *        tsx e2e/fixtures/seed-cli.ts fortnox-night-workspace <tenantId>
@@ -1407,7 +1408,7 @@ async function provision(seedFile: string): Promise<void> {
   // A CONVERSATION ON THE SHARED ACCESSIBILITY TASK (Phase 3 slice 75):
   // the agency's note to the client, the client's question after it, and
   // an internal note the client must never see — so the portal's task page
-  // photographs a real thread signed two ways ("Your agency" and the
+  // photographs a real thread signed two ways (the agency's name and the
   // contact's own name), and `portal-comments.spec.ts` has a negative
   // control on the very page it reads. The client's comment is written
   // RAW, as `contact-comment` does: through the portal writer it would
@@ -1417,7 +1418,7 @@ async function provision(seedFile: string): Promise<void> {
   // assignee, so neither notifies anybody.
   //
   // THE CLIENT'S COMMENT IS THE NEWEST ONE THE CLIENT CAN SEE, ON PURPOSE
-  // (slice 76): "Your agency replied" (C45) is raised by an agency comment
+  // (slice 76): "… replied" (C45) is raised by an agency comment
   // that is newest, and `portal-comments.spec.ts` raises and clears it on
   // THIS task itself, so it must start with the client's word. (The spec
   // task above DOES carry an agency comment as its newest, so the portal's
@@ -3419,6 +3420,22 @@ async function resetInvoiceDetails(tenantId: string): Promise<void> {
 }
 
 /**
+ * The name the run's workspace was made with, and no privacy page (slice 151):
+ * what `portal-agency.spec.ts` changes with one code, put back without a second,
+ * by the platform role, as the invoice details above are.
+ */
+async function resetCompanyFace(tenantId: string, name: string): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  if (!name) throw new Error("reset-company-face: the name to put back");
+  const db = getPlatformClient();
+  await assertE2ETenant(db, tenantId);
+  await db.tenant.update({ where: { id: tenantId }, data: { name } });
+  await db.tenantPreference.deleteMany({ where: { tenantId, key: "portal.privacyUrl" } });
+  await db.$disconnect();
+  process.stdout.write(`${MARKER}{"reset":1}\n`);
+}
+
+/**
  * The workspace's Fortnox connection forgotten (Phase 4 slice 114): every
  * connection row and connect attempt of the e2e tenant — under the
  * invoice-maintenance GUC, which both guards admit on this (platform) role —
@@ -4925,6 +4942,7 @@ const main = async (): Promise<void> => {
   if (command === "reset-update-schedule") return resetUpdateSchedule(argument!, process.argv[4]!);
   if (command === "reset-update-layouts") return resetUpdateLayouts(argument!);
   if (command === "reset-invoice-details") return resetInvoiceDetails(argument!);
+  if (command === "reset-company-face") return resetCompanyFace(argument!, process.argv[4]!);
   if (command === "import-workspace") return importWorkspace(argument!);
   if (command === "first-run-on") return firstRunOn(argument!);
   if (command === "reset-stage-preset") return resetStagePreset(argument!);

@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 
 import { FOOTER_NOTE_MAX } from "@/modules/invoicing/seller-fields";
 
+import { ProtectedCard, type ProtectedField } from "../protected-card";
 import { updatePaymentAction } from "./actions";
-import { ProtectedCard, type ProtectedField } from "./protected-card";
 
 export type PaymentValues = {
   readonly bankgiro: string | null;

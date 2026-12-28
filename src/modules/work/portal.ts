@@ -430,22 +430,35 @@ export type PortalTaskList = {
 };
 
 /**
- * The most tasks one portal read will return. A cap rather than a pager
- * in this slice: the page renders a flat list per project, and a client
- * with more than this many shared tasks is a signal about the tenant's
- * sharing settings rather than a paging problem. Paging lands with the
- * one-screen project page.
+ * The most tasks one portal read will return. A cap rather than a pager: the
+ * page renders a flat list per project. Everything ever finished stays on the
+ * list, so two years of work do reach it, and WHICH rows are kept then matters
+ * (slice 151): the open ones first, soonest due and then newest, and after them
+ * the last to be finished. It used to be the first two hundred by day, which
+ * are the oldest: a client's own request of that morning was the one left out.
  */
 export const PORTAL_TASK_LIMIT = 200;
+
+/** Where a task's story is over: finished, or answered with a no. */
+const OVER = ["DONE", "CANCELLED"] as const;
+
+/** The list's order: the agreed day, soonest first and undated last, and then the oldest. */
+const byDayThenAge = (
+  a: { readonly id: string; readonly targetDate: Date | null },
+  b: { readonly id: string; readonly targetDate: Date | null },
+): number => {
+  const [first, second] = [a.targetDate?.getTime() ?? Infinity, b.targetDate?.getTime() ?? Infinity];
+  if (first !== second) return first < second ? -1 : 1;
+  return a.id < b.id ? -1 : 1;
+};
 
 /**
  * A task the READER has been asked to do and can still act on — exactly
  * the set the tick is offered on, and the set the project page's
  * "Waiting on you" card lists. One predicate for both, so the card can
- * never list a task whose row then offers no control. Here rather than in
- * the portal's `task-list.tsx` since slice 101: the clients' weekly summary
- * counts the same set (minus the ones already ticked) and a job cannot
- * import a component.
+ * never list a task whose row then offers no control. The front page and the
+ * weekly summary ask for the same set less the ones already ticked, as a read
+ * of its own (`waitingOnYou`).
  */
 export const isWaitingOnYou = (task: Pick<PortalTask, "assignedToYou" | "category">): boolean =>
   task.assignedToYou && (task.category === "PLANNED" || task.category === "IN_PROGRESS");
@@ -510,6 +523,13 @@ export type PortalTaskListOptions = {
    * the cap then applies to the window's tasks alone.
    */
   readonly doneWithin?: { readonly from: Date; readonly to: Date };
+  /**
+   * Only what waits on the READER: `isWaitingOnYou`'s set, less the tasks they
+   * have already said are done (slice 151). For the front page's "Waiting on
+   * you" and the weekly summary, whatever a project's Tasks switch says (C47b);
+   * read for itself, so that a long list can never cut one of them off.
+   */
+  readonly waitingOnYou?: boolean;
 };
 
 /**
@@ -531,7 +551,8 @@ export type PortalTaskListOptions = {
  * So the order is the two facts the contact can already see — the agreed
  * day, soonest first, undated last — with the row id (UUIDv7,
  * creation-ordered) as the tie-break that makes the list stable between
- * renders.
+ * renders (`byDayThenAge`). Which rows are on the list when there are more than
+ * it holds is another question, and `PORTAL_TASK_LIMIT` answers it.
  *
  * FLAT, AND EVERY TYPE. An Epic, a Task and a Subtask that are all
  * shared come back as three rows side by side, because the hierarchy is
@@ -598,7 +619,8 @@ export async function listPortalTasks(
       projectId ? { kind: "project", projectId } : undefined,
     );
 
-    const rows = await tx.workItem.findMany({
+    /** The first `take` of the open tasks, or of the ones that are over (`PORTAL_TASK_LIMIT`). */
+    const read = (which: "open" | "over", take: number) => tx.workItem.findMany({
       where: {
         // The category branch and its archive terms — one rule with the
         // task page and the comment writer (`portalShownTaskTerms`).
@@ -609,18 +631,25 @@ export async function listPortalTasks(
         // row. The switch is restated from the project (slice 74).
         project: { archivedAt: null, portalEnabled: true },
         ...(projectId ? { projectId } : {}),
-        // The Tasks section's switch (C47), when the caller draws a
-        // section: a project that shows its tasks returns every row, one
-        // that hides them returns the client's requests alone. An `AND`
-        // beside the project literal above, never a spread into it —
+        // An `AND` beside the project literal above, never a spread into it —
         // `portal-switch-belts.test.ts` follows that literal.
-        ...(opts?.followSectionSwitches
-          ? { AND: [{ OR: [{ project: { portalShowTasks: true } }, { kind: "REQUEST" as const }] }] }
-          : {}),
-        // Finished in the window (slice 119): DONE now, and finished then.
-        ...(opts?.doneWithin
-          ? { stateCategory: "DONE" as const, completedAt: { gte: opts.doneWithin.from, lt: opts.doneWithin.to } }
-          : {}),
+        AND: [
+          { stateCategory: which === "over" ? { in: [...OVER] } : { notIn: [...OVER] } },
+          // The Tasks section's switch (C47), when the caller draws a
+          // section: a project that shows its tasks returns every row, one
+          // that hides them returns the client's requests alone.
+          ...(opts?.followSectionSwitches
+            ? [{ OR: [{ project: { portalShowTasks: true } }, { kind: "REQUEST" as const }] }]
+            : []),
+          // Finished in the window (slice 119): DONE now, and finished then.
+          ...(opts?.doneWithin
+            ? [{ stateCategory: "DONE" as const, completedAt: { gte: opts.doneWithin.from, lt: opts.doneWithin.to } }]
+            : []),
+          // Theirs to do, agreed to, and not yet ticked.
+          ...(opts?.waitingOnYou
+            ? [{ assigneeContactId: principal.contactId, contactCompletedAt: null, stateCategory: { not: "TRIAGE" as const } }]
+            : []),
+        ],
       },
       select: {
         id: true,
@@ -650,14 +679,24 @@ export async function listPortalTasks(
         project: { select: { id: true, name: true, key: true } },
         milestone: { select: { name: true } },
       },
-      orderBy: [{ targetDate: { sort: "asc", nulls: "last" } }, { id: "asc" }],
-      take: PORTAL_TASK_LIMIT + 1,
+      orderBy:
+        which === "over"
+          ? // An answered no has no day it was finished, and is kept before them.
+            [{ completedAt: { sort: "desc", nulls: "first" } }, { id: "desc" }]
+          : [{ targetDate: { sort: "asc", nulls: "last" } }, { id: "desc" }],
+      take,
     });
+    const most = PORTAL_TASK_LIMIT + 1;
+    const open = opts?.doneWithin ? [] : await read("open", most);
+    const over = opts?.waitingOnYou || open.length === most ? [] : await read("over", most - open.length);
+    // Finished between the two reads, it stands in both: once, as finished.
+    const finished = new Set(over.map((r) => r.id));
+    const rows = [...open.filter((r) => !finished.has(r.id)), ...over];
 
     const truncated = rows.length > PORTAL_TASK_LIMIT;
-    const page = truncated ? rows.slice(0, PORTAL_TASK_LIMIT) : rows;
+    const page = rows.slice(0, PORTAL_TASK_LIMIT).sort(byDayThenAge);
 
-    // Grouped in insertion order, which is the row order above, so the
+    // Grouped in insertion order, which is the list's order above, so the
     // projects come out in the order their soonest task does. A project
     // whose row came back without its `project` relation cannot happen
     // under this policy set (the item's gate is strictly narrower than
@@ -709,9 +748,8 @@ export async function listPortalTasks(
  * words into a thread their colleagues share, and their company is the
  * client — and `you` when it is the reader's own. A comment by the
  * AGENCY carries no person at all: UI.md §11 never shows a contact a
- * member's name in v1, and the agency's own name is not readable on this
- * plane yet (`tenant` is `portal_deny`; `portal-frame.tsx` records why),
- * so the page signs it "Your agency". The member author column is
+ * member's name in v1, so the page signs it with the agency's own (slice
+ * 151; `src/portal/agency.ts`). The member author column is
  * therefore never selected: the row's author is decided by whether the
  * CONTACT author column is set, which `comment_single_author` makes an
  * exact XOR.

@@ -17,8 +17,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * is written in its own old docblock: "there is no form here yet,
  * because there is no invite flow yet".** Both halves of that have now
  * shipped, and leaving it locked would have made the invitation a
- * one-shot door — `contact_session` expires in two days, so a contact
- * who accepted, closed the browser and came back on Thursday would have
+ * one-shot door — a `contact_session` ends without use, so a contact
+ * who accepted, closed the browser and came back too late would have
  * had no way in and no way to be let in: re-inviting an ACTIVE contact
  * is refused (a paused one is resumed, an active one needs nothing),
  * and at the time ending their access to start again was refused too.

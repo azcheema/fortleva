@@ -1,9 +1,22 @@
 import { assertInScope, type MemberActor } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { withTenant } from "@/db";
+import { listPortalPendingDeliverables } from "@/documents/portal";
 import { requireAccess } from "@/entitlements/resolver";
 import type { ContactPortalProfile } from "@/generated/prisma/enums";
-import { listPortalTasks, listPortalUpdates, type PortalProjectTasks, type PortalUpdate } from "@/modules/work";
+import {
+  listPortalAgencyReplies,
+  listPortalTasks,
+  listPortalUpdates,
+  type PortalProjectTasks,
+  type PortalUpdate,
+} from "@/modules/work";
+import {
+  listPortalPendingVersions,
+  listPortalProjectCards,
+  readPortalProjectSummary,
+  type PortalProjectCard,
+} from "@/projects/portal";
 import {
   PORTAL_CAPABILITIES,
   portalGatesFor,
@@ -11,6 +24,7 @@ import {
   portalReadOrNull,
   profileHolds,
   synthesiseContactPrincipal,
+  type PortalPrincipal,
 } from "@/portal";
 
 /**
@@ -100,9 +114,9 @@ export type PortalPreviewBlocker =
    *
    * It is a blocker rather than a change to the empty panel, and that
    * distinction is the finding it answers (code review, 2026-09-21).
-   * The panel is the CONTACT'S: its copy says "Nothing shared with you
-   * yet — ask your contact at the agency", and a delivery lead reading
-   * their own project was being told to ask themselves. Rewriting that
+   * The panel is the CONTACT'S: its words are for the client ("No tasks or
+   * updates to show here yet"), and a delivery lead reading them learns
+   * nothing about what to do. Rewriting that
    * copy would fork the one component this tab's whole claim rests on;
    * putting the member-voiced explanation here — where the other four
    * already live — keeps the panel byte-faithful and still hands the
@@ -111,9 +125,9 @@ export type PortalPreviewBlocker =
   | "NOTHING_SHARED"
   /**
    * Something IS shared, and every part of it the card would draw is in a
-   * section this tab has hidden (Phase 3 slice 80, C47) — so the client's
-   * home has no card for this project. Distinct from NOTHING_SHARED,
-   * whose verb (share something) would do nothing here.
+   * section this tab has hidden (Phase 3 slice 80, C47) — so the project's
+   * card on the client's home is its name and nothing more. Distinct from
+   * NOTHING_SHARED, whose verb (share something) would do nothing here.
    */
   | "SECTIONS_HIDDEN";
 
@@ -135,6 +149,8 @@ export type PortalPreview = {
   readonly contact: PortalPreviewContact | null;
   /** How many contacts of this client could sign in right now. */
   readonly audience: number;
+  /** The card's name and where the project stands: null when the client's front page has no card for it (slice 151). */
+  readonly card: PortalProjectCard | null;
   /**
    * The projection's own answer for this project, or null — which is
    * both "nothing is shared" and "the read was refused", exactly as it
@@ -146,8 +162,27 @@ export type PortalPreview = {
   readonly tasks: PortalProjectTasks | null;
   /** The project's newest published update as the contact sees it, or null (Phase 3, §6.16) — null too with Updates hidden. */
   readonly update: PortalUpdate | null;
+  /** The card is empty and the client's "Waiting on you" has a row of this project, so the card does not say that there is nothing (`ProjectTasks`' `more`). */
+  readonly waitedOn: boolean;
   readonly truncated: boolean;
 };
+
+/**
+ * Whether the client's "Waiting on you" has a row of this project: the reads the
+ * home makes for that card, one after the other, no further than the first yes.
+ * Each is told the project, so no other's rows leave the database for a member
+ * who may not reach it.
+ */
+async function isWaitedOn(principal: PortalPrincipal, projectId: string): Promise<boolean> {
+  const reads: readonly (() => Promise<boolean>)[] = [
+    async () => (await listPortalTasks(principal, { projectId, waitingOnYou: true })).shown > 0,
+    async () => (await listPortalAgencyReplies(principal, { projectId })).length > 0,
+    async () => (await listPortalPendingVersions(principal, { projectId })).length > 0,
+    async () => (await listPortalPendingDeliverables(principal, { projectId })).length > 0,
+  ];
+  for (const read of reads) if (await portalReadOrNull("previewPortalWaiting", read)) return true;
+  return false;
+}
 
 /**
  * `project:manage_portal` + scope, then the contact, then the same
@@ -176,9 +211,10 @@ export async function readPortalPreview(
           clientId: true,
           portalEnabled: true,
           archivedAt: true,
-          // The two section switches the home card follows (slice 80).
+          // The section switches the home card follows (slice 80), its plan's among them (slice 151).
           portalShowTasks: true,
           portalShowUpdates: true,
+          portalShowMilestones: true,
         },
       });
       // NOT_FOUND either way, so a project of another tenant (RLS
@@ -331,6 +367,11 @@ export async function readPortalPreview(
     );
   }
   const shownTasks = shownList?.projects[0] ?? null;
+  // Its name and where it stands: the home draws a card for every project it
+  // finds here (slice 151), so without one there is no card to preview.
+  const card = principal
+    ? (await portalReadOrNull("previewPortalProjectCards", () => listPortalProjectCards(principal, { projectId })))?.[0] ?? null
+    : null;
   let shownUpdate = update;
   if (principal && !project.portalShowUpdates) {
     const latest = await portalReadOrNull("previewPortalUpdates", () =>
@@ -347,17 +388,28 @@ export async function readPortalPreview(
   // list does not name, and this line names the wrong one. One extra
   // round trip would not close that race either, since the row can
   // change after it too.
-  if (!tasks && !update && blockers.length === 0) blockers.push("NOTHING_SHARED");
-  // …and when something IS shared but every part the card draws is in a
-  // hidden section, that is the reason instead (slice 80).
-  else if (!shownTasks && !shownUpdate && blockers.length === 0) blockers.push("SECTIONS_HIDDEN");
+  //
+  // A shared milestone is on the card too, as the plan under its name (slice
+  // 151), so a card with one is not empty.
+  const isEmpty = !shownTasks && !shownUpdate && (card?.summary?.milestones.total ?? 0) === 0;
+  if (principal && isEmpty && blockers.length === 0) {
+    // …and when something IS shared but every part the card draws is in a
+    // hidden section, that is the reason instead (slice 80).
+    const hiddenPlan =
+      tasks || update || project.portalShowMilestones
+        ? null
+        : await portalReadOrNull("previewPortalProjectSummary", () => readPortalProjectSummary(principal, projectId));
+    blockers.push(tasks || update || (hiddenPlan?.milestones.total ?? 0) > 0 ? "SECTIONS_HIDDEN" : "NOTHING_SHARED");
+  }
 
   return {
     blockers,
     update: shownUpdate,
     contact: as ? { id: as.id, name: as.name, profile: as.portalProfile } : null,
     audience: contacts.length,
+    card,
     tasks: shownTasks,
+    waitedOn: principal !== null && card !== null && isEmpty && (await isWaitedOn(principal, projectId)),
     truncated: shownList?.truncated ?? false,
   };
 }

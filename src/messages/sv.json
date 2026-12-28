@@ -203,7 +203,8 @@
       "title": "Sidan hittades inte",
       "description": "Det finns inget på den här adressen, eller så saknar du åtkomst till den.",
       "home": "Gå till Hem",
-      "signIn": "Logga in"
+      "signIn": "Logga in",
+      "portal": "Gå till översikten"
     },
     "unreadCount": "{count, plural, =1 {1 oläst} other {# olästa}}",
     "workspaceChanged": {
@@ -644,9 +645,9 @@
       "enrolledOthersIn": "Din andra faktor är aktiv. Dina andra enheter kunde inte loggas ut just nu: gör det under ”Dina enheter” på din kontosida i Fortleva. Logga sedan in igen här med din nya kod."
     },
     "portal": {
-      "title": "Kundportal",
-      "subtitle": "Logga in för att se arbetet din byrå gör åt dig.",
-      "eyebrow": "Portal",
+      "name": "Kundportal",
+      "title": "Logga in",
+      "subtitle": "Här ser du arbetet som din byrå gör åt dig.",
       "submit": "Logga in",
       "submitting": "Loggar in…",
       "failed": "Vi kunde inte logga in dig. Kontrollera adressen och lösenordet, eller kontakta din byrå.",
@@ -657,7 +658,6 @@
     },
     "portalReset": {
       "metaTitle": "Återställ ditt lösenord",
-      "eyebrow": "Portal",
       "title": "Återställ ditt lösenord",
       "subtitle": "Ange adressen som din byrå bjöd in, så mejlar vi en länk där du kan välja ett nytt lösenord.",
       "submit": "Mejla mig en länk",
@@ -695,14 +695,14 @@
       "already": "Har du redan valt ett lösenord?",
       "eyebrow": "Inbjudan",
       "title": "{tenant} har bjudit in dig till sin kundportal",
-      "subtitle": "Välj ett lösenord för <strong>{email}</strong> så är du inne. Din byrå har registrerat dig som <strong>{name}</strong>.",
+      "subtitle": "Välj ett lösenord för <strong>{email}</strong> så är du inne. {agency} har registrerat dig som <strong>{name}</strong>.",
       "password": "Välj ett lösenord",
       "passwordHint": "Minst {min} tecken.",
       "confirm": "Upprepa lösenordet",
       "submit": "Spara lösenord och logga in",
       "submitting": "Sparar ditt lösenord…",
       "mismatch": "De två lösenorden är inte lika.",
-      "refused": "Den här inbjudan går inte att använda just nu. Försök igen senare, eller be din byrå skicka en ny länk.",
+      "refused": "Den här inbjudan går inte att använda just nu. Försök igen senare, eller be den som bjöd in dig om en ny länk.",
       "unreachable": "Anslutningen bröts innan ditt lösenord hann bekräftas, så det kan redan vara sparat. Försök logga in med det – om det inte fungerar, skicka det igen härifrån.",
       "unavailableTitle": "Inbjudan är inte tillgänglig",
       "unavailable": "Den här inbjudan går inte att använda. Försök igen senare, eller be din byrå skicka en ny länk — och logga in i stället om du redan har valt ett lösenord.",
@@ -1060,12 +1060,36 @@
     "deleteConfirm": "Ta bort rollen {name}?"
   },
   "settings": {
+    "protected": {
+      "codeLabel": "Din kod från autentiseringsappen",
+      "codeHint": "Från din autentiseringsapp, eller en reservkod – den behövs varje gång de här ändras.",
+      "changedBy": "Senast ändrade av {name}, {when}.",
+      "someoneGone": "någon som inte längre finns i arbetsytan",
+      "protectedNote": "För att ändra dessa anger du koden från din autentiseringsapp, och alla ägare får ett mejl.",
+      "needsFactor": "För att ändra dessa behöver du först ställa in en autentiseringsapp på ditt konto.",
+      "setUpFactor": "Ställ in en autentiseringsapp",
+      "nothingChanged": "Inget att spara – inget fält ändrades.",
+      "enterCode": "Ange koden från din autentiseringsapp, eller en av dina reservkoder.",
+      "unchanged": "Inget ändrades."
+    },
     "preferences": {
       "title": "Preferenser",
       "description": "Standardvärden för hela arbetsytan. Medlemmar kan själva välja språk och tidszon på sitt konto.",
+      "company": {
+        "title": "Ert företag",
+        "description": "Det era kunder läser högst upp i sin portal, och som avsändare på varje mejl de får.",
+        "name": "Företagsnamn",
+        "nameHint": "Ert team ser det också, högst upp i menyn.",
+        "privacy": "Sida med integritetspolicy",
+        "privacyHint": "Webbsidan där ni berättar hur ni hanterar personuppgifter. Portalen länkar till den längst ned. Lämna tomt om ni inte har någon.",
+        "change": "Ändra vad kunderna ser…",
+        "formIntro": "Era kunder ser ändringen direkt. Alla ägare får ett mejl när du sparar.",
+        "save": "Spara",
+        "saved": "Sparat. Era kunder ser det nu, och ägarna får veta det via mejl."
+      },
       "noPermission": "Du har inte behörighet att se arbetsytans preferenser.",
       "locale": "Standardspråk",
-      "localeHint": "Används för medlemmar som inte valt ett eget språk.",
+      "localeHint": "Används för medlemmar, och i mejl till kunder, när inget språk är valt för personen.",
       "timezone": "Tidszon",
       "timezoneHint": "Används för medlemmar som inte satt en egen tidszon.",
       "weekStart": "Veckan börjar på",
@@ -1158,7 +1182,7 @@
         "title": "E-post till era kunder",
         "description": "Vad Fortleva mejlar till personerna hos era kunder som har tillgång till kundportalen.",
         "summary": "Skicka en veckosammanfattning varje måndag morgon",
-        "summaryHint": "Varje person får ett mejl klockan 08.00 enligt arbetsytans tid när något i deras portal är nytt eller väntar på dem – siffror och en länk, aldrig namn. Var och en kan stänga av sin egen."
+        "summaryHint": "Varje person får ett mejl klockan 08.00 enligt arbetsytans tid när något i deras portal är nytt eller väntar på dem. Det säger hur många saker det gäller, med en länk, och aldrig vad ett projekt eller en uppgift heter. Var och en kan stänga av sin egen."
       },
       "reports": {
         "title": "Månadsrapporter",
@@ -1692,18 +1716,6 @@
         "days": "{days, plural, one {# dag} other {# dagar}}",
         "hint": "Nya utkast börjar med detta, om inte kundens senaste faktura hade andra villkor. {min}–{max} dagar."
       },
-      "enterCode": "Ange koden från din autentiseringsapp, eller en av dina reservkoder.",
-      "unchanged": "Inget ändrades.",
-      "protected": {
-        "codeLabel": "Din kod från autentiseringsappen",
-        "codeHint": "Från din autentiseringsapp, eller en reservkod – den behövs varje gång de här ändras.",
-        "changedBy": "Senast ändrade av {name}, {when}.",
-        "someoneGone": "någon som inte längre finns i arbetsytan",
-        "protectedNote": "För att ändra dessa anger du koden från din autentiseringsapp, och alla ägare får ett mejl.",
-        "needsFactor": "För att ändra dessa behöver du först ställa in en autentiseringsapp på ditt konto.",
-        "setUpFactor": "Ställ in en autentiseringsapp",
-        "nothingChanged": "Inget att spara – inget fält ändrades."
-      },
       "fortnox": {
         "title": "Fortnox",
         "description": "Skicka era verifikationer direkt till företagets Fortnox varje natt, var och en med fakturans pdf.",
@@ -2160,6 +2172,8 @@
     "REPLY_ADDRESS_UNDELIVERABLE": "E-post till den adressen kommer inte fram, så vi kan inte skicka dit. Välj en annan adress.",
     "REPLY_ADDRESS_LIMIT": "För många bekräftelsemejl i dag. Försök igen i morgon.",
     "REPLY_ADDRESS_MAIL_FAILED": "Vi kunde inte skicka bekräftelsemejlet. Ingenting ändrades – försök igen.",
+    "WORKSPACE_NAME_INVALID": "Skriv företagsnamnet på en rad, högst 60 tecken, utan adress och utan tecken som < och @.",
+    "PRIVACY_URL_INVALID": "Det är inte adressen till en säker webbsida. Skriv den som exempel.se/integritet.",
     "PUSH_UNAVAILABLE": "Aviseringar till mobil och webbläsare är inte tillgängliga på den här servern ännu.",
     "PUSH_DEVICE_INVALID": "Webbläsaren gav Fortleva något som det inte går att skicka aviseringar till. Försök igen, eller prova en annan webbläsare.",
     "PUSH_DEVICE_LIMIT": "Du kan ha upp till 10 enheter. Ta bort en först.",
@@ -2398,6 +2412,21 @@
       "profiles": {
         "CONTACT_PRIMARY": "Huvudkontakt",
         "CONTACT_COLLABORATOR": "Medarbetare"
+      },
+      "language": {
+        "label": "Språk",
+        "names": {
+          "sv": "Svenska",
+          "en": "Engelska"
+        },
+        "write": {
+          "sv": "Skriv till personen på svenska",
+          "en": "Skriv till personen på engelska"
+        },
+        "set": {
+          "sv": "Portalen och mejlen är nu på svenska för personen",
+          "en": "Portalen och mejlen är nu på engelska för personen"
+        }
       },
       "add": "Lägg till kontakt",
       "adding": "Lägger till…",
@@ -2828,7 +2857,7 @@
         "title": "Det här ser kunden",
         "viewingAs": "Exakt det {name} ({profile}) ser — portalens egen kod, på ditt språk.",
         "noViewer": "Ingen hos kunden kan logga in ännu, så det här är vad portalen skulle visa.",
-        "truncated": "Bara de första {count} uppgifterna visas här."
+        "truncated": "Bara {count} uppgifter visas här: de öppna först, sedan de senast avslutade."
       },
       "blocked": {
         "title": "Det här står i vägen just nu",
@@ -2836,8 +2865,8 @@
         "PORTAL_OFF": "Portalen är av för projektet — brytaren bredvid den här panelen.",
         "PROJECT_ARCHIVED": "Projektet är arkiverat, så de delade uppgifterna förblir dolda tills det återställs.",
         "NO_AUDIENCE": "Ingen kontakt hos kunden har portalåtkomst ännu.",
-        "NOTHING_SHARED": "Inget i projektet är märkt ”Kunden kan se” ännu — märk en uppgift i backloggen, så visas den här.",
-        "SECTIONS_HIDDEN": "Kundens översikt har inget kort för projektet, eftersom det som skulle visas ligger i ett avsnitt du har dolt. Länkar och ”Väntar på dig” leder fortfarande dit."
+        "NOTHING_SHARED": "Ingen uppgift, uppdatering eller milstolpe i projektet är delad med kunden ännu. Dela en uppgift genom att märka den ”Kunden kan se” i backloggen.",
+        "SECTIONS_HIDDEN": "Det du delar i projektet ligger i ett avsnitt som du har dolt, så kortet på kundens första sida är tomt. Länkar och ”Väntar på dig” leder fortfarande dit."
       },
       "sections": {
         "title": "Avsnitt som kunden ser",
@@ -3576,6 +3605,8 @@
       "description": {
         "label": "Beskrivning",
         "placeholder": "Vad som ska göras, och det nästa person behöver veta.",
+        "privateHint": "Bara teamet ser beskrivningen. Vill ni berätta något för kunden, skriv en kommentar och välj ”Svar till kunden”.",
+        "requestHint": "Bara teamet ser den här texten, även det som kunden själv har skrivit här. Vill ni berätta något för kunden, skriv en kommentar och välj ”Svar till kunden”.",
         "saving": "Sparar…",
         "saved": "Sparat",
         "notSaved": "Inte sparat",
@@ -4309,7 +4340,7 @@
       "name": "Mallens namn",
       "contents": "{tasks, plural, one {# uppgift} other {# uppgifter}}, {milestones, plural, one {# milstolpe} other {# milstolpar}} och tavlans steg.",
       "fresh": "Varje uppgift börjar om: klara uppgifter börjar på nytt, checklistor blir obockade och inget är tilldelat eller delat med kunden.",
-      "wordForWord": "Beskrivningarna följer med ordagrant, så läs dem innan du delar en uppgift med en kund.",
+      "wordForWord": "Titlar och beskrivningar följer med ordagrant. När du delar en uppgift ser kunden titeln, aldrig beskrivningen.",
       "anchorStart": "Datum räknas från {date}, projektets start.",
       "anchorCreated": "Projektet har inget startdatum, så datum räknas från {date}, dagen det skapades.",
       "replaces": "Det finns redan en mall som heter ”{name}”. Om du sparar ersätts den.",
@@ -4327,27 +4358,28 @@
   "portal": {
     "shortTitle": "Kundportal",
     "title": "Delat med dig",
-    "description": "Allt som din byrå har delat med dig.",
+    "description": "Allt som {agency} har delat med dig.",
     "signedInAs": "Inloggad som {name}",
     "tasks": {
       "heading": "Delade uppgifter",
+      "nothing": "Det finns inga uppgifter eller uppdateringar att visa här ännu.",
       "requestsHeading": "Dina förfrågningar",
       "phase": "Fas: {name}",
       "due": "Klart senast {date}",
       "completed": "Slutfördes {date}",
-      "reply": "Svar från din byrå: {reason}",
+      "reply": "Svar från {agency}: {reason}",
       "markDone": "Jag har gjort min del",
       "markedDoneOn": "Du markerade detta som klart {date}",
-      "truncated": "Visar de första {count} uppgifterna. Hör av dig till din byrå om något saknas."
+      "truncated": "Visar {count} uppgifter: de öppna först, sedan de senast avslutade. Fråga {agency} om något äldre."
     },
     "empty": {
       "title": "Inget har delats med dig ännu",
-      "body": "När din byrå delar arbete med dig dyker det upp här. Hör av dig till din kontaktperson om du väntade dig något."
+      "body": "När {agency} delar arbete med dig dyker det upp här. Hör av dig till dem om du väntade dig något."
     },
     "requests": {
       "cta": "Be om något",
       "title": "Be om något",
-      "description": "Berätta för din byrå vad du behöver. De ser det direkt.",
+      "description": "Berätta för {agency} vad du behöver. De ser det direkt.",
       "formTitle": "Din förfrågan",
       "formDescription": "Välj vilket projekt det gäller och beskriv vad du behöver.",
       "project": "Projekt",
@@ -4362,13 +4394,13 @@
       "back": "Tillbaka till dina projekt"
     },
     "errors": {
-      "generic": "Något i förfrågan kunde inte genomföras. Försök igen eller hör av dig till din kontakt på byrån."
+      "generic": "Något i förfrågan kunde inte genomföras. Försök igen eller hör av dig till {agency}."
     },
     "updates": {
       "latest": "Senaste uppdateringen",
       "all": "Alla uppdateringar",
       "title": "Uppdateringar",
-      "description": "Alla uppdateringar din byrå har publicerat för {project}, nyast först.",
+      "description": "Alla uppdateringar som {agency} har publicerat för {project}, nyast först.",
       "empty": "Inga uppdateringar ännu.",
       "back": "Tillbaka till dina projekt",
       "updatedAgo": "Uppdaterad {date}",
@@ -4384,16 +4416,21 @@
     },
     "actionItems": {
       "title": "Väntar på dig",
-      "description": "Sådant din byrå har bett dig göra eller ta ställning till, och svar som väntar på dig.",
+      "description": "Sådant som {agency} har bett dig göra eller ta ställning till, och svar som väntar på dig.",
       "signoffVersion": "Godkänn version {version}",
       "signoffDeliverable": "Godkänn {name} (version {number})",
       "review": "Granska",
-      "replied": "Din byrå har svarat: {title}",
+      "task": "Att göra: {title}",
+      "taskIn": "{project} · klart senast {date}",
+      "taskOpen": "Öppna",
+      "taskOpenLabel": "Öppna {title}",
+      "replied": "{agency} har svarat: {title}",
       "repliedIn": "{project} · {date}",
       "repliedOn": "Svarade {date}",
+      "alsoReplied": "{agency} svarade {date}",
       "read": "Läs",
       "readLabel": "Läs svaret på {title}",
-      "loginAsks": "Din byrå har bett dig om {count, plural, one {# inloggning} other {# inloggningar}}",
+      "loginAsks": "{agency} har bett dig om {count, plural, one {# inloggning} other {# inloggningar}}",
       "loginAsksOpen": "Öppna",
       "contracts": "{count, plural, one {# kontrakt väntar på din underskrift} other {# kontrakt väntar på din underskrift}}",
       "contractsOpen": "Öppna"
@@ -4404,8 +4441,8 @@
       "approve": "Godkänn",
       "requestChanges": "Begär ändringar",
       "noteLabel": "Vad ska ändras?",
-      "notePlaceholder": "Berätta för din byrå vad som ska ändras.",
-      "noteHint": "Din byrå läser detta. Det krävs när du begär ändringar.",
+      "notePlaceholder": "Berätta för {agency} vad som ska ändras.",
+      "noteHint": "{agency} läser detta. Det krävs när du begär ändringar.",
       "sendChanges": "Skicka",
       "cancel": "Avbryt",
       "approved": "Godkänt",
@@ -4443,11 +4480,18 @@
       "invoices": "Fakturor",
       "contracts": "Kontrakt"
     },
+    "foot": {
+      "label": "Om portalen",
+      "write": "Frågor? Skriv till <mail>{email}</mail>",
+      "reach": "Frågor? Hör av dig till {agency}.",
+      "privacy": "Integritetspolicy",
+      "by": "Kundportal från Fortleva"
+    },
     "files": {
       "title": "Filer",
-      "description": "Filer och leveranser som din byrå har delat med dig.",
+      "description": "Filer och leveranser som {agency} har delat med dig.",
       "projectTitle": "Filer och leveranser",
-      "projectDescription": "Det din byrå har levererat och delat i projektet.",
+      "projectDescription": "Det som {agency} har levererat och delat i projektet.",
       "company": "Delat med ditt företag",
       "companyDescription": "Filer som inte hör till ett visst projekt.",
       "kinds": {
@@ -4458,17 +4502,17 @@
       "shared": "Tillagd {date}",
       "download": "Ladda ner",
       "downloadName": "Ladda ner {name}",
-      "truncated": "Visar de första {count} filerna. Hör av dig till din byrå om något saknas.",
+      "truncated": "Visar de första {count} filerna. Hör av dig till {agency} om något saknas.",
       "errors": {
-        "download": "Filen kunde inte laddas ner just nu. Försök igen eller hör av dig till din kontakt på byrån."
+        "download": "Filen kunde inte laddas ner just nu. Försök igen eller hör av dig till {agency}."
       },
       "approvalVersion": "Godkännandet gäller version {number}"
     },
     "reports": {
       "title": "Rapporter",
-      "description": "Rapporter som din byrå har publicerat för dig, senaste månaden först.",
+      "description": "Rapporter som {agency} har publicerat för dig, senaste månaden först.",
       "empty": "Inga rapporter än",
-      "emptyBody": "Din byrå har inte publicerat några rapporter för dig än.",
+      "emptyBody": "{agency} har inte publicerat några rapporter för dig än.",
       "published": "Publicerad {date}",
       "speed": {
         "title": "Webbplatsens hastighet",
@@ -4478,15 +4522,15 @@
     },
     "company": {
       "title": "Ditt företag",
-      "description": "Det din byrå har registrerat om ditt företag, och avtalen mellan er.",
+      "description": "Det som {agency} har registrerat om ditt företag, och avtalen mellan er.",
       "record": "Företagsuppgifter",
-      "recordDescription": "Hör av dig till din kontakt på byrån om något här är inaktuellt.",
+      "recordDescription": "Hör av dig till {agency} om något här är inaktuellt.",
       "name": "Namn",
       "orgNr": "Org.nr",
       "vatNumber": "Momsregistreringsnummer",
       "address": "Adress",
       "agreements": "Avtal",
-      "agreementsDescription": "Det du köper av din byrå.",
+      "agreementsDescription": "Det du köper av {agency}.",
       "kinds": {
         "ONE_TIME": "Engång",
         "RECURRING": "Återkommande"
@@ -4504,7 +4548,7 @@
     },
     "hours": {
       "title": "Timmar",
-      "description": "Tid som din byrå har registrerat på projektet, och de tidrapporter den har publicerat.",
+      "description": "Tid som {agency} har registrerat på projektet, och de tidrapporter de har publicerat.",
       "thisMonth": "Den här månaden",
       "toDate": "Hittills",
       "billed": "{amount} fakturerbart",
@@ -4516,7 +4560,7 @@
       "truncated": "Visar de senaste {count} månaderna. Summan hittills räknar alla månader.",
       "amountsWithheld": "Beloppet visas inte där timmarna är prissatta i mer än en valuta.",
       "reports": "Tidrapporter",
-      "reportsTruncated": "Visar de {count} senaste rapporterna. Fråga din byrå efter en äldre.",
+      "reportsTruncated": "Visar de {count} senaste rapporterna. Fråga {agency} efter en äldre.",
       "period": "{from} – {to}",
       "reportTotal": "{hours}",
       "reportTotalWithAmount": "{hours} · {amount}",
@@ -4525,28 +4569,28 @@
     "task": {
       "title": "Uppgift",
       "back": "Tillbaka till projektet",
-      "replyTitle": "Svar från din byrå"
+      "replyTitle": "Svar från {agency}"
     },
     "comments": {
       "title": "Kommentarer",
-      "description": "Ett samtal med din byrå om den här uppgiften.",
+      "description": "Ett samtal med {agency} om den här uppgiften.",
       "empty": "Inga kommentarer ännu.",
-      "agency": "Din byrå",
+      "agency": "{agency}",
       "unknown": "Okänd",
       "you": "{name} (du)",
       "edited": "(redigerad)",
       "truncated": "Visar de senaste {count} kommentarerna.",
       "label": "Skriv en kommentar",
-      "hint": "Din byrå ser det här. En kommentar kan inte ändras eller tas bort när den har skickats.",
-      "placeholder": "Ställ en fråga eller lämna en anteckning till din byrå.",
+      "hint": "{agency} ser det här. En kommentar kan inte ändras eller tas bort när den har skickats.",
+      "placeholder": "Ställ en fråga eller lämna en anteckning till {agency}.",
       "send": "Skicka",
       "sending": "Skickar…",
       "sent": "Kommentaren har skickats."
     },
     "logins": {
       "title": "Inloggningar",
-      "description": "Inloggningar som er byrå sparar åt er. För att öppna dem bekräftar du att det är du med ditt lösenord och en kod som vi mejlar dig — varje gång.",
-      "logged": "Håll ned ögat för att visa ett lösenord, eller tryck för att visa det i 10 sekunder. Varje visning och kopiering loggas med ditt namn, och er byrå kan se det.",
+      "description": "Inloggningar som {agency} sparar åt er. För att öppna dem bekräftar du att det är du med ditt lösenord och en kod som vi mejlar dig — varje gång.",
+      "logged": "Håll ned ögat för att visa ett lösenord, eller tryck för att visa det i 10 sekunder. Varje visning och kopiering loggas med ditt namn, och {agency} kan se det.",
       "unavailable": "Det finns inget att öppna här just nu.",
       "locked": "Dina inloggningar har låst sig.",
       "door": {
@@ -4569,7 +4613,7 @@
         "addressBusy": "Många koder har skickats till din e-postadress den senaste tiden. Försök igen om en timme.",
         "mailFailed": "Vi kunde inte skicka mejlet just nu. Försök igen om en minut.",
         "busy": "Det gick inte igenom. Försök igen om en stund.",
-        "undeliverable": "E-post till din adress kommer inte fram, så vi kan inte skicka någon kod. Be din byrå att kontrollera adressen de har registrerad för dig.",
+        "undeliverable": "E-post till din adress kommer inte fram, så vi kan inte skicka någon kod. Be {agency} kontrollera adressen de har registrerad för dig.",
         "startAgain": "Koden går inte längre att använda. Ange ditt lösenord igen för att få en ny.",
         "wait": "En kod skickades alldeles nyss. Titta i din e-post, eller be om en ny om en halv minut.",
         "malformed": "Ange de sex siffrorna från mejlet.",
@@ -4591,7 +4635,7 @@
         "INVALID_INPUT": "Det gick inte att visa.",
         "CROSS_SITE": "Begäran kom inte från den här sidan.",
         "SERVER": "Något gick fel. Försök igen.",
-        "NETWORK": "Det gick inte att nå Fortleva. Kontrollera anslutningen och försök igen."
+        "NETWORK": "Det gick inte att nå kundportalen. Kontrollera anslutningen och försök igen."
       },
       "mail": {
         "subject": "Din kod för att öppna dina inloggningar från {tenant}",
@@ -4599,41 +4643,41 @@
       },
       "sealed": {
         "title": "Förseglade inloggningar",
-        "count": "Er byrå håller {count, plural, one {# inloggning förseglad} other {# inloggningar förseglade}} åt er. Vilka det är syns först när de öppnas.",
-        "noneNow": "Er byrå håller inga inloggningar förseglade åt er just nu.",
-        "intro": "Förseglade inloggningar förblir låsta tills ni ber om dem. När du ber om dem får er byrå veta det och kan godkänna eller avslå. Om ingen svarar inom {days} dagar kan du bekräfta själv med ditt lösenord och en kod som vi mejlar dig; de öppnas då 48 timmar senare, i 7 dagar. Varje visning loggas, och er byrå kan se det.",
+        "count": "{agency} håller {count, plural, one {# inloggning förseglad} other {# inloggningar förseglade}} åt er. Vilka det är syns först när de öppnas.",
+        "noneNow": "{agency} håller inga inloggningar förseglade åt er just nu.",
+        "intro": "Förseglade inloggningar förblir låsta tills ni ber om dem. När du ber om dem får {agency} veta det och kan godkänna eller avslå. Om ingen svarar inom {days} dagar kan du bekräfta själv med ditt lösenord och en kod som vi mejlar dig; de öppnas då 48 timmar senare, i 7 dagar. Varje visning loggas, och {agency} kan se det.",
         "reason": "Varför behöver ni dem?",
-        "reasonHint": "Er byrå ser det här. Högst 1000 tecken.",
+        "reasonHint": "{agency} ser det här. Högst 1000 tecken.",
         "password": "Ditt lösenord till kundportalen",
         "ask": "Be om att öppna dem",
         "asking": "Skickar…",
-        "asked": "Din begäran är skickad, och er byrå har fått veta det.",
+        "asked": "Din begäran är skickad, och {agency} har fått veta det.",
         "passwordRequired": "Ange ditt lösenord.",
         "reasonRequired": "Skriv varför ni behöver dem, med högst 1000 tecken.",
         "wrongPassword": "Lösenordet stämmer inte.",
         "limited": "För många försök. Vänta en stund och försök igen.",
         "already": "Det finns redan en begäran som väntar.",
-        "cooling": "Er byrå sa nej nyligen. Du kan fråga igen senare.",
+        "cooling": "{agency} sa nej nyligen. Du kan fråga igen senare.",
         "unavailable": "Det finns inget att be om här just nu.",
         "busy": "Det gick inte igenom. Försök igen om en stund.",
         "askedByYou": "Du bad om dem {date}:",
         "askedBy": "{name} bad om dem {date}:",
         "someone": "Någon i ert företag",
-        "waiting": "Väntar på svar från er byrå. Om ingen svarar senast {date} kan du bekräfta själv.",
-        "confirmable": "Er byrå har inte svarat. Nu kan du bekräfta själv: de förseglade inloggningarna öppnas då 48 timmar senare, om inte er byrå avslår begäran innan dess. Du kan bekräfta fram till {date}.",
+        "waiting": "Väntar på svar från {agency}. Om ingen svarar senast {date} kan du bekräfta själv.",
+        "confirmable": "{agency} har inte svarat. Nu kan du bekräfta själv: de förseglade inloggningarna öppnas då 48 timmar senare, om inte {agency} avslår begäran innan dess. Du kan bekräfta fram till {date}.",
         "confirmDoor": "För att bekräfta behöver du först bekräfta att det är du ovan: ditt lösenord och sedan koden vi mejlar dig.",
         "confirm": "Bekräfta – öppna dem om 48 timmar",
         "confirming": "Bekräftar…",
-        "confirmed": "Bekräftat. De öppnas om 48 timmar om inte er byrå avslår.",
+        "confirmed": "Bekräftat. De öppnas om 48 timmar om inte {agency} avslår.",
         "doorFirst": "Bekräfta först att det är du: ditt lösenord och sedan koden vi mejlar dig. Om du öppnade dina inloggningar innan väntetiden var slut, vänta tills de låses och öppna dem igen.",
         "notYet": "Väntetiden är inte slut än.",
         "settled": "Begäran kan inte längre ändras. Ladda om sidan för att se läget.",
-        "opening": "Bekräftat. De förseglade inloggningarna öppnas {date}, om inte er byrå avslår begäran innan dess.",
+        "opening": "Bekräftat. De förseglade inloggningarna öppnas {date}, om inte {agency} avslår begäran innan dess.",
         "open": "De förseglade inloggningarna är öppna till {date}.",
         "openDoor": "Bekräfta att det är du ovan för att se dem.",
-        "openList": "Öppna till {date}. Håll ned ögat för att visa ett lösenord, eller tryck för att visa det i 10 sekunder. Varje visning och kopiering loggas med ditt namn, och er byrå kan se det.",
+        "openList": "Öppna till {date}. Håll ned ögat för att visa ett lösenord, eller tryck för att visa det i 10 sekunder. Varje visning och kopiering loggas med ditt namn, och {agency} kan se det.",
         "closed": "De förseglade inloggningarna var öppna till {date} och är låsta igen.",
-        "denied": "Er byrå sa nej {date}.",
+        "denied": "{agency} sa nej {date}.",
         "denyReason": "Deras motivering:",
         "askAgainOn": "Du kan fråga igen från {date}.",
         "withdrawnOn": "Begäran drogs tillbaka {date}.",
@@ -4643,27 +4687,27 @@
         "withdrawn": "Begäran är tillbakadragen.",
         "doorTooEarly": "Dina inloggningar öppnades innan väntetiden var slut, så den bekräftelsen kan inte användas. När de har låsts igen (inom några minuter) bekräftar du att det är du en gång till och bekräftar sedan begäran.",
         "tooOften": "Du har frågat {max} gånger det senaste dygnet. Du kan fråga igen i morgon.",
-        "countWhileOpen": "Er byrå håller {count, plural, one {# inloggning förseglad} other {# inloggningar förseglade}} åt er. Er begäran öppnar de som var förseglade när den avgjordes."
+        "countWhileOpen": "{agency} håller {count, plural, one {# inloggning förseglad} other {# inloggningar förseglade}} åt er. Er begäran öppnar de som var förseglade när den avgjordes."
       }
     },
     "sendLogin": {
       "cta": "Skicka en inloggning",
       "title": "Skicka en inloggning",
-      "description": "Lämna över ett lösenord eller en nyckel till din byrå på ett säkert sätt. Det hamnar direkt i deras valv — skicka aldrig lösenord via mejl eller i en kommentar.",
+      "description": "Lämna över ett lösenord eller en nyckel till {agency} på ett säkert sätt. Det hamnar direkt i deras valv — skicka aldrig lösenord via mejl eller i en kommentar.",
       "back": "Tillbaka till dina projekt",
       "sent": "Skickat.",
-      "sentBody": "Din byrå har den nu, i sitt valv. Du kan skicka en till nedan.",
+      "sentBody": "{agency} har den nu, i sitt valv. Du kan skicka en till nedan.",
       "formTitle": "Inloggningen",
-      "formDescription": "Bara din byrås team kan öppna den. Du ser inte lösenordet här igen.",
+      "formDescription": "Bara teamet hos {agency} kan öppna den. Du ser inte lösenordet här igen.",
       "form": {
         "type": "Vad är det?",
         "project": "Gäller",
         "noProject": "Ert företag i allmänhet",
         "name": "Namn",
-        "nameHint": "Så att din byrå vet vad den gäller — till exempel ”WordPress-admin” eller ”Webbhotellkonto”.",
+        "nameHint": "Så att {agency} vet vad den gäller — till exempel ”WordPress-admin” eller ”Webbhotellkonto”.",
         "notes": "Anteckning",
-        "notesHint": "Frivilligt. Sådant din byrå bör veta — till exempel vilken inloggning den här ersätter. Skriv aldrig själva lösenordet här.",
-        "submit": "Skicka till din byrå",
+        "notesHint": "Frivilligt. Sådant {agency} bör veta — till exempel vilken inloggning den här ersätter. Skriv aldrig själva lösenordet här.",
+        "submit": "Skicka inloggningen",
         "sending": "Skickar…"
       },
       "errors": {
@@ -4672,40 +4716,40 @@
       },
       "list": {
         "title": "Det du har skickat",
-        "description": "Bara namnen — lösenorden finns hos din byrå.",
+        "description": "Bara namnen — lösenorden finns hos {agency}.",
         "sentOn": "Skickad {date}"
       },
       "asks": {
-        "title": "Din byrå har bett dig om",
+        "title": "{agency} har bett dig om",
         "description": "Skicka var och en här, eller berätta för dem om du inte har den.",
         "askedOn": "Efterfrågad {date}",
         "answer": "Svara"
       },
       "ask": {
-        "title": "Din byrå har bett om: {name}",
+        "title": "{agency} har bett om: {name}",
         "forProject": "Den gäller {project}.",
         "forCompany": "Den gäller ert företag i allmänhet.",
         "note": "Deras kommentar",
-        "formDescription": "Bara din byrås team kan öppna det du skickar. Du ser inte lösenordet här igen.",
+        "formDescription": "Bara teamet hos {agency} kan öppna det du skickar. Du ser inte lösenordet här igen.",
         "gone": "Förfrågan är inte längre öppen.",
-        "goneBody": "Din byrå kan ha avbrutit den, eller så har den redan besvarats. Du kan fortfarande skicka en inloggning nedan.",
+        "goneBody": "{agency} kan ha avbrutit den, eller så har den redan besvarats. Du kan fortfarande skicka en inloggning nedan.",
         "refused": "Det gick inte att skicka. Förfrågan kanske inte längre är öppen — ladda om sidan för att se."
       },
       "decline": {
         "title": "Vi har inte den här",
-        "description": "Om du inte kan skicka den, berätta det för din byrå här. De får veta det, och förfrågan stängs.",
+        "description": "Om du inte kan skicka den, berätta det för {agency} här. De får veta det, och förfrågan stängs.",
         "note": "Kommentar",
         "noteHint": "Valfritt — till exempel vem som kan ha den.",
         "submit": "Vi har inte den här",
         "sending": "Skickar…",
         "refused": "Det gick inte att skicka. Förfrågan kanske inte längre är öppen — ladda om sidan för att se.",
-        "done": "Din byrå har fått veta det.",
+        "done": "{agency} har fått veta det.",
         "doneBody": "Förfrågan är stängd."
       }
     },
     "invoices": {
       "title": "Fakturor",
-      "description": "Fakturor och kreditfakturor som er byrå har skickat till er.",
+      "description": "Fakturor och kreditfakturor som {agency} har skickat till er.",
       "truncated": "Visar de {count} senaste.",
       "invoiceNumber": "Faktura {number}",
       "creditNumber": "Kreditfaktura {number}",
@@ -4738,16 +4782,16 @@
       "reference": "Ange fakturanummer {number} vid betalning.",
       "creditNotes": "Kreditfakturor",
       "errors": {
-        "download": "Pdf:en kunde inte laddas ner just nu. Försök igen eller hör av er till er byrå."
+        "download": "Pdf:en kunde inte laddas ner just nu. Försök igen eller hör av er till {agency}."
       }
     },
     "contracts": {
       "title": "Kontrakt",
-      "description": "Kontrakt som din byrå har skickat till dig för underskrift.",
+      "description": "Kontrakt som {agency} har skickat till dig för underskrift.",
       "truncated": "Visar de {count} senaste.",
       "version": "Version {version}",
       "sentOn": "Skickat {date}",
-      "signedElsewhereOn": "Undertecknat {date}, utanför Fortleva",
+      "signedElsewhereOn": "Undertecknat {date}, utanför portalen",
       "state": {
         "SENT": "Väntar på underskrift",
         "SENT_YOU": "Väntar på din underskrift",
@@ -4768,7 +4812,7 @@
       "pdfPreparing": "Pdf:en håller på att tas fram. Den finns här om några minuter.",
       "signedCopyPreparing": "Det undertecknade exemplaret håller på att tas fram. Det finns här om några minuter.",
       "parties": "Parter",
-      "agency": "Din byrå",
+      "agency": "{agency}",
       "yourCompany": "Ditt företag",
       "orgNr": "Org.nr {orgNr}",
       "text": "Kontraktet",
@@ -4782,13 +4826,13 @@
       "outcome": {
         "waiting": "Väntar på underskrift.",
         "waitingFor": "Väntar på att {name} skriver under.",
-        "sendAgain": "{name} har fått en ny e-postadress sedan kontraktet skickades, så det går inte att skriva under som det är. Be din byrå skicka det igen.",
+        "sendAgain": "{name} har fått en ny e-postadress sedan kontraktet skickades, så det går inte att skriva under som det är. Be {agency} skicka det igen.",
         "signed": "Undertecknat av båda parter.",
         "signedOn": "Undertecknat av båda parter den {date}.",
-        "signedElsewhere": "Undertecknat utanför Fortleva. Den undertecknade pdf:en finns nedan.",
-        "signedElsewhereOn": "Undertecknat utanför Fortleva den {date}. Den undertecknade pdf:en finns nedan.",
-        "declined": "Kontraktet har avböjts. Din byrå har fått veta det.",
-        "withdrawn": "Din byrå har återkallat kontraktet. Det går inte längre att skriva under."
+        "signedElsewhere": "Undertecknat utanför portalen. Den undertecknade pdf:en finns nedan.",
+        "signedElsewhereOn": "Undertecknat utanför portalen den {date}. Den undertecknade pdf:en finns nedan.",
+        "declined": "Kontraktet har avböjts. {agency} har fått veta det.",
+        "withdrawn": "{agency} har återkallat kontraktet. Det går inte längre att skriva under."
       },
       "sign": {
         "title": "Skriv under kontraktet",
@@ -4799,13 +4843,13 @@
         "confirm": "Skriv under",
         "decline": "Tacka nej…",
         "declineTitle": "Tacka nej till kontraktet?",
-        "declineBody": "Din byrå får veta det. Du kan skriva varför — de läser det, och det gör även dina kollegor som ser kontraktet.",
+        "declineBody": "{agency} får veta det. Du kan skriva varför — de läser det, och det gör även dina kollegor som ser kontraktet.",
         "reason": "Varför? (frivilligt)",
         "reasonHint": "Högst 1 000 tecken.",
         "declineConfirm": "Tacka nej"
       },
       "errors": {
-        "download": "Pdf:en kunde inte laddas ner just nu. Försök igen eller kontakta din byrå."
+        "download": "Pdf:en kunde inte laddas ner just nu. Försök igen eller kontakta {agency}."
       }
     }
   },
@@ -6044,7 +6088,7 @@
   "clientSummary": {
     "metaTitle": "Veckosammanfattning via e-post",
     "onTitle": "Du får en veckosammanfattning",
-    "on": "Varje måndag morgon mejlar vi dig vad som är nytt i din byrås kundportal och vad som väntar på dig.",
+    "on": "Varje måndag morgon mejlar vi dig vad som är nytt i kundportalen hos {agency} och vad som väntar på dig.",
     "offTitle": "Din veckosammanfattning har stoppats",
     "off": "Du får inte de här mejlen längre. Du kan fortfarande logga in i kundportalen när du vill.",
     "stop": "Sluta skicka dem",
@@ -7148,7 +7192,8 @@
     "credits": "Den krediterar faktura {number} daterad {date}.",
     "creditAmount": "Belopp: {amount}",
     "reason": "Orsak: {reason}",
-    "portal": "Har ni ett konto i kundportalen hittar ni den även där:",
+    "portal": "Har ni ett konto i kundportalen hittar ni den även där.",
+    "portalOpen": "Öppna den i kundportalen",
     "reply": "Frågor? Svara på det här mejlet.",
     "paid": "Fakturan ({amount}) är betald. Den här kopian är för era handlingar – det finns inget att betala.",
     "credited": "Fakturan är krediterad i sin helhet. Den här kopian är för era handlingar – det finns inget att betala.",

@@ -18,8 +18,9 @@
  * the person could open at that moment, and the outbox row itself carries the
  * document's id only; the renderer refuses to write the mail without it.
  *
- * WHAT IT SAYS: the month, which is the reader's own, and a link — never the
- * agency's name, the client's, the file's or the report's (C68 (e), ARC-09);
+ * WHAT IT SAYS: the month, which is the reader's own, the agency's name, whom it
+ * is from (slice 151, C119 (a)), and a link — never the client's name, the file's
+ * or the report's (C68 (e), ARC-09);
  * the portal page says the rest to the one person signed in. It carries the
  * workspace's Reply-To: a question about a report is a reply worth getting.
  */
@@ -72,6 +73,7 @@ export function reportMonthLabel(month: unknown, locale: string): string | null 
 export function renderReportMail(
   locale: string,
   month: unknown,
+  agency: string,
   link: string,
 ): { subject: string; text: string } {
   const lang = locale === "sv" ? "sv" : "en";
@@ -79,12 +81,12 @@ export function renderReportMail(
   if (label === null) throw new Error("report mail: no month checked at send");
   if (lang === "sv") {
     return {
-      subject: `Din rapport för ${label} är klar`,
-      text: `Din byrå har publicerat din rapport för ${label} i kundportalen.\n\nÖppna den: ${link}`,
+      subject: `Din rapport från ${agency} för ${label} är klar`,
+      text: `${agency} har publicerat din rapport för ${label}. Du kan läsa den i kundportalen.\n\nÖppna rapporten:\n${link}`,
     };
   }
   return {
-    subject: `Your ${label} report is ready`,
-    text: `Your agency has published your report for ${label} in your client portal.\n\nOpen it: ${link}`,
+    subject: `Your ${label} report from ${agency} is ready`,
+    text: `${agency} has published your report for ${label}. You can read it in your client portal.\n\nOpen the report:\n${link}`,
   };
 }

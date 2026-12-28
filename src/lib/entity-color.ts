@@ -42,10 +42,10 @@ export function entityStyle(id: string | null | undefined, name: string): CSSPro
   return { "--entity": `var(--entity-${entityIndex(id, name)})` } as CSSProperties;
 }
 
-/** Up to two initials, upper-cased, from a display name. */
+/** Up to two initials, upper-cased, from a display name. By code point: half of an emoji's pair draws as a broken sign. */
 export function entityInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const parts = name.trim().split(/\s+/).filter(Boolean).map((part) => Array.from(part));
   if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  if (parts.length === 1) return parts[0]!.slice(0, 2).join("").toUpperCase();
   return `${parts[0]![0]!}${parts[parts.length - 1]![0]!}`.toUpperCase();
 }

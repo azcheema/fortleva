@@ -1,10 +1,11 @@
-import { GlobeIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { KeptTextOwner } from "@/components/kept-text";
+import { AgencyMark } from "@/components/semantic";
 import { cn } from "@/lib/utils";
 import type { PortalPrincipal } from "@/portal";
+import { agencyFace } from "@/portal/agency";
 
 import { contractsShown } from "./contracts-shown";
 import { invoicesShown } from "./invoices-shown";
@@ -13,23 +14,16 @@ import { reportsShown } from "./reports-shown";
 import { PortalSignOut } from "./sign-out";
 
 /**
- * THE PORTAL'S CHROME, and UI.md §11 makes it a short list: tenant
- * name/logo, project switcher, profile menu — "no ⌘K, no keymap, no
- * timer". This ships the product's mark, the "signed in as" line with
- * the way out beside it (slice 143) and, since the files-and-services
- * slice, a three-entry nav — the portal
- * has three top-level pages now (`/portal`, `/portal/files`,
- * `/portal/company`) and a page a client cannot reach from another is
- * a page that does not exist for them.
+ * THE PORTAL'S CHROME, and UI.md §11 makes it a short list — "no ⌘K, no
+ * keymap, no timer": whose portal it is, who is signed in with the way out
+ * beside it, and the pages. A page a client cannot reach from another is a
+ * page that does not exist for them.
  *
- * NO TENANT NAME YET, AND THE REASON IS A POLICY, NOT A TO-DO. `tenant`
- * carries `portal_deny`, so a contact-principal read of it returns zero
- * rows (`module-gates.ts` is the load-bearing note on exactly this), and
- * putting the agency's name up there needs a second system-principal
- * read with its own safety argument — the shape `resolvePortalModuleGates`
- * had to earn. The Portal tab slice owns the branding and is where that
- * argument belongs. Until then the bar carries the product's mark, which
- * is honest rather than blank.
+ * IT IS THE AGENCY'S PORTAL, AND SAYS SO *(slice 151; founder decision
+ * C119 (a))*: its initials and its name at the top, and at the foot how to
+ * reach it and its privacy policy, where it has given them. Fortleva is named
+ * once, in small print. `src/portal/agency.ts` holds why this is a system
+ * read and what keeps it a safe one.
  *
  * It is a component and not a `layout.tsx` because `/portal/login` lives
  * under the same path and must render for someone with NO session: a
@@ -103,6 +97,9 @@ const INVOICES = { key: "invoices", href: "/portal/invoices" } as const;
  */
 const CONTRACTS = { key: "contracts", href: "/portal/contracts" } as const;
 
+const FOOT_LINK =
+  "rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
 export async function PortalFrame({
   name,
   nav,
@@ -117,7 +114,7 @@ export async function PortalFrame({
   children: React.ReactNode;
 }) {
   const t = await getTranslations("portal");
-  const tCommon = await getTranslations("common");
+  const agency = await agencyFace(principal.tenantId);
   // In sequence — each ask is its own contact transaction.
   const entries: readonly { readonly key: PortalNav; readonly href: string }[] = [
     HOME,
@@ -135,20 +132,16 @@ export async function PortalFrame({
           {/* The line WRAPS for one thing only, a sign-out that did not go
               through; a long name gives way before that. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="flex shrink-0 items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
-              >
-                <GlobeIcon className="size-3.5" />
-              </span>
-              <span className="text-sm font-semibold text-foreground">{tCommon("appName")}</span>
+            <AgencyMark name={agency.name} />
+            {/* One above the other: either can be long, and on a phone neither
+                may push the other away. Whose portal, and who is signed in to
+                it, is what somebody with two of them looks for. */}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-foreground" title={agency.name}>
+                {agency.name}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">{t("signedInAs", { name })}</p>
             </div>
-            {/* A contact who is looking at the wrong client's portal should
-                be able to tell at a glance. */}
-            <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">
-              {t("signedInAs", { name })}
-            </span>
             <PortalSignOut />
           </div>
           {/* No overflow scroller: four short entries fit a phone, and
@@ -182,6 +175,30 @@ export async function PortalFrame({
           {children}
         </KeptTextOwner>
       </main>
+      <footer aria-label={t("foot.label")} data-slot="portal-foot" className="border-t border-border">
+        <div className="mx-auto flex w-full max-w-(--content-default) flex-col gap-x-6 gap-y-3 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center md:px-6">
+          <p className="min-w-0 wrap-anywhere sm:mr-auto">
+            {agency.contactEmail === null
+              ? t("foot.reach")
+              : t.rich("foot.write", {
+                  email: agency.contactEmail,
+                  mail: (chunks) => (
+                    <a className={FOOT_LINK} href={`mailto:${encodeURIComponent(agency.contactEmail!).replace("%40", "@")}`}>
+                      {chunks}
+                    </a>
+                  ),
+                })}
+          </p>
+          {agency.privacyUrl === null ? null : (
+            <p>
+              <a className={cn(FOOT_LINK, "hit")} href={agency.privacyUrl} target="_blank" rel="noopener noreferrer">
+                {t("foot.privacy")}
+              </a>
+            </p>
+          )}
+          <p>{t("foot.by")}</p>
+        </div>
+      </footer>
     </div>
   );
 }

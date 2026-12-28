@@ -9,7 +9,8 @@ import { fail, isDeadlock, isUniqueViolation } from "@/lib/domain-error";
 import { retryOnDeadlock } from "@/lib/retry";
 import { portalInviteUrl } from "@/auth";
 import { afterResponse } from "@/auth/after-response";
-import { isUnanswered, send, type DeliveryOutcome } from "@/mailer";
+import { isUnanswered, type DeliveryOutcome } from "@/mailer";
+import { sendToClient } from "@/mailer/client-mail";
 import { assertInviteBudget, holdInvitations } from "@/members/invite-budget";
 import { revokeShareLinksTo } from "@/modules/vault";
 import { releaseContactAssignments } from "@/modules/work";
@@ -114,7 +115,7 @@ export async function inviteContact(
 ): Promise<{ inviteId: string; mailed: DeliveryOutcome }> {
   const mayBeInvited = (status: ContactPortalStatusName) => isInvitableStatus(status) && (seen === undefined || status === seen);
   const token = randomBytes(32).toString("base64url");
-  const { inviteId, clientId, email, tenantName, contactName } = await withTenant(
+  const { inviteId, clientId, email, agency, locale, name } = await withTenant(
     ctx.tenantId,
     principalOf(ctx),
     async (tx) => {
@@ -238,13 +239,15 @@ export async function inviteContact(
         metadata: { inviteId: invite.id, clientId: contact!.clientId },
       });
 
-      const tenant = await tx.tenant.findFirstOrThrow({ select: { name: true } });
+      const tenant = await tx.tenant.findFirstOrThrow({ select: { name: true, defaultLocale: true } });
       return {
         inviteId: invite.id,
         clientId: contact!.clientId,
         email: person.email,
-        tenantName: tenant.name,
-        contactName: person.name,
+        agency: tenant.name,
+        // Theirs, else the workspace's. The page the link opens follows the browser instead.
+        locale: person.locale ?? tenant.defaultLocale,
+        name: person.name,
       };
     },
   );
@@ -275,15 +278,7 @@ export async function inviteContact(
     // NO `Reply-To`, deliberately (founder decision C68 (j)): this mail carries a
     // live invitation link (it sets the password), and a reply quoting it would put it in the agency's mailbox
     // (`MAIL_WITHOUT_REPLY_TO`'s note, src/notify/reply-address-resolve.ts).
-    mailed = await send({
-      to: email,
-      subject: `${tenantName} has invited you to their client portal`,
-      text:
-        `Hello ${contactName},\n\n` +
-        `${tenantName} has invited you to their client portal, where you can see the work they are doing for you and ask for new work.\n\n` +
-        `Set your password and sign in: ${portalInviteUrl(token)}\n\n` +
-        `This link expires in ${INVITE_TTL_HOURS} hours. If you were not expecting this, you can ignore it.`,
-    });
+    mailed = await sendToClient({ agency, locale, person: name }, { to: email, ...invitationWords(locale, agency, portalInviteUrl(token)) });
   } catch (error) {
     // No address, no name and no token: the invitation id is enough to
     // find the row, and this line is world-readable in a CI log.
@@ -298,6 +293,24 @@ export async function inviteContact(
   if (mailed !== "sent" && !mayHaveArrived) await withdrawUnsent(ctx, { inviteId, contactId, clientId });
   return { inviteId, mailed };
 }
+
+/** What the invitation says. */
+const invitationWords = (locale: string, agency: string, link: string): { subject: string; text: string } =>
+  locale === "sv"
+    ? {
+        subject: `${agency} har bjudit in dig till sin kundportal`,
+        text:
+          `${agency} har bjudit in dig till sin kundportal. Där kan du följa arbetet de gör åt dig, be om nytt arbete och hitta dina filer.\n\n` +
+          `Välj ett lösenord och logga in:\n${link}\n\n` +
+          `Länken fungerar i ${INVITE_TTL_HOURS} timmar. Om du inte väntade dig det här kan du bortse från mejlet.`,
+      }
+    : {
+        subject: `${agency} has invited you to their client portal`,
+        text:
+          `${agency} has invited you to their client portal, where you can follow the work they are doing for you, ask for new work and find your files.\n\n` +
+          `Choose a password and sign in:\n${link}\n\n` +
+          `The link works for ${INVITE_TTL_HOURS} hours. If you were not expecting this, you can ignore this email.`,
+      };
 
 /**
  * NOBODY HOLDS A LINK THAT WAS NEVER SENT, so its invitation is withdrawn: the

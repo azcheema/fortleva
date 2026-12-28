@@ -487,7 +487,7 @@ test.describe.serial("a contract signed or declined in the client's portal", () 
  * real service, then: found on the client's Contracts tab, its end date
  * edited; "Remind before it ends" turned off and on again (slice 112c3, C87
  * (a)); NOT in Astrid's portal until shown (C86 (a)); shown, her portal
- * lists it and its page says it was signed outside Fortleva; hidden, gone
+ * lists it and its page says it was signed outside the portal; hidden, gone
  * again; deleted (C86 (b)), gone from the list.
  */
 test.describe.serial("a contract signed elsewhere, put in and shown to the client", () => {
@@ -549,7 +549,7 @@ test.describe.serial("a contract signed elsewhere, put in and shown to the clien
       const listed = astrid.page.getByTestId("portal-contract-row").filter({ hasText: title });
       await expect(listed.getByTestId("portal-contract-state")).toHaveText("Signed");
       await listed.getByRole("link", { name: title }).click();
-      await expect(astrid.page.getByTestId("portal-contract-outcome")).toContainText("Signed outside Fortleva");
+      await expect(astrid.page.getByTestId("portal-contract-outcome")).toContainText("Signed outside this portal");
       await expect(astrid.page.getByTestId("portal-contract-download-signed")).toBeVisible();
       await expect(astrid.page.getByTestId("portal-contract-body")).toHaveCount(0);
       await expect(astrid.page.getByTestId("portal-contract-signatures")).toHaveCount(0);

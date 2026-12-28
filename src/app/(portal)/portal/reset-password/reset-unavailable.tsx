@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 export function ResetUnavailable({ minutes }: { minutes: number }) {
   const t = useTranslations("auth.portalReset");
   return (
-    <AuthShell plane="portal">
+    <AuthShell plane="portal" agency={null}>
       <PageState
         chrome="bare"
         variant="filtered"

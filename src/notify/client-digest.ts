@@ -10,9 +10,9 @@
  * while something waits on them even when nothing is new (C69 (c)), and
  * never when there is neither.
  *
- * It says HOW MANY and links (C68 (e), ARC-09): no project, task, file or
- * agency name ever reaches it — a mail cannot leak what it does not carry,
- * and a client mail has said "your agency" since slice 96.
+ * It says HOW MANY and links (C68 (e), ARC-09): no project, task or file is
+ * ever named in it — a mail cannot leak what it does not carry. The one name
+ * is the agency's, whom it is from (slice 151, C119 (a)).
  *
  * Everything here decides what a summary SAYS and is unit-tested; the job is
  * queries, the outbox sends.
@@ -67,41 +67,23 @@ const line = (en: [string, string], sv: [string, string]): Line => ({
   sv: (n) => (n === 1 ? sv[0] : sv[1].replace("#", String(n))),
 });
 
-/** One line per count. Every line names nothing (C68 (e)). */
+/** One line per count, under a heading that says "New" or "Waiting for you". Every line names nothing (C68 (e)). */
 const LINES: Readonly<Record<ClientDigestCount, Line>> = {
-  updates: line(
-    ["1 new update from your agency", "# new updates from your agency"],
-    ["1 ny uppdatering från din byrå", "# nya uppdateringar från din byrå"],
-  ),
-  reports: line(
-    ["1 new report from your agency", "# new reports from your agency"],
-    ["1 ny rapport från din byrå", "# nya rapporter från din byrå"],
-  ),
-  replies: line(
-    ["Your agency replied on 1 task", "Your agency replied on # tasks"],
-    ["Din byrå har svarat på 1 uppgift", "Din byrå har svarat på # uppgifter"],
-  ),
+  updates: line(["1 new update", "# new updates"], ["1 ny uppdatering", "# nya uppdateringar"]),
+  reports: line(["1 new report", "# new reports"], ["1 ny rapport", "# nya rapporter"]),
+  replies: line(["1 task with a new reply", "# tasks with a new reply"], ["1 uppgift med ett nytt svar", "# uppgifter med nya svar"]),
   files: line(
-    ["1 file was shared with you or updated", "# files were shared with you or updated"],
-    ["1 fil har delats med dig eller uppdaterats", "# filer har delats med dig eller uppdaterats"],
+    ["1 file shared with you or changed", "# files shared with you or changed"],
+    ["1 fil som har delats med dig eller ändrats", "# filer som har delats med dig eller ändrats"],
   ),
-  signoffs: line(
-    ["1 thing is waiting for your sign-off", "# things are waiting for your sign-off"],
-    ["1 sak väntar på ditt godkännande", "# saker väntar på ditt godkännande"],
-  ),
-  contracts: line(
-    ["1 contract is waiting for your signature", "# contracts are waiting for your signature"],
-    ["1 kontrakt väntar på din underskrift", "# kontrakt väntar på din underskrift"],
-  ),
-  tasks: line(
-    ["1 task is waiting for you", "# tasks are waiting for you"],
-    ["1 uppgift väntar på dig", "# uppgifter väntar på dig"],
-  ),
-  logins: line(
-    ["Your agency asked you for 1 login", "Your agency asked you for # logins"],
-    ["Din byrå har bett dig om 1 inloggning", "Din byrå har bett dig om # inloggningar"],
-  ),
+  signoffs: line(["1 thing to approve", "# things to approve"], ["1 sak att godkänna", "# saker att godkänna"]),
+  contracts: line(["1 contract to sign", "# contracts to sign"], ["1 kontrakt att skriva under", "# kontrakt att skriva under"]),
+  tasks: line(["1 task to do", "# tasks to do"], ["1 uppgift att göra", "# uppgifter att göra"]),
+  logins: line(["1 login to send", "# logins to send"], ["1 inloggning att skicka", "# inloggningar att skicka"]),
 };
+
+export const contactDigestSubject = (locale: string, agency: string): string =>
+  locale === "sv" ? `${agency}: din veckosammanfattning` : `${agency}: your weekly summary`;
 
 /**
  * The mail, or null when there is nothing to say (the outbox turns that into
@@ -111,6 +93,7 @@ const LINES: Readonly<Record<ClientDigestCount, Line>> = {
 export function renderContactDigest(
   locale: string,
   rawCounts: unknown,
+  agency: string,
   links: { readonly portal: string; readonly unsubscribe: string },
 ): { subject: string; text: string } | null {
   const counts = readClientDigestCounts(rawCounts);
@@ -121,24 +104,25 @@ export function renderContactDigest(
   const fresh = block(NEW);
   const waiting = block(WAITING);
 
+  const subject = contactDigestSubject(lang, agency);
   if (lang === "sv") {
-    const parts = [`Här är din veckosammanfattning från din byrås kundportal.`];
+    const parts = [`Här är din veckosammanfattning från ${agency}.`];
     if (fresh.length > 0) parts.push(`Nytt sedan din förra sammanfattning:\n${fresh.join("\n")}`);
     if (waiting.length > 0) parts.push(`Väntar på dig:\n${waiting.join("\n")}`);
-    parts.push(`Öppna kundportalen: ${links.portal}`);
+    parts.push(`Öppna kundportalen:\n${links.portal}`);
     parts.push(
-      `Du får det här mejlet en gång i veckan eftersom du har tillgång till din byrås kundportal. Vill du inte få de här mejlen längre? ${links.unsubscribe}`,
+      `Du får det här mejlet på måndagar eftersom du har tillgång till kundportalen hos ${agency}.\nSluta få de här mejlen: ${links.unsubscribe}`,
     );
-    return { subject: "Din veckosammanfattning från din byrå", text: parts.join("\n\n") };
+    return { subject, text: parts.join("\n\n") };
   }
-  const parts = [`Here is your weekly summary from your agency's client portal.`];
+  const parts = [`Here is your weekly summary from ${agency}.`];
   // "Since your last summary", not "since last week": the chain can reach back
   // two weeks when last week's was dropped unsent (`digestSince`).
   if (fresh.length > 0) parts.push(`New since your last summary:\n${fresh.join("\n")}`);
   if (waiting.length > 0) parts.push(`Waiting for you:\n${waiting.join("\n")}`);
-  parts.push(`Open your portal: ${links.portal}`);
+  parts.push(`Open the portal:\n${links.portal}`);
   parts.push(
-    `You get this email once a week because you have access to your agency's client portal. Don't want these emails? ${links.unsubscribe}`,
+    `You get this email on Mondays because you have access to the client portal of ${agency}.\nStop these emails: ${links.unsubscribe}`,
   );
-  return { subject: "Your weekly summary from your agency", text: parts.join("\n\n") };
+  return { subject, text: parts.join("\n\n") };
 }

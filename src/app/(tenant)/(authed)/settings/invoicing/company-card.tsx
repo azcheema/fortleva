@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 
 import { SELLER_TEXT_MAX, vatNumberFor } from "@/modules/invoicing/seller-fields";
 
+import { ProtectedCard, type ProtectedField } from "../protected-card";
 import { updateCompanyAction } from "./actions";
-import { ProtectedCard, type ProtectedField } from "./protected-card";
 
 export type CompanyValues = {
   readonly legalName: string | null;

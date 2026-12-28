@@ -35,6 +35,7 @@ import { hashToken } from "./contact-invite-secret";
 
 /** What the acceptance page may say before anybody has authenticated. */
 export type ContactInvitePreview = {
+  readonly tenantId: string;
   /** The agency's name — the one thing that makes the page trustworthy. */
   readonly tenantName: string;
   readonly contactName: string;
@@ -63,6 +64,7 @@ export async function previewContactInvite(token: string): Promise<ContactInvite
           // The BOUND address, so this read applies the same rule the
           // acceptance does — see below.
           email: true,
+          tenantId: true,
           tenant: { select: { name: true } },
           contact: { select: { name: true, email: true, portalStatus: true } },
         },
@@ -90,6 +92,7 @@ export async function previewContactInvite(token: string): Promise<ContactInvite
       // Found by this slice's security review.
       if (invite.email !== null && invite.email !== invite.contact.email) return null;
       return {
+        tenantId: invite.tenantId,
         tenantName: invite.tenant.name,
         contactName: invite.contact.name,
         email: invite.contact.email,

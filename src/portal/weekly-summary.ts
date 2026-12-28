@@ -2,7 +2,7 @@ import { AuthzError } from "@/authz/errors";
 import { listPortalDocuments, listPortalPendingDeliverables, listPortalReports } from "@/documents/portal";
 import { countPortalContractsToSign } from "@/modules/contracts/portal";
 import { countPortalLoginAsks } from "@/modules/vault";
-import { isWaitingOnYou, listPortalAgencyReplies, listPortalTasks, listPortalUpdates } from "@/modules/work";
+import { listPortalAgencyReplies, listPortalTasks, listPortalUpdates } from "@/modules/work";
 import type { ClientDigestCounts } from "@/notify/client-digest";
 import { listPortalPendingVersions } from "@/projects/portal";
 
@@ -81,9 +81,8 @@ export async function countClientSummary(
   const versions = await quiet(() => listPortalPendingVersions(principal));
   const deliverables = await quiet(() => listPortalPendingDeliverables(principal));
   // WAITING: tasks given to this person that they have not ticked — the
-  // project page's "Waiting on you" set, whatever the Tasks switch says
-  // (C47b), less the ones they already said were done.
-  const tasks = await quiet(() => listPortalTasks(principal));
+  // rows of the home's "Waiting on you", whatever the Tasks switch says (C47b).
+  const tasks = await quiet(() => listPortalTasks(principal, { waitingOnYou: true }));
   // WAITING: logins the agency asked this person for — the home's count.
   const logins = await quiet(() => countPortalLoginAsks(principal));
   // WAITING: contracts sent for THIS person's signature (slice 112b2, C85
@@ -99,8 +98,7 @@ export async function countClientSummary(
     files: (files?.documents ?? []).filter((d) => inWindow(d.version.at)).length,
     signoffs: (versions?.length ?? 0) + (deliverables?.length ?? 0),
     contracts: contracts ?? 0,
-    tasks: (tasks?.projects ?? []).flatMap((p) => p.tasks).filter((t) => isWaitingOnYou(t) && t.markedDoneAt === null)
-      .length,
+    tasks: tasks?.shown ?? 0,
     logins: logins ?? 0,
   };
 }

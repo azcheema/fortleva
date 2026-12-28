@@ -95,7 +95,7 @@ export function renderInvoiceMail(print: InvoicePrint, opts: InvoiceMailOptions)
       blocks.push([payLink ? t("orBank") : t("bank"), ...bank, p("paymentReference", { number: print.displayNumber })]);
     }
   }
-  if (opts.portalUrl) blocks.push([t("portal"), opts.portalUrl]);
+  if (opts.portalUrl) blocks.push([t("portal"), `${t("portalOpen")}: ${opts.portalUrl}`]);
   if (opts.replyable) blocks.push([t("reply")]);
   return { subject, text: blocks.map((b) => b.join("\n")).join("\n\n") };
 }

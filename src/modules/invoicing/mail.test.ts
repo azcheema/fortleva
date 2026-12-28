@@ -86,6 +86,8 @@ describe("renderInvoiceMail — an invoice", () => {
     expect(mail.text).toContain("Betalningsuppgifter:\nBankgiro: 123-4567\nIBAN: SE45 5000 0000 0583 9825 7466\nBIC: ESSESESS");
     expect(mail.text).toContain("Ange fakturanummer 10001 vid betalning.");
     expect(mail.text).toContain("https://os.example.test/portal");
+    // One line, so that the letter's page makes words to press of it.
+    expect(mail.text).toContain("Öppna den i kundportalen: https://os.example.test/portal");
     expect(mail.text).not.toContain("Betala online");
     expect(mail.text).not.toContain("Svara på det här mejlet");
   });

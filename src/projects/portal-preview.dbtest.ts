@@ -376,11 +376,13 @@ describe("the Portal tab's preview", () => {
     // The first state of this tab for most projects, because INTERNAL is
     // the default everywhere. Without this blocker the member saw the
     // CONTACT'S empty state — "ask your contact at the agency" — which
-    // is the client's voice addressed to the agency.
-    await f.platform.workItem.updateMany({
-      where: { tenantId: f.tenantId, projectId, title: SHOWN.shared },
-      data: { visibility: "INTERNAL" },
-    });
+    // is the client's voice addressed to the agency. The plan is shared with
+    // the task: a milestone the client sees is something to look at (slice 151).
+    const show = async (visibility: "INTERNAL" | "CLIENT_VISIBLE") => {
+      await f.platform.workItem.updateMany({ where: { tenantId: f.tenantId, projectId, title: SHOWN.shared }, data: { visibility } });
+      await f.platform.milestone.updateMany({ where: { tenantId: f.tenantId, projectId }, data: { visibility } });
+    };
+    await show("INTERNAL");
     try {
       const preview = await readPortalPreview(ownerCtx(), projectId);
       expect(preview.blockers).toEqual(["NOTHING_SHARED"]);
@@ -388,11 +390,88 @@ describe("the Portal tab's preview", () => {
       // The audience is intact: nobody lost access, there is simply
       // nothing to look at.
       expect(preview.audience).toBe(2);
-    } finally {
-      await f.platform.workItem.updateMany({
-        where: { tenantId: f.tenantId, projectId, title: SHOWN.shared },
-        data: { visibility: "CLIENT_VISIBLE" },
+      // The client's home has the project's card all the same, and it says that there is nothing.
+      expect(preview.card).toMatchObject({ id: projectId, summary: { milestones: { total: 0 } } });
+      expect(preview.waitedOn).toBe(false);
+
+      // Asked to approve something, they have a row above it, and the card says nothing of the kind.
+      const asked = new Date();
+      await f.platform.projectVersion.create({
+        data: {
+          tenantId: f.tenantId,
+          clientId,
+          projectId,
+          version: `1.${run}`,
+          status: "SHIPPED",
+          shippedAt: asked,
+          approvalStatus: "PENDING",
+          approvalRequestedAt: asked,
+        },
       });
+      expect(await readPortalPreview(ownerCtx(), projectId)).toMatchObject({ blockers: ["NOTHING_SHARED"], waitedOn: true });
+    } finally {
+      await f.platform.projectVersion.deleteMany({ where: { tenantId: f.tenantId } });
+      await show("CLIENT_VISIBLE");
+    }
+  });
+
+  it("knows each kind of row that can wait for the client, and only this project's", async () => {
+    const { tenantId } = f;
+    const shared = { tenantId, clientId, visibility: "CLIENT_VISIBLE" } as const;
+    const ask = { approvalStatus: "PENDING", approvalRequestedAt: new Date() } as const;
+    /** Each puts a row of the given project on the client's card, and returns what takes it away. */
+    const kinds: Record<string, (project: string) => Promise<() => Promise<unknown>>> = {
+      "a version to approve": async (project) => {
+        await f.platform.projectVersion.create({
+          data: { tenantId, clientId, projectId: project, version: `2.${run}`, status: "SHIPPED", shippedAt: new Date(), ...ask },
+        });
+        return () => f.platform.projectVersion.deleteMany({ where: { tenantId } });
+      },
+      "a file to approve": async (project) => {
+        await f.platform.document.create({
+          data: { ...shared, ...ask, projectId: project, name: `Brand book ${run}`, kind: "DELIVERABLE", approvalVersionNumber: 1 },
+        });
+        return () => f.platform.document.deleteMany({ where: { tenantId } });
+      },
+      "a task they were asked to do": async (project) => {
+        await f.platform.workItem.updateMany({ where: { ...shared, projectId: project }, data: { assigneeContactId: primaryId } });
+        return () => f.platform.workItem.updateMany({ where: { tenantId }, data: { assigneeContactId: null } });
+      },
+      "an answer from the agency": async (project) => {
+        const task = await f.platform.workItem.findFirstOrThrow({ where: { ...shared, projectId: project }, select: { id: true } });
+        await f.platform.comment.create({
+          data: {
+            ...shared,
+            projectId: project,
+            subjectType: "WORK_ITEM",
+            subjectId: task.id,
+            authorMemberId: f.seats.owner.memberId,
+            body: { type: "doc", content: [] },
+            bodyText: "Yes, on Friday",
+          },
+        });
+        return () => f.platform.comment.deleteMany({ where: { tenantId } });
+      },
+    };
+    // With its tasks and its plan hidden the card is empty, and what waits stands above it whatever is hidden (C47).
+    const hide = (hidden: boolean) =>
+      f.platform.project.updateMany({ where: { tenantId }, data: { portalShowTasks: !hidden, portalShowMilestones: !hidden } });
+    await hide(true);
+    try {
+      expect(await readPortalPreview(ownerCtx(), projectId)).toMatchObject({ tasks: null, waitedOn: false });
+      for (const [kind, plant] of Object.entries(kinds)) {
+        for (const [project, waitedOn] of [[secondProjectId, false], [projectId, true]] as const) {
+          const takeAway = await plant(project);
+          try {
+            const preview = await readPortalPreview(ownerCtx(), projectId);
+            expect(preview.waitedOn, `${kind}, ${waitedOn ? "in this project" : "in another"}`).toBe(waitedOn);
+          } finally {
+            await takeAway();
+          }
+        }
+      }
+    } finally {
+      await hide(false);
     }
   });
 

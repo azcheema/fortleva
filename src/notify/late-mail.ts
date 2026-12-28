@@ -78,6 +78,8 @@ export type MailNow =
   | {
       readonly go: true;
       readonly to: string;
+      /** A client's person, by the name on their record: what their mail calls them. Null for a colleague, whose mail does not. */
+      readonly name: string | null;
       /** It goes to somebody whose access is paused, or everybody's with it (`TOLD_THOUGH_PAUSED`), and has to say so. */
       readonly paused: boolean;
     }
@@ -167,15 +169,16 @@ export async function mailsNow(tx: TenantDb, tenantId: string, mails: readonly Q
       // Before whether they can sign in: what is no longer so waits for nobody.
       const why = untrue.get(m.id) ?? (overtaken(m) ? "over" : null);
       if (why !== null) return [m.id, { go: false, why }];
-      if (person.can === "sign in") return [m.id, { go: true, to: person.to, paused: false }];
-      if (person.can !== "not yet" && TOLD_THOUGH_PAUSED.has(m.kind)) return [m.id, { go: true, to: person.to, paused: true }];
+      const { to, name } = person;
+      if (person.can === "sign in") return [m.id, { go: true, to, name, paused: false }];
+      if (person.can !== "not yet" && TOLD_THOUGH_PAUSED.has(m.kind)) return [m.id, { go: true, to, name, paused: true }];
       return [m.id, { go: false, why: person.can === "once open" ? "closed" : "away" }];
     }),
   );
 }
 
 /** Somebody who may be written to: where, and whether they can sign in just now. */
-type Person = { readonly to: string; readonly can: "sign in" | "once open" | "once resumed" | "not yet" };
+type Person = { readonly to: string; readonly name: string | null; readonly can: "sign in" | "once open" | "once resumed" | "not yet" };
 
 /** Who the mails' people are now; a person who is not in the answer is gone. */
 async function peopleNow(tx: TenantDb, tenantId: string, mails: readonly QueuedMail[]): Promise<ReadonlyMap<string, Person>> {
@@ -192,7 +195,7 @@ async function peopleNow(tx: TenantDb, tenantId: string, mails: readonly QueuedM
       invitedAt: { not: null },
       client: { archivedAt: null },
     },
-    select: { id: true, email: true, emailVerified: true, portalStatus: true, tenant: { select: { status: true } } },
+    select: { id: true, name: true, email: true, emailVerified: true, portalStatus: true, tenant: { select: { status: true } } },
   });
   const [anybody] = contacts;
   const open =
@@ -207,8 +210,8 @@ async function peopleNow(tx: TenantDb, tenantId: string, mails: readonly QueuedM
     return c.portalStatus === "SUSPENDED" && c.emailVerified ? "once resumed" : "not yet";
   };
   const out = new Map<string, Person>();
-  for (const m of members) if (m.user.email) out.set(`MEMBER:${m.id}`, { to: m.user.email.toLowerCase(), can: "sign in" });
-  for (const c of contacts) out.set(`CONTACT:${c.id}`, { to: c.email.toLowerCase(), can: canOf(c) });
+  for (const m of members) if (m.user.email) out.set(`MEMBER:${m.id}`, { to: m.user.email.toLowerCase(), name: null, can: "sign in" });
+  for (const c of contacts) out.set(`CONTACT:${c.id}`, { to: c.email.toLowerCase(), name: c.name, can: canOf(c) });
   return out;
 }
 

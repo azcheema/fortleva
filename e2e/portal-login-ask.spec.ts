@@ -67,7 +67,7 @@ test.describe.serial("the agency asks a client for a login (C66)", () => {
   test("the person asked: a count at home, never the names — the names on the send page", async ({ page }) => {
     await page.goto("/portal");
     const item = page.locator('[data-slot="portal-action-item"][data-kind="login-ask"]');
-    await expect(item).toContainText("Your agency asked you for 2 logins", { timeout: 30_000 });
+    await expect(item).toContainText(`${seed.tenantName} asked you for 2 logins`, { timeout: 30_000 });
     await expect(page.locator("body")).not.toContainText(wanted);
     await expect(page.locator("body")).not.toContainText(missing);
     await item.getByRole("link", { name: "Open" }).click();
@@ -80,14 +80,14 @@ test.describe.serial("the agency asks a client for a login (C66)", () => {
     await page.goto("/portal/send-login");
     await page.locator('[data-slot="login-ask"]').filter({ hasText: wanted }).getByRole("link", { name: "Answer" }).click();
     await expect(page).toHaveURL(/\/portal\/send-login\?ask=/);
-    await expect(page.getByText(`Your agency asked for: ${wanted}`)).toBeVisible();
+    await expect(page.getByText(`${seed.tenantName} asked for: ${wanted}`)).toBeVisible();
     await expect(page.locator('[data-slot="ask-note"]')).toContainText("For the PHP upgrade");
     const form = page.getByTestId("send-login-form");
     await expect(form.locator("#sl-name")).toHaveValue(wanted);
     // No project picker: the ask says where it lands.
     await expect(form.locator("#sl-project")).toHaveCount(0);
     await form.locator("#sl-secret-password").fill(secret);
-    await form.getByRole("button", { name: "Send to your agency" }).click();
+    await form.getByRole("button", { name: "Send the login" }).click();
     await expect(page).toHaveURL(/\/portal\/send-login\?sent=1$/, { timeout: 30_000 });
     await expect(page.locator('[data-slot="login-ask"]').filter({ hasText: wanted })).toHaveCount(0);
     await expect(page.locator('[data-slot="sent-login"]').filter({ hasText: wanted })).toBeVisible();
@@ -103,7 +103,7 @@ test.describe.serial("the agency asks a client for a login (C66)", () => {
     await decline.locator("#decline-note").fill("Ask our IT person, Sam");
     await decline.getByRole("button", { name: "We don't have this" }).click();
     await expect(page).toHaveURL(/\/portal\/send-login\?declined=1$/, { timeout: 30_000 });
-    await expect(page.getByRole("status").filter({ hasText: "Your agency has been told." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: `${seed.tenantName} has been told.` })).toBeVisible();
     await page.goto(askUrl);
     await expect(page.getByRole("status").filter({ hasText: "This request is no longer open." })).toBeVisible();
     await expect(page.getByTestId("decline-ask-form")).toHaveCount(0);

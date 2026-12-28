@@ -45,6 +45,8 @@ export * from "./config";
  *   - everything else is a TenantPreference row keyed `ui.*` / `finance.*`
  *     / `module.<key>.enabled` (the key AUTHZ gate 3 reads, see
  *     src/entitlements/resolver.ts preferenceEnabled()).
+ *   - the workspace's NAME and its privacy page are not written here: clients
+ *     read both, so they take the member's code (`company.ts`).
  * Gates: settings:view reads, settings:edit writes, settings:manage_modules
  * (✦) flips module toggles. Every write audits preference.changed {key}
  * — keys only, never values (none are secrets, but the log stays small

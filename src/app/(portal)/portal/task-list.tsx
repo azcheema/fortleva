@@ -2,7 +2,7 @@ import { FolderOpenIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
-import { EmptyState, SectionCard, StatusIcon } from "@/components/semantic";
+import { EmptyState, ProgressMeter, SectionCard, StatusIcon } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { UpdateView } from "@/components/updates/update-view";
 import { formatDay } from "@/lib/format";
@@ -18,6 +18,7 @@ import {
   type PortalUpdate,
 } from "@/modules/work";
 import type { PortalSnapshot } from "@/modules/work/update-snapshot";
+import type { PortalProjectSummary } from "@/projects/portal";
 import { TONE_CHIP } from "@/lib/tones";
 
 import { PortalTaskDone } from "./task-done";
@@ -71,6 +72,40 @@ export function LatestUpdate({ update }: { update: PortalUpdate }) {
 }
 
 /**
+ * WHERE A PROJECT STANDS, in one line: the phase, the next milestone and its
+ * day, how many are reached. It heads the project's page and, since slice 151,
+ * its card on the front page. The rules are the projection's
+ * (`readPortalProjectSummary`); this only words them.
+ */
+export function ProjectFacts({ summary }: { summary: PortalProjectSummary }) {
+  const t = useTranslations("portal.project");
+  const locale = useLocale();
+  const { phase, nextMilestone: next, milestones } = summary;
+  const facts: string[] = [];
+  if (phase) facts.push(t("phase", { name: phase.name }));
+  // `formatDay`, not `formatDate`: a milestone's due date is a day encoded
+  // as UTC midnight, and the task list's `targetDate` takes the same
+  // formatter for the same reason. The phase's own end is the next thing due
+  // when they are the same row, and that reads as one fact, not two.
+  if (next && phase && next.id === phase.id) facts.push(t("phaseDue", { date: formatDay(locale, next.dueAt) }));
+  else if (next) facts.push(t("nextMilestone", { name: next.name, date: formatDay(locale, next.dueAt) }));
+  return (
+    <span data-slot="portal-project-facts" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      {facts.map((fact) => (
+        <span key={fact}>{fact}</span>
+      ))}
+      {milestones.total > 0 ? (
+        <ProgressMeter value={milestones.done} total={milestones.total} label={t("milestonesProgress", milestones)} />
+      ) : null}
+    </span>
+  );
+}
+
+/** Whether a project has a plan the client may see: with no shared milestone there is no fact to state. */
+export const hasFacts = (summary: PortalProjectSummary | null | undefined): summary is PortalProjectSummary =>
+  (summary?.milestones.total ?? 0) > 0;
+
+/**
  * TWO CONSUMERS SINCE 2026-09-21, AND THAT CONSTRAINS WHAT MAY GO IN
  * HERE. `/portal` renders this under a real contact session; the member
  * app's Project → Portal tab renders it under a MEMBER session, which is
@@ -103,12 +138,18 @@ export function LatestUpdate({ update }: { update: PortalUpdate }) {
 export function ProjectTasks({
   project,
   update = null,
+  summary = null,
+  more = false,
   title,
   description,
 }: {
   project: PortalProjectTasks;
   /** The project's newest published update, or null — drawn above the tasks (Phase 3). */
   update?: PortalUpdate | null;
+  /** Where the project stands, for the front page's card (slice 151). */
+  summary?: PortalProjectSummary | null;
+  /** There is more of this project than this card shows (a row on the page's "Waiting on you", or tasks past the list's limit), so it must not say that there is nothing. */
+  more?: boolean;
   /**
    * The card's heading. Left out, it is the project's name linking to
    * the one-screen project page — `/portal` and the Portal tab's panel.
@@ -118,9 +159,10 @@ export function ProjectTasks({
    */
   title?: React.ReactNode;
   /**
-   * The card's subline. Left out, it says when the newest update was, or
-   * "Shared tasks" — unless `title` was given, in which case a heading
-   * that IS "Shared tasks" needs no subline saying it again.
+   * The card's subline. Left out, it says where the project stands, or when
+   * the newest update was, or "Shared tasks" — unless `title` was given, in
+   * which case a heading that IS "Shared tasks" needs no subline saying it
+   * again.
    */
   description?: React.ReactNode;
 }) {
@@ -134,12 +176,16 @@ export function ProjectTasks({
     tasks: project.tasks.filter((task) => task.category === category),
   })).filter((group) => group.tasks.length > 0);
 
-  // The home card's subline: when the newest post was, or "Shared tasks".
-  // A caller that names the card itself gets no subline unless it asks.
-  // In the request's zone, as the post's own "Published" line under it.
-  const defaultDescription = update
-    ? tUpdates("updatedAgo", { date: format.dateTime(update.publishedAt, { year: "numeric", month: "short", day: "numeric" }) })
-    : t("heading");
+  // The home card's subline. A caller that names the card itself gets no
+  // subline unless it asks. The post's day in the request's zone, as the
+  // post's own "Published" line under it.
+  const defaultDescription = hasFacts(summary) ? (
+    <ProjectFacts summary={summary} />
+  ) : update ? (
+    tUpdates("updatedAgo", { date: format.dateTime(update.publishedAt, { year: "numeric", month: "short", day: "numeric" }) })
+  ) : groups.length > 0 ? (
+    t("heading")
+  ) : undefined;
 
   return (
     <SectionCard
@@ -187,6 +233,15 @@ export function ProjectTasks({
             </ul>
           </section>
         ))}
+        {/* A project of theirs in which nothing stands on this card yet: its
+            name still leads to its page. One with a plan has said something,
+            in the line under its name. The sentence speaks of what is SHOWN: the
+            agency may have shared tasks and hidden the section (C47). */}
+        {!update && groups.length === 0 && !hasFacts(summary) && !more ? (
+          <p data-slot="portal-project-nothing" className="p-4 text-sm text-muted-foreground">
+            {t("nothing")}
+          </p>
+        ) : null}
       </div>
     </SectionCard>
   );
@@ -201,7 +256,7 @@ export function ProjectTasks({
  * copy of the row is a second place its offer-only-where-it-works rule
  * could drift.
  */
-export function TaskRow({ task }: { task: PortalTask }) {
+export function TaskRow({ task, repliedAt }: { task: PortalTask; /** The agency's newest answer on it, on the "Waiting on you" card: this row is that one's too. */ repliedAt?: Date }) {
   const t = useTranslations("portal.tasks");
   return (
     <li data-slot="portal-task" className="flex flex-col gap-0.5">
@@ -238,6 +293,7 @@ export function TaskRow({ task }: { task: PortalTask }) {
           {t("reply", { reason: task.reply })}
         </span>
       ) : null}
+      {repliedAt ? <Answered at={repliedAt} /> : null}
       {/* THE ONE CONTROL ON THIS PLANE, and only where it
           would work. `assignedToYou` is the projection's
           boolean about the READER (never an assignee), and
@@ -305,6 +361,49 @@ export function TaskMeta({ task }: { task: PortalTask }) {
         </span>
       ) : null}
     </>
+  );
+}
+
+/** "Naxdor replied 3 Dec 2026", on a row that waits for something else as well: two rows for one task would read as two things waiting. */
+function Answered({ at }: { at: Date }) {
+  const t = useTranslations("portal.actionItems");
+  const format = useFormatter();
+  return (
+    <span data-slot="portal-answered" className="text-xs font-medium text-foreground">
+      {t("alsoReplied", { date: format.dateTime(at, { year: "numeric", month: "short", day: "numeric" }) })}
+    </span>
+  );
+}
+
+/**
+ * A TASK THE READER WAS ASKED TO DO — one row of the front page's "Waiting on
+ * you" (slice 151). A link to the task's page and not the tick itself, like
+ * every row of that card: ticked here, the row would leave with the press that
+ * ticked it. The project page's card keeps its ticks (`TaskRow`).
+ */
+export function TaskToDoItem({ task, projectName, repliedAt }: { task: PortalTask; projectName: string; repliedAt?: Date }) {
+  const t = useTranslations("portal.actionItems");
+  const locale = useLocale();
+  return (
+    <li
+      data-slot="portal-action-item"
+      data-kind="task"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+    >
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm text-foreground">{t("task", { title: task.title })}</span>
+        <span className="text-xs text-muted-foreground">
+          {task.targetDate ? t("taskIn", { project: projectName, date: formatDay(locale, task.targetDate) }) : projectName}
+        </span>
+        {repliedAt ? <Answered at={repliedAt} /> : null}
+      </span>
+      <Button asChild variant="outline" size="sm">
+        {/* No prefetch: rendered on the member plane too (View-as). */}
+        <Link href={`/portal/tasks/${task.id}`} prefetch={false} aria-label={t("taskOpenLabel", { title: task.title })}>
+          {t("taskOpen")}
+        </Link>
+      </Button>
+    </li>
   );
 }
 

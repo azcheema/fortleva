@@ -532,19 +532,21 @@ describe("the outbox's send", () => {
     });
   }
 
-  it("counts again as the person, names nobody, carries the one-click address and the agency's reply address", async () => {
+  it("counts again as the person, from the agency by name, naming nothing, with the one-click address and the agency's reply address", async () => {
     await queued("anna");
     const out = await drainOutbox(50, { tenantId: f.tenantId });
     expect(out.sent).toBe(1);
     const mail = sent[0]!;
     expect(mail.to).toBe(emailOf("anna"));
-    expect(mail.subject).toBe("Your weekly summary from your agency");
-    expect(mail.text).toContain("- 1 new update from your agency");
-    expect(mail.text).toContain("- Your agency replied on 1 task");
-    expect(mail.text).toContain("- 1 file was shared with you or updated");
-    expect(mail.text).toContain("- 1 thing is waiting for your sign-off");
-    expect(mail.text).toContain("- 1 task is waiting for you");
-    for (const name of [NAMES.acme, NAMES.beta, NAMES.project, NAMES.task, "anna"]) expect(mail.text).not.toContain(name);
+    const { name: agency } = await f.platform.tenant.findUniqueOrThrow({ where: { id: f.tenantId } });
+    expect(mail.from).toContain(agency);
+    expect(mail.subject).toBe(`${agency}: your weekly summary`);
+    for (const line of ["1 new update", "1 task with a new reply", "1 file shared with you or changed", "1 thing to approve", "1 task to do"]) {
+      expect(mail.text).toContain(`\n- ${line}\n`);
+    }
+    // The two names in it are the agency's and the reader's own first one (slice 151).
+    expect(mail.text.startsWith("Hi anna,\n")).toBe(true);
+    for (const name of [NAMES.acme, NAMES.beta, NAMES.project, NAMES.task]) expect(mail.text + mail.html!).not.toContain(name);
     const token = clientSummaryToken(f.tenantId, ids.anna);
     expect(mail.text).toContain(`/portal/unsubscribe/${token}`);
     expect(mail.listUnsubscribe).toMatch(new RegExp(`/api/client-summary/unsubscribe/${token}$`));

@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { AUTH_CONTROL, AuthShell, authLinkClass } from "@/app/(tenant)/login/auth-shell";
+import { AUTH_CONTROL, AuthShell, authLinkClass, type AuthAgency } from "@/app/(tenant)/login/auth-shell";
 import { contactAuthClient } from "@/auth/client";
 import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
@@ -45,8 +44,9 @@ type View = "form" | "dead" | "saved";
  * offers the sign-in page, rather than reporting a failure that did not
  * happen.
  *
- * `router.replace`, not `push`: the address bar holds a token that is now
- * spent, and Back should not return to it.
+ * `replace`, not `assign`: the address bar holds a token that is now spent,
+ * and Back should not return to it. And a full page load, for the reason the
+ * sign-in form gives.
  *
  * **A NETWORK FAILURE THROWS** out of the auth client — it is built without
  * `catchAllError`, so a rejected fetch is not returned as `{ error }` — and
@@ -70,12 +70,14 @@ type View = "form" | "dead" | "saved";
  * no way to know which account the new password belongs to.
  */
 export function NewPasswordForm({
+  agency,
   token,
   email,
   minLength,
   maxLength,
   minutes,
 }: {
+  agency: AuthAgency;
   token: string;
   email: string;
   minLength: number;
@@ -83,7 +85,6 @@ export function NewPasswordForm({
   minutes: number;
 }) {
   const t = useTranslations("auth.portalReset");
-  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +130,7 @@ export function NewPasswordForm({
     }
     // `busy` stays true: the page is leaving, and a second press must not
     // spend a token that no longer exists.
-    router.replace("/portal");
+    window.location.replace("/portal");
   }
 
   useFocusHeadingOnChange(view);
@@ -144,7 +145,7 @@ export function NewPasswordForm({
   // inside this function would be a NEW type on every render, and React
   // would remount the inputs — and drop their focus — on each keystroke.
   const saved = (
-    <AuthShell plane="portal" eyebrow={t("eyebrow")} title={t("savedTitle")} description={t("saved")}>
+    <AuthShell plane="portal" agency={agency} title={t("savedTitle")} description={t("saved")}>
       <Button asChild size="lg" className="w-full">
         <Link href="/portal/login">{t("signIn")}</Link>
       </Button>
@@ -154,7 +155,7 @@ export function NewPasswordForm({
   const form = (
     <AuthShell
       plane="portal"
-      eyebrow={t("eyebrow")}
+      agency={agency}
       title={t("newTitle")}
       description={t.rich("newSubtitle", {
         email,

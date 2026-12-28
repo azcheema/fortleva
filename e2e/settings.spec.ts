@@ -411,7 +411,7 @@ test.describe("emails that were not sent (owner)", () => {
     await expect(rows).toHaveCount(3);
     // Newest first: to whom, what about, when it was written, and where it goes if their address is another by now.
     await expect(rows.first()).toContainText(seed.contactEmail);
-    await expect(rows.first()).toContainText("“Your contract is signed” · written ");
+    await expect(rows.first()).toContainText(`“Your contract with ${seed.tenantName} is signed” · written `);
     await expect(rows.first()).not.toContainText("their address now");
     await expect(rows.nth(1)).toContainText(former);
     await expect(rows.nth(1)).toContainText(`Goes to ${seed.email}, their address now.`);

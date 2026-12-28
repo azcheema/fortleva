@@ -10,6 +10,7 @@ import { createTranslator } from "next-intl";
 
 import { listMarker } from "@/lib/list-marker";
 import { registerPdfFonts } from "@/lib/pdf-fonts";
+import { streamSafe } from "@/lib/unicode";
 import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
@@ -302,6 +303,6 @@ export function ContractPdf({ contract }: { readonly contract: ContractPrint }) 
 
 export async function renderContractPdf(contract: ContractPrint): Promise<Uint8Array> {
   registerPdfFonts();
-  const buffer = await renderToBuffer(<ContractPdf contract={contract} />);
+  const buffer = await renderToBuffer(<ContractPdf contract={streamSafe(contract)} />);
   return new Uint8Array(buffer);
 }

@@ -24,7 +24,7 @@ import { CONTACT_STORAGE_STATE, STORAGE_STATE, requireSeed } from "./fixtures/te
  * design of the test rather than a flourish. With both sides in English
  * the comparison passes whether or not the locale pin exists, and PLAN
  * §0 named that pin owed before the slice started. The seeded contact
- * has no `Contact.locale` — nothing in the product writes one — so a
+ * has no `Contact.locale` (nobody chose one on their row), so a
  * real contact request resolves English from its browser's
  * Accept-Language, and `/view-as` pins English because that is what a
  * contact with no recorded language gets. The MEMBER meanwhile reads
@@ -33,7 +33,7 @@ import { CONTACT_STORAGE_STATE, STORAGE_STATE, requireSeed } from "./fixtures/te
  * same bytes. The pin is therefore the only reason this test can pass.
  *
  * WHAT IS COMPARED IS `[data-portal-surface]`, marked on the portal's
- * own frame. The chrome is deliberately INSIDE it — the bar, the product
+ * own frame. The chrome is deliberately INSIDE it — the bar, the agency's
  * mark and the "signed in as" line are as much what the client sees as
  * the task list — and the red View-as banner is deliberately outside,
  * being the one thing on this route no contact ever receives. Naming the
@@ -205,6 +205,10 @@ test.describe("view-as-contact", () => {
       await expect.poll(() => page.locator("html").getAttribute("lang")).toBe("en");
 
       // ── THE COMPARISON ───────────────────────────────────────────────
+      // LOADED, as the contact's was. The button led here without a load, and a
+      // width drawn by the page's own script reads " 33%;" where the server's
+      // reads "33%": the meter on a project's card (slice 151).
+      await page.goto("/view-as");
       expect(await portalSurface(page)).toBe(contactHtml);
 
       // ── THE PROJECT PAGE, from inside the same mode ──────────────────

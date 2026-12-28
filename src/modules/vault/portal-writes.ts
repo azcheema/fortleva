@@ -4,7 +4,7 @@ import { record } from "@/audit/record";
 import { secretsEqual } from "@/crypto/field-encryption";
 import { withTenant, type TenantDb } from "@/db";
 import { DomainError } from "@/lib/domain-error";
-import { send } from "@/mailer";
+import { sendToClient } from "@/mailer/client-mail";
 import { authorizePortal, withPortalRead, type PortalPrincipal } from "@/portal";
 import { lockContactBudget } from "@/portal/contact-budget-lock";
 import { readPreferences } from "@/preferences/service";
@@ -124,12 +124,12 @@ const SYSTEM_GUARD = "vault: the client's door needs the portal session it is op
 /** Who is at the door: the contact, and the portal session it is bound to. */
 export type PortalLoginsCtx = { readonly principal: PortalPrincipal; readonly sessionId: string };
 
-/** The words of the code's mail, in the contact's language — the page composes them. */
+/** The words of the code's mail, in the contact's language — the page composes them, and says which it is. */
 export type LoginsCodeMail = (args: {
   readonly code: string;
   readonly tenantName: string;
   readonly minutes: number;
-}) => { readonly subject: string; readonly text: string };
+}) => { readonly subject: string; readonly text: string; readonly locale: string };
 
 /** The password check, made by the caller against the contact's own session (`src/auth/portal-password.ts`). */
 /**
@@ -309,7 +309,7 @@ export async function startPortalLoginsDoor(
   }
 
   type Made =
-    | { readonly ok: true; readonly to: string; readonly code: string; readonly tenantName: string }
+    | { readonly ok: true; readonly to: string; readonly person: string; readonly code: string; readonly tenantName: string }
     | { readonly ok: false; readonly reason: "limited" | "address_busy" | "undeliverable" | "off" };
   let made: Made;
   try {
@@ -334,7 +334,7 @@ export async function startPortalLoginsDoor(
           // request — and the agency's name for the mail.
           const contact = await tx.contact.findFirst({
             where: { tenantId: principal.tenantId, id: principal.contactId, clientId: principal.clientId },
-            select: { email: true },
+            select: { email: true, name: true },
           });
           const tenant = await tx.tenant.findFirst({ where: { id: principal.tenantId }, select: { name: true } });
           if (!contact || !tenant) return { ok: false, reason: "off" };
@@ -372,7 +372,7 @@ export async function startPortalLoginsDoor(
             brokeredForContactId: principal.contactId,
             metadata: { sent: 1 },
           });
-          return { ok: true, to: contact.email, code, tenantName: tenant.name };
+          return { ok: true, to: contact.email, person: contact.name, code, tenantName: tenant.name };
         },
         opts,
       ),
@@ -388,7 +388,8 @@ export async function startPortalLoginsDoor(
     // live code that opens the client's logins, and a reply quoting it would put it in the agency's mailbox
     // (`MAIL_WITHOUT_REPLY_TO`'s note, src/notify/reply-address-resolve.ts).
     // Blocked between the check above and now (the race): nothing went.
-    if ((await send({ to: made.to, subject: words.subject, text: words.text })) === "suppressed") {
+    const from = { agency: made.tenantName, locale: words.locale, person: made.person };
+    if ((await sendToClient(from, { to: made.to, subject: words.subject, text: words.text })) === "suppressed") {
       return { ok: false, reason: "undeliverable" };
     }
   } catch {
@@ -408,7 +409,7 @@ export async function resendPortalLoginsCode(ctx: PortalLoginsCtx, compose: Logi
   await withPortalRead(principal, (tx) => authorizePortal(tx, principal, "portal.credential.view"));
 
   type Sent =
-    | { readonly ok: true; readonly to: string; readonly code: string; readonly tenantName: string }
+    | { readonly ok: true; readonly to: string; readonly person: string; readonly code: string; readonly tenantName: string }
     | Exclude<DoorResendOutcome, { ok: true }>;
   let sent: Sent;
   try {
@@ -444,7 +445,7 @@ export async function resendPortalLoginsCode(ctx: PortalLoginsCtx, compose: Logi
           if (used >= LOGINS_CODES_PER_HOUR) return { ok: false, reason: "limited" };
           const contact = await tx.contact.findFirst({
             where: { tenantId: principal.tenantId, id: principal.contactId, clientId: principal.clientId },
-            select: { email: true },
+            select: { email: true, name: true },
           });
           const tenant = await tx.tenant.findFirst({ where: { id: principal.tenantId }, select: { name: true } });
           if (!contact || !tenant) return { ok: false, reason: "start_again" };
@@ -477,7 +478,7 @@ export async function resendPortalLoginsCode(ctx: PortalLoginsCtx, compose: Logi
             brokeredForContactId: principal.contactId,
             metadata: { sent: door.codesSent + 1 },
           });
-          return { ok: true, to: contact.email, code, tenantName: tenant.name };
+          return { ok: true, to: contact.email, person: contact.name, code, tenantName: tenant.name };
         },
         opts,
       ),
@@ -493,7 +494,8 @@ export async function resendPortalLoginsCode(ctx: PortalLoginsCtx, compose: Logi
     // live code that opens the client's logins, and a reply quoting it would put it in the agency's mailbox
     // (`MAIL_WITHOUT_REPLY_TO`'s note, src/notify/reply-address-resolve.ts).
     // Blocked between the check above and now (the race): nothing went.
-    if ((await send({ to: sent.to, subject: words.subject, text: words.text })) === "suppressed") {
+    const from = { agency: sent.tenantName, locale: words.locale, person: sent.person };
+    if ((await sendToClient(from, { to: sent.to, subject: words.subject, text: words.text })) === "suppressed") {
       return { ok: false, reason: "undeliverable" };
     }
   } catch {

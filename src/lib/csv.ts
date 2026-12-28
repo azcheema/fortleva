@@ -1,3 +1,5 @@
+import { normalized } from "./unicode";
+
 /**
  * CSV serialisation (RFC 4180) for the product's exports — one place, so
  * every download the app hands out has the same shape:
@@ -51,10 +53,7 @@ export function toCsv(header: readonly string[], rows: readonly (readonly CsvCel
  * trim. The UTF-8 name goes in `filename*`; this is the ASCII fallback.
  */
 export const csvFileStem = (...parts: readonly (string | null | undefined)[]): string =>
-  parts
-    .filter((p): p is string => !!p)
-    .join("-")
-    .normalize("NFKD")
+  normalized(parts.filter((p): p is string => !!p).join("-"), "NFKD")
     .replace(/[\u0300-\u036f]/g, "") // combining marks: Å → A, not A-
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/-{2,}/g, "-")

@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -461,11 +462,14 @@ describe("the view-as request header", () => {
     for (const path of ["/login", "/portal/login", "/api/version", "/ops/x"]) {
       expect(askedFor(page(path, { "x-flv-asked-for": "/elsewhere" })), path).toBeNull();
     }
-    const action = new NextRequest(`https://${APP}/portal/requests/new`, {
-      method: "POST",
-      headers: new Headers({ host: APP, cookie: both, "next-action": "0123abcd", "x-flv-asked-for": "/elsewhere" }),
-    });
-    expect(askedFor(action)).toBeNull();
+    // An action's own page: Next draws it again with the answer, and it is named after the agency.
+    const action = (path: string) =>
+      new NextRequest(`https://${APP}${path}`, {
+        method: "POST",
+        headers: new Headers({ host: APP, cookie: both, "next-action": "0123abcd", "x-flv-asked-for": "/elsewhere" }),
+      });
+    expect(askedFor(action("/portal/requests/new"))).toBe("/portal/requests/new");
+    expect(askedFor(action("/api/version"))).toBeNull();
   });
 
   it("does not mistake a lookalike path for the mode", async () => {
@@ -474,6 +478,17 @@ describe("the view-as request header", () => {
     // is anchored on the segment boundary.
     expect(forwarded(proxy(reqWith("/view-assets", {}))).get("x-flv-view-as")).toBeNull();
     expect(forwarded(proxy(reqWith("/view-as-contact", {}))).get("x-flv-view-as")).toBeNull();
+  });
+});
+
+describe("proxy: which addresses it runs for", () => {
+  it("is all but the files a page is drawn with, and an address is one of those by how it ENDS", async () => {
+    vi.resetModules();
+    vi.stubEnv("APP_URL", `https://${APP}`);
+    const { config } = await import("./proxy");
+    const runs = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
+    for (const url of ["/home", "/portal/contracts/x", "/portal/files/logo.png/x", "/projects/WEB.svgs", "/api/version"]) expect(runs(url), url).toBe(true);
+    for (const url of ["/icon.svg", "/icons/app-192.png", "/favicon.ico", "/_next/static/chunks/a.js"]) expect(runs(url), url).toBe(false);
   });
 });
 

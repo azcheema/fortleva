@@ -149,7 +149,7 @@ describe("portal sign-in", () => {
     expect(user?.["portalProfile"]).toBe("CONTACT_PRIMARY");
   });
 
-  it("is over two days after the last visit, by its row: the browser keeps the cookie longer (./lasting-cookie)", async () => {
+  it("is over thirty days after the last visit, by its row: the browser keeps the cookie longer (./lasting-cookie)", async () => {
     const res = await portalAuth.api.signInEmail({ body: { email: contactEmail, password }, asResponse: true });
     const entry = res.headers.getSetCookie().find((c) => c.startsWith("__Host-flv.portal="));
     expect(entry).toContain(`; Max-Age=${COOKIE_KEPT_SECONDS}`);
@@ -161,12 +161,12 @@ describe("portal sign-in", () => {
       await db.contactSession.update({ where: { id }, data: { expiresAt: new Date(Date.now() + ms) } });
       return portalAuth.api.getSession({ headers });
     };
-    const HOUR = 60 * 60_000;
-    // A day after the sign-in: a visit gives it two days again.
-    expect(await endsIn(24 * HOUR)).not.toBeNull();
-    expect((await db.contactSession.findUniqueOrThrow({ where: { id } })).expiresAt.getTime()).toBeGreaterThan(
-      Date.now() + 47 * HOUR,
-    );
+    const DAY = 24 * 60 * 60_000;
+    const endsAt = async () => (await db.contactSession.findUniqueOrThrow({ where: { id } })).expiresAt.getTime();
+    expect(await endsAt()).toBeGreaterThan(Date.now() + 29.9 * DAY);
+    // Three weeks after the sign-in: a visit gives it thirty days again.
+    expect(await endsIn(9 * DAY)).not.toBeNull();
+    expect(await endsAt()).toBeGreaterThan(Date.now() + 29.9 * DAY);
     expect(await endsIn(-1000)).toBeNull();
   });
 
@@ -546,7 +546,7 @@ describe("the password reset (the portal's reset screens)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.identifier).not.toContain(token);
     // …and the page's own lookup still resolves it, through the same hash.
-    expect(await portalResetHolder(token)).toEqual({ email: resetEmail });
+    expect(await portalResetHolder(token)).toEqual({ email: resetEmail, tenantId: T });
   });
 
   it("answers an unknown address, a paused contact and an active one with the SAME body", async () => {

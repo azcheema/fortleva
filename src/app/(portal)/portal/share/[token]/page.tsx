@@ -51,7 +51,7 @@ export default async function PortalSharePage({ params }: { params: Promise<{ to
 
   if (!preview) {
     return (
-      <AuthShell plane="portal">
+      <AuthShell plane="portal" agency={null}>
         <PageState
           chrome="bare"
           variant="filtered"
@@ -73,6 +73,7 @@ export default async function PortalSharePage({ params }: { params: Promise<{ to
   return (
     <AuthShell
       plane="portal"
+      agency={{ name: preview.tenantName, privacyUrl: null }}
       eyebrow={t("eyebrow")}
       title={t("title", { tenant: preview.tenantName })}
       description={t("subtitle")}

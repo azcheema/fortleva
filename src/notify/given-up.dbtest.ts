@@ -427,10 +427,11 @@ describe("the list in Settings", () => {
     await mail({ status: "DEAD", kind: MEMBER_DIGEST_MAIL });
     await mail({ status: "DEAD", updatedAt: new Date(Date.now() - 31 * 86_400_000) });
     const list = await readGivenUpMail(ctx(f.seats.owner), "sv");
+    const { name: agency } = await f.platform.tenant.findUniqueOrThrow({ where: { id: f.tenantId } });
     expect(list).toMatchObject({
       mails: [
-        { id: second, to: at("anna"), goesTo: null, about: mailSubject(CONTRACT_SIGNED_MAIL, "sv") },
-        { id: first, to: seatEmail.owner, goesTo: null, about: mailSubject(REPLY_ADDRESS_CHANGED_MAIL, "sv") },
+        { id: second, to: at("anna"), goesTo: null, about: mailSubject(CONTRACT_SIGNED_MAIL, "sv", agency) },
+        { id: first, to: seatEmail.owner, goesTo: null, about: mailSubject(REPLY_ADDRESS_CHANGED_MAIL, "sv", agency) },
       ],
       more: 0,
     });

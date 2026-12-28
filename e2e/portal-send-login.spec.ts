@@ -59,7 +59,7 @@ test.describe.serial("a client hands a login over (C64)", () => {
     // included. A `<form action>` would have reset it to its first option
     // while state kept the pick, and the resend would have posted the
     // company (the code review's medium): measured here, in a browser.
-    await form.getByRole("button", { name: "Send to your agency" }).click();
+    await form.getByRole("button", { name: "Send the login" }).click();
     await expect(form).toContainText("Enter the password or key you want to send.");
     await expect(form.locator("#sl-project")).toHaveValue(seed.projectId);
     await expect(form.locator("#sl-type")).toHaveValue("API_KEY");
@@ -68,7 +68,7 @@ test.describe.serial("a client hands a login over (C64)", () => {
 
     await form.locator("#sl-url").fill("panel.example.test");
     await form.locator("#sl-secret-apiKey").fill(secret);
-    await form.getByRole("button", { name: "Send to your agency" }).click();
+    await form.getByRole("button", { name: "Send the login" }).click();
 
     await expect(page).toHaveURL(/\/portal\/send-login\?sent=1$/, { timeout: 30_000 });
     await expect(page.getByRole("status").filter({ hasText: "Sent." })).toBeVisible();
@@ -128,7 +128,7 @@ test.describe.serial("a client hands a login over (C64)", () => {
       const quiet = `no-script-${Date.now()}`;
       await form.locator("#sl-name").fill(`${name} (no script)`);
       await form.locator("#sl-secret-password").fill(quiet);
-      await form.getByRole("button", { name: "Send to your agency" }).click();
+      await form.getByRole("button", { name: "Send the login" }).click();
       await page.waitForLoadState("load");
       // It SENT — a client with no script can hand a login over too — so the
       // check below is not passing on a click that did nothing.

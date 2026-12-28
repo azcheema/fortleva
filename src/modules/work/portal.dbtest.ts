@@ -12,7 +12,7 @@ import {
   type PortalPrincipal,
 } from "@/portal";
 
-import { listPortalTasks } from "./portal";
+import { listPortalTasks, PORTAL_TASK_LIMIT } from "./portal";
 
 /**
  * "NO INTERNAL FACT TO A CONTACT" — the fixture suite the pins require in
@@ -168,7 +168,7 @@ const principal = (contactId: string, over: Partial<PortalPrincipal> = {}): Port
  *  INSERT), which is the rule AGENTS.md states and which this fixture
  *  therefore also exercises. */
 let nextNumber = 1;
-async function item(input: {
+type ItemInput = {
   tenantId: string;
   clientId: string;
   projectId: string;
@@ -191,44 +191,43 @@ async function item(input: {
   completedAt?: Date;
   deletedAt?: Date;
   archivedAt?: Date;
-}): Promise<string> {
-  const db = getPlatformClient();
-  const id = randomUUID();
-  await db.workItem.create({
-    data: {
-      id,
-      tenantId: input.tenantId,
-      clientId: input.clientId,
-      projectId: input.projectId,
-      number: nextNumber++,
-      title: input.title,
-      stateId: states[`${input.projectId}:${input.category}`]!,
-      stateCategory: input.category,
-      kind: input.kind ?? "TASK",
-      // `work_item_triage_has_status`: a TRIAGE row must carry one.
-      triageStatus: input.triageStatus ?? (input.category === "TRIAGE" ? "PENDING" : null),
-      // `work_item_triage_reason_iff_outcome` (20260922120000) binds
-      // these two together in BOTH directions, so a fixture that sets
-      // one without the other fails at the INSERT — which is the
-      // constraint doing its job on this file too.
-      triageReason: input.triageReason ?? null,
-      duplicateOfId: null,
-      acceptedAt: input.acceptedAt ?? null,
-      type: input.type ?? "TASK",
-      parentId: input.parentId ?? null,
-      rootId: id,
-      // A valid fractional key that sorts before every generated one —
-      // the shape `tree-guards.dbtest.ts` settled on.
-      rank: `Zz${randomUUID().replace(/-/g, "")}1`,
-      visibility: input.visibility,
-      milestoneId: input.milestoneId ?? null,
-      targetDate: input.targetDate ?? null,
-      completedAt: input.completedAt ?? null,
-      deletedAt: input.deletedAt ?? null,
-      archivedAt: input.archivedAt ?? null,
-    },
-  });
-  return id;
+};
+const itemRow = (input: ItemInput, id: string = randomUUID()) => ({
+  id,
+  tenantId: input.tenantId,
+  clientId: input.clientId,
+  projectId: input.projectId,
+  number: nextNumber++,
+  title: input.title,
+  stateId: states[`${input.projectId}:${input.category}`]!,
+  stateCategory: input.category,
+  kind: input.kind ?? "TASK",
+  // `work_item_triage_has_status`: a TRIAGE row must carry one.
+  triageStatus: input.triageStatus ?? (input.category === "TRIAGE" ? ("PENDING" as const) : null),
+  // `work_item_triage_reason_iff_outcome` (20260922120000) binds
+  // these two together in BOTH directions, so a fixture that sets
+  // one without the other fails at the INSERT — which is the
+  // constraint doing its job on this file too.
+  triageReason: input.triageReason ?? null,
+  duplicateOfId: null,
+  acceptedAt: input.acceptedAt ?? null,
+  type: input.type ?? "TASK",
+  parentId: input.parentId ?? null,
+  rootId: id,
+  // A valid fractional key that sorts before every generated one —
+  // the shape `tree-guards.dbtest.ts` settled on.
+  rank: `Zz${randomUUID().replace(/-/g, "")}1`,
+  visibility: input.visibility,
+  milestoneId: input.milestoneId ?? null,
+  targetDate: input.targetDate ?? null,
+  completedAt: input.completedAt ?? null,
+  deletedAt: input.deletedAt ?? null,
+  archivedAt: input.archivedAt ?? null,
+});
+async function item(input: ItemInput): Promise<string> {
+  const data = itemRow(input);
+  await getPlatformClient().workItem.create({ data });
+  return data.id;
 }
 
 beforeAll(async () => {
@@ -934,6 +933,38 @@ describe("listPortalTasks({ projectId })", () => {
     await expect(
       listPortalTasks(principal(ids.primary), { projectId: randomUUID() }),
     ).rejects.toBeInstanceOf(AuthzError);
+  });
+
+  it("with more tasks than it lists, keeps the open ones and the last to be finished (slice 151)", async () => {
+    // Two years of finished work, each with its day, and two that are open: one
+    // due long after all of them, and one asked for this morning, with no day.
+    // By day alone those two stood last, and were the ones cut off.
+    const day = (n: number) => new Date(Date.UTC(2024, 0, 1 + n));
+    const many = { tenantId: T, clientId: acme, projectId: pOn2, visibility: "CLIENT_VISIBLE" as const };
+    const finished = Array.from({ length: PORTAL_TASK_LIMIT + 3 }, (_, n) =>
+      itemRow({ ...many, title: `Finished ${n} ${run}`, category: "DONE", targetDate: day(n), completedAt: day(n) }),
+    );
+    const open = [
+      itemRow({ ...many, title: `Due late ${run}`, category: "TODO", targetDate: day(900) }),
+      itemRow({ ...many, title: `Asked today ${run}`, category: "TRIAGE", kind: "REQUEST" }),
+    ];
+    const db = getPlatformClient();
+    await db.workItem.createMany({ data: [...finished, ...open] });
+    try {
+      const list = await listPortalTasks(principal(ids.primary), { projectId: pOn2 });
+      expect(list).toMatchObject({ shown: PORTAL_TASK_LIMIT, truncated: true });
+      const shown = list.projects[0]!.tasks.map((t) => t.title);
+      // Six are cut, the earliest finished: 203 finished and three open are six too many.
+      expect(shown.slice(0, 2)).toEqual([`Finished 6 ${run}`, `Finished 7 ${run}`]);
+      expect(shown.slice(-4, -2)).toEqual([`Finished ${PORTAL_TASK_LIMIT + 2} ${run}`, `Due late ${run}`]);
+      // The two without a day are last, as on any list.
+      expect(shown.slice(-2).sort()).toEqual([`Asked today ${run}`, secondTitle].sort());
+      // The report's window is asked of the finished ones alone.
+      const month = await listPortalTasks(principal(ids.primary), { projectId: pOn2, doneWithin: { from: day(0), to: day(31) } });
+      expect(month).toMatchObject({ shown: 31, truncated: false });
+    } finally {
+      await db.workItem.deleteMany({ where: { id: { in: [...finished, ...open].map((r) => r.id) } } });
+    }
   });
 
   it("ADMITS an archived project and then publishes nothing from it", async () => {

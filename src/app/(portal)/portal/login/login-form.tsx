@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -49,11 +49,16 @@ import { safeNext } from "@/lib/safe-next";
  * the submit button because an auth page is allowed exactly one --primary
  * element, and that is the button; and it carries no `next`, because the
  * way back in from a reset is a mailed link, not this form.
+ *
+ * **IT LEAVES BY A FULL PAGE LOAD** *(slice 151)*, as the sign-out does. The
+ * sentences the browser holds were handed out while nobody was signed in, so
+ * they say "your agency", and a page moved to in place keeps them: the
+ * agency's own name comes with a new page (`src/i18n/agency.ts`). `replace`,
+ * because Back should not return to a form they are done with.
  */
 export function PortalLoginForm() {
   const t = useTranslations("auth");
   const tFailure = useTranslations("common.failure");
-  const router = useRouter();
   const params = useSearchParams();
   // The proxy bounces every cookie-less `/portal/...` request here with
   // `?next=<pathname>` — a path it wrote itself. The form reads whatever
@@ -87,19 +92,20 @@ export function PortalLoginForm() {
       setError(t("portal.unreachable"));
       return;
     }
-    setBusy(false);
     if (err) {
+      setBusy(false);
       const status = err.status ?? 0;
       setError(status === 429 ? t("portal.tooMany") : status >= 500 ? tFailure("server") : t("portal.failed"));
       return;
     }
-    router.push(next);
+    // `busy` stays: the page is leaving.
+    window.location.replace(next);
   }
 
   return (
     <AuthShell
       plane="portal"
-      eyebrow={t("portal.eyebrow")}
+      agency={null}
       title={t("portal.title")}
       description={t("portal.subtitle")}
       footer={

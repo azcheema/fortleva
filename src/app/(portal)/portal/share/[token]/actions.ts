@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { openShareLink, sendShareCode, type SharedSecret } from "@/modules/vault";
 import { allowStrict, clientIp } from "@/ratelimit";
@@ -52,9 +52,11 @@ export async function sendShareCodeAction(rawToken: string): Promise<ShareSendRe
   if (!(await allowStrict("vault.share_code", clientIp(await headers())))) {
     return { ok: false, dead: false, message: t("limited") };
   }
+  const locale = await getLocale();
   const outcome = await sendShareCode(token, ({ code, tenantName, minutes }) => ({
     subject: t("mail.subject", { tenant: tenantName }),
     text: t("mail.body", { code, tenant: tenantName, minutes }),
+    locale,
   }));
   if (outcome.ok) return { ok: true, message: t("sent") };
   switch (outcome.reason) {

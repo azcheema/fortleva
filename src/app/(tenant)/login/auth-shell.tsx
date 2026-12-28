@@ -1,13 +1,16 @@
 import { GlobeIcon, ShieldIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { AgencyMark } from "@/components/semantic";
 import { cn } from "@/lib/utils";
+import type { AgencyFace } from "@/portal/agency";
 
 /**
  * The unauthenticated surfaces — /login, /signup, /invite/[token],
  * /reset-password, /reset-password/[token], /confirm-email/[token],
- * /ops/login, /portal/login, /portal/invite/[token] and the portal's
- * two password-reset screens — are the product's first impression, so
+ * /ops/login, /portal/login, /portal/invite/[token], the portal's two
+ * password-reset screens, a shared login's page and the page that stops
+ * a client's mails — are the product's first impression, so
  * they share one lockup instead of drifting apart. It lives beside
  * /login because that is the canonical entry point.
  *
@@ -26,8 +29,19 @@ import { cn } from "@/lib/utils";
  * ONE --primary element on the page (the submit button). The three
  * planes must never be confused with one another, so each carries its
  * own mark and the platform plane additionally carries an eyebrow.
+ *
+ * THE PORTAL'S PAGES CARRY THE AGENCY'S NAME, NOT OURS (slice 151; founder
+ * decision C119 (a)). A client knows the agency that mailed them and has never
+ * heard of Fortleva. Where the link they followed says whose portal it is, its
+ * mark and name stand where the wordmark does; where nobody can know yet (the
+ * sign-in form, which every agency's clients share, and every link that no
+ * longer works) it says "Client portal". Fortleva is named once, in small
+ * print at the bottom.
  */
 export type AuthPlane = "member" | "platform" | "portal";
+
+/** Whose portal it is, or null where this page cannot know. Required on the portal's pages, so that none forgets to say. */
+export type AuthAgency = Pick<AgencyFace, "name" | "privacyUrl"> | null;
 
 /** lg control geometry (40px) for the auth forms — DESIGN SPEC §4. */
 export const AUTH_CONTROL = "h-10 md:text-base";
@@ -57,13 +71,16 @@ function Mark({ plane }: { plane: AuthPlane }) {
 
 export function AuthShell({
   plane = "member",
+  agency = null,
   eyebrow,
   title,
   description,
   footer,
   children,
-}: {
-  plane?: AuthPlane;
+}: (
+  | { plane?: Exclude<AuthPlane, "portal">; agency?: undefined }
+  | { plane: "portal"; agency: AuthAgency }
+) & {
   eyebrow?: React.ReactNode;
   /**
    * Optional, because a whole-page state brings its OWN h1 inside a
@@ -75,7 +92,7 @@ export function AuthShell({
   footer?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const t = useTranslations("common");
+  const t = useTranslations();
   return (
     // The lockup holds ONE baseline across the whole flow. Centring it
     // vertically drifted the wordmark by ~180px between /signup, /login,
@@ -87,8 +104,11 @@ export function AuthShell({
     >
       <div className="flex w-full max-w-sm flex-col gap-8">
         <div className="flex items-center gap-3">
-          <Mark plane={plane} />
-          <span className="text-3xl font-semibold text-foreground">{t("appName")}</span>
+          {agency === null ? <Mark plane={plane} /> : <AgencyMark name={agency.name} />}
+          {/* An agency's name can be long, and takes the lines it needs. */}
+          <span className="min-w-0 text-3xl font-semibold wrap-anywhere text-foreground">
+            {agency?.name ?? (plane === "portal" ? t("auth.portal.name") : t("common.appName"))}
+          </span>
         </div>
 
         <div className="flex flex-col gap-6">
@@ -112,6 +132,17 @@ export function AuthShell({
 
         {footer ? (
           <div className="border-t border-border pt-4 text-sm text-muted-foreground">{footer}</div>
+        ) : null}
+
+        {plane === "portal" ? (
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
+            {agency?.privacyUrl ? (
+              <a className={authLinkClass} href={agency.privacyUrl} target="_blank" rel="noopener noreferrer">
+                {t("portal.foot.privacy")}
+              </a>
+            ) : null}
+            <span>{t("portal.foot.by")}</span>
+          </div>
         ) : null}
       </div>
     </main>

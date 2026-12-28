@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getTimeZone, getTranslations } from "next-intl/server";
 import Link from "next/link";
 
 import { Callout, Page, PageHeader, SectionCard } from "@/components/semantic";
@@ -15,11 +15,11 @@ import {
 } from "@/modules/work";
 import { portalReadOrNull, type PortalPrincipal } from "@/portal";
 import type { PortalPendingApproval } from "@/portal/signoff";
-import { listPortalPendingVersions, listPortalProjects } from "@/projects/portal";
+import { listPortalPendingVersions, listPortalProjectCards, listPortalProjects } from "@/projects/portal";
 
 import { contractsShown } from "./contracts-shown";
 import { PortalFrame } from "./portal-frame";
-import { AgencyReplyItem, PortalTasksEmpty, ProjectTasks } from "./task-list";
+import { AgencyReplyItem, PortalTasksEmpty, ProjectTasks, TaskToDoItem } from "./task-list";
 
 /**
  * THE PORTAL HOME, AS A COMPONENT — everything `/portal` is, minus the
@@ -54,11 +54,11 @@ import { AgencyReplyItem, PortalTasksEmpty, ProjectTasks } from "./task-list";
  *
  * ONE SURFACE FOR EVERY AUTHORIZATION REFUSAL, and it is the
  * load-bearing line. `portalReadOrNull` turns every `AuthzError` into
- * `null`, and `null` renders the same empty state as a client who
- * genuinely has nothing shared. A contact of a tenant whose plan lacks
- * the module, one whose agency switched the portal off, one whose
- * profile does not hold the capability and one whose agency has shared
- * nothing all see the same page, byte for byte. A denial reason is a
+ * `null`, and `null` renders the same empty state as a client with no
+ * project in the portal. A contact of a tenant whose plan lacks
+ * the module, one whose agency switched the portal off and one whose
+ * profile does not hold the capability all see the same page, byte for
+ * byte. A denial reason is a
  * fact about the AGENCY, and the portal is the one surface where the
  * agency's facts are not the reader's to have (`src/portal/render.ts`).
  *
@@ -85,7 +85,7 @@ import { AgencyReplyItem, PortalTasksEmpty, ProjectTasks } from "./task-list";
 /**
  * `data-portal-surface` is the boundary the byte comparison is drawn
  * around, and it is on the frame rather than on the page so that the
- * portal's CHROME is inside it too — the bar, the product mark and the
+ * portal's CHROME is inside it too — the bar, the agency's mark and the
  * "signed in as" line are as much "what the client sees" as the task
  * list. What is OUTSIDE it is the red View-as banner, which is the only
  * thing on that route a contact never gets. Naming the boundary in the
@@ -100,11 +100,17 @@ export async function PortalHome({
   name: string;
 }) {
   const t = await getTranslations("portal");
-  // THE CARDS FOLLOW EACH PROJECT'S SECTION SWITCHES (Phase 3 slice 80,
-  // founder decision C47, and its home answer of 2026-09-30): a project
+  // Which day is "today" for a card's next milestone, as on the project's page.
+  const timeZone = await getTimeZone();
+  // EVERY PROJECT OF THEIRS HAS A CARD (slice 151), with where it stands under
+  // its name, whatever has been shared in it so far: a first sign-in meets the
+  // project and not an empty page.
+  const cards = await portalReadOrNull("listPortalProjectCards", () => listPortalProjectCards(principal, { timeZone }));
+  // WHAT IS IN A CARD FOLLOWS THE PROJECT'S SECTION SWITCHES (Phase 3 slice
+  // 80, founder decision C47, and its home answer of 2026-09-30): a project
   // whose Tasks are hidden lists the client's own requests alone, one
-  // whose Updates are hidden has no excerpt, and a project left with
-  // neither has no card. The "Waiting on you" card above them does not
+  // whose Updates are hidden has no excerpt, one whose Milestones are hidden
+  // no plan. The "Waiting on you" card above them does not
   // follow them — every row on it still leads in, as decided.
   const list = await portalReadOrNull("listPortalTasks", () =>
     listPortalTasks(principal, { followSectionSwitches: true }),
@@ -128,19 +134,15 @@ export async function PortalHome({
   const requestTargets = await portalReadOrNull("listPortalProjects", () =>
     listPortalProjects(principal, "portal.request.create"),
   );
-  // The newest published update per project (Phase 3), a third
-  // sequential read under the same rule as the two above. A project
-  // with an update and no shared task still gets a card — the update IS
-  // what the agency shared — so the two lists are merged by project
-  // here, in the order the task list already fixed, with update-only
-  // projects after it.
+  // The newest published update per project (Phase 3), another
+  // sequential read under the same rule as those above.
   const latest = await portalReadOrNull("listPortalUpdates", () =>
     listPortalUpdates(principal, { latestOnly: true, followSectionSwitches: true }),
   );
   // THE OPEN ASKS, ACROSS PROJECTS — UI.md §4's "action items first"
   // (the sign-off slice): the versions and the deliverables waiting on
   // THIS reader's decision, two more sequential reads under the same
-  // rule as the three above. Each answers empty, not refused, for a
+  // rule as those above. Each answers empty, not refused, for a
   // profile that cannot sign, so a collaborator's home simply has no
   // card. The row names the thing and links to the project page, where
   // the control sits beside what it is about; a company-level
@@ -151,6 +153,10 @@ export async function PortalHome({
   const pendingDeliverables = await portalReadOrNull("listPortalPendingDeliverables", () =>
     listPortalPendingDeliverables(principal),
   );
+  // THE TASKS THIS READER WAS ASKED TO DO and has not ticked (slice 151): the
+  // ones the Monday summary counts, which used to be listed only on each
+  // project's own page.
+  const toDo = await portalReadOrNull("listPortalTasks", () => listPortalTasks(principal, { waitingOnYou: true }));
   // "YOUR AGENCY REPLIED" (Phase 3 slice 76, founder decision C45): the
   // shared tasks whose newest comment the client can see is the agency's,
   // from the last two weeks — UI.md §4's "questions awaiting reply".
@@ -158,14 +164,26 @@ export async function PortalHome({
   // somebody at the client writes back on the task.
   const replies = await portalReadOrNull("listPortalAgencyReplies", () => listPortalAgencyReplies(principal));
   const asks: readonly PortalPendingApproval[] = [...(pendingVersions ?? []), ...(pendingDeliverables ?? [])];
-  const replied = replies ?? [];
+  const waiting = (toDo?.projects ?? []).flatMap((p) => p.tasks.map((task) => ({ task, projectName: p.projectName })));
+  // One row per task, as on the project page: one they were asked to do AND
+  // that was answered leads to the same page either way, and says both.
+  const answeredAt = new Map((replies ?? []).map((reply) => [reply.taskId, reply.repliedAt]));
+  const replied = (replies ?? []).filter((reply) => !waiting.some(({ task }) => task.id === reply.taskId));
   const updateByProject = new Map<string, PortalUpdate>((latest ?? []).map((u) => [u.projectId, u]));
-  const projects: PortalProjectTasks[] = [...(list?.projects ?? [])];
-  for (const u of latest ?? []) {
-    if (!projects.some((p) => p.projectId === u.projectId)) {
-      projects.push({ projectId: u.projectId, projectKey: u.projectKey, projectName: u.projectName, tasks: [] });
-    }
-  }
+  const summaryByProject = new Map((cards ?? []).map((c) => [c.id, c.summary]));
+  // The projects with tasks first, in the task list's own order, then those
+  // with an update, then the rest by name: the first mention of each stands.
+  const projects: PortalProjectTasks[] = [
+    ...(list?.projects ?? []),
+    ...(latest ?? []).map((u) => ({ projectId: u.projectId, projectKey: u.projectKey, projectName: u.projectName, tasks: [] })),
+    ...(cards ?? []).map((c) => ({ projectId: c.id, projectKey: c.key, projectName: c.name, tasks: [] })),
+  ].filter((p, i, all) => all.findIndex((q) => q.projectId === p.projectId) === i);
+  // Whose rows stand on "Waiting on you", so that their cards below do not say "nothing here".
+  const waitedOn = new Set([
+    ...asks.map((ask) => ask.project?.key),
+    ...(toDo?.projects ?? []).map((p) => p.projectKey),
+    ...(replies ?? []).map((reply) => reply.project.key),
+  ]);
   const canRequest = (requestTargets?.length ?? 0) > 0;
   // "SEND US A LOGIN" (Phase 3V slice 96, C64 (a)) — drawn only when the page
   // it opens would take one: the capability, both modules, the agency's
@@ -227,7 +245,7 @@ export async function PortalHome({
               ) : null
             }
           />
-          {asks.length > 0 || replied.length > 0 || loginAsks > 0 || contractsToSign > 0 ? (
+          {asks.length > 0 || waiting.length > 0 || replied.length > 0 || loginAsks > 0 || contractsToSign > 0 ? (
             <SectionCard
               title={t("actionItems.title")}
               description={t("actionItems.description")}
@@ -299,13 +317,21 @@ export async function PortalHome({
                     </li>
                   );
                 })}
+                {waiting.map(({ task, projectName }) => (
+                  <TaskToDoItem key={`task-${task.id}`} task={task} projectName={projectName} repliedAt={answeredAt.get(task.id)} />
+                ))}
                 {replied.map((reply) => (
                   <AgencyReplyItem key={`reply-${reply.taskId}`} reply={reply} showProject />
                 ))}
               </ul>
             </SectionCard>
           ) : null}
-          {projects.length === 0 && asks.length === 0 && replied.length === 0 && loginAsks === 0 && contractsToSign === 0 ? (
+          {projects.length === 0 &&
+          asks.length === 0 &&
+          waiting.length === 0 &&
+          replied.length === 0 &&
+          loginAsks === 0 &&
+          contractsToSign === 0 ? (
             // Shared with the member app's Portal tab since 2026-09-21,
             // so the preview there and this page cannot drift apart —
             // see `task-list.tsx` for why the variant and the glyph are
@@ -321,6 +347,8 @@ export async function PortalHome({
                   key={project.projectId}
                   project={project}
                   update={updateByProject.get(project.projectId) ?? null}
+                  summary={summaryByProject.get(project.projectId) ?? null}
+                  more={list?.truncated === true || waitedOn.has(project.projectKey)}
                 />
               ))}
             </>

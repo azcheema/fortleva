@@ -39,7 +39,7 @@ test.use({ storageState: CONTACT_STORAGE_STATE, locale: "en-US" });
 
 /**
  * THE CLIENT MUST HAVE THE LAST WORD ON THE SHARED TASK WHEN ANY TEST HERE
- * ENDS, pass, fail or TIMEOUT (slice 76): a "Your agency replied" notice
+ * ENDS, pass, fail or TIMEOUT (slice 76): a "… replied" notice
  * left standing on it would put a SECOND reply row on the portal's cards
  * for every later spec and the visual walk, whose fixture promises exactly
  * one (the spec task's), and a re-run of the last test here would start
@@ -73,7 +73,7 @@ test.describe("portal task page", () => {
     // Oldest first: the agency's note to the client, then the client's question.
     await expect(comments.nth(0)).toContainText(seed.agencyCommentText);
     await expect(comments.nth(0)).toHaveAttribute("data-author", "agency");
-    await expect(comments.nth(0)).toContainText("Your agency");
+    await expect(comments.nth(0)).toContainText(seed.tenantName);
     await expect(comments.nth(1)).toContainText(seed.clientCommentText);
     await expect(comments.nth(1)).toHaveAttribute("data-author", "contact");
     await expect(comments.nth(1)).toContainText(`${seed.contactName} (you)`);
@@ -93,7 +93,7 @@ test.describe("portal task page", () => {
 
     const composer = page.locator('[data-slot="portal-comment-composer"]');
     // The two facts the reader needs BEFORE sending.
-    await expect(composer).toContainText("Your agency will see this.");
+    await expect(composer).toContainText(`${seed.tenantName} will see this.`);
     await expect(composer).toContainText("can't be edited or deleted");
     const input = page.getByTestId("portal-comment-input");
     const send = page.getByTestId("portal-comment-send");
@@ -178,7 +178,7 @@ test.describe("portal task page", () => {
     await page.goto("/portal");
     await expect(page.locator("[data-portal-surface]")).toBeVisible({ timeout: 30_000 });
     await expect(replyRow).toHaveCount(1);
-    await expect(replyRow).toContainText(`Your agency replied: ${seed.sharedTaskTitle}`);
+    await expect(replyRow).toContainText(`${seed.tenantName} replied: ${seed.sharedTaskTitle}`);
     // The home's row names the project; the project page's does not need to.
     await expect(replyRow).toContainText("E2E Project");
 

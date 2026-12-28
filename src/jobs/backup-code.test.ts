@@ -42,7 +42,8 @@ it("comes back as it was last committed, with its history, and the next copy tak
   expect(git(join(root, "back"), "log", "--format=%s").split("\n")).toEqual(["second", "first"]);
   expect(commitHere(join(root, "back"))).toBe(commitHere(project));
   expect((await readdir(root)).filter((name) => name.endsWith(".part"))).toEqual([]);
-});
+  // A dozen runs of git, each a program to start: on a busy computer they take longer than the suite's own limit.
+}, 120_000);
 
 it("where there is no program, or no place for it, it says so and leaves nothing", async () => {
   const empty = join(root, "empty");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { AuthShell } from "@/app/(tenant)/login/auth-shell";
+import { AuthShell, type AuthAgency } from "@/app/(tenant)/login/auth-shell";
 import { FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { useFocusHeadingOnChange } from "@/components/use-focus-heading";
@@ -30,7 +30,15 @@ import { setClientSummaryAction } from "./actions";
  * Each new state is announced through a live region that exists before it
  * fills, and focused at its heading.
  */
-export function SummarySwitchForm({ token, on: initial }: { token: string; on: boolean }) {
+export function SummarySwitchForm({
+  agency,
+  token,
+  on: initial,
+}: {
+  agency: NonNullable<AuthAgency>;
+  token: string;
+  on: boolean;
+}) {
   const t = useTranslations("clientSummary");
   const reach = useReach();
   const [on, setOn] = useState(initial);
@@ -81,7 +89,12 @@ export function SummarySwitchForm({ token, on: initial }: { token: string; on: b
       {dead ? (
         <SummaryUnavailable />
       ) : (
-        <AuthShell plane="portal" title={on ? t("onTitle") : t("offTitle")} description={on ? t("on") : t("off")}>
+        <AuthShell
+          plane="portal"
+          agency={agency}
+          title={on ? t("onTitle") : t("offTitle")}
+          description={on ? t("on", { agency: agency.name }) : t("off")}
+        >
           <div className="flex flex-col gap-4">
             <Button
               type="button"
@@ -126,6 +139,7 @@ export function SummaryUnavailable({ busy = false }: { busy?: boolean }) {
   return (
     <AuthShell
       plane="portal"
+      agency={null}
       title={busy ? t("tooManyTitle") : t("unavailableTitle")}
       description={busy ? t("tooMany") : t("unavailable")}
     />

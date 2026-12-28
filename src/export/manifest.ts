@@ -1,4 +1,5 @@
 import { MODEL_CLASSES, tableNameOf } from "@/db/model-registry";
+import { normalized } from "@/lib/unicode";
 
 /**
  * Tenant export v0 — the continuity commitment (CONTINUITY_BOX.md,
@@ -136,8 +137,7 @@ export const dataPathFor = (table: string): string => `data/${table}.jsonl`;
  * strips them on extraction; a bare ".." must never survive as a name).
  */
 export const filePathFor = (fileObjectId: string, originalFilename: string | null): string => {
-  const base = (originalFilename ?? fileObjectId)
-    .normalize("NFC")
+  const base = normalized(originalFilename ?? fileObjectId, "NFC")
     .replace(/[<>:"/\\|?*]|\p{Cc}/gu, "_")
     .slice(0, 120)
     .replace(/^[\s.]+|[\s.]+$/g, "");

@@ -393,13 +393,16 @@ export function proxy(request: NextRequest): NextResponse {
   // THE COOKIE MAY HAVE NOTHING BEHIND IT ANY MORE. It outlives the session's
   // row on purpose (`src/auth/lasting-cookie.ts`), so whoever comes back after
   // their sign-in ran out gets past this point, and is sent to the form by the
-  // page's own guard, which is told here what to bring them back to. Not for a
-  // server action, which answers instead of redirecting, nor for an API route,
-  // which is no place to come back to. A file's address is none either: the form
-  // reads the page it stands on out of it (`safeNext`).
-  return pass(request.method === "GET" && !pathname.startsWith("/api/") ? askedFor : null);
+  // page's own guard, which is told here what to bring them back to. A file's
+  // address is no place to come back to: the form reads the page it stands on out
+  // of it (`safeNext`). Nor is an API route's. A SERVER ACTION's is the page it was
+  // called from: its guard answers instead of redirecting and does not read this
+  // (`signedOut`), but Next draws that page again in the same request, title and
+  // all, and a client's page is named after the agency (`src/i18n/resolve.ts`).
+  return pass(pathname.startsWith("/api/") ? null : askedFor);
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|ico)).*)"],
+  // `$`: only an address that ENDS as a picture's does is one.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|ico)$).*)"],
 };

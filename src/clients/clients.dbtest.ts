@@ -247,12 +247,33 @@ describe("contact records (client:manage_contacts; no invites in Phase 2)", () =
 
   it("employee (no client:manage_contacts) is FORBIDDEN", async () => {
     await forbidden(createContact(employee, ids.a, { name: "X", email: "x@acme.se" }));
+    await forbidden(updateContact(employee, contactId, { locale: "en" }));
+  });
+
+  it("a language is one of the two, or nobody has said (slice 151)", async () => {
+    const languageNow = async (id = contactId) => (await getClient(owner, ids.a)).contacts.find((c) => c.id === id)?.locale;
+    expect(await languageNow()).toBeNull();
+    expect(await updateContact(owner, contactId, { locale: "en" })).toEqual({ changed: ["locale"] });
+    expect(await languageNow()).toBe("en");
+    expect(await updateContact(owner, contactId, { locale: "en" })).toEqual({ changed: [] });
+    // A save of something else says nothing about it, and what neither of us can write in is refused.
+    await updateContact(owner, contactId, { title: "CEO & founder" });
+    await domain(updateContact(owner, contactId, { locale: "de" }), "INVALID_INPUT");
+    await domain(createContact(owner, ids.a, { name: "Uwe", email: "uwe@acme.se", locale: "de" }), "INVALID_INPUT");
+    expect(await languageNow()).toBe("en");
+
+    const { id } = await createContact(owner, ids.a, { name: "Sven", email: "sven@acme.se", locale: "sv" });
+    expect(await languageNow(id)).toBe("sv");
+    await deleteContact(owner, id);
+    expect(await updateContact(owner, contactId, { locale: "" })).toEqual({ changed: ["locale"] });
+    expect(await languageNow()).toBeNull();
+    expect((await t.audits("contact.updated")).map((e) => (e.metadata as { fields: string[] }).fields)).toEqual([["locale"], ["title"], ["locale"]]);
   });
 
   it("update + delete are audited; delete refused once the contact has portal access", async () => {
     const r = await updateContact(owner, contactId, { title: "CTO", portalProfile: "CONTACT_PRIMARY" });
     expect(r.changed.sort()).toEqual(["portalProfile", "title"]);
-    expect((await t.audits("contact.updated"))[0]?.metadata).toEqual({
+    expect((await t.audits("contact.updated")).at(-1)?.metadata).toEqual({
       clientId: ids.a,
       fields: ["title", "portalProfile"],
     });
@@ -260,7 +281,7 @@ describe("contact records (client:manage_contacts; no invites in Phase 2)", () =
     await domain(deleteContact(owner, contactId), "CONTACT_HAS_ACCESS");
     await getPlatformClient().contact.update({ where: { id: contactId }, data: { portalStatus: "NO_ACCESS" } });
     await deleteContact(owner, contactId);
-    expect((await t.audits("contact.deleted")).map((e) => e.targetId)).toEqual([contactId]);
+    expect((await t.audits("contact.deleted")).at(-1)?.targetId).toBe(contactId);
     expect((await getClient(owner, ids.a)).contacts).toEqual([]);
   });
 });

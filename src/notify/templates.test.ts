@@ -1,24 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "./contract-mail-keys";
-import { DOOR_ALARM_CONTACT_MAIL, DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
+import { DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
 import { isEmailTemplate, mailSubject, renderEmail } from "./templates";
 
 /**
- * THE DOOR'S ALARM MAILS (Phase 3V slice 99; founder decision C67 (c)) —
- * both template keys render in both languages, carry links and no data
- * (ARC-09), and lead where the decision says: the owners to the client's
- * Contacts tab (where that person's access is paused), the client person to
- * the portal's "forgot your password" page. An id that is not a uuid never
- * reaches a path.
+ * THE DOOR'S ALARM MAIL TO THE OWNERS (Phase 3V slice 99; founder decision C67
+ * (c)): in both languages, a link and no data (ARC-09), and it leads to the
+ * client's Contacts tab, where that person's access is paused. An id that is
+ * not a uuid never reaches a path. The person's own is `client-templates.test.ts`.
  */
-describe("the door's alarm mails", () => {
+describe("the door's alarm mail", () => {
   const CLIENT = "0192f3a4-5b6c-7d8e-9f01-23456789abcd";
   const lastLine = (text: string) => text.trim().split("\n").at(-1) ?? "";
 
-  it("are known templates", () => {
+  it("is a known template", () => {
     expect(isEmailTemplate(DOOR_ALARM_MEMBER_MAIL)).toBe(true);
-    expect(isEmailTemplate(DOOR_ALARM_CONTACT_MAIL)).toBe(true);
   });
 
   it("the owners' opens the client's Contacts tab, in either language", () => {
@@ -34,56 +30,23 @@ describe("the door's alarm mails", () => {
     expect(new URL(lastLine(mail.text)).pathname).toBe("/clients");
   });
 
-  it("the person's opens the portal's password reset, in either language, and differs by language", () => {
-    const en = renderEmail(DOOR_ALARM_CONTACT_MAIL, "en", {});
-    const sv = renderEmail(DOOR_ALARM_CONTACT_MAIL, "sv", {});
-    for (const mail of [en, sv]) expect(new URL(lastLine(mail.text)).pathname).toBe("/portal/reset-password");
-    expect(en.subject).not.toBe(sv.subject);
-  });
-
-  it("the person's says so when their access is paused, in either language, with the same subject and link", () => {
-    for (const locale of ["en", "sv"]) {
-      const [open, paused] = [renderEmail(DOOR_ALARM_CONTACT_MAIL, locale, {}), renderEmail(DOOR_ALARM_CONTACT_MAIL, locale, { paused: "1" })];
-      expect(paused.subject).toBe(open.subject);
-      expect(lastLine(paused.text)).toBe(lastLine(open.text));
-      expect(paused.text).not.toBe(open.text);
-    }
-    // Nobody else's mail has such words: the owners' says the same.
-    expect(renderEmail(DOOR_ALARM_MEMBER_MAIL, "en", { paused: "1" }).text).toBe(renderEmail(DOOR_ALARM_MEMBER_MAIL, "en", {}).text);
-  });
-
-  it("name nothing: no client id in the person's mail, nothing but the link in the owners'", () => {
+  it("names nothing: the client's id stands in the link and nowhere else, paused or not", () => {
     const owners = renderEmail(DOOR_ALARM_MEMBER_MAIL, "en", { clientId: CLIENT });
-    expect(owners.text.split(CLIENT)).toHaveLength(2); // once — in the link
+    expect(owners.text.split(CLIENT)).toHaveLength(2);
     expect(lastLine(owners.text)).toContain(CLIENT);
-    const person = renderEmail(DOOR_ALARM_CONTACT_MAIL, "en", { clientId: CLIENT });
-    expect(person.text).not.toContain(CLIENT);
+    expect(renderEmail(DOOR_ALARM_MEMBER_MAIL, "en", { clientId: CLIENT, paused: "1" })).toEqual(owners);
   });
 });
 
 /**
- * A CONTRACT'S MAILS (Phase 4 slice 112b2; founder decision C85 (a), (b)) — the
- * client signer's two open the contract in their portal, the sender's open it
- * on its page; each in both languages, a link and no data (ARC-09), and an id
- * that is not a uuid never reaches a path.
+ * A CONTRACT'S MAILS TO WHOEVER SENT IT (Phase 4 slice 112b2; founder decision
+ * C85 (a)): they open it on its page, in both languages, a link and no data
+ * (ARC-09), and an id that is not a uuid never reaches a path. The signer's two
+ * are `client-templates.test.ts`.
  */
 describe("a contract's mails", () => {
   const CONTRACT = "0192f3a4-5b6c-7d8e-9f01-23456789abce";
   const lastLine = (text: string) => text.trim().split("\n").at(-1) ?? "";
-
-  it("the signer's open the contract in their portal, in either language", () => {
-    for (const key of [CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL]) {
-      expect(isEmailTemplate(key)).toBe(true);
-      const en = renderEmail(key, "en", { contractId: CONTRACT });
-      const sv = renderEmail(key, "sv", { contractId: CONTRACT });
-      for (const mail of [en, sv]) {
-        expect(new URL(lastLine(mail.text)).pathname).toBe(`/portal/contracts/${CONTRACT}`);
-        expect(mail.text.split(CONTRACT)).toHaveLength(2); // once — in the link
-      }
-      expect(en.subject).not.toBe(sv.subject);
-      expect(new URL(lastLine(renderEmail(key, "en", { contractId: "../x" }).text)).pathname).toBe("/portal");
-    }
-  });
 
   it("the sender's open the contract's page", () => {
     for (const key of ["contract.signed", "contract.declined"] as const) {
@@ -122,13 +85,13 @@ describe("the Fortnox stop's mails", () => {
  */
 describe("mail that was given up", () => {
   it("what a mail was about is its subject, in the reader's language and not the mail's", () => {
-    expect(mailSubject(CONTRACT_SENT_MAIL, "en")).toBe(renderEmail(CONTRACT_SENT_MAIL, "en", null).subject);
-    expect(mailSubject(CONTRACT_SENT_MAIL, "sv")).toBe(renderEmail(CONTRACT_SENT_MAIL, "sv", null).subject);
-    expect(mailSubject(CONTRACT_SENT_MAIL, "sv")).not.toBe(mailSubject(CONTRACT_SENT_MAIL, "en"));
+    const about = (locale: string) => mailSubject("contract.signed", locale, "Naxdor");
+    for (const locale of ["en", "sv"]) expect(about(locale)).toBe(renderEmail("contract.signed", locale, null).subject);
+    expect(about("sv")).not.toBe(about("en"));
   });
 
   it("a kind this build does not know has none, and is nobody's prototype", () => {
-    for (const key of ["contract.unheard_of", "constructor", ""]) expect(mailSubject(key, "en")).toBeNull();
+    for (const key of ["contract.unheard_of", "constructor", ""]) expect(mailSubject(key, "en", "Naxdor")).toBeNull();
   });
 
   it("the notice opens the list in Settings", () => {

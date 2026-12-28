@@ -6,9 +6,15 @@ import { getPlatformClient } from "@/db/client";
 import { RAIL_CODES } from "@/app/(tenant)/(authed)/nav";
 import { withTenant, type TenantDb } from "@/db";
 import { accessibleCodes, hasAccess, requireAccess } from "@/entitlements/resolver";
-import { setupTenant } from "@/members/dbtest-fixture";
+import { actorFor, noMfa, setupTenant } from "@/members/dbtest-fixture";
+import { COMPANY_CHANGED_MAIL } from "@/notify/company-mail-key";
+import { REPLY_TO_KEY, REPLY_TO_PENDING_KEY } from "@/notify/reply-address-resolve";
+import { readAgencyFace } from "@/portal/agency";
 
 import { LOCALES } from "@/i18n/config";
+
+import { readCompanyFaceCard, updateCompanyFace } from "./company";
+import { PORTAL_PREF_KEYS } from "./config";
 
 import {
   getPreferences,
@@ -44,6 +50,7 @@ afterAll(async () => {
   // tenant delete in cleanup(), which also sweeps search_index.
   await p.client.deleteMany({ where: { tenantId: t.tenantId } });
   await p.tenantPreference.deleteMany({ where: { tenantId: t.tenantId } });
+  await p.emailOutbox.deleteMany({ where: { tenantId: t.tenantId } });
   await t.cleanup();
 });
 
@@ -94,6 +101,73 @@ describe("preferences", () => {
     // Same value again ⇒ no write, no audit row.
     expect(await updatePreferences(owner, { timezone: "America/Chicago" })).toEqual([]);
     expect((await t.audits("preference.changed")).length).toBe(4);
+  });
+
+  it("the name and the privacy page clients read: a code a minute old at most, every owner told, and who did it on the card (slice 151)", async () => {
+    const admin = t.seats.admin.memberId;
+    const codeTyped = (secondsAgo: number): PreferenceCtx => ({
+      tenantId: t.tenantId,
+      actor: { memberId: admin, mfa: { enrolled: true, verifiedAt: new Date(Date.now() - secondsAgo * 1000) } },
+    });
+    const told = async () =>
+      (
+        await getPlatformClient().emailOutbox.findMany({
+          where: { tenantId: t.tenantId, kind: COMPANY_CHANGED_MAIL },
+          select: { receiverId: true },
+        })
+      ).map((m) => m.receiverId);
+    const changes = async () => (await t.audits("tenant.company_changed")).map((a) => (a.metadata as { changes: unknown }).changes);
+    const card = () => readCompanyFaceCard(owner);
+    // The service takes a code for a minute, and this test may be longer about it.
+    const ownerNow = (): PreferenceCtx => ({ tenantId: t.tenantId, actor: actorFor(t.seats.owner.memberId) });
+
+    const { name } = await card();
+    expect(await card()).toEqual({ name, privacyUrl: null, changed: null, canEdit: true });
+    await expect(readCompanyFaceCard(employee)).rejects.toMatchObject({ reason: "FORBIDDEN" });
+    await expect(updateCompanyFace(employee, { name: "Mine" })).rejects.toMatchObject({ reason: "FORBIDDEN" });
+    // No authenticator, or a code from before this form was opened: a sign-in left open changes nothing.
+    for (const ctx of [{ tenantId: t.tenantId, actor: noMfa(admin) }, codeTyped(90)]) {
+      await expect(updateCompanyFace(ctx, { name: "Mine" })).rejects.toMatchObject({ reason: "MFA_REQUIRED" });
+    }
+    for (const no of ["", " ", null, "hej@byran.se", "www.byran.se", "x".repeat(61)]) {
+      await expect(updateCompanyFace(ownerNow(), { name: no }), String(no)).rejects.toMatchObject({ code: "WORKSPACE_NAME_INVALID" });
+    }
+    await expect(updateCompanyFace(ownerNow(), { name: "Byrån", privacyUrl: "http://byran.se" })).rejects.toMatchObject({ code: "PRIVACY_URL_INVALID" });
+    expect([await card(), await changes(), await told()]).toEqual([{ name, privacyUrl: null, changed: null, canEdit: true }, [], []]);
+
+    expect(await updateCompanyFace(codeTyped(5), { name: "  Göteborgs   Byrå ", privacyUrl: "byran.se/integritet" })).toEqual(["name", "privacyUrl"]);
+    expect(await card()).toMatchObject({ name: "Göteborgs Byrå", privacyUrl: "https://byran.se/integritet", changed: { by: expect.stringMatching(/^admin-prefs-/) } });
+    // The same again is nothing changed: no second line in the trail, and nobody told.
+    expect(await updateCompanyFace(ownerNow(), { name: "Göteborgs Byrå", privacyUrl: "https://byran.se/integritet" })).toEqual([]);
+    expect(await changes()).toEqual([{ name: { from: name, to: "Göteborgs Byrå" }, privacyUrl: { from: null, to: "https://byran.se/integritet" } }]);
+    expect(await told()).toEqual([t.seats.owner.memberId]);
+
+    // Emptied, there is no link again, and no row left to read one from.
+    expect(await updateCompanyFace(ownerNow(), { name, privacyUrl: null })).toEqual(["name", "privacyUrl"]);
+    expect(await card()).toMatchObject({ name, privacyUrl: null, changed: { by: expect.stringMatching(/^owner-prefs-/) } });
+    expect(await getPlatformClient().tenantPreference.count({ where: { tenantId: t.tenantId, key: PORTAL_PREF_KEYS.privacyUrl } })).toBe(0);
+    expect(await told()).toHaveLength(2);
+  });
+
+  it("what a client is shown of the workspace: only an address its mailbox has confirmed, only a page that is https (slice 151)", async () => {
+    const p = getPlatformClient();
+    const store = (key: string, value: unknown) =>
+      p.tenantPreference.upsert({
+        where: { tenantId_key: { tenantId: t.tenantId, key } },
+        create: { tenantId: t.tenantId, key, value: value as object },
+        update: { value: value as object },
+      });
+    const { name } = await readCompanyFaceCard(owner);
+    const shown = () => readAgencyFace(t.tenantId);
+    expect(await shown()).toEqual({ name, contactEmail: null, privacyUrl: null });
+    // One that was asked for, and that its mailbox has not answered from.
+    await store(REPLY_TO_PENDING_KEY, { email: "hej@test.invalid", confirmedAt: new Date().toISOString(), requestedByMemberId: null });
+    await store(PORTAL_PREF_KEYS.privacyUrl, "http://byran.se/integritet");
+    expect(await shown()).toEqual({ name, contactEmail: null, privacyUrl: null });
+    await store(REPLY_TO_KEY, { email: "hej@test.invalid", confirmedAt: new Date().toISOString(), requestedByMemberId: null });
+    await store(PORTAL_PREF_KEYS.privacyUrl, "https://byran.se/integritet");
+    expect(await shown()).toEqual({ name, contactEmail: "hej@test.invalid", privacyUrl: "https://byran.se/integritet" });
+    await p.tenantPreference.deleteMany({ where: { tenantId: t.tenantId, key: { in: [REPLY_TO_KEY, REPLY_TO_PENDING_KEY, PORTAL_PREF_KEYS.privacyUrl] } } });
   });
 
   it("module toggle: ✦ settings:manage_modules; off ⇒ gate 3 denies the module's permissions", async () => {

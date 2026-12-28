@@ -71,7 +71,7 @@ const isRedirect = (e: unknown): boolean => {
  * typed here — C89 (d)), the company it is connected to, "Is Fortnox ready?",
  * and disconnect. Nothing is sent by this slice; the nightly send is 114b.
  *
- * The code field is the protected cards' (`protected-card.tsx`): a submit
+ * The code field is the protected cards' (`../protected-card.tsx`): a submit
  * handler, never a `<form action>` (React 19 resets a form around its
  * action); a refusal before the code was checked keeps it, otherwise it is
  * cleared; buttons `aria-disabled`, never `disabled`. Connect leaves the page

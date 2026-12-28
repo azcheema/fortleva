@@ -100,12 +100,15 @@ export type ChecklistConvert = {
  *    even when it is clean (`caughtUp`) — the board's 12 s freshness poll
  *    re-renders this panel, and a description that reverts under the
  *    cursor is the "failure looks like a revert" trap in its worst form.
- *  • `visibility` is a REQUIRED prop, not a default: on a client-visible
- *    task every word typed here is visible to the client, so the badge
- *    must be beside the writing, not inferred. `convert` is required for
- *    the same reason — "may this task have children, and may you make
- *    one" is a fact about the item, and a default would answer it for
- *    the caller.
+ *  • `isPrivate` is a REQUIRED prop, not a default. ONLY THE TEAM READS A
+ *    DESCRIPTION: no page of the client's selects it, whatever the task
+ *    says (`src/modules/work/portal.ts`; its forbidden columns name it).
+ *    On a task that says "Client can see" that has to be said beside the
+ *    writing, or somebody explains a thing to the client here and waits
+ *    for an answer. Until slice 151 this field wore the client's badge.
+ *    `convert` is required for the same reason — "may this task have
+ *    children, and may you make one" is a fact about the item, and a
+ *    default would answer it for the caller.
  *  • The whole component is keyed by item id at the call site, so a panel
  *    reused for a DIFFERENT task can never carry the old task's text into
  *    the new one.
@@ -134,7 +137,7 @@ const IDLE_MS = 2000;
 export function DescriptionEditor({
   doc,
   token,
-  visibility,
+  isPrivate,
   editable,
   save,
   convert,
@@ -143,7 +146,8 @@ export function DescriptionEditor({
 }: {
   doc: unknown;
   token: string;
-  visibility: "INTERNAL" | "CLIENT_VISIBLE";
+  /** Say beside the label that only the team reads this. */
+  isPrivate: boolean;
   editable: boolean;
   save: (doc: unknown, baseToken: string) => Promise<SaveResult>;
   /** REQUIRED — `null` is a real value: `⌘⇧O` is not offered here. */
@@ -628,7 +632,7 @@ export function DescriptionEditor({
     <div className="flex flex-col gap-2" data-testid="description">
       <div className="flex flex-wrap items-center gap-2">
         <span className="eyebrow text-muted-foreground">{t("label")}</span>
-        {visibility === "CLIENT_VISIBLE" ? <VisibilityBadge visibility={visibility} /> : null}
+        {isPrivate ? <VisibilityBadge visibility="INTERNAL" /> : null}
         <span
           aria-live="polite"
           className={cn("ms-auto text-xs", status === "failed" ? "text-destructive" : "text-muted-foreground")}

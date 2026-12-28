@@ -133,6 +133,8 @@ describe("getItemDetail — a client's request from before the document was stor
       data: { source: "PORTAL", descriptionText: "The form\nis broken\n\nPlease look" },
     });
     const { item } = await getItemDetail(ownerCtx(), projectId, t.number);
+    // So the line under it says that the client's own words are not shown to them either (slice 151).
+    expect(item.fromClient).toBe(true);
     expect(item.description).toEqual(
       doc(para(text("The form"), { type: "hardBreak" }, text("is broken")), para(text("Please look"))),
     );
@@ -151,7 +153,7 @@ describe("getItemDetail — a client's request from before the document was stor
   it("invents nothing for a task of the agency's own", async () => {
     const t = await task("Own task");
     await f.platform.workItem.update({ where: { id: t.id }, data: { descriptionText: "Search text alone" } });
-    expect((await getItemDetail(ownerCtx(), projectId, t.number)).item.description).toBeNull();
+    expect((await getItemDetail(ownerCtx(), projectId, t.number)).item).toMatchObject({ description: null, fromClient: false });
   });
 });
 

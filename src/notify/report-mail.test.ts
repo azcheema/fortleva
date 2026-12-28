@@ -21,22 +21,22 @@ describe("the report-published mail (slice 115, C91 (c))", () => {
     }
   });
 
-  it("names the month and links, and names nothing else", () => {
-    const en = renderReportMail("en", "2026-09-01", "https://app.example/portal/reports");
-    expect(en.subject).toBe("Your September 2026 report is ready");
-    expect(en.text).toContain("your report for September 2026");
-    expect(en.text).toContain("https://app.example/portal/reports");
-    const sv = renderReportMail("sv", "2026-09-01", "https://app.example/portal/reports");
-    expect(sv.subject).toBe("Din rapport för september 2026 är klar");
-    expect(sv.text).toContain("din rapport för september 2026");
-    expect(sv.text).toContain("https://app.example/portal/reports");
+  it("names the month and the agency, links, and names nothing else", () => {
+    const en = renderReportMail("en", "2026-09-01", "Naxdor", "https://app.example/portal/reports");
+    expect(en.subject).toBe("Your September 2026 report from Naxdor is ready");
+    expect(en.text).toContain("Naxdor has published your report for September 2026.");
+    expect(en.text).toContain("Open the report:\nhttps://app.example/portal/reports");
+    const sv = renderReportMail("sv", "2026-09-01", "Naxdor", "https://app.example/portal/reports");
+    expect(sv.subject).toBe("Din rapport från Naxdor för september 2026 är klar");
+    expect(sv.text).toContain("Naxdor har publicerat din rapport för september 2026.");
+    expect(sv.text).toContain("Öppna rapporten:\nhttps://app.example/portal/reports");
   });
 
   it("refuses to write the mail without a month checked at send — fail closed", () => {
     for (const bad of ["garbage", "2026-09-15", null, undefined]) {
-      expect(() => renderReportMail("en", bad, "https://app.example/portal/reports"), String(bad)).toThrow();
+      expect(() => renderReportMail("en", bad, "Naxdor", "https://app.example/portal/reports"), String(bad)).toThrow();
     }
     // Any other locale reads English.
-    expect(renderReportMail("de", "2026-09-01", "x").subject).toBe("Your September 2026 report is ready");
+    expect(renderReportMail("de", "2026-09-01", "Naxdor", "x").subject).toBe("Your September 2026 report from Naxdor is ready");
   });
 });

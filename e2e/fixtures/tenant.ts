@@ -299,6 +299,11 @@ export async function resetInvoiceDetails(tenantId: string): Promise<void> {
   await runCli<{ reset: number }>(["reset-invoice-details", tenantId]);
 }
 
+/** The workspace's own name back, and no privacy page, no code spent (slice 151). */
+export async function resetCompanyFace(tenantId: string, name: string): Promise<void> {
+  await runCli<{ reset: number }>(["reset-company-face", tenantId, name]);
+}
+
 /** The workspace's Fortnox connection and connect attempts forgotten, and the fake's company file (slice 114). */
 export async function forgetFortnox(tenantId: string): Promise<void> {
   await runCli<{ forgotten: number }>(["forget-fortnox", tenantId]);

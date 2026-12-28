@@ -174,11 +174,9 @@ beforeAll(async () => {
         portalStatus: "ACTIVE",
         invitedAt,
         emailVerified: true,
-        // SET DELIBERATELY, and it is the only contact in the product
-        // with one: nothing in application code writes `Contact.locale`
-        // (the auth path declares it `input: false`), so a fixture that
-        // left it null would make the locale pin untestable and the
-        // byte-identity claim unmeasurable in the direction that matters.
+        // SET DELIBERATELY: a fixture that left it null would make the
+        // locale pin untestable and the byte-identity claim unmeasurable
+        // in the direction that matters.
         locale: "sv",
       },
       {

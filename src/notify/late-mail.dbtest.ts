@@ -9,6 +9,7 @@ import { resetTenantDekCache } from "@/crypto/tenant-key";
 import { drainOutbox } from "@/jobs/outbox";
 import { newId } from "@/lib/ids";
 import { setTransport, type MailTransport } from "@/mailer";
+import { clientMail } from "@/mailer/client-mail";
 import { setupTenant, type Seat } from "@/members/dbtest-fixture";
 import { readContract, sendContract, startContract, updateContractDraft, withdrawContract } from "@/modules/contracts";
 import {
@@ -24,6 +25,7 @@ import { resolvePortalModuleGates } from "@/portal";
 import { resetLocalLimiter } from "@/ratelimit";
 import { LocalDiskTransport, setStorage } from "@/storage";
 
+import { renderClientEmail } from "./client-templates";
 import { CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "./contract-mail-keys";
 import { DOOR_ALARM_CONTACT_MAIL } from "./door-alarm-mail-keys";
 import { sendGivenUpMailAgain } from "./given-up";
@@ -32,7 +34,6 @@ import { LOGIN_ASK_MAIL } from "./login-ask-mail-key";
 import { REPLY_ADDRESS_CHANGED_MAIL } from "./reply-address-mail-key";
 import { updateOwnPreferences } from "./preferences";
 import { SEALED_CONTACT_MAIL, SEALED_MEMBER_MAIL } from "./sealed-mail-keys";
-import { renderEmail } from "./templates";
 import { WEEKLY_REMINDER_KIND } from "./weekly-reminder";
 
 /**
@@ -297,8 +298,13 @@ describe("the workspace and its portal", () => {
 describe('"Was this you?"', () => {
   const alarm = async (who: Person) => mail(DOOR_ALARM_CONTACT_MAIL, {}, { to: who });
   const textFor = (who: string) => said[sentTo.indexOf(at(who))];
-  const plain = renderEmail(DOOR_ALARM_CONTACT_MAIL, "en", {}).text;
-  const whilePaused = renderEmail(DOOR_ALARM_CONTACT_MAIL, "en", { paused: "1" }).text;
+  let agency: string;
+  beforeAll(async () => {
+    agency = (await f.platform.tenant.findUniqueOrThrow({ where: { id: f.tenantId } })).name;
+  });
+  /** The letter as it reaches them: from the agency, to them by name (slice 151). */
+  const letter = (who: string, params: Record<string, string>) =>
+    clientMail({ agency, locale: "en", person: who }, { to: at(who), ...renderClientEmail(DOOR_ALARM_CONTACT_MAIL, "en", agency, params) }).text;
 
   it("reaches a person whose access was paused meanwhile, and says so; not one who has none", async () => {
     const ids = [
@@ -311,9 +317,10 @@ describe('"Was this you?"', () => {
     ];
     expect(await drain()).toMatchObject({ sent: 2, skipped: 3 });
     expect(await stand(...ids)).toEqual([WENT, WENT, GONE, AWAY, AWAY]);
-    expect(textFor("alarmed")).toBe(plain);
-    expect(textFor("alarmed-paused")).toBe(whilePaused);
-    expect(whilePaused).not.toBe(plain);
+    expect(textFor("alarmed")).toBe(letter("alarmed", {}));
+    expect(textFor("alarmed-paused")).toBe(letter("alarmed-paused", { paused: "1" }));
+    expect(textFor("alarmed-paused")).toContain(`tell ${agency}. Your access is paused`);
+    expect(textFor("alarmed")).not.toContain("paused");
   });
 
   it("waits for no portal: closing it to everybody is what an owner may have done about the same alarm", async () => {
@@ -325,7 +332,7 @@ describe('"Was this you?"', () => {
       await f.platform.tenant.update({ where: { id: f.tenantId }, data: { entitlements: {} } });
     }
     expect(await stand(...ids)).toEqual([WENT, AWAY]);
-    expect(textFor("closed-out")).toBe(whilePaused);
+    expect(textFor("closed-out")).toBe(letter("closed-out", { paused: "1" }));
   });
 });
 
@@ -549,7 +556,7 @@ describe("a question that fails", () => {
       await f.platform.$executeRaw`UPDATE email_outbox SET locked_at = now() WHERE id = ANY(${ids}::text[])`;
       return new Map<string, MailNow>([
         [ids[0]!, { go: false, why: "gone" }],
-        [ids[1]!, { go: true, to: nia.email, paused: false }],
+        [ids[1]!, { go: true, to: nia.email, name: "nia", paused: false }],
       ]);
     });
     try {

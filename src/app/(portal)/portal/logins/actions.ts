@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { checkContactPassword } from "@/auth/portal-password";
 import { AuthzError } from "@/authz/errors";
@@ -49,10 +49,11 @@ export type LoginsDoorResult =
 
 /** The code's mail, in the contact's language. */
 const mailOf =
-  (t: Awaited<ReturnType<typeof getTranslations<"portal.logins">>>): LoginsCodeMail =>
+  (t: Awaited<ReturnType<typeof getTranslations<"portal.logins">>>, locale: string): LoginsCodeMail =>
   ({ code, tenantName, minutes }) => ({
     subject: t("mail.subject", { tenant: tenantName }),
     text: t("mail.body", { code, tenant: tenantName, minutes }),
+    locale,
   });
 
 /** Step one: the portal password, then a code by mail. */
@@ -67,7 +68,7 @@ export async function startLoginsDoorAction(password: unknown): Promise<LoginsDo
     const r = await startPortalLoginsDoor(
       { principal, sessionId },
       () => checkContactPassword(requestHeaders, password),
-      mailOf(t),
+      mailOf(t, await getLocale()),
     );
     if (r.ok) return { ok: true, message: t("door.sent") };
     switch (r.reason) {
@@ -97,7 +98,7 @@ export async function resendLoginsCodeAction(): Promise<LoginsDoorResult> {
   const { principal, sessionId } = await requirePortalContext();
   const t = await getTranslations("portal.logins");
   try {
-    const r = await resendPortalLoginsCode({ principal, sessionId }, mailOf(t));
+    const r = await resendPortalLoginsCode({ principal, sessionId }, mailOf(t, await getLocale()));
     if (r.ok) return { ok: true, message: t("door.sent") };
     switch (r.reason) {
       case "start_again":

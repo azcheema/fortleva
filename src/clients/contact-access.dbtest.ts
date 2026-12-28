@@ -1074,8 +1074,8 @@ describe("taking access away, and giving it back", () => {
       };
       try {
         const [en, sv] = [await told("en"), await told("sv")];
-        expect(en).toContain("Hello Anna");
-        expect(sv).toContain("Hej Anna");
+        expect(en).toContain("Hi Anna,");
+        expect(sv).toContain("Hej Anna,");
         expect(await told(null)).toBe(defaultLocale === "sv" ? sv : en);
       } finally {
         await f.platform.tenantPreference.deleteMany({ where: reply });

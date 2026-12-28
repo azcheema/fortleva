@@ -1,3 +1,4 @@
+import { lastChange, type LastChange } from "@/audit/last-change";
 import { record } from "@/audit/record";
 import { requireRecentMfa, resolvePermissions, type MemberActor } from "@/authz/authorize";
 import { decryptFieldV2, encryptFieldV2 } from "@/crypto/field-encryption";
@@ -112,16 +113,14 @@ export type PaymentDetails = Readonly<Record<PaymentField, string | null>>;
 /** What issuing refuses without — named on the settings page and in the issue dialog. */
 export type MissingDetail = "legalName" | "orgNr" | "vatNumber" | "seat" | "address" | "payment" | "paymentUnreadable" | "numbering";
 
-type Changed = { readonly by: string | null; readonly at: Date } | null;
-
 export type InvoiceSettings = {
   readonly company: CompanyDetails;
   readonly payment: PaymentDetails;
   readonly paymentTermsDays: number;
   readonly missing: readonly MissingDetail[];
   /** Who last changed each protected card, and when — the owners' mail links here. */
-  readonly companyChanged: Changed;
-  readonly paymentChanged: Changed;
+  readonly companyChanged: LastChange;
+  readonly paymentChanged: LastChange;
   /** `settings:edit` on all four gates. */
   readonly canEdit: boolean;
   /** The workspace's invoice numbers (slice 108); null before a first number is set. */
@@ -235,22 +234,6 @@ export async function readDefaultPaymentTerms(tx: TenantDb, tenantId: string): P
     // A stored value outside the bounds falls back to the default, as every preference does.
     return PAYMENT_TERMS_DEFAULT;
   }
-}
-
-/** Who wrote the newest row of one audit action, and when. */
-async function lastChange(tx: TenantDb, tenantId: string, action: string): Promise<Changed> {
-  const rows = await tx.$queryRaw<{ actor_id: string | null; at: Date }[]>`
-    SELECT a.actor_id, a.created_at AS at
-    FROM audit_event a
-    WHERE a.tenant_id = ${tenantId} AND a.action = ${action}
-    ORDER BY a.created_at DESC
-    LIMIT 1`;
-  const last = rows[0];
-  if (!last) return null;
-  const by = last.actor_id
-    ? await tx.member.findFirst({ where: { id: last.actor_id }, select: { user: { select: { name: true } } } })
-    : null;
-  return { by: by?.user.name ?? null, at: last.at };
 }
 
 /** `settings:view` with the invoicing module open — the whole page. */

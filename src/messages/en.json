@@ -203,7 +203,8 @@
       "title": "Page not found",
       "description": "There is nothing at this address, or you do not have access to it.",
       "home": "Go to Home",
-      "signIn": "Sign in"
+      "signIn": "Sign in",
+      "portal": "Go to the overview"
     },
     "unreadCount": "{count, plural, =1 {1 unread} other {# unread}}",
     "workspaceChanged": {
@@ -644,9 +645,9 @@
       "enrolledOthersIn": "Your second factor is active. Your other devices could not be signed out just now: do that under “Your devices” on your account page in Fortleva. Then sign in again here with your new code."
     },
     "portal": {
-      "title": "Client portal",
-      "subtitle": "Sign in to see the work your agency is doing for you.",
-      "eyebrow": "Portal",
+      "name": "Client portal",
+      "title": "Sign in",
+      "subtitle": "Here you see the work your agency is doing for you.",
       "submit": "Sign in",
       "submitting": "Signing in…",
       "failed": "We could not sign you in. Check the address and password, or ask your agency.",
@@ -657,7 +658,6 @@
     },
     "portalReset": {
       "metaTitle": "Reset your password",
-      "eyebrow": "Portal",
       "title": "Reset your password",
       "subtitle": "Enter the address your agency invited, and we will email you a link to choose a new password.",
       "submit": "Email me a link",
@@ -695,14 +695,14 @@
       "already": "Already set a password?",
       "eyebrow": "Invitation",
       "title": "{tenant} has invited you to their client portal",
-      "subtitle": "Choose a password for <strong>{email}</strong> and you are in. Your agency recorded you as <strong>{name}</strong>.",
+      "subtitle": "Choose a password for <strong>{email}</strong> and you are in. {agency} recorded you as <strong>{name}</strong>.",
       "password": "Choose a password",
       "passwordHint": "At least {min} characters.",
       "confirm": "Repeat the password",
       "submit": "Set password and sign in",
       "submitting": "Setting your password…",
       "mismatch": "The two passwords are not the same.",
-      "refused": "This invitation cannot be used right now. Try again later, or ask your agency to send you a new link.",
+      "refused": "This invitation cannot be used right now. Try again later, or ask whoever invited you for a new link.",
       "unreachable": "The connection failed before your password was confirmed, so it may already be saved. Try signing in with it; if that does not work, send it again from here.",
       "unavailableTitle": "Invitation not available",
       "unavailable": "This invitation cannot be used. Try again later, or ask your agency to send you a new link — and sign in instead if you have set your password already.",
@@ -1060,12 +1060,36 @@
     "deleteConfirm": "Delete the role {name}?"
   },
   "settings": {
+    "protected": {
+      "codeLabel": "Your authenticator code",
+      "codeHint": "From your authenticator app, or a backup code — asked every time these change.",
+      "changedBy": "Last changed by {name}, {when}.",
+      "someoneGone": "someone no longer in the workspace",
+      "protectedNote": "Changing these asks for your authenticator code, and every owner gets an email.",
+      "needsFactor": "To change these, first set up an authenticator app on your account.",
+      "setUpFactor": "Set up an authenticator",
+      "nothingChanged": "Nothing to save — no field was changed.",
+      "enterCode": "Enter the code from your authenticator app, or one of your backup codes.",
+      "unchanged": "Nothing changed."
+    },
     "preferences": {
       "title": "Preferences",
       "description": "Workspace-wide defaults. Members can override language and time zone on their own account.",
+      "company": {
+        "title": "Your company",
+        "description": "What your clients read at the top of their portal, and as the sender of every email they get.",
+        "name": "Company name",
+        "nameHint": "Your team sees it at the top of the menu too.",
+        "privacy": "Privacy policy page",
+        "privacyHint": "The web page where you tell people how you handle their personal data. The portal links to it at the bottom. Leave it empty if you have none.",
+        "change": "Change what clients see…",
+        "formIntro": "Your clients see the change at once. Every owner gets an email when you save.",
+        "save": "Save",
+        "saved": "Saved. Your clients see it now, and the owners are told by email."
+      },
       "noPermission": "You do not have permission to view workspace preferences.",
       "locale": "Default language",
-      "localeHint": "Used for members who have not chosen a language of their own.",
+      "localeHint": "Used for members, and in emails to clients, where no language is chosen for the person.",
       "timezone": "Time zone",
       "timezoneHint": "Used for members who have not set a personal time zone.",
       "weekStart": "Week starts on",
@@ -1158,7 +1182,7 @@
         "title": "Emails to your clients",
         "description": "What Fortleva emails the people at your clients who have portal access.",
         "summary": "Send a weekly summary every Monday morning",
-        "summaryHint": "Each person gets an email at 08:00 your workspace's time when something in their portal is new or waiting for them — numbers and a link, never names. Each person can stop their own."
+        "summaryHint": "Each person gets an email at 08:00 your workspace's time when something in their portal is new or waiting for them. It says how many things there are, with a link, and never what a project or a task is called. Each person can stop their own."
       },
       "reports": {
         "title": "Monthly reports",
@@ -1692,18 +1716,6 @@
         "days": "{days, plural, one {# day} other {# days}}",
         "hint": "New drafts start with this, unless the client's last invoice had other terms. {min}–{max} days."
       },
-      "enterCode": "Enter the code from your authenticator app, or one of your backup codes.",
-      "unchanged": "Nothing changed.",
-      "protected": {
-        "codeLabel": "Your authenticator code",
-        "codeHint": "From your authenticator app, or a backup code — asked every time these change.",
-        "changedBy": "Last changed by {name}, {when}.",
-        "someoneGone": "someone no longer in the workspace",
-        "protectedNote": "Changing these asks for your authenticator code, and every owner gets an email.",
-        "needsFactor": "To change these, first set up an authenticator app on your account.",
-        "setUpFactor": "Set up an authenticator",
-        "nothingChanged": "Nothing to save — no field was changed."
-      },
       "fortnox": {
         "title": "Fortnox",
         "description": "Send your bookkeeping entries straight into your company's Fortnox every night, each with its invoice's PDF.",
@@ -2160,6 +2172,8 @@
     "REPLY_ADDRESS_UNDELIVERABLE": "Emails to that address aren't being delivered, so we can't send to it. Choose another address.",
     "REPLY_ADDRESS_LIMIT": "Too many confirmation emails today. Try again tomorrow.",
     "REPLY_ADDRESS_MAIL_FAILED": "We couldn't send the confirmation email. Nothing changed — try again.",
+    "WORKSPACE_NAME_INVALID": "Write the company name on one line, at most 60 characters, with no address or symbols such as < and @ in it.",
+    "PRIVACY_URL_INVALID": "That isn't the address of a secure web page. Write it like example.com/privacy.",
     "PUSH_UNAVAILABLE": "Phone and browser notifications are not available on this server yet.",
     "PUSH_DEVICE_INVALID": "This browser gave Fortleva something it can't send notifications to. Try again, or try another browser.",
     "PUSH_DEVICE_LIMIT": "You can have up to 10 devices. Remove one first.",
@@ -2398,6 +2412,21 @@
       "profiles": {
         "CONTACT_PRIMARY": "Primary contact",
         "CONTACT_COLLABORATOR": "Collaborator"
+      },
+      "language": {
+        "label": "Language",
+        "names": {
+          "sv": "Swedish",
+          "en": "English"
+        },
+        "write": {
+          "sv": "Write to them in Swedish",
+          "en": "Write to them in English"
+        },
+        "set": {
+          "sv": "The portal and emails to them are in Swedish now",
+          "en": "The portal and emails to them are in English now"
+        }
       },
       "add": "Add contact",
       "adding": "Adding…",
@@ -2828,7 +2857,7 @@
         "title": "What the client sees",
         "viewingAs": "Exactly what {name} ({profile}) sees — the portal’s own code, in your language.",
         "noViewer": "Nobody at this client can sign in yet, so this is what the portal would show.",
-        "truncated": "Only the first {count} tasks are shown here."
+        "truncated": "Only {count} tasks are shown here: the open ones first, then the last to be finished."
       },
       "blocked": {
         "title": "Standing in the way right now",
@@ -2836,8 +2865,8 @@
         "PORTAL_OFF": "The portal is off for this project — the switch beside this panel.",
         "PROJECT_ARCHIVED": "This project is archived, so its shared tasks stay hidden until it is restored.",
         "NO_AUDIENCE": "No contact at this client has portal access yet.",
-        "NOTHING_SHARED": "Nothing on this project is marked “Client can see” yet — mark a task on the Backlog and it appears here.",
-        "SECTIONS_HIDDEN": "The client’s overview has no card for this project, because what it would show is in a section you’ve hidden. Links and “Waiting on you” still lead in."
+        "NOTHING_SHARED": "No task, update or milestone in this project is shared with the client yet. Share a task by marking it “Client can see” on the Backlog.",
+        "SECTIONS_HIDDEN": "What you share on this project is in a section you’ve hidden, so its card on the client’s first page is empty. Links and “Waiting on you” still lead in."
       },
       "sections": {
         "title": "Sections the client sees",
@@ -3576,6 +3605,8 @@
       "description": {
         "label": "Description",
         "placeholder": "What needs doing, and anything the next person needs to know.",
+        "privateHint": "Only your team sees the description. To tell the client something, write a comment and choose “Reply to client”.",
+        "requestHint": "Only your team sees this text, including anything the client wrote here. To tell them something, write a comment and choose “Reply to client”.",
         "saving": "Saving…",
         "saved": "Saved",
         "notSaved": "Not saved",
@@ -4309,7 +4340,7 @@
       "name": "Template name",
       "contents": "{tasks, plural, one {# task} other {# tasks}}, {milestones, plural, one {# milestone} other {# milestones}} and the board’s stages.",
       "fresh": "Every task starts fresh: finished tasks start again, checklists come unticked, and nothing is assigned or shared with a client.",
-      "wordForWord": "Descriptions come along word for word, so read them before you share a task with a client.",
+      "wordForWord": "Titles and descriptions come along word for word. When you share a task, the client sees its title, never its description.",
       "anchorStart": "Dates are counted from {date}, this project’s start.",
       "anchorCreated": "This project has no start date, so dates are counted from {date}, the day it was made.",
       "replaces": "A template called “{name}” already exists. Saving replaces it.",
@@ -4327,27 +4358,28 @@
   "portal": {
     "shortTitle": "Client portal",
     "title": "Shared with you",
-    "description": "Everything your agency has shared with you.",
+    "description": "Everything {agency} has shared with you.",
     "signedInAs": "Signed in as {name}",
     "tasks": {
       "heading": "Shared tasks",
+      "nothing": "No tasks or updates to show here yet.",
       "requestsHeading": "Your requests",
       "phase": "Phase: {name}",
       "due": "Due {date}",
       "completed": "Completed {date}",
-      "reply": "Your agency's reply: {reason}",
+      "reply": "Reply from {agency}: {reason}",
       "markDone": "I've done my part",
       "markedDoneOn": "You marked this done on {date}",
-      "truncated": "Showing the first {count} tasks. Ask your agency if something is missing."
+      "truncated": "Showing {count} tasks: the open ones first, then the last to be finished. Ask {agency} about anything older."
     },
     "empty": {
       "title": "Nothing shared with you yet",
-      "body": "When your agency shares work with you, it appears here. Ask your contact there if you were expecting something."
+      "body": "When {agency} shares work with you, it appears here. Get in touch with them if you were expecting something."
     },
     "requests": {
       "cta": "Ask for something",
       "title": "Ask for something",
-      "description": "Tell your agency what you need. They will see it straight away.",
+      "description": "Tell {agency} what you need. They will see it straight away.",
       "formTitle": "Your request",
       "formDescription": "Pick the project it belongs to and describe what you need.",
       "project": "Project",
@@ -4362,13 +4394,13 @@
       "back": "Back to your projects"
     },
     "errors": {
-      "generic": "Something in that request could not be completed. Try again, or ask your contact at the agency."
+      "generic": "Something in that request could not be completed. Try again, or get in touch with {agency}."
     },
     "updates": {
       "latest": "Latest update",
       "all": "All updates",
       "title": "Updates",
-      "description": "Every update your agency has published for {project}, newest first.",
+      "description": "Every update {agency} has published for {project}, newest first.",
       "empty": "No updates yet.",
       "back": "Back to your projects",
       "updatedAgo": "Updated {date}",
@@ -4384,16 +4416,21 @@
     },
     "actionItems": {
       "title": "Waiting on you",
-      "description": "Things your agency has asked you to do or decide, and replies waiting for you.",
+      "description": "Things {agency} has asked you to do or decide, and replies waiting for you.",
       "signoffVersion": "Sign off version {version}",
       "signoffDeliverable": "Sign off {name} (version {number})",
       "review": "Review",
-      "replied": "Your agency replied: {title}",
+      "task": "To do: {title}",
+      "taskIn": "{project} · due {date}",
+      "taskOpen": "Open",
+      "taskOpenLabel": "Open {title}",
+      "replied": "{agency} replied: {title}",
       "repliedIn": "{project} · {date}",
       "repliedOn": "Replied {date}",
+      "alsoReplied": "{agency} replied {date}",
       "read": "Read",
       "readLabel": "Read the reply on {title}",
-      "loginAsks": "Your agency asked you for {count, plural, one {# login} other {# logins}}",
+      "loginAsks": "{agency} asked you for {count, plural, one {# login} other {# logins}}",
       "loginAsksOpen": "Open",
       "contracts": "{count, plural, one {# contract is waiting for your signature} other {# contracts are waiting for your signature}}",
       "contractsOpen": "Open"
@@ -4404,8 +4441,8 @@
       "approve": "Approve",
       "requestChanges": "Request changes",
       "noteLabel": "What should change?",
-      "notePlaceholder": "Tell your agency what to change.",
-      "noteHint": "Your agency reads this. It is required when you request changes.",
+      "notePlaceholder": "Tell {agency} what to change.",
+      "noteHint": "{agency} reads this. It is required when you request changes.",
       "sendChanges": "Send",
       "cancel": "Cancel",
       "approved": "Approved",
@@ -4443,11 +4480,18 @@
       "invoices": "Invoices",
       "contracts": "Contracts"
     },
+    "foot": {
+      "label": "About this portal",
+      "write": "Questions? Write to <mail>{email}</mail>",
+      "reach": "Questions? Get in touch with {agency}.",
+      "privacy": "Privacy policy",
+      "by": "Client portal by Fortleva"
+    },
     "files": {
       "title": "Files",
-      "description": "Files and deliverables your agency has shared with you.",
+      "description": "Files and deliverables {agency} has shared with you.",
       "projectTitle": "Files & deliverables",
-      "projectDescription": "What your agency has delivered and shared on this project.",
+      "projectDescription": "What {agency} has delivered and shared on this project.",
       "company": "Shared with your company",
       "companyDescription": "Files that are not tied to one project.",
       "kinds": {
@@ -4458,17 +4502,17 @@
       "shared": "Added {date}",
       "download": "Download",
       "downloadName": "Download {name}",
-      "truncated": "Showing the first {count} files. Ask your agency if something is missing.",
+      "truncated": "Showing the first {count} files. Ask {agency} if something is missing.",
       "errors": {
-        "download": "That file could not be downloaded just now. Try again, or ask your contact at the agency."
+        "download": "That file could not be downloaded just now. Try again, or get in touch with {agency}."
       },
       "approvalVersion": "Sign-off concerns version {number}"
     },
     "reports": {
       "title": "Reports",
-      "description": "Reports your agency has published for you, newest month first.",
+      "description": "Reports {agency} has published for you, newest month first.",
       "empty": "No reports yet",
-      "emptyBody": "Your agency hasn't published any reports for you yet.",
+      "emptyBody": "{agency} hasn't published any reports for you yet.",
       "published": "Published {date}",
       "speed": {
         "title": "Website speed",
@@ -4478,15 +4522,15 @@
     },
     "company": {
       "title": "Your company",
-      "description": "What your agency has on file about your company, and the agreements between you.",
+      "description": "What {agency} has on file about your company, and the agreements between you.",
       "record": "Company details",
-      "recordDescription": "Ask your contact at the agency if something here is out of date.",
+      "recordDescription": "Tell {agency} if something here is out of date.",
       "name": "Name",
       "orgNr": "Org. no.",
       "vatNumber": "VAT number",
       "address": "Address",
       "agreements": "Agreements",
-      "agreementsDescription": "What you buy from your agency.",
+      "agreementsDescription": "What you buy from {agency}.",
       "kinds": {
         "ONE_TIME": "One-time",
         "RECURRING": "Recurring"
@@ -4504,7 +4548,7 @@
     },
     "hours": {
       "title": "Hours",
-      "description": "Time your agency has logged on this project, and the time reports it has published.",
+      "description": "Time {agency} has logged on this project, and the time reports they have published.",
       "thisMonth": "This month",
       "toDate": "To date",
       "billed": "{amount} billable",
@@ -4516,7 +4560,7 @@
       "truncated": "Showing the last {count} months. The total to date counts every month.",
       "amountsWithheld": "An amount is left out where the hours are priced in more than one currency.",
       "reports": "Time reports",
-      "reportsTruncated": "Showing the newest {count} reports. Ask your agency for an older one.",
+      "reportsTruncated": "Showing the newest {count} reports. Ask {agency} for an older one.",
       "period": "{from} – {to}",
       "reportTotal": "{hours}",
       "reportTotalWithAmount": "{hours} · {amount}",
@@ -4525,28 +4569,28 @@
     "task": {
       "title": "Task",
       "back": "Back to the project",
-      "replyTitle": "Your agency's reply"
+      "replyTitle": "Reply from {agency}"
     },
     "comments": {
       "title": "Comments",
-      "description": "A conversation with your agency about this task.",
+      "description": "A conversation with {agency} about this task.",
       "empty": "No comments yet.",
-      "agency": "Your agency",
+      "agency": "{agency}",
       "unknown": "Unknown",
       "you": "{name} (you)",
       "edited": "(edited)",
       "truncated": "Showing the latest {count} comments.",
       "label": "Write a comment",
-      "hint": "Your agency will see this. A comment can't be edited or deleted once it's sent.",
-      "placeholder": "Ask a question or leave a note for your agency.",
+      "hint": "{agency} will see this. A comment can't be edited or deleted once it's sent.",
+      "placeholder": "Ask a question or leave a note for {agency}.",
       "send": "Send",
       "sending": "Sending…",
       "sent": "Comment sent."
     },
     "logins": {
       "title": "Logins",
-      "description": "Logins your agency keeps for you. To open them, confirm it is you with your password and a code we email you — each time.",
-      "logged": "Hold the eye to show a password, or tap it to show it for 10 seconds. Every look and copy is logged with your name, and your agency can see it.",
+      "description": "Logins {agency} keeps for you. To open them, confirm it is you with your password and a code we email you — each time.",
+      "logged": "Hold the eye to show a password, or tap it to show it for 10 seconds. Every look and copy is logged with your name, and {agency} can see it.",
       "unavailable": "There is nothing to open here right now.",
       "locked": "Your logins have locked themselves.",
       "door": {
@@ -4569,7 +4613,7 @@
         "addressBusy": "Many codes have gone to your email address lately. Try again in an hour.",
         "mailFailed": "We could not send the email just now. Try again in a minute.",
         "busy": "That did not go through. Try again in a moment.",
-        "undeliverable": "Emails to your address aren't being delivered, so we can't send you a code. Ask your agency to check the address they have for you.",
+        "undeliverable": "Emails to your address aren't being delivered, so we can't send you a code. Ask {agency} to check the address they have for you.",
         "startAgain": "That code can no longer be used. Enter your password again to get a new one.",
         "wait": "A code went out a moment ago. Check your email, or ask again in half a minute.",
         "malformed": "Enter the six digits from the email.",
@@ -4591,7 +4635,7 @@
         "INVALID_INPUT": "That could not be shown.",
         "CROSS_SITE": "That request did not come from this page.",
         "SERVER": "Something went wrong. Try again.",
-        "NETWORK": "Could not reach Fortleva. Check your connection and try again."
+        "NETWORK": "Could not reach the client portal. Check your connection and try again."
       },
       "mail": {
         "subject": "Your code to open your logins from {tenant}",
@@ -4599,41 +4643,41 @@
       },
       "sealed": {
         "title": "Sealed logins",
-        "count": "Your agency keeps {count, plural, one {# login} other {# logins}} sealed for you. Which ones stays hidden until they open.",
-        "noneNow": "Your agency keeps no logins sealed for you right now.",
-        "intro": "Sealed logins stay locked until you ask for them. When you ask, your agency is told and can approve or deny it. If nobody answers within {days} days, you can confirm it yourself with your password and a code we email you; they then open 48 hours later, for 7 days. Every look is logged, and your agency can see it.",
+        "count": "{agency} keeps {count, plural, one {# login} other {# logins}} sealed for you. Which ones stays hidden until they open.",
+        "noneNow": "{agency} keeps no logins sealed for you right now.",
+        "intro": "Sealed logins stay locked until you ask for them. When you ask, {agency} is told and can approve or deny it. If nobody answers within {days} days, you can confirm it yourself with your password and a code we email you; they then open 48 hours later, for 7 days. Every look is logged, and {agency} can see it.",
         "reason": "Why do you need them?",
-        "reasonHint": "Your agency sees this. Up to 1000 characters.",
+        "reasonHint": "{agency} sees this. Up to 1000 characters.",
         "password": "Your portal password",
         "ask": "Ask to open them",
         "asking": "Asking…",
-        "asked": "Your request is sent, and your agency has been told.",
+        "asked": "Your request is sent, and {agency} has been told.",
         "passwordRequired": "Enter your password.",
         "reasonRequired": "Write why you need them, in up to 1000 characters.",
         "wrongPassword": "That password is not right.",
         "limited": "Too many tries. Wait a while and try again.",
         "already": "There is already a request waiting.",
-        "cooling": "Your agency said no recently. You can ask again later.",
+        "cooling": "{agency} said no recently. You can ask again later.",
         "unavailable": "There is nothing to ask for here right now.",
         "busy": "That did not go through. Try again in a moment.",
         "askedByYou": "You asked on {date}:",
         "askedBy": "{name} asked on {date}:",
         "someone": "Someone at your company",
-        "waiting": "Waiting for your agency's answer. If nobody answers by {date}, you can confirm it yourself.",
-        "confirmable": "Your agency has not answered. You can now confirm it yourself: your sealed logins then open 48 hours later, unless your agency denies it before then. You can confirm until {date}.",
+        "waiting": "Waiting for {agency} to answer. If nobody answers by {date}, you can confirm it yourself.",
+        "confirmable": "{agency} has not answered. You can now confirm it yourself: your sealed logins then open 48 hours later, unless {agency} denies it before then. You can confirm until {date}.",
         "confirmDoor": "To confirm, first confirm it is you above: your password, then the code we email you.",
         "confirm": "Confirm — open them in 48 hours",
         "confirming": "Confirming…",
-        "confirmed": "Confirmed. They open in 48 hours unless your agency denies it.",
+        "confirmed": "Confirmed. They open in 48 hours unless {agency} denies it.",
         "doorFirst": "Confirm it is you first: your password, then the code we email you. If you opened your logins before the waiting period ended, wait until they lock and open them again.",
         "notYet": "The waiting period has not ended yet.",
         "settled": "This request can no longer be changed. Reload the page to see where it stands.",
-        "opening": "Confirmed. Your sealed logins open on {date}, unless your agency denies it before then.",
+        "opening": "Confirmed. Your sealed logins open on {date}, unless {agency} denies it before then.",
         "open": "Your sealed logins are open until {date}.",
         "openDoor": "Confirm it is you above to see them.",
-        "openList": "Open until {date}. Hold the eye to show a password, or tap it to show it for 10 seconds. Every look and copy is logged with your name, and your agency can see it.",
+        "openList": "Open until {date}. Hold the eye to show a password, or tap it to show it for 10 seconds. Every look and copy is logged with your name, and {agency} can see it.",
         "closed": "Your sealed logins were open until {date} and are locked again.",
-        "denied": "Your agency said no on {date}.",
+        "denied": "{agency} said no on {date}.",
         "denyReason": "Their reason:",
         "askAgainOn": "You can ask again from {date}.",
         "withdrawnOn": "The request was withdrawn on {date}.",
@@ -4643,27 +4687,27 @@
         "withdrawn": "The request is withdrawn.",
         "doorTooEarly": "Your logins were opened before the waiting period ended, so that confirmation cannot be used. Once they lock again (within a few minutes), confirm it is you once more, then confirm.",
         "tooOften": "You have asked {max} times in the last day. You can ask again tomorrow.",
-        "countWhileOpen": "Your agency keeps {count, plural, one {# login} other {# logins}} sealed for you. Your request opens the ones that were sealed when it was decided."
+        "countWhileOpen": "{agency} keeps {count, plural, one {# login} other {# logins}} sealed for you. Your request opens the ones that were sealed when it was decided."
       }
     },
     "sendLogin": {
       "cta": "Send us a login",
       "title": "Send us a login",
-      "description": "Hand a password or key to your agency safely. It goes straight into their vault — never send passwords by email or in a comment.",
+      "description": "Hand a password or key to {agency} safely. It goes straight into their vault — never send passwords by email or in a comment.",
       "back": "Back to your projects",
       "sent": "Sent.",
-      "sentBody": "Your agency has it now, in their vault. You can send another below.",
+      "sentBody": "{agency} has it now, in their vault. You can send another below.",
       "formTitle": "The login",
-      "formDescription": "Only your agency's team can open it. You will not see the password here again.",
+      "formDescription": "Only the team at {agency} can open it. You will not see the password here again.",
       "form": {
         "type": "What is it?",
         "project": "For",
         "noProject": "Your company in general",
         "name": "Name",
-        "nameHint": "So your agency knows what it is for — for example “WordPress admin” or “Hosting account”.",
+        "nameHint": "So {agency} knows what it is for — for example “WordPress admin” or “Hosting account”.",
         "notes": "Note",
-        "notesHint": "Optional. Anything your agency should know — for example which login this one replaces. Never put the password itself here.",
-        "submit": "Send to your agency",
+        "notesHint": "Optional. Anything {agency} should know — for example which login this one replaces. Never put the password itself here.",
+        "submit": "Send the login",
         "sending": "Sending…"
       },
       "errors": {
@@ -4672,40 +4716,40 @@
       },
       "list": {
         "title": "What you have sent",
-        "description": "Only the names — the passwords are with your agency.",
+        "description": "Only the names — the passwords are with {agency}.",
         "sentOn": "Sent {date}"
       },
       "asks": {
-        "title": "Your agency asked you for",
+        "title": "{agency} asked you for",
         "description": "Send each one here, or tell them if you don't have it.",
         "askedOn": "Asked {date}",
         "answer": "Answer"
       },
       "ask": {
-        "title": "Your agency asked for: {name}",
+        "title": "{agency} asked for: {name}",
         "forProject": "It is for {project}.",
         "forCompany": "It is for your company in general.",
         "note": "Their note",
-        "formDescription": "Only your agency's team can open what you send. You will not see the password here again.",
+        "formDescription": "Only the team at {agency} can open what you send. You will not see the password here again.",
         "gone": "This request is no longer open.",
-        "goneBody": "Your agency may have cancelled it, or it has been answered. You can still send a login below.",
+        "goneBody": "{agency} may have cancelled it, or it has been answered. You can still send a login below.",
         "refused": "This couldn't be sent. The request may no longer be open — reload the page to check."
       },
       "decline": {
         "title": "We don't have this",
-        "description": "If you can't send it, tell your agency here. They will be told, and the request closes.",
+        "description": "If you can't send it, tell {agency} here. They will be told, and the request closes.",
         "note": "Note",
         "noteHint": "Optional — for example who might have it.",
         "submit": "We don't have this",
         "sending": "Sending…",
         "refused": "This couldn't be sent. The request may no longer be open — reload the page to check.",
-        "done": "Your agency has been told.",
+        "done": "{agency} has been told.",
         "doneBody": "The request is closed."
       }
     },
     "invoices": {
       "title": "Invoices",
-      "description": "Invoices and credit notes your agency has sent you.",
+      "description": "Invoices and credit notes {agency} has sent you.",
       "truncated": "Showing the newest {count}.",
       "invoiceNumber": "Invoice {number}",
       "creditNumber": "Credit note {number}",
@@ -4738,16 +4782,16 @@
       "reference": "Quote invoice number {number} with your payment.",
       "creditNotes": "Credit notes",
       "errors": {
-        "download": "The PDF couldn't be downloaded just now. Try again, or contact your agency."
+        "download": "The PDF couldn't be downloaded just now. Try again, or contact {agency}."
       }
     },
     "contracts": {
       "title": "Contracts",
-      "description": "Contracts your agency has sent you to sign.",
+      "description": "Contracts {agency} has sent you to sign.",
       "truncated": "Showing the newest {count}.",
       "version": "Version {version}",
       "sentOn": "Sent {date}",
-      "signedElsewhereOn": "Signed {date}, outside Fortleva",
+      "signedElsewhereOn": "Signed {date}, outside this portal",
       "state": {
         "SENT": "Waiting for signature",
         "SENT_YOU": "Waiting for your signature",
@@ -4768,7 +4812,7 @@
       "pdfPreparing": "The PDF is being prepared. It will be here in a few minutes.",
       "signedCopyPreparing": "The signed copy is being prepared. It will be here in a few minutes.",
       "parties": "Parties",
-      "agency": "Your agency",
+      "agency": "{agency}",
       "yourCompany": "Your company",
       "orgNr": "Org. no. {orgNr}",
       "text": "The contract",
@@ -4782,13 +4826,13 @@
       "outcome": {
         "waiting": "Waiting for a signature.",
         "waitingFor": "Waiting for {name} to sign.",
-        "sendAgain": "{name} has a new email address since this was sent, so it can't be signed as it is. Ask your agency to send it again.",
+        "sendAgain": "{name} has a new email address since this was sent, so it can't be signed as it is. Ask {agency} to send it again.",
         "signed": "Signed by both sides.",
         "signedOn": "Signed by both sides on {date}.",
-        "signedElsewhere": "Signed outside Fortleva. The signed PDF is below.",
-        "signedElsewhereOn": "Signed outside Fortleva on {date}. The signed PDF is below.",
-        "declined": "This contract was declined. Your agency has been told.",
-        "withdrawn": "Your agency withdrew this contract. It can no longer be signed."
+        "signedElsewhere": "Signed outside this portal. The signed PDF is below.",
+        "signedElsewhereOn": "Signed outside this portal on {date}. The signed PDF is below.",
+        "declined": "This contract was declined. {agency} has been told.",
+        "withdrawn": "{agency} withdrew this contract. It can no longer be signed."
       },
       "sign": {
         "title": "Sign this contract",
@@ -4799,13 +4843,13 @@
         "confirm": "Sign",
         "decline": "Decline…",
         "declineTitle": "Decline this contract?",
-        "declineBody": "Your agency will be told. You can say why — they will read it, and so will your colleagues who see this contract.",
+        "declineBody": "{agency} will be told. You can say why — they will read it, and so will your colleagues who see this contract.",
         "reason": "Why? (optional)",
         "reasonHint": "At most 1,000 characters.",
         "declineConfirm": "Decline contract"
       },
       "errors": {
-        "download": "The PDF couldn't be downloaded just now. Try again, or contact your agency."
+        "download": "The PDF couldn't be downloaded just now. Try again, or contact {agency}."
       }
     }
   },
@@ -6044,7 +6088,7 @@
   "clientSummary": {
     "metaTitle": "Weekly summary emails",
     "onTitle": "You get a weekly summary",
-    "on": "Every Monday morning we email you what's new in your agency's client portal and what's waiting for you.",
+    "on": "Every Monday morning we email you what's new in {agency}'s client portal and what's waiting for you.",
     "offTitle": "Your weekly summary is stopped",
     "off": "You won't get these emails any more. You can still sign in to your client portal whenever you like.",
     "stop": "Stop these emails",
@@ -7148,7 +7192,8 @@
     "credits": "It credits invoice {number} dated {date}.",
     "creditAmount": "Amount: {amount}",
     "reason": "Reason: {reason}",
-    "portal": "If you have an account in the client portal, you will find it there too:",
+    "portal": "If you have an account in the client portal, you will find it there too.",
+    "portalOpen": "Open it in the client portal",
     "reply": "Questions? Reply to this email.",
     "paid": "This invoice ({amount}) has been paid. This copy is for your records — there is nothing to pay.",
     "credited": "This invoice has been credited in full. This copy is for your records — there is nothing to pay.",

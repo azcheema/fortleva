@@ -56,7 +56,7 @@ const unavailable: PasswordCheck = async () => "unavailable";
 
 const mailbox: { to: string; text: string }[] = [];
 let previousTransport: MailTransport | undefined;
-const compose: LoginsCodeMail = ({ code }) => ({ subject: "Your code", text: `code ${code}` });
+const compose: LoginsCodeMail = ({ code }) => ({ subject: "Your code", text: `code ${code}`, locale: "en" });
 const lastCodeTo = (to: string): string => {
   const code = mailbox.filter((m) => m.to === to).at(-1)?.text.match(/code ([0-9]{6})/)?.[1];
   if (!code) throw new Error(`no code mailed to ${to}`);

@@ -88,9 +88,9 @@ test.describe("portal invitation", () => {
   // Where the member moves them, in the test before the last.
   const newEmail = `e2e-moved-contact-${Date.now()}@test.invalid`;
 
-  const submitSignIn = async (page: Page): Promise<void> => {
+  const submitSignIn = async (page: Page, password = NEW_PASSWORD): Promise<void> => {
     await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill(NEW_PASSWORD);
+    await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Sign in" }).click();
   };
   /** Better Auth's own limiter refuses the fourth sign-in in ten seconds, as in `devices.spec.ts`. */
@@ -179,6 +179,14 @@ test.describe("portal invitation", () => {
         timeout: 30_000 * SLOW,
       });
       await expect(accept.getByRole("heading", { level: 1 })).toBeVisible();
+      // WHOSE PORTAL IT IS, on the next page too, which a link fetches with no
+      // new load (slice 151). A form's sentences are drawn from what the browser
+      // was given at its last load: had that been while nobody was signed in,
+      // they would say "your agency". In Swedish, though this browser asks for
+      // English: the language the form proposed for them, the workspace's own.
+      await accept.locator('main a[href="/portal/send-login"]').first().click();
+      await accept.waitForURL((url) => url.pathname === "/portal/send-login");
+      await expect(accept.getByTestId("send-login-form")).toContainText(`Så att ${seed.tenantName} vet vad den gäller`);
     } finally {
       await accept.close();
       await invitee.close();
@@ -202,6 +210,28 @@ test.describe("portal invitation", () => {
     } finally {
       await spent.close();
       await stranger.close();
+    }
+  });
+
+  /**
+   * WHICH LANGUAGE A PERSON IS WRITTEN TO IN (slice 151). The form proposed the
+   * workspace's own, Swedish here, which the test above read on their portal.
+   * What every test after this one reads there is English.
+   */
+  test("the member writes to them in English instead, and their row says so", async ({ browser }) => {
+    const member = await browser.newContext({ storageState: STORAGE_STATE, locale: "en-US" });
+    const page = await member.newPage();
+    try {
+      await page.goto(`/clients/${seed.clientId}/contacts`);
+      const row = page.locator("li", { hasText: email });
+      const language = row.locator("[data-slot=contact-language]");
+      await expect(language).toHaveText("Language: Swedish");
+      await row.getByRole("button", { name: /Actions for/ }).click();
+      await page.getByRole("menuitem", { name: "Write to them in English" }).click();
+      await expect(language).toHaveText("Language: English", { timeout: 30_000 * SLOW });
+    } finally {
+      await page.close();
+      await member.close();
     }
   });
 
@@ -278,14 +308,16 @@ test.describe("portal invitation", () => {
     const login = await stranger.newPage();
     try {
       await login.goto("/portal/login");
-      await login.getByLabel("Email").fill(email);
-      await login.getByLabel("Password").fill(PASSWORD);
-      await login.getByRole("button", { name: "Sign in" }).click();
-      // Scoped to `main`: Next mounts its own `role="alert"` route announcer
-      // outside it, and an unscoped query would match both.
-      await expect(login.locator("main").getByRole("alert")).toContainText(
-        "We could not sign you in",
-      );
+      // Again when it is the fourth in ten seconds, as `signIn` does: that answer says
+      // nothing about the password.
+      await expect(async () => {
+        await submitSignIn(login, PASSWORD);
+        // Scoped to `main`: Next mounts its own `role="alert"` route announcer
+        // outside it, and an unscoped query would match both.
+        await expect(login.locator("main").getByRole("alert")).toContainText("We could not sign you in", {
+          timeout: 5_000 * SLOW,
+        });
+      }).toPass({ timeout: 60_000 * SLOW, intervals: [2_000, 4_000, 6_000] });
       expect(new URL(login.url()).pathname).toBe("/portal/login");
     } finally {
       await login.close();

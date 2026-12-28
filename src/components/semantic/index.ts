@@ -3,6 +3,7 @@
  * how it looks. Screens import from here, never from src/components/ui
  * for anything that carries domain meaning.
  */
+export { AgencyMark } from "./agency-mark";
 export { BarList, ChartLegend, type BarListRow, type BarSeries } from "./bar-list";
 export { CalendarGrid } from "./calendar-grid";
 export { Callout, type CalloutTone } from "./callout";

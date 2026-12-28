@@ -31,7 +31,7 @@ import { PortalCommentComposer } from "./comment-composer";
  * own "I've done my part" where it applies — the row's components, so the
  * page and the row cannot drift), then the conversation: the task's
  * CLIENT_VISIBLE comments oldest first, each signed by the client's own
- * person or "Your agency" (C42 — never a member's name), then the box to
+ * person or the agency's name (C42 — never a member's), then the box to
  * write in. Nothing else: no description (not on UI.md §11's list), no
  * assignee, no history.
  *

@@ -1,3 +1,5 @@
+import { normalized } from "@/lib/unicode";
+
 /**
  * WHAT A CONTRACT'S PDF IS DRAWN FROM (Phase 4 slice 112; founder decision
  * C84 (a)) — a plain value, so the renderer stays a pure drawing and the
@@ -123,8 +125,7 @@ export const uploadedContractPdfName = (title: string): string => `${titleSlug(t
 /** A title as a file name's stem, safe on every filesystem. */
 function titleSlug(title: string): string {
   return (
-    title
-      .normalize("NFKD")
+    normalized(title, "NFKD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^A-Za-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")

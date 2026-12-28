@@ -9,6 +9,7 @@ import { caution, field, has, runForm, tickOf, type FormResult } from "@/lib/ser
 import { requireTenantContext } from "@/members/tenant-context";
 import { sendGivenUpMailAgain } from "@/notify/given-up";
 import { cancelReplyAddressRequest, removeReplyAddress, requestReplyAddressAndMail } from "@/notify/reply-address";
+import { COMPANY_FACE_FIELDS, normalizeCompanyFace, updateCompanyFace } from "@/preferences/company";
 import {
   CURRENCIES,
   DURATION_STYLES,
@@ -20,6 +21,9 @@ import {
   type PreferencePatch,
   type ToggleableModule,
 } from "@/preferences/service";
+
+import type { ProtectedResult } from "../protected-card";
+import { pick as pickKeys, refusalOf, withCode } from "../with-code";
 
 /**
  * Server actions for /settings/preferences. Tenant + actor come from
@@ -80,6 +84,28 @@ export async function updatePreferencesAction(formData: FormData): Promise<FormR
     await updatePreferences(ctx, patch);
     return tCommon("saved");
   });
+  if (r.ok) revalidatePath("/", "layout");
+  return r;
+}
+
+/**
+ * "YOUR COMPANY" (slice 151; C119 (a)): the name and the privacy page a client
+ * reads, with the code typed in the form. A value that cannot be saved is said
+ * before the code is checked, so a typo spends none.
+ */
+export async function updateCompanyFaceAction(raw: unknown, code: unknown): Promise<ProtectedResult> {
+  const patch = pickKeys(raw, COMPANY_FACE_FIELDS);
+  if (!patch) return { ok: false, message: (await getTranslations("common"))("invalidInput") };
+  const typo = await refusalOf(() => normalizeCompanyFace(patch));
+  if (typo) return typo;
+  const verified = await withCode(PATH, code);
+  if (!("ctx" in verified)) return verified;
+  const t = await getTranslations("settings");
+  const r = await runForm(PATH, async () => {
+    const changed = await updateCompanyFace(verified.ctx, patch);
+    return changed.length === 0 ? t("protected.unchanged") : t("preferences.company.saved");
+  });
+  // Every page names the workspace: the team's menu, and what a member sees of the portal.
   if (r.ok) revalidatePath("/", "layout");
   return r;
 }

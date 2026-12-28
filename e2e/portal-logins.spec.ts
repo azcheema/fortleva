@@ -169,7 +169,7 @@ test.describe.serial("logins shown to a client — behind the client's door", ()
     await form.getByRole("button", { name: "Ask to open them" }).click();
     await expect(section).toHaveAttribute("data-state", "waiting", { timeout: 15_000 });
     await expect(section.getByTestId("sealed-reason")).toHaveText("E2E: our developer left and we need the hosting panel.");
-    await expect(section).toContainText("Waiting for your agency's answer.");
+    await expect(section).toContainText(`Waiting for ${seed.tenantName} to answer.`);
     await expect(section.getByTestId("sealed-ask-form")).toHaveCount(0);
     expect(await page.content()).not.toContain(seed.vaultSealedLoginName);
 

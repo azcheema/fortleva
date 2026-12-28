@@ -3,7 +3,7 @@ import { secretsEqual } from "@/crypto/field-encryption";
 import { withTenant, type TenantDb } from "@/db";
 import { moduleOpenUnderSystem } from "@/entitlements/resolver";
 import { DomainError } from "@/lib/domain-error";
-import { send } from "@/mailer";
+import { sendToClient } from "@/mailer/client-mail";
 import { readPreferences } from "@/preferences/service";
 import { allowStrict } from "@/ratelimit";
 
@@ -104,12 +104,12 @@ export type ShareOpenOutcome =
       readonly attemptsLeft?: number;
     };
 
-/** The words of the code's mail, in the visitor's language — the page composes them. */
+/** The words of the code's mail, in the visitor's language — the page composes them, and says which it is. */
 export type ShareCodeMail = (args: {
   readonly code: string;
   readonly tenantName: string;
   readonly minutes: number;
-}) => { readonly subject: string; readonly text: string };
+}) => { readonly subject: string; readonly text: string; readonly locale: string };
 
 /** The database's clock: the one every CHECK and `now()` in the WHERE clauses use. */
 async function dbNow(tx: TenantDb): Promise<Date> {
@@ -253,7 +253,9 @@ export async function sendShareCode(token: string, compose: ShareCodeMail): Prom
     // NO `Reply-To`, deliberately (founder decision C68 (j)): this mail carries a
     // live code that opens a shared login, and a reply quoting it would put it in the agency's mailbox
     // (`MAIL_WITHOUT_REPLY_TO`'s note, src/notify/reply-address-resolve.ts).
-    await send({ to: sent.to, subject: words.subject, text: words.text });
+    // An address is all a link knows of whoever it was made for.
+    const from = { agency: sent.tenantName, locale: words.locale, person: null };
+    await sendToClient(from, { to: sent.to, subject: words.subject, text: words.text });
   } catch {
     return { ok: false, reason: "mail_failed" };
   }

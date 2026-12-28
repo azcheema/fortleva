@@ -17,8 +17,8 @@ import type { WorkCtx } from "./states";
  * nobody can see on the page (`src/lib/rich-text/normalize.ts`).
  *
  * A routine field edit: an activity row, no audit event — the carve-out
- * AGENTS.md records, extended by founder decision 2026-09-12 to cover a
- * field a client can see.
+ * AGENTS.md records (founder decision 2026-09-12). No client reads a
+ * description: no projection of the portal's has one.
  */
 
 /** Two saves by the same member inside this window share one history row. */

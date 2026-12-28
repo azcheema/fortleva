@@ -1,3 +1,4 @@
+import { normalized } from "@/lib/unicode";
 import { MAX_LABEL_NAME_LENGTH, MAX_TITLE_LENGTH } from "@/lib/work-view";
 
 import type { ParsedCsv } from "./csv-parse";
@@ -28,8 +29,7 @@ export type ColumnMap = Readonly<Record<ImportField, number | null>>;
 
 /** Lower case, accents folded, inner space collapsed: "Förfallodatum" → "forfallodatum". */
 export const fold = (s: string): string =>
-  s
-    .normalize("NFD")
+  normalized(s, "NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/\s+/g, " ")

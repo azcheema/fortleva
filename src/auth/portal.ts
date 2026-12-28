@@ -9,7 +9,8 @@ import { portalAuditSink } from "./portal-audit";
 
 import { absoluteUrl, appUrl, portalAuthSecret, sessionCookieName } from "@/config";
 import { portalAuthClient, withTenant } from "@/db";
-import { send, type SendOutcome } from "@/mailer";
+import { type SendOutcome } from "@/mailer";
+import { sendToClient } from "@/mailer/client-mail";
 
 import { lastingCookiePlugin } from "./lasting-cookie";
 import { nextCookiesPlugin } from "./next-cookies";
@@ -176,6 +177,7 @@ export const portalResetUrl = (token: string): string =>
 
 type ResetTokenRow = {
   readonly contactId: string;
+  readonly tenantId: string | null;
   readonly email: string | null;
   readonly active: boolean;
 };
@@ -198,10 +200,11 @@ async function readResetToken(token: string): Promise<ResetTokenRow | null> {
   if (!row || row.expiresAt < new Date()) return null;
   const contact = (await portalAuthClient.contact.findFirst({
     where: { id: row.value },
-    select: { email: true, portalStatus: true },
-  })) as { email?: string; portalStatus?: string } | null;
+    select: { tenantId: true, email: true, portalStatus: true },
+  })) as { tenantId?: string; email?: string; portalStatus?: string } | null;
   return {
     contactId: row.value,
+    tenantId: contact?.tenantId ?? null,
     email: contact?.email ?? null,
     active: contact?.portalStatus === "ACTIVE",
   };
@@ -213,9 +216,9 @@ async function readResetToken(token: string): Promise<ResetTokenRow | null> {
  * else. Every null is the same null — unknown, expired, used, paused,
  * ended — because the page renders one state for all of them.
  */
-export async function portalResetHolder(token: string): Promise<{ email: string } | null> {
+export async function portalResetHolder(token: string): Promise<{ email: string; tenantId: string } | null> {
   const row = await readResetToken(token);
-  return row?.active && row.email ? { email: row.email } : null;
+  return row?.active && row.email && row.tenantId ? { email: row.email, tenantId: row.tenantId } : null;
 }
 
 /**
@@ -318,25 +321,19 @@ export async function deliverPortalReset(
   // The AGENCY'S name, because it is the one thing in this mail that makes
   // it trustworthy: a message saying "reset your password" from a product
   // name the recipient has never heard of is what phishing looks like. The
-  // invitation names the agency for the same reason.
-  const { name: tenantName } = await withTenant(tenantId, { type: "system" }, (tx) =>
-    tx.tenant.findFirstOrThrow({ select: { name: true } }),
-  );
-  const minutes = Math.round(RESET_TTL_SECONDS / 60);
+  // invitation names the agency for the same reason. In the person's own
+  // language, else the workspace's (slice 151).
+  const { agency, locale } = await withTenant(tenantId, { type: "system" }, async (tx) => {
+    const { name, defaultLocale } = await tx.tenant.findFirstOrThrow({ select: { name: true, defaultLocale: true } });
+    const person = await tx.contact.findFirst({ where: { tenantId, id: user.id }, select: { locale: true } });
+    return { agency: name, locale: person?.locale ?? defaultLocale };
+  });
   let outcome: SendOutcome;
   try {
     // NO `Reply-To`, deliberately (founder decision C68 (j)): this mail carries a
     // live password-reset link, and a reply quoting it would put it in the agency's mailbox
     // (`MAIL_WITHOUT_REPLY_TO`'s note, src/notify/reply-address-resolve.ts).
-    outcome = await send({
-      to: user.email,
-    subject: `Reset your password for ${tenantName}'s client portal`,
-    text:
-      `Hello ${user.name},\n\n` +
-      `Somebody asked to reset the password you use to sign in to ${tenantName}'s client portal.\n\n` +
-      `Choose a new password: ${portalResetUrl(token)}\n\n` +
-      `The link works once, for ${minutes} minutes. If you did not ask for this, ignore this email — your password has not changed.`,
-    });
+    outcome = await sendToClient({ agency, locale, person: user.name }, { to: user.email, ...resetWords(locale, agency, portalResetUrl(token)) });
   } catch (error) {
     // The TRANSPORT error is the one worth rethrowing; if the database is
     // failing too, say so separately rather than let it replace the cause.
@@ -355,6 +352,26 @@ export async function deliverPortalReset(
     return "declined";
   }
   return "sent";
+}
+
+/** What the reset's mail says. */
+function resetWords(locale: string, agency: string, link: string): { subject: string; text: string } {
+  const minutes = Math.round(RESET_TTL_SECONDS / 60);
+  return locale === "sv"
+    ? {
+        subject: `Välj ett nytt lösenord till kundportalen hos ${agency}`,
+        text:
+          `Någon har bett om att få byta lösenordet som du loggar in med i kundportalen hos ${agency}.\n\n` +
+          `Välj ett nytt lösenord:\n${link}\n\n` +
+          `Länken fungerar en gång, i ${minutes} minuter. Om du inte bad om det här kan du bortse från mejlet. Ditt lösenord är oförändrat.`,
+      }
+    : {
+        subject: `Choose a new password for the client portal at ${agency}`,
+        text:
+          `Somebody asked to reset the password you use to sign in to the client portal at ${agency}.\n\n` +
+          `Choose a new password:\n${link}\n\n` +
+          `The link works once, for ${minutes} minutes. If you did not ask for this, ignore this email. Your password has not changed.`,
+      };
 }
 
 /**
@@ -615,10 +632,13 @@ export const portalAuth = betterAuth({
     // Renames the FK only — `contact_session.contact_id`. The TABLE is
     // what separates the planes; this is just its column name.
     fields: { userId: "contactId" },
-    // Shorter than the member plane's 7 days: a contact's device is
-    // outside the tenant's control entirely. Two days WITHOUT USE, like the
-    // member's seven (./lasting-cookie).
-    expiresIn: 60 * 60 * 24 * 2,
+    // Thirty days WITHOUT USE, by the founder's decision (C119 (d)): a client
+    // looks in now and then, and with the two days it had been, nearly every
+    // mail about something new ended at the sign-in form. What ends one sooner
+    // is `./lasting-cookie`'s list, and opening a login that was shared with
+    // them asks for a new mailed code whatever this says (`portal_vault_door`).
+    expiresIn: 60 * 60 * 24 * 30,
+    // `src/clients/sign-in-window.ts` reads a "last visit" off this.
     updateAge: 60 * 60 * 12,
   },
   databaseHooks: {

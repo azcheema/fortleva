@@ -80,6 +80,7 @@ let previousTransport: MailTransport;
 const compose: ShareCodeMail = ({ code, tenantName, minutes }) => ({
   subject: `Code for a login from ${tenantName}`,
   text: `code ${code} for ${minutes} minutes`,
+  locale: "en",
 });
 const lastCodeTo = (to: string): string => {
   const mail = mailbox.filter((m) => m.to === to).at(-1);

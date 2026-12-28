@@ -335,6 +335,9 @@ export type DomainErrorCode =
   | "REPLY_ADDRESS_UNDELIVERABLE" // the address bounced or complained before: mail to it is suppressed
   | "REPLY_ADDRESS_LIMIT" // five confirmation mails a day per workspace, or three a day to one address
   | "REPLY_ADDRESS_MAIL_FAILED" // the confirmation mail could not be sent; nothing waits on a link nobody got
+  // What clients are shown the workspace is (slice 151 — src/preferences/config.ts, C119 (a)).
+  | "WORKSPACE_NAME_INVALID" // empty, over 60 characters, or with marks a name has no use for (an address, a direction mark)
+  | "PRIVACY_URL_INVALID" // not the https address of a page on a named host
   // Phone and browser notifications (Phase 5 slice 106 — src/push/devices.ts).
   | "PUSH_UNAVAILABLE" // this server has no VAPID key pair: nothing can be turned on
   | "PUSH_DEVICE_INVALID" // not one of the four push services, or keys no push could use

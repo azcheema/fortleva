@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { COMPANY_CHANGED_MAIL } from "./company-mail-key";
 import { CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "./contract-mail-keys";
 import { INVOICE_DETAILS_CHANGED_MAIL } from "./invoice-details-mail-key";
 import { INVOICE_PAY_LINK_ISSUED_MAIL } from "./invoice-pay-link-mail-key";
@@ -23,6 +24,7 @@ describe("mail without a reply address", () => {
   it("every security notice to a workspace's own members is in the outbox's list", () => {
     const notices = [
       REPLY_ADDRESS_CHANGED_MAIL,
+      COMPANY_CHANGED_MAIL,
       INVOICE_DETAILS_CHANGED_MAIL,
       INVOICE_PAY_LINK_ISSUED_MAIL,
       INTEGRATION_CONNECTED_MAIL,

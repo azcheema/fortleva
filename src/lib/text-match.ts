@@ -1,3 +1,5 @@
+import { normalized } from "./unicode";
+
 /**
  * Subsequence match, case- and accent-insensitive: "prj" reaches
  * Projects, "ins" reaches Settings > Notifications.
@@ -14,7 +16,7 @@
  */
 export function matchesQuery(haystack: string, needle: string): boolean {
   const norm = (v: string) =>
-    v.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+    normalized(v, "NFD").replace(/[\p{Diacritic}\u{34F}]/gu, "").toLowerCase();
   const h = norm(haystack);
   // CODE POINTS on both sides: the haystack was already walked by code
   // point, but the needle was indexed by UTF-16 unit, so an astral

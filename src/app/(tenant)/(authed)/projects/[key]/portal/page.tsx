@@ -160,12 +160,16 @@ export default async function ProjectPortalPage({ params }: { params: Promise<{ 
             claim is that it renders the portal's own components, so
             nothing here may fork them. */}
         <div inert>
-          {preview.tasks || preview.update ? (
+          {/* The client's home has a card for every project the projection
+              finds there (slice 151), so the card alone decides. */}
+          {preview.card ? (
             <ProjectTasks
               project={
                 preview.tasks ?? { projectId: project.id, projectKey: project.key, projectName: project.name, tasks: [] }
               }
               update={preview.update}
+              summary={preview.card.summary}
+              more={preview.waitedOn}
             />
           ) : (
             <PortalTasksEmpty />

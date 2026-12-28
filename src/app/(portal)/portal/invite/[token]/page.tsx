@@ -9,6 +9,7 @@ import { portalPasswordPolicy } from "@/auth/portal";
 import { previewContactInvite } from "@/clients/contact-invite-token";
 import { PageState } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
+import { agencyFace } from "@/portal/agency";
 import { allowStrict, clientIp } from "@/ratelimit";
 
 import { AcceptInviteForm } from "./accept-form";
@@ -76,7 +77,7 @@ export default async function PortalInvitePage({
     // sign-in form, which is where somebody whose invitation has already
     // been accepted actually needs to go.
     return (
-      <AuthShell plane="portal">
+      <AuthShell plane="portal" agency={null}>
         <PageState
           chrome="bare"
           variant="filtered"
@@ -97,9 +98,11 @@ export default async function PortalInvitePage({
   return (
     <AuthShell
       plane="portal"
+      agency={await agencyFace(preview.tenantId)}
       eyebrow={t("eyebrow")}
       title={t("title", { tenant: preview.tenantName })}
       description={t.rich("subtitle", {
+        agency: preview.tenantName,
         name: preview.contactName,
         email: preview.email,
         strong: (chunks) => <strong className="font-medium text-foreground">{chunks}</strong>,

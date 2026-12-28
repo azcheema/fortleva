@@ -99,10 +99,12 @@ export function seriesOf(rows: readonly SpeedWeekRow[]): SpeedSeries {
 /**
  * The origin a Production URL names — scheme and host (and a port), or null
  * for anything that is not an http(s) URL. What Google is asked about and
- * what the rows record; a page URL is reduced to its site.
+ * what the rows record; a page URL is reduced to its site. One of more than 2,048
+ * signs is not read: what the parser needs grows with the square of the accents in
+ * a host name.
  */
 export function originOf(url: string | null | undefined): string | null {
-  if (!url) return null;
+  if (!url || url.length > 2048) return null;
   let u: URL;
   try {
     u = new URL(url);

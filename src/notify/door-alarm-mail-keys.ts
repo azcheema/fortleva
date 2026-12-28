@@ -21,4 +21,3 @@
  */
 export const DOOR_ALARM_MEMBER_MAIL = "vault.door_alarm" as const;
 export const DOOR_ALARM_CONTACT_MAIL = "portal.logins_alarm" as const;
-export const DOOR_ALARM_MAIL_KEYS = [DOOR_ALARM_MEMBER_MAIL, DOOR_ALARM_CONTACT_MAIL] as const;

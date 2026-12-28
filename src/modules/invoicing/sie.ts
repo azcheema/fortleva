@@ -1,3 +1,5 @@
+import { normalized } from "@/lib/unicode";
+
 import { formatFixed, type Minor } from "./money";
 
 /**
@@ -100,7 +102,7 @@ export function sieText(raw: string): string {
   let out = "";
   // Composed first: a name typed or pasted decomposed ("A" + a combining
   // ring, as macOS and many PDFs write it) is "Å", never "A?" (both reviews).
-  for (const ch of raw.normalize("NFC")) {
+  for (const ch of normalized(raw, "NFC")) {
     const cp = ch.codePointAt(0) ?? 0;
     // A combining mark still alone after composing has no letter to sit on.
     if (cp >= 0x300 && cp <= 0x36f) continue;
@@ -120,7 +122,7 @@ export function sieText(raw: string): string {
     }
     // Decomposed, its marks dropped (é → e, ł has none and was handled above).
     let base = "";
-    for (const part of ch.normalize("NFKD")) {
+    for (const part of normalized(ch, "NFKD")) {
       const p = part.codePointAt(0) ?? 0;
       if (p >= 0x300 && p <= 0x36f) continue;
       base += encodable(p) ? part : "?";

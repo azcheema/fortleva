@@ -1,7 +1,8 @@
 import { getRequestConfig } from "next-intl/server";
 
+import { nameTheAgency } from "./agency";
 import { isLocale } from "./config";
-import { resolveLocale, resolveTimeZone } from "./resolve";
+import { resolveAgencyName, resolveLocale, resolveTimeZone } from "./resolve";
 
 /**
  * next-intl request config, "without i18n routing": no locale segment
@@ -27,9 +28,11 @@ export default getRequestConfig(async ({ locale: requested }) => {
   // other request in the product — this is exactly what it always was.
   const locale = isLocale(requested) ? requested : await resolveLocale();
   const timeZone = await resolveTimeZone();
+  const sentences = (await import(`../messages/${locale}.json`)).default;
   return {
     locale,
-    messages: (await import(`../messages/${locale}.json`)).default,
+    // Whose portal it is, in the portal's own sentences (`./agency.ts`).
+    messages: { ...sentences, portal: nameTheAgency(sentences.portal, await resolveAgencyName(), locale) },
     timeZone,
   };
 });

@@ -438,7 +438,7 @@ describe("publishing", () => {
     const ours = sent.filter((m) => m.to === emailOf("carol") || m.to === emailOf("dan"));
     expect(ours).toHaveLength(2);
     for (const m of ours) {
-      expect(m.subject).toBe("Your August 2026 report is ready");
+      expect(m.subject).toMatch(/^Your August 2026 report from .+ is ready$/);
       expect(m.text).toContain("/portal/reports");
       expect(m.text).not.toContain(`Published ${run}`);
       expect(m.text).not.toContain(`Acme ${run}`);
@@ -485,7 +485,7 @@ describe("hiding, and the mail that has not gone yet", () => {
     // Told nobody, so a second publish makes the mails again.
     expect(await publishReport(ctxOf("owner"), id)).toEqual({ published: true, queued: 2, reachable: 3, mailable: 2 });
     await drainOutbox(50, { tenantId: f.tenantId });
-    expect(sent.filter((m) => m.subject === "Your August 2026 report is ready").map((m) => m.to).sort()).toEqual(
+    expect(sent.filter((m) => m.subject.startsWith("Your August 2026 report from ")).map((m) => m.to).sort()).toEqual(
       [emailOf("carol"), emailOf("dan")].sort(),
     );
     // …and a third publish after a hide tells nobody twice.

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { contrastRatio, deltaEOk, hexToLinearSrgb, over, simulateCvd, VISION_TYPES, type Rgb } from "./color";
 import { loadDesignTokens, type ThemeName } from "./css-tokens";
-import { THEME_COLOR_DARK, THEME_COLOR_LIGHT } from "./theme";
+import { ACCENT_LIGHT, THEME_COLOR_DARK, THEME_COLOR_LIGHT } from "./theme";
 
 /**
  * THE RELEASE GATE (DESIGN SPEC §2.7 and §9).
@@ -482,5 +482,11 @@ describe("browser chrome matches the app canvas", () => {
     const chrome = hexToLinearSrgb(hex);
     const canvas = rgb("--background", theme);
     expect(round(contrastRatio(chrome, canvas))).toBe(1);
+  });
+
+  // Nor can a mail read one: its button (`src/mailer/client-mail.ts`).
+  it("a mail's button is the light accent", () => {
+    const accent = rgb("--primary", "light");
+    hexToLinearSrgb(ACCENT_LIGHT).forEach((channel, i) => expect(channel).toBeCloseTo(accent[i]!, 2));
   });
 });

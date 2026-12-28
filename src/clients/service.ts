@@ -12,6 +12,7 @@ import { accessibleCodes, enforceLimit, heldAndAccessibleCodes, parseEntitlement
 import type { ClientStatus, ProjectStatus, VatProfile } from "@/generated/prisma/enums";
 import { fail, isUniqueViolation } from "@/lib/domain-error";
 import { newId } from "@/lib/ids";
+import { streamSafe } from "@/lib/unicode";
 
 import { contactAddress } from "./contact-address";
 import { hasPortalAccess } from "./portal-status";
@@ -63,27 +64,31 @@ export type ClientCardPatch = Partial<{
   invoiceLocale: string | null;
 }>;
 
-/** Trim; empty ⇒ null (nullable text columns never store ""). */
+/**
+ * Trim; empty ⇒ null (nullable text columns never store ""). Names are sorted by
+ * comparing them, which is slow work over a crafted one: `streamSafe`.
+ */
 export const clean = (v: string | null | undefined): string | null => {
   if (v === undefined || v === null) return null;
-  const s = v.trim();
+  const s = streamSafe(v).trim();
   return s.length === 0 ? null : s;
+};
+
+/** Swedish, English, or none chosen. Anything else is refused: it would silently mean "none". */
+const cleanLocale = (v: string | null | undefined, what: string): "sv" | "en" | null => {
+  const s = clean(v)?.toLowerCase() ?? null;
+  if (s === null) return null;
+  if (s === "sv" || s === "en") return s;
+  return fail("INVALID_INPUT", what);
 };
 
 /**
  * The language the client's invoices are written in (Phase 4 slice 108,
  * founder decision C76 (e)): Swedish, English, or blank — "by country"
- * (`src/modules/invoicing/issue.ts`'s rule). Anything else is refused: an
- * invoice is printed in one of the two, and a free-text value would silently
- * mean "by country". (The field was free text until this slice; a stored
- * value that is neither reads as blank.)
+ * (`src/modules/invoicing/issue.ts`'s rule). (The field was free text until
+ * that slice; a stored value that is neither reads as blank.)
  */
-const cleanInvoiceLocale = (v: string | null | undefined): "sv" | "en" | null => {
-  const s = clean(v)?.toLowerCase() ?? null;
-  if (s === null) return null;
-  if (s === "sv" || s === "en") return s;
-  return fail("INVALID_INPUT", "invoice language");
-};
+const cleanInvoiceLocale = (v: string | null | undefined) => cleanLocale(v, "invoice language");
 
 const inScope = async (tx: TenantDb, actor: MemberActor, clientId: string): Promise<boolean> => {
   try {
@@ -214,6 +219,11 @@ export type ContactRow = {
   phone: string | null;
   portalProfile: "CONTACT_PRIMARY" | "CONTACT_COLLABORATOR";
   portalStatus: "NO_ACCESS" | "INVITED" | "ACTIVE" | "SUSPENDED" | "REVOKED";
+  /**
+   * What the portal and our mails to them are written in; null where nobody has
+   * said, and then the portal follows their browser and a mail the workspace.
+   */
+  locale: "sv" | "en" | null;
   createdAt: Date;
 };
 
@@ -451,6 +461,7 @@ export async function getClient(ctx: ClientCtx, clientId: string): Promise<Clien
         phone: k.phone,
         portalProfile: k.portalProfile,
         portalStatus: k.portalStatus,
+        locale: k.locale === "sv" || k.locale === "en" ? k.locale : null,
         createdAt: k.createdAt,
       })),
       projects: c.projects.map((p) => ({
@@ -669,6 +680,8 @@ export type ContactInput = {
   title?: string | null;
   phone?: string | null;
   portalProfile?: "CONTACT_PRIMARY" | "CONTACT_COLLABORATOR";
+  /** "sv" or "en"; blank where nobody has said. */
+  locale?: string | null;
 };
 
 /**
@@ -694,6 +707,7 @@ export async function createContact(
   const name = clean(input.name);
   if (!name) fail("NAME_REQUIRED");
   const email = contactAddress(input.email);
+  const locale = cleanLocale(input.locale, "contact language");
   const id = newId();
   await withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await authorizeContactRecordWrite(tx, ctx.actor);
@@ -712,6 +726,7 @@ export async function createContact(
           title: clean(input.title),
           phone: clean(input.phone),
           portalProfile: input.portalProfile ?? "CONTACT_COLLABORATOR",
+          locale,
         },
       });
     } catch (e) {
@@ -776,6 +791,13 @@ export async function updateContact(
     if (patch.portalProfile && patch.portalProfile !== current!.portalProfile) {
       data.portalProfile = patch.portalProfile;
       changed.push("portalProfile");
+    }
+    if ("locale" in patch) {
+      const locale = cleanLocale(patch.locale, "contact language");
+      if (locale !== current!.locale) {
+        data.locale = locale;
+        changed.push("locale");
+      }
     }
     if (changed.length === 0) return { changed };
     try {

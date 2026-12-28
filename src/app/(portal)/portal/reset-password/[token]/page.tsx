@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { portalPasswordPolicy, portalResetHolder, RESET_TTL_SECONDS } from "@/auth/portal";
+import { agencyFace } from "@/portal/agency";
 
 import { ResetUnavailable } from "../reset-unavailable";
 
@@ -18,8 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
   // for anyone who pressed it before the page's script had loaded. No good: the token
   // reaches our access logs on the GET that opens this page whatever any
   // later request carries, and the browsers' own default already strips the
-  // path from a Referer sent to another origin — of which this page makes
-  // none.
+  // path from a Referer sent to another origin. The one such address on this
+  // page, the agency's own privacy page, is opened with no Referer at all.
   return { title: t("newMetaTitle") };
 }
 
@@ -69,8 +70,11 @@ export default async function PortalResetPassword({
   if (!holder) return <ResetUnavailable minutes={minutes} />;
 
   const { min, max } = await portalPasswordPolicy();
+  // Two of its three: the form runs in the browser, and draws no reply address.
+  const { name, privacyUrl } = await agencyFace(holder.tenantId);
   return (
     <NewPasswordForm
+      agency={{ name, privacyUrl }}
       token={token}
       email={holder.email}
       minLength={min}

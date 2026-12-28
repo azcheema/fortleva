@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import type { ToggleableModule } from "@/preferences/config";
+import { normalized } from "@/lib/unicode";
+import { WORKSPACE_NAME_MAX, workspaceNameOf, type ToggleableModule } from "@/preferences/config";
 
 import { parseOperatorArgs, pipedLines } from "./operator-cli";
 import { normaliseOpsAddress, OPS_RESET_REFUSAL_TEXT, refuseOpsPassword } from "./reset-ops-password-policy";
@@ -39,8 +40,7 @@ export type FirstPasswords = { readonly owner: string; readonly operator: string
 
 /** `Naxdor Webbyrå` → `naxdor-webbyra`: the workspace's name in the logs, which nobody types. */
 export const workspaceSlug = (workspace: string): string =>
-  workspace
-    .normalize("NFD")
+  normalized(workspace, "NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -66,7 +66,8 @@ export const tidyFirstAccounts = (input: FirstAccountsInput): FirstAccountsInput
   owner: normaliseOpsAddress(input.owner),
   operator: normaliseOpsAddress(input.operator),
   name: input.name.trim(),
-  workspace: input.workspace.trim(),
+  // Its clients read it, so it is held to what Settings holds it to; one that is none is refused below.
+  workspace: workspaceNameOf(input.workspace) ?? input.workspace.trim(),
 });
 
 /** Why these accounts cannot be made, or null. Takes what `tidyFirstAccounts` returns. */
@@ -80,8 +81,8 @@ export function refuseFirstAccounts(input: FirstAccountsInput): string | null {
     );
   }
   if (input.name === "" || input.name.length > NAME_MAX) return `--name must be 1 to ${NAME_MAX} characters.`;
-  if (input.workspace.length > NAME_MAX || workspaceSlug(input.workspace) === "") {
-    return `--workspace must be 1 to ${NAME_MAX} characters, with a letter or a digit among them.`;
+  if (workspaceNameOf(input.workspace) === null || workspaceSlug(input.workspace) === "") {
+    return `--workspace must be 1 to ${WORKSPACE_NAME_MAX} characters, with a letter or a digit among them, and no address.`;
   }
   return null;
 }

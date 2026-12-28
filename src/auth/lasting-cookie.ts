@@ -13,14 +13,15 @@ export const COOKIE_KEPT_SECONDS = 400 * 24 * 60 * 60;
  * half moved on only when the visit happened to begin with a server action, for
  * Next writes no cookie while it draws a page. So the browser mostly threw it
  * away a week after the sign-in on the staff side, and after two days on the
- * client's, however often its owner had been there, with a row behind it that
- * was still good.
+ * client's (the time a client had then), however often its owner had been
+ * there, with a row behind it that was still good.
  *
  * So the cookie is written to last as long as a browser allows, whenever the
  * library writes it: at a sign-in, and when a new password or two-factor turned
  * on gives the browser a new session. It opens nothing by itself: every guard
- * reads the row (`./session.ts`), which still ends after a week, or two days,
- * without use, and at once on a sign-out, a new password or an ended access. A
+ * reads the row (`./session.ts`), which still ends without use, after a week
+ * for a member and thirty days for a client, and at once on a sign-out, a new
+ * password or an ended access. A
  * cookie whose row is gone leads to the sign-in page, and back from there to
  * the page that was asked for (`src/proxy.ts`).
  *

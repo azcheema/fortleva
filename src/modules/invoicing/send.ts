@@ -12,7 +12,8 @@ import { DomainError, fail } from "@/lib/domain-error";
 import { errorTag } from "@/lib/error-tag";
 import { todayIn } from "@/lib/due-date";
 import { retryOnContention } from "@/lib/retry";
-import { ANSWER_WITHIN_MS, isRecipientRefusal, isUnanswered, send } from "@/mailer";
+import { ANSWER_WITHIN_MS, isRecipientRefusal, isUnanswered } from "@/mailer";
+import { sendToClient } from "@/mailer/client-mail";
 import { resolveReplyAddress } from "@/notify/reply-address-resolve";
 import { resolvePortalModuleGates } from "@/portal";
 import { readPreferences } from "@/preferences/service";
@@ -323,9 +324,10 @@ export async function sendInvoice(ctx: InvoicingCtx, invoiceId: string, input: {
     const credited = invoice.kind === "INVOICE" ? await readCreditedTotal(tx, invoiceId) : null;
     const creditedSent = invoice.kind === "INVOICE" ? await readCreditedTotal(tx, invoiceId, { sentOnly: true }) : null;
     const replyTo = await resolveReplyAddress(tx, ctx.tenantId);
-    return { invoice, issued, credited, creditedSent, replyTo };
+    const { name: agency } = await tx.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId }, select: { name: true } });
+    return { invoice, issued, credited, creditedSent, replyTo, agency };
   });
-  const { invoice, issued, credited, creditedSent, replyTo } = read;
+  const { invoice, issued, credited, creditedSent, replyTo, agency } = read;
   // The portal's line links the invoice itself — only while the client's
   // portal (and invoicing in it) is open (the code review's low).
   const gates = await resolvePortalModuleGates(ctx.tenantId);
@@ -364,14 +366,13 @@ export async function sendInvoice(ctx: InvoicingCtx, invoiceId: string, input: {
       state = left > 0n ? { kind: "partly", left } : { kind: "credited" };
     }
   }
+  // Re-checked against today's fence (the security review's nit): a host
+  // taken off the list since the issue is never mailed again — and never
+  // once anything of the invoice is credited (a fixed-amount link).
+  const payLink =
+    kind === "INVOICE" && invoice.payLinkUrl !== null && (credited?.count ?? 0) === 0 ? (payLinkUrl(invoice.payLinkUrl)?.href ?? null) : null;
   const mail = renderInvoiceMail(issued.print, {
-    // Re-checked against today's fence (the security review's nit): a host
-    // taken off the list since the issue is never mailed again — and never
-    // once anything of the invoice is credited (a fixed-amount link).
-    payLink:
-      kind === "INVOICE" && invoice.payLinkUrl !== null && (credited?.count ?? 0) === 0
-        ? (payLinkUrl(invoice.payLinkUrl)?.href ?? null)
-        : null,
+    payLink,
     state,
     portalUrl,
     replyable: replyTo !== null,
@@ -396,13 +397,12 @@ export async function sendInvoice(ctx: InvoicingCtx, invoiceId: string, input: {
   const unanswered: string[] = [];
   for (const address of to) {
     try {
-      const outcome = await send({
-        to: address,
-        subject: mail.subject,
-        text: mail.text,
-        ...(replyTo ? { replyTo } : {}),
-        attachments: [attachment],
-      });
+      // From the agency by the name its client knows; the words name the seller
+      // as the invoice does. An accounts mailbox is nobody's in particular.
+      const outcome = await sendToClient(
+        { agency, locale: issued.print.locale, person: null, alsoLink: payLink },
+        { to: address, subject: mail.subject, text: mail.text, ...(replyTo ? { replyTo } : {}), attachments: [attachment] },
+      );
       (outcome === "sent" ? sent : blocked).push(address);
     } catch (e) {
       if (isRecipientRefusal(e)) blocked.push(address);

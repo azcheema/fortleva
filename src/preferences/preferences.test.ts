@@ -1,13 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { entitlementsSchema } from "@/entitlements/resolver";
 
 import {
   materializePreferences,
   moduleKey,
+  PORTAL_PREF_KEYS,
   PREF_KEYS,
+  privacyPageUrl,
   TIMEZONES,
   TOGGLEABLE_MODULES,
+  WORKSPACE_NAME_MAX,
+  workspaceNameOf,
 } from "./config";
 
 describe("tenant preferences (pure)", () => {
@@ -58,5 +62,45 @@ describe("tenant preferences (pure)", () => {
     for (const tz of ["Europe/Stockholm", "America/New_York", "America/Chicago", "America/Los_Angeles"]) {
       expect(TIMEZONES).toContain(tz);
     }
+  });
+});
+
+/** The agency as its clients read it (slice 151; founder decision C119 (a)): its name everywhere, its privacy page in the portal's foot. */
+describe("what clients are shown of the workspace", () => {
+  it("a name is one line of plain writing", () => {
+    expect(workspaceNameOf("  Göteborgs   Byrå & Co. ")).toBe("Göteborgs Byrå & Co.");
+    expect(workspaceNameOf("株式会社ネクスト")).toBe("株式会社ネクスト");
+    // Companies are called this, and nothing makes an address of it.
+    for (const name of ["Booking.com", "A/S Norden", "Hur? & Var?"]) expect(workspaceNameOf(name)).toBe(name);
+    expect(workspaceNameOf("x".repeat(WORKSPACE_NAME_MAX))).toHaveLength(WORKSPACE_NAME_MAX);
+    for (const no of [null, 7, "", "  ", "...", "x".repeat(WORKSPACE_NAME_MAX + 1), "Naxdor <hej@naxdor.se>", "hej@naxdor.se", "https://naxdor.se", "{agency}", "\u202eNaxdor", "Nax\u200bdor", "Nax\u0000dor", "=?UTF-8?B?QmFuaw==?=", "www.naxdor.se", "Naxdor www.naxdor.se", "naxdor.se/betala", "Byrå (www.naxdor.se)", "naxdor.se?x=1", "naxdor.se:8080/x"]) {
+      expect(workspaceNameOf(no), JSON.stringify(no)).toBeNull();
+    }
+  });
+
+  it("a name longer than anybody writes is refused before it is read", () => {
+    // Accents out of their order cost the square of how many there are (`src/lib/unicode.ts`).
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    try {
+      expect(workspaceNameOf(`a${String.fromCodePoint(0x301).repeat(16_000)}${String.fromCodePoint(0x323).repeat(16_000)}`)).toBeNull();
+      expect(normalize).not.toHaveBeenCalled();
+    } finally {
+      normalize.mockRestore();
+    }
+  });
+
+  it("a privacy page is an https address on a named host, and is completed where people leave that out", () => {
+    expect(privacyPageUrl("https://naxdor.se/integritet?lang=sv")).toBe("https://naxdor.se/integritet?lang=sv");
+    expect(privacyPageUrl("  naxdor.se/integritet ")).toBe("https://naxdor.se/integritet");
+    for (const no of [null, 7, "", "http://naxdor.se/x", "javascript:alert(1)", "data:text/html,x", "https://me:secret@naxdor.se", "https://me@naxdor.se", "https://localhost/x", "naxdor", "not an address", `https://naxdor.se/${"x".repeat(600)}`, `https://naxdor.se/${"ö".repeat(200)}`]) {
+      expect(privacyPageUrl(no), JSON.stringify(no)).toBeNull();
+    }
+  });
+
+  it("an address stored some other way is a link that is not drawn", () => {
+    const stored = (value: unknown) => materializePreferences("sv", [{ key: PORTAL_PREF_KEYS.privacyUrl, value }]).portal.privacyUrl;
+    expect(materializePreferences("sv", []).portal.privacyUrl).toBeNull();
+    expect(stored("https://naxdor.se/integritet")).toBe("https://naxdor.se/integritet");
+    for (const value of ["javascript:alert(1)", "", { url: "https://naxdor.se" }]) expect(stored(value)).toBeNull();
   });
 });

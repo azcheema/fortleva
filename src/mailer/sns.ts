@@ -132,9 +132,12 @@ export function verifySnsSignature(e: SnsEnvelope, key: KeyObject): boolean {
  * port and no fragment — the checks both URLs below share. The WHATWG parser
  * decides what the host IS, so `https://sns.eu-central-1.amazonaws.com.evil.example/`
  * and `https://sns.eu-central-1.amazonaws.com@evil.example/` are each refused
- * on their real host rather than matched on a prefix.
+ * on their real host rather than matched on a prefix. Theirs are a few hundred
+ * signs, and what the parser takes for a crafted one grows with the square of its
+ * length (`src/auth/small-body.ts`).
  */
 function onPinnedHost(raw: string, snsHost: string): URL | null {
+  if (raw.length > 2048) return null;
   let url: URL;
   try {
     url = new URL(raw);

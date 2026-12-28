@@ -1,3 +1,5 @@
+import { normalized } from "@/lib/unicode";
+
 /**
  * READING A SPREADSHEET FILE (Phase 6 slice 121; founder decision C97 (a);
  * design §2.1). Pure, browser-safe — the file is read in the member's
@@ -32,7 +34,7 @@ export type ParsedCsv = {
 const UNSTORABLE = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 /** A cell as Fortleva keeps it: NFC, nothing Postgres refuses. */
-export const cleanCell = (value: string): string => value.replace(UNSTORABLE, "").normalize("NFC");
+export const cleanCell = (value: string): string => normalized(value.replace(UNSTORABLE, ""), "NFC");
 
 /**
  * Bytes → text: a UTF-8 BOM stripped; strict UTF-8 first, Windows-1252 when

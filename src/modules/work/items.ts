@@ -605,6 +605,8 @@ export type ItemDetail = Omit<ItemListEntry, "type" | "priority" | "labels" | "r
    * colleague dragged the card (description.ts).
    */
   descriptionToken: string;
+  /** It began as a request the client sent through the portal, so part of the description may be their own words. Their page does not show it to them again. */
+  fromClient: boolean;
 };
 
 /**
@@ -993,6 +995,7 @@ export async function getItemDetail(
           item.description ??
           (item.source === "PORTAL" && item.descriptionText ? portalCommentDoc(item.descriptionText) : null),
         descriptionToken: descriptionToken(item.description ?? null),
+        fromClient: item.source === "PORTAL",
       },
       states,
       caps: {

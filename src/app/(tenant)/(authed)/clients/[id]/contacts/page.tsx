@@ -202,7 +202,12 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
           // the portal verbs (C48).
           description={can.invite ? t("portalHint") : undefined}
         >
-          <CreateContactForm clientId={client.id} canInvite={can.invite} />
+          <CreateContactForm
+            clientId={client.id}
+            canInvite={can.invite}
+            // Most clients speak the agency's language; the member says when one does not.
+            language={membership.defaultLocale === "en" ? "en" : "sv"}
+          />
         </SectionCard>
       ) : null}
     </div>

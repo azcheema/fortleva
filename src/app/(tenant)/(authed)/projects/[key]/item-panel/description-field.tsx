@@ -67,6 +67,7 @@ export function DescriptionField({
   surface,
   doc,
   token,
+  fromClient,
   visibility,
   editable,
   childLevel,
@@ -82,6 +83,8 @@ export function DescriptionField({
   surface: ItemSurface;
   doc: unknown;
   token: string;
+  /** It began as the client's own request (`ItemDetail.fromClient`). */
+  fromClient: boolean;
   visibility: "INTERNAL" | "CLIENT_VISIBLE";
   editable: boolean;
   /**
@@ -95,6 +98,7 @@ export function DescriptionField({
   canCreate: boolean;
 }) {
   const t = useTranslations("projects.item.keys");
+  const tField = useTranslations("projects.item.description");
   const router = useRouter();
   const reach = useReach();
   const kept = useKeptText<unknown>(`description/${itemId}`, token, (words) => isStoredText(words, doc));
@@ -180,13 +184,19 @@ export function DescriptionField({
       <DescriptionEditor
         doc={doc}
         token={token}
-        visibility={shownVisibility}
+        isPrivate={shownVisibility === "CLIENT_VISIBLE"}
         editable={editable}
         save={(next, baseToken) => reach(() => saveDescriptionAction({ itemId, projectKey, doc: next, baseToken }))}
         convert={convert}
         kept={kept}
         name={`${projectKey}-${itemNumber}`}
       />
+      {/* Here and not in the editor, which is loaded on demand: the sentence stands from the start. */}
+      {shownVisibility === "CLIENT_VISIBLE" ? (
+        <p className="text-xs text-muted-foreground" data-testid="description-private">
+          {tField(fromClient ? "requestHint" : "privateHint")}
+        </p>
+      ) : null}
     </div>
   );
 }
