@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SHOW_FROM } from "@/components/ui/table-rungs";
 import { useRun } from "@/components/use-run";
-import { REST_TRIGGER, restBoxClass } from "@/lib/control-classes";
+import { cellReach, REST_TRIGGER, restBoxClass } from "@/lib/control-classes";
 import { formatDurationSeconds } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -102,7 +102,7 @@ export function ShiftsCard({
                           aria-haspopup="dialog"
                           aria-label={t("change", { day: s.dayLabel, time: s.timeLabel })}
                           onClick={() => setAt(s)}
-                          className={cn(REST_TRIGGER, restBoxClass({ density: "table", fit: true }), "num -ml-2.5 whitespace-nowrap")}
+                          className={cn(REST_TRIGGER, restBoxClass({ density: "table", fit: true }), cellReach({ fit: true }), "num whitespace-nowrap")}
                         >
                           {s.timeLabel}
                         </button>

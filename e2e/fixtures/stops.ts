@@ -517,6 +517,15 @@ export const stops = (seed: E2ESeed): Stop[] => {
       },
     },
     { name: "settings", path: "/settings" },
+    // Slice 157 (C120 (d)): the guide, with an answer of each kind open: steps, facts, and a way out.
+    {
+      name: "guide",
+      path: "/guide",
+      drive: async (page) => {
+        for (const id of ["invoice", "views", "phone"]) await page.locator(`[data-question="${id}"] summary`).click();
+        await expect(page.locator('[data-question="invoice"] ol')).toBeVisible();
+      },
+    },
     { name: "settings-roles", path: "/settings/roles" },
     { name: "settings-preferences", path: "/settings/preferences" },
     // Slice 123 (C99): the workspace's default stages (Fortleva's original
@@ -582,6 +591,16 @@ export const stops = (seed: E2ESeed): Stop[] => {
     // with the seed's published report and its download; the draft nowhere.
     { name: "portal-reports", path: "/portal/reports", session: "contact" },
     { name: "portal-company", path: "/portal/company", session: "contact" },
+    // The client's own guide (slice 157), with two answers open.
+    {
+      name: "portal-guide",
+      path: "/portal/guide",
+      session: "contact",
+      drive: async (page) => {
+        for (const id of ["ask", "approve"]) await page.locator(`[data-question="${id}"] summary`).click();
+        await expect(page.locator('[data-question="approve"] ol')).toBeVisible();
+      },
+    },
     // Which emails the person signed in gets, linked at the foot of every page (slice 152, C119 (c)).
     { name: "portal-emails", path: "/portal/emails", session: "contact" },
     // Phase 4 slice 112b2 (C85): Astrid's contracts — the ones

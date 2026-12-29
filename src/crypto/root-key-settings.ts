@@ -20,7 +20,7 @@ export function rootKeySettingsFault(env: Readonly<Record<string, string | undef
   const key = env["FIELD_ENCRYPTION_KEY"];
   const name = env["FIELD_ENCRYPTION_KEY_ID"];
   const previous = env["FIELD_ENCRYPTION_KEY_PREVIOUS"];
-  if (!key) return "FIELD_ENCRYPTION_KEY is not set: nothing in the vault could be saved or opened";
+  if (!key) return "FIELD_ENCRYPTION_KEY is not set: no login could be saved or opened";
   if (!isKey(key)) return "FIELD_ENCRYPTION_KEY must be 32 bytes, base64-encoded";
   if (!name) {
     return "FIELD_ENCRYPTION_KEY_ID is not set: it is the key's name, and everything the key locks is marked with it";

@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { isLitTab } from "@/lib/lit-tab";
 import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
@@ -11,13 +12,10 @@ const ALL: ProjectTabCaps = { files: true, logins: true, time: true, portal: tru
 const NONE: ProjectTabCaps = { files: false, logins: false, time: false, portal: false };
 const BASE = "/projects/ACME";
 
-/** The strip's own rule (`TabNav`): which tabs are lit on an address. */
+/** Which tabs the strip (`TabNav`) lights at an address. */
 const lit = (pathname: string, may = ALL) =>
   projectTabs(BASE, may, (key) => key)
-    .filter((tab) => {
-      const owns = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
-      return (tab.exact ? pathname === tab.href : owns(tab.href)) || (tab.also ?? []).some(owns);
-    })
+    .filter((tab) => isLitTab(tab, pathname))
     .map((tab) => tab.label);
 
 describe("a project's tabs (C120 (b))", () => {

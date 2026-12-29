@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 
 import { listAssignableMembers } from "@/clients/service";
 import { AssignmentsPanel } from "@/components/assignments-panel";
+import { Place } from "@/components/jump-link";
 import { SectionCard, VisibilityBadge } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
@@ -119,21 +120,23 @@ export default async function ProjectOverviewPage({
           ) : null}
         </div>
         <div className="flex min-w-0 flex-col gap-6 xl:col-start-3 xl:row-span-2 xl:row-start-1">
-          <SectionCard id="about" title={t("about")} className="scroll-mt-16" contentClassName="flex flex-col gap-3">
-            <ProjectAbout project={project} members={members} />
-            {showSettings ? (
-              <p className="text-xs text-muted-foreground">
-                {tSettings.rich("elsewhere", {
-                  link: (chunks) => (
-                    <Link href={`${base}/settings`} className="underline underline-offset-4 hover:text-foreground">
-                      {chunks}
-                    </Link>
-                  ),
-                })}
-              </p>
-            ) : null}
-          </SectionCard>
-          <SectionCard id="team" title={tAssign("title")} description={tTeam("description")} className="scroll-mt-16">
+          <Place id="about" name={t("about")}>
+            <SectionCard title={t("about")} contentClassName="flex flex-col gap-3">
+              <ProjectAbout project={project} members={members} />
+              {showSettings ? (
+                <p className="text-xs text-muted-foreground">
+                  {tSettings.rich("elsewhere", {
+                    link: (chunks) => (
+                      <Link href={`${base}/settings`} className="underline underline-offset-4 hover:text-foreground">
+                        {chunks}
+                      </Link>
+                    ),
+                  })}
+                </p>
+              ) : null}
+            </SectionCard>
+          </Place>
+          <SectionCard id="team" title={tAssign("title")} description={tTeam("description")}>
             <AssignmentsPanel
               assigned={project.assignments}
               members={members}
@@ -142,6 +145,7 @@ export default async function ProjectOverviewPage({
               unassign={unassign}
               emptyTitle={tTeam("empty")}
               emptyDescription={tTeam("emptyDescription")}
+              emptyForbidden={archived ? tTeam("emptyArchived") : tTeam("emptyForbidden")}
             />
           </SectionCard>
         </div>

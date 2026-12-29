@@ -65,6 +65,7 @@ export default async function ClientOverviewPage({ params }: { params: Promise<{
           unassign={unassign}
           emptyTitle={tAssign("empty")}
           emptyDescription={tAssign("emptyDescription")}
+          emptyForbidden={tAssign("emptyForbidden")}
         />
       </SectionCard>
 

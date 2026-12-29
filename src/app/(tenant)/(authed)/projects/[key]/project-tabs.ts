@@ -20,7 +20,8 @@ export type ProjectTabKey = "overview" | "tasks" | "timeline" | "updates" | "fil
  * project is set up with is a page of its own under it. A page that is no tab lights
  * the one it belongs to, or the strip says that one is nowhere.
  *
- * A tab the reader may not open is left out, never greyed.
+ * Files, Logins, Time and Client portal are left out for a reader who may not open
+ * them, never greyed. The other four are always there (`layout.tsx`).
  */
 export function projectTabs(base: string, may: ProjectTabCaps, label: (key: ProjectTabKey) => string): TabLink[] {
   return [

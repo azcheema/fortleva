@@ -177,7 +177,7 @@ describe("renderMemberDigest", () => {
     expect(mail).not.toBeNull();
     expect(mail!.subject).toBe("Fortleva: 4 new updates in your inbox");
     const lines = mail!.text.split("\n").filter((l) => l.startsWith("- "));
-    expect(lines).toEqual(["- 3 tasks you follow have new comments", "- 1 project budget reached a threshold"]);
+    expect(lines).toEqual(["- 3 tasks you follow have new comments", "- 1 project budget has passed a limit you set"]);
     expect(mail!.text).toContain(LINKS.inbox);
     expect(mail!.text).toContain(LINKS.settings);
   });

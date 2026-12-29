@@ -517,6 +517,8 @@ describe("vault ciphertext boundary", () => {
         "modules/vault/submission-portal-writes.ts",
         "modules/vault/index.ts",
         "app/(portal)/portal/portal-home.tsx",
+        // The client's guide says how to send one only where the button is (slice 157).
+        "app/(portal)/portal/guide/guide-view.tsx",
       ].sort(),
     );
     const shapers = files.filter((f) => /\binsertSubmittedCredential\b/.test(readFileSync(f, "utf8"))).map(rel);

@@ -134,6 +134,16 @@ test("a page called so comes first, and keeps Enter when the results arrive", as
   await expect(page).toHaveURL(/\/tasks$/);
 });
 
+test("a page behind Settings says so: there are two called Logins", async ({ page }) => {
+  const dialog = await openPalette(page);
+  await dialog.getByRole("combobox").fill("logins");
+  await expect(dialog.getByRole("option", { name: /^Logins/ }).first()).toBeVisible();
+  // What stands on the row finds it, both words of it.
+  await dialog.getByRole("combobox").fill("settings logins");
+  await dialog.getByRole("option", { name: "Settings → Logins", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/vault$/);
+});
+
 test.describe("more than the list can show", () => {
   let big: { projectId: string; key: string } | undefined;
 

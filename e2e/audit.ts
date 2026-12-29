@@ -47,8 +47,6 @@ export type CraftAudit = {
   flushText: string[];
   /** A chip cut off by the box it stands in (slice 153). */
   cutOff: string[];
-  /** A table whose rows keep further from one edge than from the other (slice 154). */
-  unevenTables: string[];
   /** Row actions in a cell — or under a header cell — that is not pinned (sticky). */
   unpinnedRowActions: string[];
   /**
@@ -150,9 +148,178 @@ export function tableOverflow(): TableOverflow[] {
 }
 
 /**
+ * A TABLE'S WORDS STAND WHERE THEY SHOULD, in three ways. A row keeps as far from
+ * the table's right edge as from its left one (slice 154). A cell's words stay in
+ * their cell: a column with a fixed width does not widen for a longer word, and
+ * "Short name" ran into "Project" beside it (slice 155). And a column's values
+ * stand where its heading does, left edge under left edge, or a number's right
+ * edge under a right one: a value edited in place has a box round it, and until
+ * slice 155 that box set each of them 11px to the right. The last of the three is asked
+ * of a list with headings over it as well (`list-headings`, a client's people).
+ *
+ * Its own function, like the two above and for their reason: which columns there
+ * are is decided by the table's box, and one that comes at 984px stands in no
+ * picture. It was a part of `auditPage` for a day and looked at two widths out of
+ * eleven. Serialised into the page: dependency free, and it only reads.
+ */
+export function tableLines(): string[] {
+  const tables = Array.from(document.querySelectorAll("[data-slot=data-table]"));
+  const lists = Array.from(document.querySelectorAll("[data-slot=list-headings]"));
+  if (tables.length + lists.length === 0) return [];
+  const out = new Set<string>();
+
+  // Whether a colour is seen at all: the tokens are oklch, so a canvas says it (`auditPage`
+  // has the long story). It throws where it cannot say.
+  const pen = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", {
+    willReadFrequently: true,
+  });
+  const known = new Map<string, boolean>();
+  const seen = (colour: string): boolean => {
+    const before = known.get(colour);
+    if (before !== undefined) return before;
+    if (!pen) throw new Error("tableLines: no canvas to read colours with");
+    pen.fillStyle = "#010203";
+    const rest = pen.fillStyle;
+    pen.fillStyle = colour;
+    if (pen.fillStyle === rest) throw new Error(`tableLines: the canvas cannot draw "${colour}"`);
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillRect(0, 0, 1, 1);
+    const is = (pen.getImageData(0, 0, 1, 1).data[3] ?? 0) / 255 >= 0.05;
+    known.set(colour, is);
+    return is;
+  };
+
+  const visible = (el: Element, least: number): boolean => {
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || style.display === "none" || parseFloat(style.opacity) < 0.05) return false;
+    const box = el.getBoundingClientRect();
+    return box.width >= least && box.height >= least;
+  };
+
+  type Span = { left: number; right: number };
+  /** A text as it is DRAWN in its cell: what a box in there cuts off, with an ellipsis or without one, is not. */
+  const words = (node: Node, cell: Element): Span | null => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    let { left, right } = range.getBoundingClientRect();
+    for (let box = node.parentElement; box; box = box === cell ? null : box.parentElement) {
+      if (getComputedStyle(box).overflowX === "visible") continue;
+      const b = box.getBoundingClientRect();
+      left = Math.max(left, b.left);
+      right = Math.min(right, b.right);
+    }
+    return right - left >= 2 ? { left, right } : null;
+  };
+
+  /** From the first thing drawn in a cell to the last one. */
+  const painted = (cell: Element): Span | null => {
+    const all: Span[] = [];
+    for (const el of [cell, ...Array.from(cell.querySelectorAll("*"))]) {
+      // 2 and not 4: a priority's glyph is three bars of 3px.
+      if (!visible(el, 2)) continue;
+      const style = getComputedStyle(el);
+      // A chip, a tile, a bar: its own edge counts, not the words inside it.
+      const edged = parseFloat(style.borderLeftWidth) >= 0.5 && seen(style.borderLeftColor);
+      if (el !== cell && (edged || seen(style.backgroundColor) || el.matches("svg, img, input, select, textarea"))) {
+        const { left, right } = el.getBoundingClientRect();
+        all.push({ left, right });
+      }
+      for (const node of Array.from(el.childNodes)) {
+        const drawn = node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() ? words(node, cell) : null;
+        if (drawn) all.push(drawn);
+      }
+    }
+    if (all.length === 0) return null;
+    return { left: Math.min(...all.map((s) => s.left)), right: Math.max(...all.map((s) => s.right)) };
+  };
+
+  type Heading = { says: string; atEnd: boolean; drawn: Span | null };
+  const heading = (head: Element): Heading => ({
+    says: (head.textContent ?? "").trim() || "a heading without words",
+    atEnd: /right|end/.test(getComputedStyle(head).textAlign),
+    drawn: painted(head),
+  });
+  /** Of the rows that have every column: a heading over a group spans them all. Whether this one was such a row. */
+  const offHeading = (name: string, heads: readonly Heading[], cells: readonly Element[]): boolean => {
+    if (cells.length !== heads.length) return false;
+    heads.forEach((head, i) => {
+      const value = head.drawn ? painted(cells[i]!) : null;
+      if (!head.drawn || !value) return;
+      const off = head.atEnd ? value.right - head.drawn.right : value.left - head.drawn.left;
+      if (Math.abs(off) > 1.5) out.add(`${name}, ${head.says}: ${Math.round(off)}px off its heading`);
+    });
+    return true;
+  };
+
+  for (const headings of lists) {
+    // A phone draws none: each value has its own words there.
+    if (!visible(headings, 4)) continue;
+    const heads = Array.from(headings.children).map(heading);
+    const compared = Array.from(headings.nextElementSibling?.children ?? [])
+      .slice(0, 30)
+      .filter((item) => {
+        // The row itself, or the form in it that saves it.
+        const row = [item, ...Array.from(item.children)].find((el) => getComputedStyle(el).display === "grid");
+        const cells = Array.from(row?.children ?? []).filter(
+          (el) => visible(el, 4) && getComputedStyle(el).position !== "absolute",
+        );
+        return offHeading("the list", heads, cells);
+      });
+    // Headings are drawn over rows only. A field more in each of them, or a box round them, and this looked at nothing.
+    if (compared.length === 0) out.add("the list: none of its rows has a value for every heading");
+  }
+
+  for (const table of tables) {
+    const name = `"${table.getAttribute("aria-label") ?? "table"}"`;
+
+    // Of the columns a reader sees, whichever step aside at this width (UI.md §10.12).
+    for (const row of Array.from(table.querySelectorAll("tr"))) {
+      const cells = Array.from(row.children).filter((cell) => visible(cell, 4));
+      if (cells.length === 0) continue;
+      const left = Math.round(parseFloat(getComputedStyle(cells[0]!).paddingLeft));
+      const right = Math.round(parseFloat(getComputedStyle(cells[cells.length - 1]!).paddingRight));
+      if (left !== right) out.add(`${name}: ${left}px on the left of a row, ${right}px on its right`);
+    }
+
+    // A box inside the cell cuts its words with an ellipsis, and that is fine, unless the box is itself wider than the cell.
+    for (const cell of Array.from(table.querySelectorAll("th, td"))) {
+      if (!visible(cell, 4)) continue;
+      const edge = cell.getBoundingClientRect();
+      const inside = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = inside.nextNode(); node; node = inside.nextNode()) {
+        const text = (node.textContent ?? "").trim();
+        if (!text || !node.parentElement || !visible(node.parentElement, 4)) continue;
+        const drawn = words(node, cell);
+        const over = drawn ? Math.max(drawn.right - edge.right, edge.left - drawn.left) : 0;
+        if (over > 0.5) out.add(`${name}, "${text.slice(0, 40)}": ${Math.round(over)}px out of its cell`);
+      }
+      // And something of them is left to read: a name yields to the labels beside it, which never
+      // shrink, until it is a letter and three dots, or nothing (slices 153 and 155).
+      for (const box of Array.from(cell.querySelectorAll("*"))) {
+        const style = getComputedStyle(box);
+        if (style.textOverflow !== "ellipsis" || style.visibility === "hidden") continue;
+        const text = (box.textContent ?? "").trim();
+        const { width } = box.getBoundingClientRect();
+        if (!text || box.scrollWidth <= box.clientWidth + 1 || width >= 20) continue;
+        // A pixel high, itself or a box round it, is read out only (`sr-only`) and not drawn.
+        let drawn = true;
+        for (let el: Element | null = box; el && el !== cell; el = el.parentElement) {
+          if (el.getBoundingClientRect().height < 4) drawn = false;
+        }
+        if (drawn) out.add(`${name}, "${text.slice(0, 40)}": ${Math.round(width)}px left to read it in`);
+      }
+    }
+
+    const heads = Array.from(table.querySelectorAll("thead tr:last-child > *")).map(heading);
+    for (const row of Array.from(table.querySelectorAll("tbody tr")).slice(0, 30)) offHeading(name, heads, Array.from(row.children));
+  }
+  return Array.from(out);
+}
+
+/**
  * Serialised into the page by both width walks (the Swedish one reads its
- * `overflow` alone) and by two of the invoice specs. Keep it dependency free
- * and side-effect free — it must not perturb what it measures.
+ * `overflow` and `cutOff` alone) and by two of the invoice specs. Keep it
+ * dependency free and side-effect free — it must not perturb what it measures.
  */
 export function auditPage(): PageAudit {
   type Rgb = { r: number; g: number; b: number; a: number };
@@ -484,21 +651,6 @@ export function auditPage(): PageAudit {
     }
   }
 
-  // A row keeps as far from the table's right edge as from its left one: of the columns a
-  // reader sees, whichever step aside at this width (UI.md §10.12).
-  const unevenTables = new Set<string>();
-  for (const table of Array.from(document.querySelectorAll("[data-slot=data-table]"))) {
-    for (const row of Array.from(table.querySelectorAll("tr"))) {
-      const cells = Array.from(row.children).filter(visible);
-      if (cells.length === 0) continue;
-      const left = Math.round(parseFloat(getComputedStyle(cells[0]!).paddingLeft));
-      const right = Math.round(parseFloat(getComputedStyle(cells[cells.length - 1]!).paddingRight));
-      if (left !== right) {
-        unevenTables.add(`"${table.getAttribute("aria-label") ?? "table"}": ${left}px on the left of a row, ${right}px on its right`);
-      }
-    }
-  }
-
   // A table's row verbs live in its PINNED column (UI.md §10.12): a cell
   // holding them that is not sticky scrolls them away with the rest of the
   // row, and a pinned body under an unpinned header comes apart the moment
@@ -571,7 +723,6 @@ export function auditPage(): PageAudit {
       badInlineEdits,
       flushText: Array.from(flushText),
       cutOff: Array.from(cutOff),
-      unevenTables: Array.from(unevenTables),
       unpinnedRowActions: Array.from(unpinnedRowActions),
       tabBarCurrent,
       tabStrip,

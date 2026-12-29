@@ -207,7 +207,13 @@ export default async function ProjectsPage({
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[10ch]">{t("columns.key")}</TableHead>
+                      {/* As wide as its heading, which a fixed column does not
+                          widen for ("Short name" ran into "Project" beside it,
+                          slice 155). It waits for `medium`: on a phone its 96px
+                          are the project's name's. */}
+                      <TableHead priority="medium" className="w-24">
+                        {t("columns.key")}
+                      </TableHead>
                       <TableHead>{t("columns.name")}</TableHead>
                       <TableHead className="w-36">{t("columns.status")}</TableHead>
                       <TableHead priority="low" className="w-28">
@@ -232,7 +238,7 @@ export default async function ProjectsPage({
                   <TableBody>
                     {g.projects.map((p) => (
                       <TableRow key={p.id}>
-                        <TableCell className="num-id w-[10ch] font-mono text-xs text-muted-foreground">
+                        <TableCell priority="medium" className="num-id font-mono text-xs text-muted-foreground">
                           {p.key}
                         </TableCell>
                         <TableCell>
@@ -304,7 +310,6 @@ export default async function ProjectsPage({
         <div className="mt-8">
           <SectionCard
             id="new-project"
-            className="scroll-mt-16"
             title={t("create.title")}
             description={t("create.description")}
           >

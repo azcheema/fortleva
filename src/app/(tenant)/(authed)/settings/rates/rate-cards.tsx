@@ -85,12 +85,14 @@ export function RateCardTable({
   const { pending, run } = useRun();
   const [form, setForm] = useState<RowFormState>(null);
   const [date, setDate] = useState(today);
-  const [mode, setMode] = useState<"FROM_DATE" | "ALL_UNBILLED">("FROM_DATE");
+  // All of them to begin with. Each hour gets the rate of its own day either way, and "from
+  // a date" starts on today, which leaves every hour logged before it as it was.
+  const [mode, setMode] = useState<"FROM_DATE" | "ALL_UNBILLED">("ALL_UNBILLED");
 
   const openForm = (next: RowFormState, row: RateCardRow) => {
     // A close date can never precede the card's start; default to today or the start, whichever is later.
     setDate(next?.kind === "close" && row.effectiveFrom > today ? row.effectiveFrom : today);
-    setMode("FROM_DATE");
+    setMode("ALL_UNBILLED");
     setForm(next);
   };
 
@@ -102,7 +104,7 @@ export function RateCardTable({
         if (kind === "close") return closeRateCardAction({ id, effectiveTo: date, returnTo });
         const r = await repriceRateCardAction({ id, mode, ...(mode === "FROM_DATE" ? { fromDate: date } : {}), returnTo });
         if (!r.ok) return r;
-        return { ok: true, message: t("repriceForm.done", { repriced: r.value.repriced, skipped: r.value.skippedLocked }) };
+        return { ok: true, message: t("repriceForm.done", { repriced: r.value.repriced }) };
       },
       () => setForm(null),
     );
@@ -238,8 +240,8 @@ export function RateCardTable({
                   onChange={(e) => setMode(e.target.value as "FROM_DATE" | "ALL_UNBILLED")}
                   className="w-auto"
                 >
-                  <option value="FROM_DATE">{t("repriceForm.fromDate")}</option>
                   <option value="ALL_UNBILLED">{t("repriceForm.allUnbilled")}</option>
+                  <option value="FROM_DATE">{t("repriceForm.fromDate")}</option>
                 </NativeSelect>
               </Field>
             ) : null}

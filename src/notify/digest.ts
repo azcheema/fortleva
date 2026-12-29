@@ -273,8 +273,8 @@ export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
     ["En kund har svarat på 1 begäran om godkännande", "Kunder har svarat på # begäranden om godkännande"],
   ),
   "budget.threshold_reached": line(
-    ["1 project budget reached a threshold", "# project budgets reached a threshold"],
-    ["1 projektbudget har nått en tröskel", "# projektbudgetar har nått en tröskel"],
+    ["1 project budget has passed a limit you set", "# project budgets have passed a limit you set"],
+    ["1 projektbudget har passerat en gräns som ni har satt", "# projektbudgetar har passerat en gräns som ni har satt"],
   ),
   "expiration.asset_due": line(
     ["1 renewal is coming up", "# renewals are coming up"],

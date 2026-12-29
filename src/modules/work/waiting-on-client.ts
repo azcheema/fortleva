@@ -1,7 +1,7 @@
 import { isAuthorized, scopeWhere } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { withTenant } from "@/db";
-import { requireAccess } from "@/entitlements/resolver";
+import { moduleOpenForMember, requireAccess } from "@/entitlements/resolver";
 
 import { principalOf, type WorkCtx } from "./states";
 
@@ -178,27 +178,26 @@ export async function waitingOnClient(
           archivedAt: null,
           stateCategory: { in: [...LIVE_CATEGORIES] },
           project: { archivedAt: null },
-          // **THE PORTAL SWITCH IS THE SAME FACT AS THE ARCHIVE**, and
-          // leaving it out was this card's worst bug — found by a fresh
-          // code review, invisible to the whole suite. Handing a task
-          // over on a portal-OFF project is a supported, first-class act
-          // (slice 6c's second commit decided that deliberately, and the
-          // picker carries `assignee.sharesPortalOff` to say so), and
-          // `setPortalTaskDone` requires `portalEnabled: true` in its own
-          // identifying read. So on such a project the contact never sees
-          // the task and CANNOT tick it — and without this term the row
-          // sat on `/home` under "still with them" for ever, a standing
-          // line about work nobody is waiting on that neither side could
-          // clear. That is word for word the argument the docblock above
-          // makes for excluding an archived project.
-          //
-          // The column is the ITEM's, trigger-fanned from the project
-          // (`project_portal_enabled_fanout`), so flipping the master
-          // switch back on brings the row back by itself.
-          portalEnabled: true,
         },
       ],
     };
+    // **NOTHING IS WITH A CLIENT WHO CANNOT OPEN IT**, and leaving that
+    // out was this card's worst bug (a fresh code review's find, invisible
+    // to the whole suite). Handing a task over while the project's portal
+    // is off is a supported act (the picker carries
+    // `assignee.sharesPortalOff` to say so), but the contact never sees the
+    // task and CANNOT tick it: `setPortalTaskDone` asks for `portalEnabled`
+    // too. Without this term the row sat under "still with them" for ever,
+    // about work nobody was waiting on and that neither side could clear.
+    // The column is the ITEM's, trigger-fanned from the project
+    // (`project_portal_enabled_fanout`), so switching the portal on again
+    // brings the row back by itself. The portal closed for the WHOLE
+    // WORKSPACE is the same fact one step up.
+    //
+    // WHAT THEY HAVE SAID STANDS either way: a ticked task is the agency's
+    // to finish, as the project's own first page has it
+    // (`projects/glance.ts`).
+    const portalOpen = await moduleOpenForMember(tx, ctx.tenantId, "portal");
 
     // **TWO STATEMENTS, IN SEQUENCE, NOT A `Promise.all`.** Prisma over
     // the `pg` driver adapter does not serialise concurrent statements
@@ -224,16 +223,18 @@ export async function waitingOnClient(
     // STILL WITH THEM: soonest agreed day first, undated last — the
     // queue's own order, because the question a member asks of this
     // group is the same one ("what is late?").
-    const waiting = await tx.workItem.findMany({
-      where: { AND: [base, { contactCompletedAt: null }] },
-      orderBy: [
-        { targetDate: { sort: "asc", nulls: "last" } },
-        { project: { key: "asc" } },
-        { number: "asc" },
-      ],
-      take: limit + 1,
-      select: SELECT,
-    });
+    const waiting = portalOpen
+      ? await tx.workItem.findMany({
+          where: { AND: [base, { contactCompletedAt: null, portalEnabled: true }] },
+          orderBy: [
+            { targetDate: { sort: "asc", nulls: "last" } },
+            { project: { key: "asc" } },
+            { number: "asc" },
+          ],
+          take: limit + 1,
+          select: SELECT,
+        })
+      : [];
 
     // **ONE ROW CANNOT BE IN BOTH GROUPS**, and the two statements above
     // can otherwise disagree. They run in one transaction at Prisma's

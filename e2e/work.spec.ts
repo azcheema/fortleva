@@ -943,6 +943,26 @@ test.describe("labels on the card and the row", () => {
     await expect(more).toHaveAttribute("title", sorted[2]!);
     await expect(more).toContainText(sorted[2]!);
 
+    // In a narrow title cell ONE name is drawn, and the count is of all the
+    // others: two of them read "B…" and "D." on a phone (slice 155). The second
+    // is still read out, so the names are the same in the page's text.
+    const desktop = page.viewportSize()!;
+    const inNarrow = rowChips.getByTestId("label-chips-more-narrow");
+    const drawnNames = () =>
+      rowChips.locator("[data-label]").evaluateAll((chips) => chips.filter((el) => el.getBoundingClientRect().height > 4).length);
+    await expect(more).toBeVisible();
+    await expect(inNarrow).toBeHidden();
+    expect(await drawnNames()).toBe(2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(inNarrow).toBeVisible();
+    await expect(more).toBeHidden();
+    await expect(inNarrow).toHaveText(/\+2/);
+    await expect(inNarrow).toHaveAttribute("title", `${sorted[1]} and ${sorted[2]}`);
+    expect(await drawnNames()).toBe(1);
+    await expect(rowChips.locator("[data-label]")).toHaveText(sorted.slice(0, 2));
+    await page.setViewportSize(desktop);
+    await expect(more).toBeVisible();
+
     // The group shares the TITLE cell and may take at most half of it, so
     // a labelled task never loses its title.
     // Measured from the group itself, in one read: the cell is its own

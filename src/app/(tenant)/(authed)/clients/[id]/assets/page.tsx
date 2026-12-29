@@ -166,7 +166,7 @@ export default async function ClientAssetsPage({ params }: { params: Promise<{ i
       </SectionCard>
 
       {canAdd ? (
-        <SectionCard id="new-asset" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
+        <SectionCard id="new-asset" title={t("add.title")} description={t("add.description")}>
           <AddAssetForm
             clientId={client.id}
             where={where}

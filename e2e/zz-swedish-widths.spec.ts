@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
 
-import { auditPage, offscreenRowActions, tableOverflow, type TableOverflow } from "./audit";
+import { auditPage, offscreenRowActions, tableLines, tableOverflow, type TableOverflow } from "./audit";
 import { SLOW } from "./fixtures/keys";
 import { driftFor, VOLATILE_STOPS } from "./fixtures/overflow";
 import { settle } from "./fixtures/settle";
@@ -14,12 +14,13 @@ import { requireSeed } from "./fixtures/tenant";
  * Swedish is this product's FIRST locale and the wider one in almost
  * every string a table shows ("Ingen prioritet", "Uppskattad tid",
  * "Fakturerbart", "Överlappar"), yet every width this harness has ever
- * measured was English. The gap is not theoretical: the backlog is 0 px
- * over its box in English and ~30 px over at `lowest`'s narrow edge in
- * Swedish, measured by hand with a throwaway probe on 2026-09-18 and
+ * measured was English. The gap was not theoretical: the task list was 0 px
+ * over its box in English and ~30 px over in Swedish at the box its widest
+ * step started at, measured by hand with a throwaway probe on 2026-09-18 and
  * recorded in UI.md §10.12 as a settled TRADE — a trade nothing could
  * check, and which therefore could not tell "as designed" from "worse
- * than we thought" on any later change.
+ * than we thought" on any later change. (Slice 155 ended it: a value
+ * edited in place takes no more room in a table than its words.)
  *
  * WHY THIS FILE IS CALLED `zz-`, and it is load-bearing rather than
  * lazy. Switching the language writes `User.locale` on the ONE member
@@ -31,14 +32,13 @@ import { requireSeed } from "./fixtures/tenant";
  * The prefix puts this last; the restore below is belt and braces.
  *
  * WHAT IT MEASURES, and what it deliberately does not. Tables:
- * `tableOverflow` and `offscreenRowActions`, at 390 px and every rung
- * width. And THE PAGE ITSELF at 390 px, table or not, since 2026-12-26: a
- * row of buttons that fits a phone in English need not fit it in Swedish,
- * and `/time/team`'s ran 16 px off the screen from August to December.
- * It does not see what a CARD cuts off (a card hides what runs over it, so
- * the page stays as wide as the screen), nor any width but 390: the Time and
- * Money tabs' tiles and the budget form are held, in English, by
- * `money.spec.ts`.
+ * `tableOverflow`, `offscreenRowActions` and `tableLines`, at 390 px, every
+ * rung width and the desktop's. And THE PAGE ITSELF at 390 px, table or not,
+ * since 2026-12-26: a row of buttons that fits a phone in English need not fit
+ * it in Swedish, and `/time/team`'s ran 16 px off the screen from August to
+ * December. A chip or a control that a card cuts off is seen at 390 and 1440
+ * (`cutOff`); other words that a card hides are not: the Time and Money tabs'
+ * tiles and the budget form are held, in English, by `money.spec.ts`.
  * No screenshots, and nothing asserted of the craft audit that comes with
  * the page's probe — those are language-blind (a contrast ratio and a
  * row's height do not read Swedish), and doubling them would buy nothing
@@ -89,45 +89,12 @@ import { requireSeed } from "./fixtures/tenant";
  *     platforms, so zero tolerance would turn an unrelated change red.
  */
 const KNOWN_OVERFLOW_SV: Record<string, number> = {
-  // THE SETTLED TRADE (UI.md §10.12), and the first of these numbers ever
-  // measured by anything but a hand-run probe. The backlog climbs all
-  // five rungs, and at `lowest`'s NARROW edge its ten Swedish columns do
-  // not fit — which is the trade the rungs were placed to make: since the
-  // actions column is pinned, a row's verbs never scroll, so a little
-  // scroll at a rung's very edge buys a column that would otherwise wait
-  // for the next laptop. UI.md put this at ~21px from a throwaway probe;
-  // CI says 29. The six stops are one table seen six ways — the
-  // backlog, the same list grouped, the same list with a row ticked, the
-  // same list behind the item peek, behind the peek's make-private
-  // question, and with the selection bar's make-private question open
-  // (the last two since slice 72 — the same numbers, re-measure from the
-  // first CI log).
-  //
-  // FOUR PIXELS OF SLACK ON A 29, and worth saying why that is not as
-  // tight as it sounds (review). These stops carry residue —
-  // `fixtures/overflow.ts` lists `project-backlog*` among the two that
-  // do, since the item specs retitle and relabel the seeded task — but
-  // this walk runs LAST, after `work.spec.ts`, so 29 is already the
-  // end-state number and not a number the rest of the suite is still
-  // moving. The English walk runs BEFORE that spec and has ~37px of
-  // headroom besides, which is why it has never had to care. What keeps
-  // a retitle out of the width is the title cell itself: it carries
-  // `contain-inline-size`, so its text cannot force the column, and the
-  // chips beside it are capped at half the cell (UI.md §10.12). If this
-  // does prove flaky on CI, re-measure and raise the number — do not
-  // widen `driftFor`, which every other key rides on.
-  "project-backlog@1408": 29,
-  "project-backlog@1410": 27,
-  "project-backlog-grouped@1408": 29,
-  "project-backlog-grouped@1410": 27,
-  "project-backlog-selection@1408": 29,
-  "project-backlog-selection@1410": 27,
-  "project-item-peek@1408": 29,
-  "project-item-peek@1410": 27,
-  "project-item-private-question@1408": 29,
-  "project-item-private-question@1410": 27,
-  "project-backlog-visibility-question@1408": 29,
-  "project-backlog-visibility-question@1410": 27,
+  // THE TASK LIST USED TO BE HERE, twelve keys of 29 and 27 px: its ten Swedish
+  // columns did not fit the box they started at (1136px), a trade the pinned
+  // actions column made bearable. With the plain words of slice 155 ("Vem kan se
+  // den", "Uppskattad tid") it came to 32, and the English ten ran 25 px over too.
+  // Then the box round a value edited in place stopped adding 22px to each of six
+  // columns (`cellReach`), and every number is gone.
 
   // THE FOUR DOCUMENTS TABLES USED TO BE HERE at 14/14/14/7 — the
   // numbers this walk was built to find, and the ones that made them
@@ -262,10 +229,13 @@ test.describe("swedish · widths", () => {
         await settle(page);
         // A stop that only exists after an interaction reaches it the
         // same way the English walk does — one list, one set of states.
-        if (stop.drive) await stop.drive(page);
+        if (stop.drive) {
+          await stop.drive(page);
+          await page.mouse.move(0, 0);
+        }
         await settle(page);
 
-        // NINE RESIZES ARE NOT FREE, so a stop with no table at all skips
+        // TEN RESIZES ARE NOT FREE, so a stop with no table at all skips
         // them: both table probes read `[data-slot=data-table]` and have
         // nothing to say without one. Asked at BOTH ENDS of the range
         // rather than at the desktop width alone — the first draft asked
@@ -277,6 +247,9 @@ test.describe("swedish · widths", () => {
         const hasTable = async () =>
           (await page.locator("[data-slot=data-table]").count()) > 0;
         const tableOnDesktop = await hasTable();
+        // On a wide screen first: most of a table's columns are only there.
+        const wide = [...(await measure(page, auditPage)).craft.cutOff, ...(await measure(page, tableLines))];
+        for (const wrong of wide) findings.push(`${stop.name} at ${VIEWPORTS.desktop.width}px: ${wrong}`);
         await page.setViewportSize({ width: SV_WIDTHS[0], height: VIEWPORTS.desktop.height });
 
         // THE PAGE, before its tables, and on every stop: the English walk
@@ -304,6 +277,8 @@ test.describe("swedish · widths", () => {
           expect
             .soft(await measure(page, offscreenRowActions), `${at}: row actions outside the box`)
             .toEqual([]);
+
+          for (const wrong of await measure(page, tableLines)) findings.push(`${at}: ${wrong}`);
 
           const over = await measure(page, tableOverflow);
           const volatile_ = VOLATILE_STOPS.has(stop.name);

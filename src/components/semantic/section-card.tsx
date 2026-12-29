@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 export function SectionCard({
   id,
   title,
+  titleAs: Title = "h2",
   description,
   actions,
   size = "default",
@@ -22,9 +23,11 @@ export function SectionCard({
   className,
   children,
 }: {
-  /** Anchor target, so a page can link to the card ("#new-project"). */
+  /** Anchor target, so a page can link to the card ("#new-project"). It then stops below the header, which stays at the top. */
   id?: string;
   title?: React.ReactNode;
+  /** A card under a heading of its own part of the page is an h3; it looks the same. */
+  titleAs?: "h2" | "h3";
   description?: React.ReactNode;
   actions?: React.ReactNode;
   size?: "default" | "sm";
@@ -39,7 +42,11 @@ export function SectionCard({
       id={id}
       data-slot="section-card"
       data-size={size}
-      className={cn("overflow-hidden rounded-card border border-border bg-card text-card-foreground", className)}
+      className={cn(
+        "overflow-hidden rounded-card border border-border bg-card text-card-foreground",
+        id && "scroll-mt-16",
+        className,
+      )}
     >
       {title || description || actions ? (
         <header
@@ -50,14 +57,14 @@ export function SectionCard({
         >
           <div className="min-w-0">
             {title ? (
-              <h2
+              <Title
                 className={cn(
                   "font-semibold text-foreground",
                   size === "sm" ? "text-base" : "text-lg",
                 )}
               >
                 {title}
-              </h2>
+              </Title>
             ) : null}
             {description ? (
               <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>

@@ -55,6 +55,7 @@ import { ShortcutsOverlay } from "./shortcuts-overlay";
 import { QuickCreate } from "./quick-create";
 import { SavedViewsNav } from "./saved-views-nav";
 import { StopConfirm } from "./stop-confirm";
+import { ReachPlace } from "./reach-place";
 import { ReadAgain } from "./read-again";
 import { WorkspaceWatch } from "./workspace-watch";
 import { TimerPill } from "./timer-pill";
@@ -293,11 +294,12 @@ export function AppShell({
   const tabOwnsRoute = tabs.some((e) => isActive(pathname, e.href));
   // A page the menu leads to is where one starts from: a way back on Home
   // pointed nowhere in particular (slice 155). Deeper pages keep theirs, and
-  // one opened from an email, with nothing behind it, goes to its section.
+  // one opened from an email, with nothing behind it, goes to its section; one
+  // that is no page of the menu and stands at the top itself (the search) goes Home.
   const atMenuPage = nav.some((e) => e.group !== undefined && e.href === pathname);
   const goBack = () => {
     if (window.history.length > 1) router.back();
-    else router.push(behind?.href ?? activeEntry?.href ?? "/home");
+    else router.push([behind?.href, activeEntry?.href].find((href) => href !== undefined && href !== pathname) ?? "/home");
   };
 
   /** The menu in its groups; one that holds nothing for this member is not drawn. */
@@ -651,6 +653,7 @@ export function AppShell({
         />
 
         <ReadAgain />
+        <ReachPlace />
 
         {/* 64px clears the 56px bar; the safe-area inset clears the home
             indicator underneath it on a notched phone. */}

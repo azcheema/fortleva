@@ -49,7 +49,8 @@ test.describe("rates (owner)", () => {
     await form.locator("#rate-bill-member").selectOption({ label: "E2E Owner" });
     await page.getByTestId("rate-bill-amount").fill("875");
     await page.getByTestId("rate-bill-submit").click();
-    await expect(page.getByText(/Hours logged before that keep theirs/)).toBeVisible({ timeout: 15_000 * SLOW });
+    // The answer, not the hint under the date, which begins with the same words.
+    await expect(form.getByRole("status")).toContainText("Hours already logged keep the rate they have", { timeout: 15_000 * SLOW });
     const memberRow = rows.filter({ hasText: "E2E Owner" }).first();
     await expect(memberRow).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(memberRow).toContainText("875");
@@ -59,6 +60,16 @@ test.describe("rates (owner)", () => {
     await expect(form.locator("#rate-bill-scope")).toHaveValue("TENANT");
     await expect(form.locator("#rate-bill-member")).toHaveCount(0);
     await expect(memberRow).toHaveAttribute("data-open", "1");
+
+    // "Change logged hours" looks every one of them up again. It began on today's date, which
+    // changed none of the hours logged before it, whatever the rate's new day was.
+    await memberRow.getByRole("button", { name: /Actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Change logged hours…" }).click();
+    const again = page.getByTestId("rate-card-reprice-form");
+    await expect(again.locator("#reprice-mode")).toHaveValue("ALL_UNBILLED");
+    await expect(again.locator("#row-form-date")).toHaveCount(0);
+    await again.getByRole("button", { name: "Cancel" }).click();
+    await expect(again).toHaveCount(0);
 
     // Ended in place: the row menu → "End this rate…" → the date form below the table.
     await memberRow.getByRole("button", { name: /Actions for/ }).click();

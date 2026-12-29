@@ -5,22 +5,11 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
+import { isLitTab, type TabRule } from "@/lib/lit-tab";
 import { cn } from "@/lib/utils";
 
-export type TabLink = {
-  href: string;
+export type TabLink = TabRule & {
   label: string;
-  exact?: boolean;
-  /** Sibling routes this tab also owns (a sub-view living outside its path prefix). */
-  also?: string[];
-  /**
-   * Overrides the pathname comparison. Tabs that differ only by a query
-   * param (`/inbox?filter=archived`) all share one pathname, so the
-   * server — which already parsed the param to build the page — says
-   * which one is current instead of this component guessing. Omitted,
-   * the pathname rules above decide, exactly as before.
-   */
-  active?: boolean;
   /** How many things there are behind it; said when there are any. */
   count?: number;
 };
@@ -59,9 +48,7 @@ export function TabNav({ tabs, className, scroll }: { tabs: TabLink[]; className
   // different far-right tab each time, 2026-09-29). The glide is kept for
   // what it is for: moving between tabs of the same layout.
   const placed = useRef(false);
-  const owns = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
-  const isActive = (tab: TabLink) =>
-    tab.active ?? ((tab.exact ? pathname === tab.href : owns(tab.href)) || (tab.also ?? []).some(owns));
+  const isActive = (tab: TabLink) => isLitTab(tab, pathname);
   const current = tabs.find(isActive)?.href;
 
   useEffect(() => {

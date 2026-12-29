@@ -166,12 +166,14 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
                 what tells you which value is which. */}
             <div
               aria-hidden="true"
+              data-slot="list-headings"
               className={`hairline-b hidden h-8 items-center px-3 eyebrow text-muted-foreground sm:grid ${CONTACT_GRID}`}
             >
-              {headers.map((label) => (
-                // The same 10px inset the resting value carries, so a
-                // label sits directly above the value it names.
-                <span key={label} className="truncate px-2.5">
+              {headers.map((label, i) => (
+                // The same 10px inset the resting value carries, so a label
+                // sits directly above the value it names. The last names a
+                // badge, which has none.
+                <span key={label} className={i < headers.length - 1 ? "truncate px-2.5" : "truncate"}>
                   {label}
                 </span>
               ))}
@@ -196,7 +198,6 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
       {editable ? (
         <SectionCard
           id="new-contact"
-          className="scroll-mt-16"
           title={t("add")}
           // The hint is about the invite tick, which is not there without
           // the portal verbs (C48).

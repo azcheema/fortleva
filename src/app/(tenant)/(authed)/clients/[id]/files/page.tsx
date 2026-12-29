@@ -99,7 +99,6 @@ export default async function ClientFilesPage({
       {canUpload ? (
         <SectionCard
           id="new-file"
-          className="scroll-mt-16"
           title={tFiles("upload.title")}
           description={t("emptyDescription")}
         >

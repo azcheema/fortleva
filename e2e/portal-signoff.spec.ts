@@ -238,6 +238,11 @@ test.describe("portal sign-off", () => {
       await expect(row.locator('[data-slot="document-signoff"]')).toHaveAttribute("data-status", "CHANGES_REQUESTED", {
         timeout: 30_000 * SLOW,
       });
+      // Pointed at, it says what they answered and not only who and when: until the table is wide it is an icon.
+      await expect(row.locator('[data-slot="document-signoff"]')).toHaveAttribute(
+        "title",
+        new RegExp(`^Wants changes · ${seed.contactName}, `),
+      );
       await expect(row).toContainText(`The client wrote: ${NOTE}`);
       await row.getByRole("button", { name: `Actions for ${seed.deliverableDocName}` }).click();
       await page.getByRole("menuitem", { name: "Ask for approval" }).click();

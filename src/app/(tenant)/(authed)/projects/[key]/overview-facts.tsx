@@ -88,14 +88,15 @@ export async function OverviewFacts({
   if (glance.tasks) {
     const { open, doing, done } = glance.tasks;
     const none = open + done === 0;
+    const add = glance.tasks.mayAdd && !archived;
     facts.push({
       key: "tasks",
       label: t("tasks"),
       ...(none
         ? {
-            href: `${base}/backlog#new-task`,
-            ghost: !archived,
-            value: archived ? t("none") : t("tasksFirst"),
+            href: add ? `${base}/backlog#new-task` : `${base}/board`,
+            ghost: add,
+            value: add ? t("tasksFirst") : t("none"),
             detail: null,
           }
         : {

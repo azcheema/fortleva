@@ -273,7 +273,7 @@ describe("the report", () => {
     expect(text).toContain("ops@example.test");
     expect(text).toMatch(/sessions ended \(console and app\):\s+2/);
     expect(text).toMatch(/sign-ins awaiting a code, ended:\s+1/);
-    expect(text).toMatch(/reset links revoked:\s+0/);
+    expect(text).toMatch(/reset links cancelled:\s+0/);
     expect(text).toContain("/login");
     expect(text).not.toMatch(/NOT ENROLLED/);
   });

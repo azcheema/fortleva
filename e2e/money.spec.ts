@@ -111,6 +111,7 @@ test.describe("hours priced in another currency than the project is billed in (o
     const said = "These hours are priced in SEK, but the project is billed in EUR. Nothing is converted: the amounts are in SEK.";
     await page.goto(`/projects/${big.key}/time?from=${day}&to=${day}`);
     await expect(notice).toContainText(said);
+    await expect(notice).toContainText("If the project is to be billed in SEK, change its currency in the project's Settings.");
     await expect(main.getByText(/^SEK\s2,500\.00$/).first()).toBeVisible();
     await expect(main).not.toContainText(/EUR\s\d/);
     await expect(page.getByRole("button", { name: "Create budget" })).toBeVisible();

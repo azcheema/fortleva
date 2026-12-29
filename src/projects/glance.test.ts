@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 // The read's own gates are proven against the database (`glance.dbtest.ts`).
 vi.mock("@/db", () => ({ withTenant: vi.fn() }));
 vi.mock("@/authz/authorize", () => ({ assertInScope: vi.fn() }));
-vi.mock("@/entitlements/resolver", () => ({ accessibleCodes: vi.fn(), requireAccess: vi.fn() }));
+vi.mock("@/entitlements/resolver", () => ({ accessibleCodes: vi.fn(), moduleOpenForMember: vi.fn(), requireAccess: vi.fn() }));
 vi.mock("@/modules/time/budgets", () => ({ activeBudgetBurns: vi.fn() }));
 
-import { milestoneGlance, versionGlance } from "./glance";
+import { milestoneGlance, seesAllThatWaits, versionGlance, type ProjectGlance } from "./glance";
 
 const TODAY = "2026-12-28";
 const milestone = (name: string, status: string, due: string | null) => ({
@@ -61,6 +61,32 @@ describe("milestoneGlance", () => {
   });
 });
 
+describe("seesAllThatWaits", () => {
+  const none = { count: 0, named: [] };
+  const seen: Pick<ProjectGlance, "tasks" | "files" | "updates"> = {
+    tasks: { open: 0, doing: 0, done: 0, late: 0, withClient: 0, handedBack: none, mayAdd: false },
+    files: { asked: none, sentBack: none },
+    updates: { mayWrite: false },
+  };
+  const project = { waitingRequests: 0, leadMemberId: "somebody", caps: { edit: false } };
+
+  it("is so only for a reader from whom no kind is left out", () => {
+    expect(seesAllThatWaits(project, seen, true)).toBe(true);
+    for (const kind of ["tasks", "files", "updates"] as const) {
+      expect([kind, seesAllThatWaits(project, { ...seen, [kind]: null }, true)]).toEqual([kind, false]);
+    }
+    expect(seesAllThatWaits({ ...project, waitingRequests: null }, seen, true)).toBe(false);
+  });
+
+  it("is not so for somebody who is not told that nobody leads the project", () => {
+    const nobody = { ...project, leadMemberId: null };
+    expect(seesAllThatWaits(nobody, seen, true)).toBe(false);
+    // Whoever can choose a lead is told. Of a project that is paused or over nobody is.
+    expect(seesAllThatWaits({ ...nobody, caps: { edit: true } }, seen, true)).toBe(true);
+    expect(seesAllThatWaits(nobody, seen, false)).toBe(true);
+  });
+});
+
 describe("versionGlance", () => {
   const version = (name: string, approvalStatus: string, over: Partial<{ status: string; decided: string; created: string }> = {}) => ({
     name,
@@ -73,15 +99,16 @@ describe("versionGlance", () => {
   it("tells what waits for the client's answer from what they sent back", () => {
     const asked = version("1.1", "PENDING");
     const back = version("1.0", "CHANGES_REQUESTED", { decided: "2026-12-10T09:00:00Z" });
-    const g = versionGlance([asked, back, version("0.9", "APPROVED", { decided: "2026-11-10T09:00:00Z" }), version("2.0", "NOT_REQUESTED")]);
+    const all = [asked, back, version("0.9", "APPROVED", { decided: "2026-11-10T09:00:00Z" }), version("2.0", "NOT_REQUESTED")];
     // 2.0 and 1.1 were made before the answer: the changes are still to be made.
-    expect(g.asked).toEqual([asked]);
-    expect(g.sentBack).toEqual([back]);
+    expect(versionGlance(all, true)).toEqual({ asked: [asked], sentBack: [back] });
+    // With the portal off the client sees no question, and what they said before is still to be done.
+    expect(versionGlance(all, false)).toEqual({ asked: [], sentBack: [back] });
   });
 
   it("is done with a sent-back one once it is launched, or a newer one is made", () => {
     const back = version("1.0", "CHANGES_REQUESTED", { decided: "2026-12-10T09:00:00Z" });
-    expect(versionGlance([{ ...back, status: "SHIPPED" }]).sentBack).toEqual([]);
-    expect(versionGlance([back, version("1.1", "NOT_REQUESTED", { created: "2026-12-11T09:00:00Z" })]).sentBack).toEqual([]);
+    expect(versionGlance([{ ...back, status: "SHIPPED" }], true).sentBack).toEqual([]);
+    expect(versionGlance([back, version("1.1", "NOT_REQUESTED", { created: "2026-12-11T09:00:00Z" })], true).sentBack).toEqual([]);
   });
 });

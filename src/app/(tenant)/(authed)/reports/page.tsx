@@ -61,7 +61,9 @@ const reportsHref = (o: { finished: boolean; clientId: string | null; period: Ch
  * project can be late — the schedule's start is the database's to stamp):
  * the health cell's late cue is a 14px icon beside the widest chip, and the
  * last update's date truncates before its badge, which never shrinks (the
- * code review's MEDIUM, measured in Swedish).
+ * code review's MEDIUM, measured in Swedish). Done holds its bar and "100 %"
+ * with the card's own margin beside them, where it is the last column a reader
+ * sees (slice 155: at `w-28` the figures ran up to 9px past their heading).
  *
  * Below the table, THE TEAM CHARTS (slice 117, founder decision C93): a
  * "Team" heading with the charts' own period select (`?period=`, calendar
@@ -242,7 +244,7 @@ async function PortfolioTable({ rows, show }: { rows: readonly PortfolioRow[]; s
       <Table className="table-fixed" data-testid="portfolio-table">
         <TableHeader>
           <TableRow>
-            <TableHead priority="medium" className="w-[10ch]">
+            <TableHead priority="medium" className="w-24">
               {t("columns.key")}
             </TableHead>
             <TableHead>{t("columns.project")}</TableHead>
@@ -253,12 +255,12 @@ async function PortfolioTable({ rows, show }: { rows: readonly PortfolioRow[]; s
               </TableHead>
             ) : null}
             {show.tasks ? (
-              <TableHead priority="low" className="w-28 text-right">
+              <TableHead priority="low" className="w-32 text-right">
                 {t("columns.done")}
               </TableHead>
             ) : null}
             {show.budget ? (
-              <TableHead priority="lower" className="w-28 text-right">
+              <TableHead priority="lower" className="w-32 text-right">
                 {t("columns.budget")}
               </TableHead>
             ) : null}
@@ -273,7 +275,7 @@ async function PortfolioTable({ rows, show }: { rows: readonly PortfolioRow[]; s
             const due = r.schedule?.state === "due";
             return (
               <TableRow key={r.id} data-testid="portfolio-row" data-project={r.key}>
-                <TableCell priority="medium" className="num-id w-[10ch] font-mono text-xs text-muted-foreground">
+                <TableCell priority="medium" className="num-id font-mono text-xs text-muted-foreground">
                   {r.key}
                 </TableCell>
                 <TableCell>
@@ -287,8 +289,9 @@ async function PortfolioTable({ rows, show }: { rows: readonly PortfolioRow[]; s
                     />
                     {/* The client, while its own column (`lower`) is hidden —
                         every row names its client (C92 (c)). `basis-0`: it
-                        takes only the room the project's name leaves. */}
-                    <span className={cn("min-w-0 flex-1 basis-0 truncate text-sm text-muted-foreground", HIDE_FROM.lower)}>
+                        takes the room the project's name leaves, and 64px of
+                        it at least. A letter and three dots name nobody. */}
+                    <span className={cn("min-w-16 flex-1 basis-0 truncate text-sm text-muted-foreground", HIDE_FROM.lower)}>
                       {r.clientName}
                     </span>
                   </span>

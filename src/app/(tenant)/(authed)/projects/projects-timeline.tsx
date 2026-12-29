@@ -185,7 +185,7 @@ export async function ProjectsTimeline({
       </SectionCard>
 
       {undated.length > 0 ? (
-        <SectionCard id="lineup-undated" className="scroll-mt-16" title={t("undated.title")} description={t("undated.description")}>
+        <SectionCard id="lineup-undated" title={t("undated.title")} description={t("undated.description")}>
           <ul className="flex flex-col gap-2" data-testid="lineup-undated">
             {undated.map((p) => (
               <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-project-key={p.key}>

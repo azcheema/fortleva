@@ -127,7 +127,7 @@ export default async function FilesPage({
         // Constrained to the form column: a 1440px card around a 512px
         // form reads as a missing second column.
         <div className="mt-6 max-w-(--content-form)">
-          <SectionCard id="new-file" className="scroll-mt-16" title={t("upload.title")}>
+          <SectionCard id="new-file" title={t("upload.title")}>
             <UploadForm />
           </SectionCard>
         </div>

@@ -1018,9 +1018,10 @@ describe("/home's waiting-on-client glance", () => {
     expect(g.truncated).toBe(true);
   });
 
-  it("drops a task whose project has the PORTAL switched off", async () => {
+  it("drops a task whose project has the PORTAL switched off, unless they have ticked it", async () => {
     const id = await sharedTask("Nobody can tick this");
     await assignItemToContact(ctxOf("manager"), id, anna);
+    const said = await claimedTask("Ticked before that");
     expect((await waitingOnClient(ctxOf("manager")))!.waiting).toHaveLength(1);
 
     // **THE BUG THIS CASE EXISTS FOR, and the suite could not see it.**
@@ -1037,12 +1038,29 @@ describe("/home's waiting-on-client glance", () => {
     try {
       const g = (await waitingOnClient(ctxOf("manager")))!;
       expect(g.waiting).toHaveLength(0);
-      expect(g.ticked).toHaveLength(0);
+      // What they have said is still the agency's to finish.
+      expect(g.ticked.map((r) => r.id)).toEqual([said]);
     } finally {
       await f.platform.project.update({ where: { id: pOn }, data: { portalEnabled: true } });
     }
     // AND IT COMES BACK BY ITSELF when the switch goes back on — nothing
     // about the row changed, so nothing has to be repaired.
+    expect((await waitingOnClient(ctxOf("manager")))!.waiting).toHaveLength(1);
+  });
+
+  it("waits on nobody while the whole workspace has the portal closed", async () => {
+    await assignItemToContact(ctxOf("manager"), await sharedTask("Nobody can sign in"), anna);
+    const said = await claimedTask("Ticked before that");
+    const key = "module.portal.enabled";
+    await f.platform.tenantPreference.create({ data: { tenantId: f.tenantId, key, value: false } });
+    try {
+      const g = (await waitingOnClient(ctxOf("manager")))!;
+      expect(g.waiting).toHaveLength(0);
+      expect(g.ticked.map((r) => r.id)).toEqual([said]);
+      expect(g.truncated).toBe(false);
+    } finally {
+      await f.platform.tenantPreference.deleteMany({ where: { tenantId: f.tenantId, key } });
+    }
     expect((await waitingOnClient(ctxOf("manager")))!.waiting).toHaveLength(1);
   });
 

@@ -115,7 +115,7 @@ export default async function ClientVaultPage({ params }: { params: Promise<{ id
         <LoginAsksSection surface={surface} clientId={client.id} clientName={client.name} asks={asks} targets={targets} />
 
         {canAdd ? (
-          <SectionCard id="new-credential" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
+          <SectionCard id="new-credential" title={t("add.title")} description={t("add.description")}>
             <AddCredentialForm surface={surface} where={where} types={CREDENTIAL_TYPES} fieldsByType={SECRET_FIELDS} />
           </SectionCard>
         ) : null}

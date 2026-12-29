@@ -72,7 +72,6 @@ export default async function PortalProjectUpdatesPage({ params }: { params: Pro
               <SectionCard
                 key={update.id}
                 id={`update-${update.id}`}
-                className="scroll-mt-16"
                 title={update.title ?? t("title")}
                 description={t("updatedAgo", { date: format.dateTime(update.publishedAt, { year: "numeric", month: "short", day: "numeric" }) })}
               >

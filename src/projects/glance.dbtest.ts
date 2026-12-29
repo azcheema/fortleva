@@ -1,12 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { MemberActor } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { withTenant } from "@/db";
 import { dateColumn } from "@/lib/duration";
-import { addDays } from "@/lib/week";
+import { addDays, monthContaining } from "@/lib/week";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
+import { projectRollup } from "@/modules/time";
 import { listAllTasks } from "@/modules/work";
 
 import { readProjectGlance } from "./glance";
@@ -33,12 +34,17 @@ const acme = randomUUID();
 const beta = randomUUID();
 const SITE = randomUUID();
 const OTHER = randomUUID();
+/** Its client portal is off. */
+const SHUT = randomUUID();
+/** It has more of each kind than is named. */
+const FULL = randomUUID();
+const clientOf = (projectId: string) => (projectId === OTHER ? beta : acme);
 const states: Record<string, string> = {};
 const extras: { userId: string; memberId: string; roleId: string }[] = [];
 let carol: string;
 /** `project:view` alone, on the site. */
 let bare: MemberActor;
-/** The same on the OTHER client's project. */
+/** On the OTHER client's project, where they may look at the tasks and add none. */
 let elsewhere: MemberActor;
 let nextNumber = 1;
 
@@ -73,7 +79,7 @@ async function task(
     data: {
       id,
       tenantId: f.tenantId,
-      clientId: projectId === SITE ? acme : beta,
+      clientId: clientOf(projectId),
       projectId,
       number,
       title: over.title ?? `Task ${number} ${run}`,
@@ -99,7 +105,7 @@ async function file(projectId: string, name: string, data: Record<string, unknow
   await f.platform.document.create({
     data: {
       tenantId: f.tenantId,
-      clientId: projectId === SITE ? acme : beta,
+      clientId: clientOf(projectId),
       projectId,
       name,
       kind: "DELIVERABLE",
@@ -110,12 +116,33 @@ async function file(projectId: string, name: string, data: Record<string, unknow
   });
 }
 
+/** This many versions of a file, each with bytes of its own. */
+async function versions(count: number) {
+  const create: { versionNumber: number; fileObjectId: string }[] = [];
+  for (let versionNumber = 1; versionNumber <= count; versionNumber++) {
+    const id = randomUUID();
+    await f.platform.fileObject.create({
+      data: {
+        id,
+        tenantId: f.tenantId,
+        r2Key: `${f.tenantId}/${id}`,
+        sha256: createHash("sha256").update(id).digest("hex"),
+        sizeBytes: BigInt(1),
+        contentType: "application/pdf",
+        status: "COMMITTED",
+      },
+    });
+    create.push({ versionNumber, fileObjectId: id });
+  }
+  return { versions: { create } };
+}
+
 async function hours(projectId: string, h: number | null, localDate: string, billable = true) {
   const startedAt = new Date(`${localDate}T08:00:00Z`);
   await f.platform.timeEntry.create({
     data: {
       tenantId: f.tenantId,
-      clientId: projectId === SITE ? acme : beta,
+      clientId: clientOf(projectId),
       projectId,
       memberId: f.seats.owner.memberId,
       startedAt,
@@ -143,9 +170,9 @@ beforeAll(async () => {
       { id: beta, tenantId: f.tenantId, name: `Beta ${run}` },
     ],
   });
-  for (const [id, clientId, key] of [[SITE, acme, "GLA"], [OTHER, beta, "GLB"]] as const) {
+  for (const [id, key] of [[SITE, "GLA"], [OTHER, "GLB"], [SHUT, "GLC"], [FULL, "GLD"]] as const) {
     await db.project.create({
-      data: { id, tenantId: f.tenantId, clientId, key, name: `${key} ${run}`, status: "ACTIVE", portalEnabled: true },
+      data: { id, tenantId: f.tenantId, clientId: clientOf(id), key, name: `${key} ${run}`, status: "ACTIVE", portalEnabled: id !== SHUT },
     });
     let rank = 0;
     for (const category of ["TRIAGE", "BACKLOG", "TODO", "IN_PROGRESS", "DONE", "CANCELLED"] as const) {
@@ -204,18 +231,37 @@ beforeAll(async () => {
   await file(SITE, "logo.pdf", { approvalStatus: "PENDING", approvalRequestedAt: at("2027-03-05T10:00:00Z") });
   await file(SITE, "map.pdf", { approvalStatus: "PENDING", approvalRequestedAt: at("2027-03-02T10:00:00Z") });
   await file(SITE, "gone.pdf", { approvalStatus: "PENDING", approvalRequestedAt: at("2027-03-01T10:00:00Z"), deletedAt: new Date() });
-  await file(SITE, "menu.pdf", {
+  // Made private while they were asked about it: the question stands on the file, and they see neither.
+  await file(SITE, "hidden.pdf", { approvalStatus: "PENDING", approvalRequestedAt: at("2027-03-01T10:00:00Z"), visibility: "INTERNAL" });
+  const sentBack = {
     approvalStatus: "CHANGES_REQUESTED",
     approvalRequestedAt: at("2027-03-03T10:00:00Z"),
     approvalDecidedAt: at("2027-03-04T10:00:00Z"),
     approvalByContactId: carol,
-  });
+  };
+  await file(SITE, "menu.pdf", { ...sentBack, ...(await versions(1)) });
+  // Their answer about the first version stands on the file, and the second is there since.
+  await file(SITE, "done.pdf", { ...sentBack, ...(await versions(2)) });
   await file(SITE, "plain.pdf", { approvalStatus: "NOT_REQUESTED", approvalVersionNumber: null });
   await file(OTHER, "beta.pdf", { approvalStatus: "PENDING", approvalRequestedAt: at("2027-03-01T10:00:00Z") });
 
-  // ── Hours: 2 and 1 this month, 5 in the last, and a timer that runs ─
+  // ── Where the portal is off, the client can open none of it ──────
+  await task(SHUT, "TODO", { data: theirs });
+  await task(SHUT, "TODO", { data: { ...theirs, contactCompletedAt: at("2027-03-08T10:00:00Z") } });
+  await file(SHUT, "asked.pdf", { approvalStatus: "PENDING", approvalRequestedAt: at("2027-03-05T10:00:00Z") });
+  await file(SHUT, "back.pdf", sentBack);
+  // ── Four of each ─────────────────────────────────────────────────
+  for (let n = 1; n <= 4; n++) {
+    await task(FULL, "TODO", { data: { ...theirs, contactCompletedAt: at(`2027-03-0${n}T10:00:00Z`) } });
+    await file(FULL, `asked-${n}.pdf`, { approvalStatus: "PENDING", approvalRequestedAt: at(`2027-03-0${n}T10:00:00Z`) });
+    await file(FULL, `back-${n}.pdf`, sentBack);
+  }
+
+  // ── Hours: 2, 1 and 1 this month, 5 in the last, and a timer that runs ─
   await hours(SITE, 2, "2027-03-01");
   await hours(SITE, 1, TODAY, false);
+  // A day ahead in the month can be filled in already.
+  await hours(SITE, 1, "2027-03-20", false);
   await hours(SITE, 5, "2027-02-28");
   await hours(SITE, null, TODAY);
   await hours(OTHER, 7, TODAY);
@@ -233,7 +279,14 @@ afterAll(async () => {
   const where = { where: { tenantId: f.tenantId } };
   await db.timeEntry.deleteMany(where);
   await db.projectBudget.deleteMany(where);
+  await db.fileVersion.deleteMany(where);
   await db.document.deleteMany(where);
+  await db.fileObject.deleteMany(where);
+  await db.$transaction(async (tx) => {
+    // A published update is deleted by nobody else.
+    await tx.$executeRaw`SELECT set_config('app.work_maintenance', 'on', true)`;
+    await tx.projectUpdate.deleteMany(where);
+  });
   await db.workItemActivity.deleteMany(where);
   await db.workItem.deleteMany(where);
   await db.workflowState.deleteMany(where);
@@ -256,7 +309,7 @@ describe("what the first page says", () => {
   it("counts the project's own tasks, as the pages behind the numbers do", async () => {
     const owner = f.seats.owner.actor;
     const { tasks } = await read(owner);
-    expect(tasks).toMatchObject({ open: 6, doing: 2, done: 3, late: 2, withClient: 1 });
+    expect(tasks).toMatchObject({ open: 6, doing: 2, done: 3, late: 2, withClient: 1, mayAdd: true });
     // The number leads to the Tasks page, narrowed to the project and to what is past its day.
     const ctx = { tenantId: f.tenantId, actor: owner };
     const late = await listAllTasks(ctx, { projectKey: "GLA", person: null, due: { before: TODAY } });
@@ -267,20 +320,56 @@ describe("what the first page says", () => {
 
   it("names what the client has given back, and only while it is still open here", async () => {
     const { tasks } = await read(f.seats.owner.actor);
-    expect(tasks!.handedBack.map((t) => [t.title, t.by, t.at?.toISOString()])).toEqual([
+    expect(tasks!.handedBack.count).toBe(1);
+    expect(tasks!.handedBack.named.map((t) => [t.title, t.by, t.at?.toISOString()])).toEqual([
       [`Photos ${run}`, "Carol", "2027-03-08T10:00:00.000Z"],
     ]);
   });
 
-  it("names the files that wait, longest first, and never a deleted one or another project's", async () => {
+  it("names the files that wait, longest first: none deleted or made private, no other project's, and none with a newer version than was sent back", async () => {
     const { files } = await read(f.seats.owner.actor);
-    expect(files!.asked.map((d) => d.name)).toEqual(["map.pdf", "logo.pdf"]);
-    expect(files!.sentBack.map((d) => [d.name, d.at.toISOString()])).toEqual([["menu.pdf", "2027-03-04T10:00:00.000Z"]]);
+    expect(files!.asked.named.map((d) => d.name)).toEqual(["map.pdf", "logo.pdf"]);
+    expect(files!.sentBack.named.map((d) => [d.name, d.at.toISOString()])).toEqual([["menu.pdf", "2027-03-04T10:00:00.000Z"]]);
+  });
+
+  it("says that nothing waits on a client who can open none of it, and keeps what they said before", async () => {
+    const { tasks, files } = await read(f.seats.owner.actor, SHUT);
+    expect(tasks).toMatchObject({ open: 2, withClient: 0 });
+    expect(files!.asked).toEqual({ count: 0, named: [] });
+    expect(tasks!.handedBack.count).toBe(1);
+    expect(files!.sentBack.named.map((d) => d.name)).toEqual(["back.pdf"]);
+  });
+
+  it("gives the number alone where there are more of a kind than are named", async () => {
+    const { tasks, files } = await read(f.seats.owner.actor, FULL);
+    for (const kind of [files!.asked, files!.sentBack]) expect(kind).toEqual({ count: 4, named: [] });
+    // No list marks the tasks they say are done, so those are named further.
+    expect(tasks!.handedBack.named.map((t) => t.at?.toISOString().slice(0, 10))).toEqual([1, 2, 3, 4].map((n) => `2027-03-0${n}`));
+  });
+
+  it("says that nothing waits on anybody at a client while the workspace has the portal closed", async () => {
+    const owner = f.seats.owner.actor;
+    const open = await read(owner);
+    expect(open).toMatchObject({ portalOpen: true, tasks: { withClient: 1 }, files: { asked: { count: 2 } } });
+    const key = "module.portal.enabled";
+    await f.platform.tenantPreference.create({ data: { tenantId: f.tenantId, key, value: false } });
+    try {
+      const { portalOpen, tasks, files } = await read(owner);
+      expect(portalOpen).toBe(false);
+      expect(tasks).toEqual({ ...open.tasks, withClient: 0 });
+      expect(files).toEqual({ ...open.files, asked: { count: 0, named: [] } });
+    } finally {
+      await f.platform.tenantPreference.deleteMany({ where: { tenantId: f.tenantId, key } });
+    }
   });
 
   it("adds the month's finished hours, and says how much of the budget they are", async () => {
-    const g = await read(f.seats.owner.actor);
-    expect(g.monthSeconds).toBe(3 * H);
+    const owner = f.seats.owner.actor;
+    const g = await read(owner);
+    expect(g.monthSeconds).toBe(4 * H);
+    // The Time tab, which the fact leads to, says the same of the month.
+    const tab = await projectRollup({ tenantId: f.tenantId, actor: owner }, SITE, monthContaining(TODAY));
+    expect(g.monthSeconds).toBe(tab.totals.seconds);
     // Two billable hours of four; the budget leaves the hour out that is not billed.
     expect(g.budget).toEqual({ percent: 50, partial: false });
     // The first of a month has only its own day.
@@ -303,16 +392,45 @@ describe("what the first page says", () => {
 describe("who is told what", () => {
   it("leaves every part out for a member without its code, rather than saying none", async () => {
     expect(await read(bare)).toEqual({
-      tasks: null, files: null, monthSeconds: null, budget: null, signIns: null, updates: null,
+      portalOpen: true, tasks: null, files: null, monthSeconds: null, budget: null, signIns: null, updates: null,
     });
     const project = await getProjectByKey({ tenantId: f.tenantId, actor: bare }, "GLA");
     expect(project.waitingRequests).toBeNull();
   });
 
+  it("keeps the day of the last update to who may open the updates, a private one's as well", async () => {
+    const publishedAt = new Date("2027-03-09T10:00:00Z");
+    await f.platform.projectUpdate.create({
+      data: {
+        tenantId: f.tenantId,
+        clientId: acme,
+        projectId: SITE,
+        seq: 1,
+        health: "AT_RISK",
+        body: { sections: [], metrics: {} },
+        bodyText: "planted",
+        portalSnapshot: {},
+        status: "PUBLISHED",
+        visibility: "INTERNAL",
+        authorMemberId: f.seats.owner.memberId,
+        publishedAt,
+        publishedByMemberId: f.seats.owner.memberId,
+      } as Parameters<typeof f.platform.projectUpdate.create>[0]["data"],
+    });
+    const seen = async (actor: MemberActor) => {
+      const { health, latestUpdateAt } = await getProjectByKey({ tenantId: f.tenantId, actor }, "GLA");
+      return { health, latestUpdateAt };
+    };
+    expect(await seen(f.seats.owner.actor)).toEqual({ health: "AT_RISK", latestUpdateAt: publishedAt });
+    // The health stands in the project's header, for whoever opens the project.
+    expect(await seen(bare)).toEqual({ health: "AT_RISK", latestUpdateAt: null });
+  });
+
   it("is closed to a member who does not reach the project", async () => {
     await expect(read(elsewhere)).rejects.toMatchObject({ reason: "NOT_FOUND" });
     await expect(read(elsewhere)).rejects.toBeInstanceOf(AuthzError);
-    expect((await read(elsewhere, OTHER)).tasks).toMatchObject({ open: 0 });
+    // Where they do, they may look and not add.
+    expect((await read(elsewhere, OTHER)).tasks).toMatchObject({ open: 0, mayAdd: false });
   });
 
   it("closes a part with its module, whatever the role holds", async () => {

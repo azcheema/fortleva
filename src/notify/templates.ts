@@ -113,8 +113,8 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
     },
   },
   "budget.threshold_reached": {
-    en: { subject: "A project budget reached a threshold", body: "A project budget in Fortleva reached one of its thresholds." },
-    sv: { subject: "En projektbudget har nått en tröskel", body: "En projektbudget i Fortleva har nått en av sina trösklar." },
+    en: { subject: "A project's budget has passed a limit you set", body: "A project's budget in Fortleva has passed one of the limits you set for it." },
+    sv: { subject: "Ett projekts budget har passerat en gräns som ni har satt", body: "Ett projekts budget i Fortleva har passerat en av de gränser som ni har satt för den." },
   },
   // Slice 113b: never mailed (COALESCED, no `email` — C88 (d)); every kind
   // still carries its copy.
@@ -130,7 +130,7 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   "report.drafted": {
     en: { subject: "A monthly report is drafted and waiting", body: "Fortleva drafted a client's monthly report. Read it, add your words if you like, then publish it." },
     sv: {
-      subject: "En månadsrapport är utkast och väntar",
+      subject: "Ett utkast till en månadsrapport väntar",
       body: "Fortleva har gjort ett utkast till en kunds månadsrapport. Läs det, lägg till era egna ord om ni vill och publicera det sedan.",
     },
   },
@@ -455,21 +455,21 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   [MEMBER_INVITED_MAIL]: {
     en: {
       subject: "Someone was invited to a role that can do a lot",
-      body: "Someone was invited to your workspace, to a role that can do a lot there. See who, the role and who invited them in Fortleva, under Members. If you did not expect this, revoke the invitation there.",
+      body: "Someone was invited to your workspace, to a role that can do a lot there. See who, the role and who invited them in Fortleva, under Settings, Members. If you did not expect this, cancel the invitation there.",
     },
     sv: {
       subject: "Någon har bjudits in till en roll som får göra mycket",
-      body: "Någon har bjudits in till er arbetsyta, till en roll som får göra mycket där. Se vem, vilken roll och vem som bjöd in i Fortleva under Medlemmar. Om ni inte väntade er detta, återkalla inbjudan där.",
+      body: "Någon har bjudits in till er arbetsyta, till en roll som får göra mycket där. Se vem, vilken roll och vem som bjöd in i Fortleva under Inställningar, Medlemmar. Om ni inte väntade er detta, dra tillbaka inbjudan där.",
     },
   },
   [MEMBER_JOINED_MAIL]: {
     en: {
       subject: "Someone joined your workspace",
-      body: "Someone accepted an invitation and can now sign in to your workspace. See who, and which roles they have, in Fortleva under Members. If you did not expect this, suspend them there.",
+      body: "Someone accepted an invitation and can now sign in to your workspace. See who, and which roles they have, in Fortleva under Settings, Members. If you did not expect this, suspend them there.",
     },
     sv: {
       subject: "Någon har gått med i er arbetsyta",
-      body: "Någon har accepterat en inbjudan och kan nu logga in i er arbetsyta. Se vem, och vilka roller personen har, i Fortleva under Medlemmar. Om ni inte väntade er detta, stäng av personen där.",
+      body: "Någon har accepterat en inbjudan och kan nu logga in i er arbetsyta. Se vem, och vilka roller personen har, i Fortleva under Inställningar, Medlemmar. Om ni inte väntade er detta, stäng av personen där.",
     },
   },
   // Phase 5 slice 102 — a project's progress update is due today (C70).
@@ -527,11 +527,11 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   "time.weekly_reminder": {
     en: {
       subject: "Your weekly time reminder",
-      body: "You asked Fortleva to remind you once a week to check your tracked time. Open your week and fill in anything that is missing.",
+      body: "You asked Fortleva to remind you once a week to check your hours. Open your week and fill in anything that is missing.",
     },
     sv: {
       subject: "Din veckopåminnelse om tid",
-      body: "Du har bett Fortleva påminna dig en gång i veckan om att se över din tidrapportering. Öppna veckan och fyll i det som saknas.",
+      body: "Du har bett Fortleva påminna dig en gång i veckan om att se över dina timmar. Öppna veckan och fyll i det som saknas.",
     },
   },
 };

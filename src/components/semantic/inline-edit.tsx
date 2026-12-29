@@ -15,7 +15,7 @@ import {
   visibilityLabelKey,
   type VisibilityValue,
 } from "@/components/visibility-badge";
-import { REST_TRIGGER, restBoxClass } from "@/lib/control-classes";
+import { CELL_CONTROL, cellReach, REST_TRIGGER, restBoxClass } from "@/lib/control-classes";
 import { isHalfDate } from "@/lib/half-date";
 import {
   inlineEditInitial,
@@ -284,7 +284,10 @@ function InlineEditControl({
     const record = refused ? value : shown;
     const words = kind === "select" ? optionLabel(options, record) : record;
     return (
-      <span data-slot="inline-edit-readonly" className={cn("flex min-w-0 items-center", className)}>
+      <span
+        data-slot="inline-edit-readonly"
+        className={cn("flex min-w-0 items-center", align === "end" && "justify-end text-right", className)}
+      >
         {record !== "" ? (display ?? words) : <span className="text-muted-foreground">{placeholder}</span>}
       </span>
     );
@@ -321,7 +324,7 @@ function InlineEditControl({
           returnFocus.current = true;
           commit(next);
         }}
-        className={cn(density === "table" ? "h-7 w-auto text-xs" : "h-8", controlClassName)}
+        className={cn(density === "table" ? "h-7 w-auto text-xs" : "h-8", CELL_CONTROL, controlClassName)}
         {...controlData}
       >
         {unlisted ? (
@@ -350,6 +353,7 @@ function InlineEditControl({
           density === "table" ? "h-7" : "h-8",
           kind === "date" && "num",
           align === "end" && "text-right",
+          CELL_CONTROL,
           inputProps?.className,
           controlClassName,
         )}
@@ -367,6 +371,7 @@ function InlineEditControl({
       className={cn(
         "flex min-w-0 items-center",
         fit ? "w-fit max-w-full" : "w-full",
+        cellReach({ fit, align }),
         className,
       )}
     >
@@ -421,9 +426,13 @@ function InlineEditControl({
           {kind === "select" ? (
             <ChevronDownIcon
               aria-hidden="true"
-              // Its room is kept, so that a value does not move when the pointer reaches it. On a
-              // phone there is no pointer and no room: in a narrow table it is not there at all.
-              className="invisible ml-auto size-3 shrink-0 text-muted-foreground group-hover/inline-edit:visible group-focus-visible/inline-edit:visible @max-[38rem]/data-table:hidden"
+              // Its room is kept, so that a value does not move when the pointer reaches it: on the
+              // left where the value ends under a right-aligned heading. On a phone there is no
+              // pointer and no room: in a narrow table it is not there at all.
+              className={cn(
+                "invisible size-3 shrink-0 text-muted-foreground group-hover/inline-edit:visible group-focus-visible/inline-edit:visible @max-[38rem]/data-table:hidden",
+                align === "end" ? "order-first" : "ml-auto",
+              )}
             />
           ) : null}
         </button>

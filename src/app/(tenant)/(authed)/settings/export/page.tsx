@@ -119,7 +119,6 @@ export default async function ExportPage({
       <div className="mt-6 flex flex-col gap-4">
         <SectionCard
           id="new-export"
-          className="scroll-mt-16"
           title={t("newExport")}
           description={t("contents")}
         >

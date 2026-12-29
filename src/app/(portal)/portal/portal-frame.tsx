@@ -59,6 +59,7 @@ export type PortalNav =
   | "logins"
   | "invoices"
   | "contracts"
+  | "guide"
   /** Not one of the pages at the top: a setting, linked at the foot (slice 152). */
   | "emails";
 
@@ -106,6 +107,29 @@ const INVOICES = { key: "invoices", href: "/portal/invoices" } as const;
  */
 const CONTRACTS = { key: "contracts", href: "/portal/contracts" } as const;
 
+/** What is where, and how the usual things are done (slice 157): last, for everybody. */
+const GUIDE = { key: "guide", href: "/portal/guide" } as const;
+
+export type PortalPage = { readonly key: Exclude<PortalNav, "emails">; readonly href: string };
+
+/**
+ * THE PAGES THIS CONTACT HAS, in the menu's order; their guide lists the same.
+ * In sequence, for each ask is its own contact transaction, and each is asked
+ * once per request whoever asks (`cache`, in the four files above).
+ */
+export async function portalPages(principal: PortalPrincipal): Promise<readonly PortalPage[]> {
+  return [
+    HOME,
+    FILES,
+    ...((await reportsShown(principal)) ? [REPORTS] : []),
+    COMPANY,
+    ...((await invoicesShown(principal)) ? [INVOICES] : []),
+    ...((await contractsShown(principal)) ? [CONTRACTS] : []),
+    ...((await loginsShown(principal)) ? [LOGINS] : []),
+    GUIDE,
+  ];
+}
+
 const FOOT_LINK =
   "rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -124,16 +148,7 @@ export async function PortalFrame({
 }) {
   const t = await getTranslations("portal");
   const agency = await agencyFace(principal.tenantId);
-  // In sequence — each ask is its own contact transaction.
-  const entries: readonly { readonly key: Exclude<PortalNav, "emails">; readonly href: string }[] = [
-    HOME,
-    FILES,
-    ...((await reportsShown(principal)) ? [REPORTS] : []),
-    COMPANY,
-    ...((await invoicesShown(principal)) ? [INVOICES] : []),
-    ...((await contractsShown(principal)) ? [CONTRACTS] : []),
-    ...((await loginsShown(principal)) ? [LOGINS] : []),
-  ];
+  const entries = await portalPages(principal);
   return (
     <div data-portal-surface="" className="flex min-h-svh flex-col bg-background">
       <header className="border-b border-border bg-card">
@@ -153,9 +168,9 @@ export async function PortalFrame({
             </div>
             <PortalSignOut />
           </div>
-          {/* No overflow scroller: four short entries fit a phone, and
-              a scroll region needs a name and a tab stop the craft audit
-              would otherwise flag (`e2e/audit.ts`). */}
+          {/* No overflow scroller: the entries wrap on a phone, and a scroll
+              region needs a name and a tab stop the craft audit would
+              otherwise flag (`e2e/audit.ts`). */}
           <nav aria-label={t("nav.label")} data-slot="portal-nav" className="-mb-px flex flex-wrap gap-x-4">
             {entries.map((entry) => {
               const current = entry.key === nav;

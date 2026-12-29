@@ -56,6 +56,9 @@ import { PERMISSIONS } from "./catalog";
  * false negative the paragraph above admits to. The page has its guard
  * now (2026-09-20), and the one file that can make a link look like a
  * lock is out of the scan so the next one cannot hide the same way.
+ *
+ * THE GUIDE'S `guide.ts` IS OUT OF IT FOR THE SAME REASON (slice 157): its
+ * codes choose which questions a member is shown, and guard nothing.
  */
 
 /**
@@ -155,6 +158,8 @@ function sourceText(): string {
       if (path === join("src", "authz", "catalog.ts")) continue;
       // A nav entry hides a link; it is never a gate. See the header.
       if (path === join("src", "app", "(tenant)", "(authed)", "nav.ts")) continue;
+      // Nor is a question of the guide.
+      if (path === join("src", "app", "(tenant)", "(authed)", "guide", "guide.ts")) continue;
       parts.push(readFileSync(path, "utf8"));
     }
   };

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import en from "../messages/en.json";
@@ -26,6 +29,11 @@ const REPLACED = {
     /\bpreferences?\b/i, // Workspace
     /\brevok/i, // Cancel, Stop, End
     /\bentitle/i, // your plan
+    /\binstant task/i, // Without a project
+    /\brepric/i, // Change logged hours
+    /\bthreshold/i, // a limit
+    /\bunassigned\b/i, // Nobody yet
+    /\bvisibility\b/i, // Who can see it
   ],
   sv: [
     /\bvalv/i,
@@ -37,6 +45,12 @@ const REPLACED = {
     /\bepic/i,
     /\bofördela/i,
     /\bmodul/i,
+    /\bepik/i,
+    /\bsnabbuppgift/i,
+    /\bomprissätt/i,
+    /\btrösk/i,
+    /\bpreferens/i,
+    /\bsynlighet/i,
   ],
 } as const;
 
@@ -52,6 +66,36 @@ const messages = (tree: Tree, prefix = ""): [key: string, text: string][] =>
     typeof v === "string" ? [[`${prefix}${k}`, v] as [string, string]] : messages(v, `${prefix}${k}.`),
   );
 
+/** The emails, whose sentences stand in the code with both languages beside each other. */
+const MAILS = [
+  "src/notify/templates.ts",
+  "src/notify/client-templates.ts",
+  "src/notify/digest.ts",
+  "src/notify/client-digest.ts",
+  "src/notify/client-news.ts",
+  "src/notify/report-mail.ts",
+  "src/notify/reply-address.ts",
+  "src/auth/account-security.ts",
+  "src/auth/factor-enrolled.ts",
+  "src/auth/member-recovery.ts",
+  "src/auth/portal.ts",
+  "src/clients/contact-access.ts",
+  "src/clients/address-notice.ts",
+  "src/jobs/job-alarm.ts",
+  "src/members/invites.ts",
+];
+
+/** What a source file says in sentences: its strings of more than one word, without the comments. */
+const sentences = (source: string): string[] =>
+  [
+    ...source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|\s)\/\/ .*$/gm, "")
+      .matchAll(/"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g),
+  ]
+    .map((m) => m[1] ?? m[2] ?? "")
+    .filter((text) => text.includes(" "));
+
 describe("the words on the screen", () => {
   for (const [locale, tree] of [
     ["en", en],
@@ -65,4 +109,12 @@ describe("the words on the screen", () => {
       expect(old).toEqual([]);
     });
   }
+
+  it("nor do the emails", () => {
+    for (const file of MAILS) {
+      const said = sentences(readFileSync(join(process.cwd(), file), "utf8"));
+      expect(said.length, file).toBeGreaterThan(0);
+      expect(said.filter((text) => [...REPLACED.en, ...REPLACED.sv].some((word) => word.test(text))), file).toEqual([]);
+    }
+  });
 });

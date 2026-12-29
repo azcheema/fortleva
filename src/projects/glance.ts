@@ -1,7 +1,10 @@
 import { assertInScope, type MemberActor } from "@/authz/authorize";
-import { withTenant } from "@/db";
-import { accessibleCodes, requireAccess } from "@/entitlements/resolver";
+import { withTenant, type TenantDb } from "@/db";
+import { accessibleCodes, moduleOpenForMember, requireAccess } from "@/entitlements/resolver";
+import type { Prisma } from "@/generated/prisma/client";
 import { dateColumn, isoDateOf } from "@/lib/duration";
+import { namedUpTo, readNamed, type NamedOrCounted } from "@/lib/named-or-counted";
+import { monthContaining } from "@/lib/week";
 import { activeBudgetBurns } from "@/modules/time/budgets";
 
 /**
@@ -19,14 +22,12 @@ import { activeBudgetBurns } from "@/modules/time/budgets";
  * ONE member transaction, every read in SEQUENCE (AGENTS.md's `Promise.all` trap).
  */
 
-/** An open task, as the Tasks page counts one (`listAllTasks`): the number leads there. */
+/** An open task, as the Tasks page counts one (`listAllTasks`): the line about those past their day leads there. */
 const OPEN = ["BACKLOG", "TODO", "IN_PROGRESS"] as const;
-
-/** Named at most, of each kind of thing the client did or was asked; the rest is a count. */
-export const GLANCE_NAMED = 5;
 
 const CODES = [
   "work_item:view",
+  "work_item:create",
   "document:view",
   "time:view_team",
   "budget:view",
@@ -37,7 +38,88 @@ const CODES = [
 
 export type GlanceFile = { readonly id: string; readonly name: string; readonly at: Date };
 
+export type FilesWaiting = {
+  /** The client has been asked to approve it, and has not answered. */
+  readonly asked: NamedOrCounted<GlanceFile>;
+  /** The client asked for changes, and no new version has been put on it since. */
+  readonly sentBack: NamedOrCounted<GlanceFile>;
+};
+
+/**
+ * The files somebody has to do something about, the one that has waited longest first;
+ * `whose` says of what.
+ *
+ * ASKED: while the client can see the file and answer. A file made private since keeps
+ * its question, and with the portal off, the project's or the whole workspace's
+ * (`portalOpen`), they see neither; then nothing waits for them (Home's card,
+ * `waiting-on-client.ts`, has the same rule; on a file of no project the column is
+ * true). A new version takes the question back (`addVersion`), so it is always about
+ * the file as it is.
+ *
+ * SENT BACK: until there is a newer version than the answer is about. The answer itself
+ * stays on the file, as what the client said of the one they saw.
+ */
+async function readFilesWaiting(
+  tx: TenantDb,
+  whose: Prisma.DocumentWhereInput,
+  portalOpen: boolean,
+): Promise<FilesWaiting> {
+  const open: Prisma.DocumentWhereInput = {
+    AND: [whose, { deletedAt: null, approvalStatus: "PENDING", visibility: "CLIENT_VISIBLE", portalEnabled: true }],
+  };
+  const asked = portalOpen
+    ? await readNamed(
+        async (take): Promise<GlanceFile[]> => {
+          const rows = await tx.document.findMany({
+            where: open,
+            orderBy: [{ approvalRequestedAt: "asc" }, { id: "asc" }],
+            take,
+            select: { id: true, name: true, approvalRequestedAt: true, createdAt: true },
+          });
+          return rows.map((d) => ({ id: d.id, name: d.name, at: d.approvalRequestedAt ?? d.createdAt }));
+        },
+        () => tx.document.count({ where: open }),
+      )
+    : namedUpTo<GlanceFile>([]);
+  return { asked, sentBack: namedUpTo(await filesSentBack(tx, whose)) };
+}
+
+/** The two numbers are compared here: a query's term cannot hold a column against another table's. */
+async function filesSentBack(tx: TenantDb, whose: Prisma.DocumentWhereInput): Promise<GlanceFile[]> {
+  const rows = await tx.document.findMany({
+    where: { AND: [whose, { deletedAt: null, approvalStatus: "CHANGES_REQUESTED" }] },
+    orderBy: [{ approvalDecidedAt: "asc" }, { id: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      approvalVersionNumber: true,
+      approvalDecidedAt: true,
+      createdAt: true,
+      versions: { orderBy: { versionNumber: "desc" }, take: 1, select: { versionNumber: true } },
+    },
+  });
+  return rows
+    .filter((d) => (d.versions[0]?.versionNumber ?? 0) <= (d.approvalVersionNumber ?? 0))
+    .map((d) => ({ id: d.id, name: d.name, at: d.approvalDecidedAt ?? d.createdAt }));
+}
+
+export type HandedBack = {
+  readonly number: number;
+  readonly title: string;
+  readonly by: string | null;
+  readonly at: Date | null;
+};
+
+/**
+ * What the client has given back is named up to ten, not three. No list marks those
+ * tasks, so a line with their number alone would lead to a board where one cannot tell
+ * which they are.
+ */
+const HANDED_BACK_NAMED = 10;
+
 export type ProjectGlance = {
+  /** The workspace has the client portal open. Closed, nobody at a client signs in, and nothing waits for them. */
+  readonly portalOpen: boolean;
   readonly tasks: {
     readonly open: number;
     /** Of the open ones, those somebody is working on. */
@@ -46,23 +128,15 @@ export type ProjectGlance = {
     readonly done: number;
     /** Open past their day. */
     readonly late: number;
-    /** With somebody at the client, who has not said that their part is done. */
+    /** With somebody at the client, in a portal that is open, who has not said that their part is done. */
     readonly withClient: number;
     /** The client says their part is done, and it is still open here: the oldest first. */
-    readonly handedBack: readonly {
-      readonly number: number;
-      readonly title: string;
-      readonly by: string | null;
-      readonly at: Date | null;
-    }[];
+    readonly handedBack: NamedOrCounted<HandedBack>;
+    /** The reader may add one. */
+    readonly mayAdd: boolean;
   } | null;
-  readonly files: {
-    /** The client has been asked to approve it, and has not answered. */
-    readonly asked: readonly GlanceFile[];
-    /** The client asked for changes, and no new version has been put on it since. */
-    readonly sentBack: readonly GlanceFile[];
-  } | null;
-  /** Finished hours of the month `today` is in. */
+  readonly files: FilesWaiting | null;
+  /** Finished hours of the month `today` is in, the days ahead of it too: they can be filled in, and the Time tab counts them. */
   readonly monthSeconds: number | null;
   /** A percent alone, so no amount and no rate is needed or shown. `partial`: it is at least this much (slice 141). */
   readonly budget: { readonly percent: number; readonly partial: boolean } | null;
@@ -83,6 +157,7 @@ export async function readProjectGlance(
     await requireAccess(tx, tenantId, ctx.actor, "project:view");
     await assertInScope(tx, ctx.actor, { projectId });
     const may = await accessibleCodes(tx, tenantId, ctx.actor, CODES);
+    const portalOpen = await moduleOpenForMember(tx, tenantId, "portal");
 
     let tasks: ProjectGlance["tasks"] = null;
     if (may.has("work_item:view")) {
@@ -95,57 +170,49 @@ export async function readProjectGlance(
       });
       const of = (category: string) => byCategory.find((c) => c.stateCategory === category)?._count._all ?? 0;
       const late = await tx.workItem.count({ where: { ...open, targetDate: { lt: dateColumn(today) } } });
-      const withClient = await tx.workItem.count({
-        where: { ...open, assigneeContactId: { not: null }, contactCompletedAt: null },
-      });
-      const handedBack = await tx.workItem.findMany({
-        where: { ...open, assigneeContactId: { not: null }, contactCompletedAt: { not: null } },
-        orderBy: [{ contactCompletedAt: "asc" }, { id: "asc" }],
-        take: GLANCE_NAMED,
-        select: { number: true, title: true, contactCompletedAt: true, assigneeContact: { select: { name: true } } },
-      });
+      // With the portal off they can neither see it nor say that it is done.
+      const withClient = portalOpen
+        ? await tx.workItem.count({
+            where: { ...open, assigneeContactId: { not: null }, contactCompletedAt: null, portalEnabled: true },
+          })
+        : 0;
+      const back = { ...open, assigneeContactId: { not: null }, contactCompletedAt: { not: null } };
+      const handedBack = await readNamed(
+        async (take): Promise<HandedBack[]> => {
+          const rows = await tx.workItem.findMany({
+            where: back,
+            orderBy: [{ contactCompletedAt: "asc" }, { id: "asc" }],
+            take,
+            select: { number: true, title: true, contactCompletedAt: true, assigneeContact: { select: { name: true } } },
+          });
+          return rows.map((t) => ({ number: t.number, title: t.title, by: t.assigneeContact?.name ?? null, at: t.contactCompletedAt }));
+        },
+        () => tx.workItem.count({ where: back }),
+        HANDED_BACK_NAMED,
+      );
       tasks = {
         open: OPEN.reduce((n, c) => n + of(c), 0),
         doing: of("IN_PROGRESS"),
         done: of("DONE"),
         late,
         withClient,
-        handedBack: handedBack.map((t) => ({
-          number: t.number,
-          title: t.title,
-          by: t.assigneeContact?.name ?? null,
-          at: t.contactCompletedAt,
-        })),
+        handedBack,
+        mayAdd: may.has("work_item:create"),
       };
     }
 
-    let files: ProjectGlance["files"] = null;
-    if (may.has("document:view")) {
-      // A new version on a file takes the question back, or the client's no with
-      // it (`addVersion`): what stands here is about the file as it is.
-      const about = async (approvalStatus: "PENDING" | "CHANGES_REQUESTED") => {
-        const rows = await tx.document.findMany({
-          where: { tenantId, projectId, deletedAt: null, approvalStatus },
-          orderBy: [{ approvalRequestedAt: "asc" }, { id: "asc" }],
-          take: GLANCE_NAMED,
-          select: { id: true, name: true, approvalRequestedAt: true, approvalDecidedAt: true, createdAt: true },
-        });
-        return rows.map((d) => ({ id: d.id, name: d.name, at: d.approvalDecidedAt ?? d.approvalRequestedAt ?? d.createdAt }));
-      };
-      const asked = await about("PENDING");
-      const sentBack = await about("CHANGES_REQUESTED");
-      files = { asked, sentBack };
-    }
+    const files = may.has("document:view") ? await readFilesWaiting(tx, { tenantId, projectId }, portalOpen) : null;
 
     let monthSeconds: number | null = null;
     if (may.has("time:view_team")) {
+      const { from, to } = monthContaining(today);
       const month = await tx.timeEntry.aggregate({
         where: {
           tenantId,
           projectId,
           deletedAt: null,
           stoppedAt: { not: null },
-          localDate: { gte: dateColumn(`${today.slice(0, 7)}-01`), lte: dateColumn(today) },
+          localDate: { gte: dateColumn(from), lte: dateColumn(to) },
         },
         _sum: { durationSeconds: true },
       });
@@ -165,9 +232,29 @@ export async function readProjectGlance(
     }
 
     const updates = may.has("project_update:view") ? { mayWrite: may.has("project_update:create") } : null;
-    return { tasks, files, monthSeconds, budget, signIns, updates };
+    return { portalOpen, tasks, files, monthSeconds, budget, signIns, updates };
   });
 }
+
+/**
+ * Whether the reader is told of everything that can wait here: only then may the page say
+ * that nothing does. That nobody leads a project under way is told to whoever can choose
+ * who does (`caps.edit`); to the others the page keeps quiet, and claims nothing.
+ */
+export const seesAllThatWaits = (
+  project: {
+    readonly waitingRequests: number | null;
+    readonly leadMemberId: string | null;
+    readonly caps: { readonly edit: boolean };
+  },
+  glance: Pick<ProjectGlance, "tasks" | "files" | "updates">,
+  running: boolean,
+): boolean =>
+  glance.tasks !== null &&
+  glance.files !== null &&
+  glance.updates !== null &&
+  project.waitingRequests !== null &&
+  (!running || project.leadMemberId !== null || project.caps.edit);
 
 /** What a milestone needs to be placed in time. */
 type Milestone = { readonly name: string; readonly status: string; readonly dueAt: Date | null };
@@ -212,13 +299,18 @@ type Version = {
 
 /**
  * The versions somebody has to do something about: `asked`, which wait for the
- * client's answer, and `sentBack`, which the client wants changed. The second is
- * over once the version is launched all the same, or a newer one has been made.
+ * client's answer, and `sentBack`, which the client wants changed. With the portal off,
+ * the project's or the workspace's, the client sees no question, so none waits for them.
+ * A version sent back is over once it is launched all the same, or a newer one has been
+ * made.
  */
-export function versionGlance<V extends Version>(versions: readonly V[]): { readonly asked: readonly V[]; readonly sentBack: readonly V[] } {
+export function versionGlance<V extends Version>(
+  versions: readonly V[],
+  portalOn: boolean,
+): { readonly asked: readonly V[]; readonly sentBack: readonly V[] } {
   const newerThan = (at: Date | null) => at !== null && versions.some((v) => v.createdAt.getTime() > at.getTime());
   return {
-    asked: versions.filter((v) => v.approvalStatus === "PENDING"),
+    asked: portalOn ? versions.filter((v) => v.approvalStatus === "PENDING") : [],
     sentBack: versions.filter(
       (v) => v.approvalStatus === "CHANGES_REQUESTED" && v.status === "DRAFT" && !newerThan(v.approvalDecidedAt),
     ),

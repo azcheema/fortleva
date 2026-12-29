@@ -179,7 +179,7 @@ export default async function RolesPage() {
 
       {data.canCreate ? (
         <div className="mt-6">
-          <SectionCard id="new-role" className="scroll-mt-16" title={t("create.title")}>
+          <SectionCard id="new-role" title={t("create.title")}>
             <CreateRoleForm
               templates={ROLE_TEMPLATES.map((tpl) => ({
                 templateKey: tpl.templateKey,

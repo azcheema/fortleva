@@ -86,7 +86,9 @@ export default async function ClientProjectsPage({ params }: { params: Promise<{
               <TableRow>
                 {/* Fixed in ch of the mono face: the keys are 1-8 characters
                     and must form a straight left edge across every row. */}
-                <TableHead className="w-[10ch]">{tProjects("columns.key")}</TableHead>
+                <TableHead priority="medium" className="w-[10ch]">
+                  {tProjects("columns.key")}
+                </TableHead>
                 <TableHead>{tProjects("columns.name")}</TableHead>
                 <TableHead>{tProjects("columns.status")}</TableHead>
                 <TableHead priority="medium" className="text-right">
@@ -100,7 +102,7 @@ export default async function ClientProjectsPage({ params }: { params: Promise<{
             <TableBody>
               {client.projects.map((p) => (
                 <TableRow key={p.id}>
-                  <TableCell className="num-id w-[10ch] font-mono text-xs text-muted-foreground">
+                  <TableCell priority="medium" className="num-id w-[10ch] font-mono text-xs text-muted-foreground">
                     {p.key}
                   </TableCell>
                   {/* The same shape as `/clients` — this cell carried the
@@ -109,11 +111,10 @@ export default async function ClientProjectsPage({ params }: { params: Promise<{
                       shorter than the cap, which made it the control that
                       proved the cap was the floor there. It is the same
                       latent floor, so it gets the same fix — with a 10rem
-                      floor rather than `/clients`' 14rem, because this
-                      table also carries the 10ch key column: measured, a
-                      14rem floor put it 6px past a phone's 356px box (the
-                      walk failed on it), and 10rem leaves 58px of slack
-                      for a wider Swedish status badge. */}
+                      floor rather than `/clients`' 14rem: a floor is all a
+                      phone's row can afford beside a wide Swedish status
+                      badge. (The key column waits for `medium` since slice
+                      155, as on `/projects`: a phone's room is the name's.) */}
                   <TableCell className="min-w-40">
                     <span className="flex w-full min-w-0 items-center contain-inline-size">
                       <EntityChip
@@ -153,7 +154,7 @@ export default async function ClientProjectsPage({ params }: { params: Promise<{
       )}
 
       {canCreate ? (
-        <SectionCard id="new-project" className="scroll-mt-16" title={tProjects("create.title")}>
+        <SectionCard id="new-project" title={tProjects("create.title")}>
           <CreateClientProjectForm clientId={client.id} templates={templates.choices} today={templates.today} />
         </SectionCard>
       ) : null}

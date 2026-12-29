@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * /settings/templates (slice 124, founder decision C100 (b)): the
  * workspace's project templates — rename and delete. They are MADE by "Save
- * as template" on a project's Overview, and changed by saving a project
+ * as template" on a project's Settings page, and changed by saving a project
  * again under the same name; there is no editor here, by the founder's
  * choice. `project_template:manage`; anyone else sees `forbidden`.
  * Internal only: templates never reach the portal.

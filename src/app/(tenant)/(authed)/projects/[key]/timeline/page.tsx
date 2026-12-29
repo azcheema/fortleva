@@ -149,15 +149,14 @@ export default async function ProjectTimelinePage({ params }: { params: Promise<
               inside them lay themselves out against the CARD's width. */}
           <SectionCard
             id="new-milestone"
-            title={t("milestones")}
+            title={t("newMilestone")}
             description={t("milestonesHint")}
             contentClassName="@container"
-            className="scroll-mt-16"
           >
             <CreateMilestoneForm projectId={project.id} projectKey={project.key} />
           </SectionCard>
           <SectionCard
-            title={t("versions")}
+            title={t("newVersion")}
             description={t("versionsHint")}
             contentClassName="@container flex flex-col gap-4"
           >

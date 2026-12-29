@@ -238,14 +238,14 @@ export function formatOpsResetOutcome(outcome: OpsResetOutcome): string[] {
         `This sets a new password for the console account ${outcome.email}, and would:`,
         `  end sessions (console and app):   ${outcome.sessionsEnded}`,
         `  cancel sign-ins awaiting a code:  ${outcome.challengesCancelled}`,
-        `  revoke reset links:               ${outcome.resetLinksRevoked}`,
+        `  cancel reset links:               ${outcome.resetLinksRevoked}`,
         `  credential:                       ${created ? "create one (there is none)" : "replace it"}`,
       ]
     : [
         `The console password of ${outcome.email} is reset.`,
         `  sessions ended (console and app): ${outcome.sessionsEnded}`,
         `  sign-ins awaiting a code, ended:  ${outcome.challengesCancelled}`,
-        `  reset links revoked:              ${outcome.resetLinksRevoked}`,
+        `  reset links cancelled:            ${outcome.resetLinksRevoked}`,
         `  credential:                       ${created ? "created (there was none)" : "replaced"}`,
       ];
   if (outcome.secondFactorEnrolled) {

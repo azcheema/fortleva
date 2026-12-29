@@ -269,8 +269,6 @@ export type ProjectDetail = {
     manageAssignments: boolean;
     /** project:manage_portal — the Client portal tab and everything on it. */
     managePortal: boolean;
-    /** work_item:triage — the client's Requests, beside the board and the list, and the four verbs on them. */
-    triage: boolean;
     viewDocuments: boolean;
     uploadDocuments: boolean;
     /** `document:edit` — asking the client to sign a deliverable off rides on it (Phase 3). */
@@ -320,6 +318,8 @@ const PROJECT_MODULE_CODES = [
   // Slice 124: the Template card on the project's Settings page — a `work`-module
   // code, so the card closes with the work module switched off.
   "project_template:manage",
+  // …and the way to its stages, on the same page and by the same module.
+  "workflow:manage",
 ] as const;
 
 /** project:view; assertInScope({projectId}) ⇒ NOT_FOUND outside scope. */
@@ -341,9 +341,9 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
     // `listDocuments` and fell into the error page on its refusal; the
     // Logins tab closes with the `vault` module the same way. In
     // sequence, never a `Promise.all` leg. The other caps stay on `held`
-    // on purpose: the board, the list and the requests share the `work`
-    // module's gate-4 rule (see the layout), and `managePortal` is only the
-    // layout's short-circuit before its own `hasAccess`.
+    // on purpose: they are the project's own codes, of no module that can be
+    // switched off, and `managePortal` is only the layout's short-circuit
+    // before its own `hasAccess`.
     const modules = await accessibleCodes(tx, ctx.tenantId, ctx.actor, PROJECT_MODULE_CODES);
     const p = await tx.project.findFirstOrThrow({
       where: { id: head!.id },
@@ -427,7 +427,9 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
       health: latestUpdate?.health ?? null,
-      latestUpdateAt: latestUpdate?.publishedAt ?? null,
+      // The health is everybody's who opens the project (the header's chip). WHEN it was
+      // said is the Updates tab's: a private post has a day too.
+      latestUpdateAt: modules.has("project_update:view") ? (latestUpdate?.publishedAt ?? null) : null,
       waitingRequests,
       client: p.client,
       milestones: p.milestones.map((m) => ({
@@ -468,12 +470,6 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
         manageVersions: held.has("project:manage_versions"),
         manageAssignments: held.has("project:manage_assignments"),
         managePortal: held.has("project:manage_portal"),
-        // FREE: `held` is one `effectivePermissions` read the loader
-        // already does, so the Triage tab costs no query. It decides
-        // only whether the TAB is drawn — the page carries its own
-        // `requireAccess` and 404s for a typed URL (UI.md §3.1: hiding
-        // is never the gate).
-        triage: held.has("work_item:triage"),
         viewDocuments: modules.has("document:view"),
         uploadDocuments: modules.has("document:upload"),
         // Asking the client to sign a deliverable off is `document:edit`'s
@@ -486,7 +482,7 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
         viewCredentials: modules.has("credential:view"),
         viewSpeed: modules.has("report:view"),
         saveTemplate: modules.has("project_template:manage"),
-        manageStages: held.has("workflow:manage"),
+        manageStages: modules.has("workflow:manage"),
       },
     };
   });

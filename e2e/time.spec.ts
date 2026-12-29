@@ -138,13 +138,13 @@ test.describe("my time (owner)", () => {
     await expect(idlePill(page)).toBeVisible({ timeout: 15_000 * SLOW });
 
     // One tap stopped it; the confirm then shows what was saved and takes
-    // the three adjustments. An instant task has no billable choice.
+    // the three adjustments. Time without a project has no billable choice.
     const confirm = stopConfirm(page);
     await expect(confirm).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(confirm).toContainText("E2E instant task");
     await expect(confirm.getByTestId("stop-confirm-note")).toHaveValue("E2E instant task");
     await expect(confirm.getByTestId("stop-confirm-billable")).toHaveCount(0);
-    await expect(confirm).toContainText("Instant tasks are not billable");
+    await expect(confirm).toContainText("Time without a project can't be billed");
     // Focus is on Done, never in the note: the next keystrokes — a second
     // `t`, the next task's name — must not land in the entry.
     await expect(confirm.getByTestId("stop-confirm-done")).toBeFocused();

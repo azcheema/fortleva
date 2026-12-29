@@ -577,11 +577,11 @@ export type LabelSurface = "row" | "card";
  * How many label NAMES each surface shows before the remainder collapse
  * into one `+n` chip.
  *
- * The row's 2 is a MEASURED width budget, not a taste. At the audited
- * 1440px desktop the backlog's title cell is 287px and 1ch is 8.2px, so
- * the group's half-cell cap is ~143px: two 6-character chips (~66px
- * each, padding included) and the 4px gap fit, and a third would have
- * left every name truncated to five glyphs. The card's 4 is a height
+ * The row's 2 is a MEASURED width budget, not a taste. The group may take
+ * half the cell: at 20rem that is two 6-character chips (~66px each,
+ * padding included), the 4px gap and little else, and a third would have
+ * left every name truncated to five glyphs. A cell narrower than that
+ * draws one of the two (`<LabelChips>` asks the cell itself). The card's 4 is a height
  * budget instead — chips wrap there, and a card that grows with its
  * labels makes the whole column below it scroll.
  */

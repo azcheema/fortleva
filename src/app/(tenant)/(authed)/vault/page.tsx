@@ -267,7 +267,7 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
 
           {canAddOwn ? (
             <div className="max-w-(--content-form)">
-              <SectionCard id="new-credential" className="scroll-mt-16" title={t("tenant.addAgency")} description={t("add.description")}>
+              <SectionCard id="new-credential" title={t("tenant.addAgency")} description={t("add.description")}>
                 <AddCredentialForm
                   surface={TENANT_SURFACE}
                   where={[{ value: AGENCY_WHERE, label: t("tenant.agencyPlace") }]}

@@ -252,7 +252,19 @@ export function CommandPalette({
   const vaultLocked = current && answered.vaultLocked;
   const failed = current ? answered.failed : null;
 
-  const pages = flatNav(nav).filter((entry) => matchesQuery(`${tNav(entry.labelKey)} ${entry.href}`, query));
+  // A page behind Settings is named with it: there are two called Logins, the one
+  // where they are and the one that says what clients may do with them.
+  const behind = new Map(nav.flatMap((entry) => (entry.children ?? []).map((child) => [child.id, entry] as const)));
+  const nameOf = (entry: NavEntry): string => {
+    const parent = behind.get(entry.id);
+    const page = tNav(entry.labelKey);
+    return parent ? t("behind", { parent: tNav(parent.labelKey), page }) : page;
+  };
+
+  // Found by its address and by what stands on its row, "settings logins" too.
+  const pages = flatNav(nav).filter((entry) =>
+    [`${tNav(entry.labelKey)} ${entry.href}`, nameOf(entry)].some((words) => matchesQuery(words, query)),
+  );
   const calledSo = (entry: NavEntry) => beginsWithQuery(tNav(entry.labelKey), query);
   const firstPages = pages.filter(calledSo);
   const navRows = pages.filter((entry) => !calledSo(entry));
@@ -266,7 +278,7 @@ export function CommandPalette({
         onSelect={() => run(() => startTransition(() => router.push(entry.href)))}
       >
         <NavIcon name={entry.icon} />
-        <span>{tNav(entry.labelKey)}</span>
+        <span>{nameOf(entry)}</span>
         {goLabel ? <CommandShortcut>{goLabel}</CommandShortcut> : null}
       </CommandItem>
     );

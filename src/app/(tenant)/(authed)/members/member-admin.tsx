@@ -37,6 +37,8 @@ import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 import { useTicks } from "@/components/use-ticks";
 import { afterClosingLayers } from "@/lib/after-closing-layers";
+import { CELL_CONTROL, cellReach } from "@/lib/control-classes";
+import { cn } from "@/lib/utils";
 
 import {
   changeMemberRolesAction,
@@ -103,7 +105,11 @@ export function MemberRolesForm({
           // field here), so it does not borrow its data-slot.
           data-slot="roles-trigger"
           aria-label={t("edit", { name: memberName })}
-          className="group/roles flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md border border-transparent bg-transparent bg-clip-padding px-2.5 py-0.5 text-left text-sm text-foreground transition-[background-color,border-color] duration-(--dur-instant) ease-out hover:border-input hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={cn(
+            "group/roles flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md border border-transparent bg-transparent bg-clip-padding px-2.5 py-0.5 text-left text-sm text-foreground transition-[background-color,border-color] duration-(--dur-instant) ease-out hover:border-input hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            CELL_CONTROL,
+            cellReach(),
+          )}
         >
           {badges}
           <ChevronDownIcon

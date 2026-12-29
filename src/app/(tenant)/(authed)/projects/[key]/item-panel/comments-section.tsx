@@ -59,7 +59,6 @@ export async function CommentsSection({
     <SectionCard
       id="comments"
       title={t("title")}
-      className="scroll-mt-16"
       actions={
         comments.total > 0 ? (
           <span className="num text-sm text-muted-foreground" data-testid="item-comment-count">

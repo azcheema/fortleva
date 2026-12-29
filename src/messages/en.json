@@ -158,7 +158,8 @@
     "groupClients": "Clients",
     "groupMoney": "Money",
     "labelSettings": "Labels",
-    "templateSettings": "Project templates"
+    "templateSettings": "Project templates",
+    "guide": "Guide"
   },
   "shell": {
     "palette": {
@@ -177,7 +178,8 @@
       "results": "Results",
       "allResults": "Show all results",
       "onThisPage": "On this page",
-      "tooMany": "Many searches in a short time. Wait a minute, then search again."
+      "tooMany": "Many searches in a short time. Wait a minute, then search again.",
+      "behind": "{parent} → {page}"
     },
     "accountMenu": "Account menu",
     "shortcuts": {
@@ -378,7 +380,7 @@
       "assigned": "You were given a task",
       "mentioned": "You were mentioned",
       "commented": "New comment on a task you follow",
-      "budgetThreshold": "A project's budget is running out",
+      "budgetThreshold": "A project's budget has passed a limit you set",
       "generic": "Something happened",
       "requestReceived": "A client sent a request",
       "completedByContact": "A client marked their task as done",
@@ -583,7 +585,7 @@
       "failed": "Sign-up failed",
       "invalidInput": "Write your name as plain text — no tabs or line breaks — in at most 200 characters.",
       "checkEmailTitle": "Check your email",
-      "checkEmail": "If <strong>{email}</strong> is new to Fortleva, we are emailing it a confirmation link — open it and enter your password to confirm. If the address already has an account, no mail is sent: sign in, or choose a new password if you have forgotten it.",
+      "checkEmail": "If <strong>{email}</strong> is new to Fortleva, we are emailing it a confirmation link — open it and enter your password to confirm. If the address already has an account, no email is sent: sign in, or choose a new password if you have forgotten it.",
       "haveAccount": "Already have an account?",
       "signIn": "Sign in",
       "subtitle": "An account is your identity — a workspace invites you separately."
@@ -773,7 +775,7 @@
       "noCode": "That code has expired, or none has been sent yet. Ask for a new one.",
       "wrongCode": "That code is not right. {left, plural, one {# try left} other {# tries left}}.",
       "deadTitle": "This link cannot be opened",
-      "dead": "It may have been opened already, have expired or have been withdrawn. Ask whoever sent it to you for a new link. If you have a client portal account with your agency, you can sign in instead.",
+      "dead": "It may have been opened already, have expired or have been stopped. Ask whoever sent it to you for a new link. If you have a client portal account with your agency, you can sign in instead.",
       "signIn": "Sign in to the client portal",
       "shown": {
         "once": "This is the only time it is shown. Copy what you need now — when you leave or reload this page, it is gone.",
@@ -1197,7 +1199,7 @@
         "documentation": "Files for your clients and projects, and what you share with them.",
         "portal": "Your clients' own page: what is done, what is next, files, and their requests to you.",
         "work": "Every project's tasks, on a board and in a list.",
-        "time": "Timers, working days, agreements and reports of hours.",
+        "time": "Timers, shifts, agreements and reports of hours.",
         "vault": "Passwords and keys, locked away, and when domains and licences renew."
       },
       "regional": "Language and region",
@@ -1208,7 +1210,7 @@
       "timeTitle": "Time tracking",
       "timeDescription": "How logging time works here.",
       "time": {
-        "shiftsEnabled": "Working days (clock in / out)",
+        "shiftsEnabled": "Shifts (clock in / out)",
         "shiftsEnabledHint": "Members can clock in and out, with breaks, beside the time they log on tasks.",
         "allowOverlap": "Two entries at the same time",
         "allowOverlapHint": "On: allowed, and marked. Off: a new entry on a time that is taken is refused.",
@@ -1220,7 +1222,7 @@
         "autoStopHoursHint": "It is marked, so that its member can check it.",
         "nudgeHours": "Mark a long timer after (hours)",
         "nudgeHoursHint": "The timer at the top of the page changes colour.",
-        "shiftAutoStopHours": "Close a forgotten working day after (hours)",
+        "shiftAutoStopHours": "Close a forgotten shift after (hours)",
         "shiftAutoStopHoursHint": "It is kept as unconfirmed until its member confirms it."
       },
       "replies": {
@@ -1370,10 +1372,10 @@
         "projectCurrency": "This project is billed in {currency}.",
         "from": "Applies from",
         "replace": "End the present rate for the same thing on this date (a change of price)",
-        "pinned": "Hours logged before this date keep their rate. To change those too, use “Change logged hours” in the rate's menu.",
+        "pinned": "Hours already logged keep the rate they have. If those from this date on should have the new one, choose “Change logged hours” in the menu of the rate they have now, under Settings → Hourly rates.",
         "submit": "Add rate",
         "submitting": "Adding…",
-        "created": "{appliesTo}: rate added from {date}. Hours logged before that keep theirs; to change those too, use “Change logged hours” in the rate's menu."
+        "created": "{appliesTo}: rate added from {date}. Hours already logged keep the rate they have. If those from that day on should have the new one, choose “Change logged hours” in the menu of the rate they have now, under Settings → Hourly rates."
       },
       "actions": {
         "close": "End this rate…",
@@ -1388,13 +1390,13 @@
       },
       "repriceForm": {
         "title": "Change hours already logged",
-        "hint": "Gives the hours that used this rate, and are not invoiced yet, the rate that applies now. Hours that are locked are left as they are, and counted.",
+        "hint": "Looks up the rate again for the hours that used this one: each gets the rate that applies on the day it was worked. Hours that are invoiced, on an invoice draft, billed elsewhere or not to be invoiced are left as they are.",
         "mode": "Which hours",
         "fromDate": "From a date",
         "allUnbilled": "All that are not invoiced yet",
         "date": "From",
         "submit": "Change the hours",
-        "done": "{repriced, plural, one {# entry has} other {# entries have}} a new rate. Locked and left as they were: {skipped}."
+        "done": "The rate was looked up again for {repriced, plural, one {# entry} other {# entries}}."
       }
     },
     "time": {
@@ -1474,7 +1476,7 @@
         "title": "Email",
         "description": "Emails carry a link, never your data — you always read the details signed in.",
         "label": "Send me email about",
-        "hint": "Choose how much reaches your inbox by mail.",
+        "hint": "Choose how much reaches you by email.",
         "inAppNote": "Whatever you choose, everything still appears in your Fortleva inbox. Email is the nudge; the inbox is the record.",
         "levels": {
           "ALL": "Everything",
@@ -2067,7 +2069,7 @@
       "progressLabel": "Upload progress",
       "choose": "Choose file",
       "deliverable": "This is a deliverable",
-      "deliverableHint": "Listed first on the client's files page, and told to them for every version on the project's page, once the client can see it."
+      "deliverableHint": "Listed first on the client's files page, and every version is shown on the project's page, once the client can see it."
     },
     "errors": {
       "notEntitled": "Not included in your plan.",
@@ -2180,11 +2182,11 @@
     "ENDS_IN_FUTURE": "Time can't end in the future. Enter a shorter time or an earlier end.",
     "SPLIT_TOO_SHORT": "The first part must be shorter than the whole and leave the second part at least a minute.",
     "SERVICE_CLIENT_MISMATCH": "That agreement belongs to another client or project.",
-    "RATE_OVERLAP": "There is already a rate for that time. End it first, or choose a later start date.",
+    "RATE_OVERLAP": "There is already a rate for that time. Choose a later start date, or let the new one end it.",
     "RATE_CARD_IMMUTABLE": "A rate can't be changed. End this one and add a new one.",
     "REPORT_IMMUTABLE": "A published time report cannot be changed or deleted — archive it and generate a new one.",
     "REPORT_NAMES_PRIVATE_TASK": "This report names a task that is private to your team now. Generate a new report before you publish it.",
-    "REPORT_MIXED_CURRENCY": "These hours are priced in more than one currency, so a report cannot show one amount. Leave the amounts out, or reprice the hours first.",
+    "REPORT_MIXED_CURRENCY": "These hours are priced in more than one currency, so a report cannot show one amount. Leave the amounts out, or have an owner give the hours one currency first, under Settings → Hourly rates.",
     "REPORT_AMOUNTS_OUTDATED": "This report was made before Fortleva checked which currency its hours are priced in, so its amounts may be wrong. Generate a new report, and publish that one.",
     "REPORT_CHANGED": "This report changed while you were publishing it, so nothing was published. Look at it again, then publish.",
     "BREAK_OUT_OF_BOUNDS": "A break must lie inside its shift.",
@@ -2559,7 +2561,7 @@
         "NO_ACCESS": "No portal access",
         "INVITED": "Invited",
         "ACTIVE": "Portal active",
-        "SUSPENDED": "Suspended",
+        "SUSPENDED": "Access paused",
         "REVOKED": "Access ended"
       },
       "portalHint": "Tick the box to send an invitation as soon as the person is added; you can also invite from the row menu later.",
@@ -3064,7 +3066,7 @@
         "MONTHLY": "Monthly"
       },
       "updateWeekday": "Day for the update",
-      "updateLayout": "Headings of the update",
+      "updateLayout": "Layout of the update",
       "updateLayoutDefault": "Same as the workspace ({name})",
       "updateLayoutStandard": "Fortleva standard",
       "weekdays": {
@@ -3152,13 +3154,21 @@
         "withClient": "{count, plural, one {# task they have been given} other {# tasks they have been given}}",
         "askedFile": "Their answer about “{name}”",
         "askedVersion": "Their answer about version {version}",
-        "activity": "Everything that has happened in the project"
+        "activity": "Everything that has happened in the project",
+        "nothingSeen": "Nothing that you can see here is waiting.",
+        "handedBackCount": "{count, plural, one {# task the client says is done} other {# tasks the client says are done}}",
+        "sentBackFiles": "{count, plural, one {# file the client wants changes to} other {# files the client wants changes to}}",
+        "sentBackVersions": "{count, plural, one {# version the client wants changes to} other {# versions the client wants changes to}}",
+        "askedFiles": "{count, plural, one {# file to approve} other {# files to approve}}",
+        "askedVersions": "{count, plural, one {# version to approve} other {# versions to approve}}",
+        "teamUpdateDue": "The update is due today",
+        "teamUpdateLate": "The update is late"
       }
     },
     "timeline": {
-      "milestones": "Milestones",
+      "newMilestone": "New milestone",
       "milestonesEmpty": "Add the first milestone",
-      "milestonesEmptyDescription": "Phases of the project in order — design, build, launch. Reorder with the arrows.",
+      "milestonesEmptyDescription": "The big steps of the project, each with its day: design, build, launch.",
       "addMilestone": "Add milestone",
       "milestoneName": "Milestone",
       "milestonePlaceholder": "Design",
@@ -3181,7 +3191,7 @@
       },
       "completedOn": "done {date}",
       "dueOn": "due {date}",
-      "versions": "Versions",
+      "newVersion": "New version",
       "versionsEmpty": "Add the first version",
       "versionsEmptyDescription": "What you launch and when: a version, what is new in it, and the day it went live.",
       "addVersion": "Add version",
@@ -3235,8 +3245,8 @@
       "clientNote": "The client wrote:",
       "more": "More actions",
       "title": "Milestones",
-      "description": "Milestones in plan order, with each launched version placed where it landed.",
-      "milestonesHint": "Phases of the project in order — design, build, launch.",
+      "description": "The big steps of the project, in order, with what you have launched along the way.",
+      "milestonesHint": "A big step of the project and its day, for example design, build or launch.",
       "versionsHint": "What you launch. Ask the client to approve it first, then mark it as launched when it is live.",
       "setDate": "Set date"
     },
@@ -3290,7 +3300,9 @@
     "team": {
       "empty": "Nobody here yet",
       "emptyDescription": "Add a member to let them into this project. They also see the client's card.",
-      "description": "The people here can open this project."
+      "description": "The people here can open this project.",
+      "emptyForbidden": "An owner or a manager decides who works here.",
+      "emptyArchived": "Nobody can be added while the project is archived."
     },
     "board": {
       "scrollLabel": "Board",
@@ -3610,7 +3622,8 @@
         "other": "These hours are priced in {priced}, but the project is billed in {billing}. Nothing is converted: the amounts are in {priced}.",
         "several": "These hours are priced in more than one currency ({priced}). Nothing is converted, so each currency has its own amount.",
         "client": "Your client sees the hours without an amount until they are all in one currency.",
-        "fix": "To change this, set the project's currency in the project's Settings. Or add a rate for this project and then reprice the hours, under Settings → Rates."
+        "otherFix": "If the project is to be billed in {priced}, change its currency in the project's Settings. What an hour costs, and in which currency, is set by an owner under Settings → Hourly rates.",
+        "severalFix": "What an hour costs, and in which currency, is set by an owner under Settings → Hourly rates."
       },
       "unassigned": "Project level",
       "tiles": {
@@ -4082,7 +4095,7 @@
         "askQuestion": "Make this task private, together with {list}?",
         "askConfirm": "Make all private",
         "askCancel": "Keep shared",
-        "changedWith": "Who can see it: {visibility}, together with {list}",
+        "changedWith": "Changed to “{visibility}”, together with {list}",
         "endedAssignment": "{name} no longer has this task. Sharing it again later does not hand it back.",
         "handBackWarning": "Making it private also takes it off {name}'s list. Sharing it again later does not hand it back.",
         "portalOff": "This project's portal is off, so the client cannot see this task either way.",
@@ -4695,7 +4708,8 @@
       "company": "Your company",
       "logins": "Logins",
       "invoices": "Invoices",
-      "contracts": "Contracts"
+      "contracts": "Contracts",
+      "guide": "Guide"
     },
     "foot": {
       "label": "About this portal",
@@ -5107,6 +5121,67 @@
       "errors": {
         "download": "The PDF couldn't be downloaded just now. Try again, or contact {agency}."
       }
+    },
+    "guide": {
+      "title": "Guide",
+      "description": "What you find here, and how to do the usual things.",
+      "whereTitle": "What is where",
+      "where": {
+        "home": "How your projects are going, and what is waiting on you.",
+        "logins": "Logins {agency} keeps for you."
+      },
+      "questionsTitle": "How do I…?",
+      "questions": {
+        "ask": "How do I ask for something?",
+        "write": "How do I ask about something that is being done?",
+        "files": "How do I send files?",
+        "approve": "{agency} asks me to approve something. What do I do?",
+        "pay": "How do I pay an invoice?",
+        "sign": "How do I sign a contract?",
+        "password": "How do I send a password safely?",
+        "emails": "Which emails do I get, and can I stop them?",
+        "who": "Who can see what I write and send?",
+        "colleague": "Can a colleague get in here too?"
+      },
+      "answers": {
+        "ask": {
+          "s1": "On <b>{home}</b>, press <b>{cta}</b>. Say what you need, and add files if they help.",
+          "s2": "It then stands on the project's page. {agency} answers there, and you get an email."
+        },
+        "write": {
+          "s1": "Open the project and then the task. Write under <b>{comments}</b> and press <b>{send}</b>.",
+          "s2": "What you send can't be changed or taken back."
+        },
+        "files": {
+          "s1": "Under <b>{files}</b>, press <b>{cta}</b>. You can also add them when you ask for something or write a comment."
+        },
+        "approve": {
+          "s1": "It stands first on <b>{home}</b>, under <b>{waiting}</b>. Open it and look at it.",
+          "s2": "Press <b>{approve}</b>, or <b>{changes}</b> and say what should be different."
+        },
+        "pay": {
+          "s1": "Open it under <b>{invoices}</b>. <b>{how}</b> has a button to pay with, or the account and the number to give."
+        },
+        "sign": {
+          "s1": "Open it under <b>{contracts}</b> and read it.",
+          "s2": "Tick the box, write your full name and press <b>{sign}</b>.",
+          "s3": "The signed copy stays in the same place."
+        },
+        "password": {
+          "s1": "On <b>{home}</b>, press <b>{cta}</b>. It goes straight to {agency} and is locked away.",
+          "s2": "Never send a password by email or in a comment."
+        },
+        "emails": {
+          "s1": "There are two you can stop: one the same day when there is something new for you, and a summary on Mondays. You see which you get, and turn them on and off, under <b>{emails}</b> at the foot of the page.",
+          "s2": "Contracts, invoices, reports and questions about a login always come by email."
+        },
+        "who": {
+          "s1": "What you ask for, your comments and your files are seen by the team at {agency}, and by your colleagues who can sign in here."
+        },
+        "colleague": {
+          "s1": "Yes. Ask {agency} to invite them."
+        }
+      }
     }
   },
   "viewAs": {
@@ -5441,7 +5516,7 @@
     },
     "shift": {
       "title": "Today",
-      "description": "Your working day, less breaks and the time you have logged, is what is not on a task. Only you see this.",
+      "description": "Your working day, less breaks and the time you have logged, is what is not on a task. This card shows your own day only.",
       "clockIn": "Clock in",
       "clockOut": "Clock out",
       "startBreak": "Start break",
@@ -5520,13 +5595,13 @@
     },
     "quickStart": {
       "title": "Start a timer",
-      "description": "Type what you are doing. Pick a project and task to bill it; plain text is an instant task.",
+      "description": "Write what you are doing, pick the project and press Start.",
       "noticeFirst": "Read and acknowledge the notice above first.",
       "runningTitle": "Running",
       "what": "What are you doing?",
       "whatPlaceholder": "e.g. Design review",
       "project": "Project",
-      "noProject": "No project (instant task)",
+      "noProject": "No project",
       "task": "Task",
       "noTask": "No task",
       "agreement": "Agreement",
@@ -5535,7 +5610,7 @@
       "noWorkType": "—",
       "billable": "Billable",
       "billableDefault": "Billable (as the project says)",
-      "adhocNonBillable": "Instant tasks are not billable",
+      "adhocNonBillable": "Time without a project can't be billed",
       "start": "Start",
       "stop": "Stop",
       "startAnother": "Start another",
@@ -5549,13 +5624,13 @@
     "stopConfirm": {
       "title": "Timer stopped",
       "summary": "{label} · {duration}",
-      "adhoc": "Instant task",
+      "adhoc": "Without a note",
       "note": "Note",
       "notePlaceholder": "What was this time for?",
       "duration": "Duration",
       "durationHint": "1h 30m · 90m · 1,5",
       "billable": "Billable",
-      "adhocNonBillable": "Instant tasks are not billable",
+      "adhocNonBillable": "Time without a project can't be billed",
       "done": "Done"
     },
     "week": {
@@ -5572,7 +5647,7 @@
         "actions": "Actions"
       },
       "durationOnly": "Duration",
-      "adhoc": "Instant task",
+      "adhoc": "Without a note",
       "badges": {
         "running": "Running",
         "overlap": "Overlaps",
@@ -5648,7 +5723,7 @@
           "billable": "Billable",
           "value": "Value"
         },
-        "internal": "Instant tasks",
+        "internal": "Without a project",
         "total": "Total"
       },
       "shifts": {
@@ -6717,7 +6792,7 @@
       "blocked": "Nothing was sent: emails to {list} aren't being delivered.",
       "failed": "The email couldn't be sent just now. Try again in a moment.",
       "unanswered": "We did not hear back, so the email may already have gone out. Reload the page and look under Sending before you send it again.",
-      "noAnswer": "The mail service gave no answer, so the email to {list} may have arrived all the same. Ask the client before you send it again.",
+      "noAnswer": "The email service gave no answer, so the email to {list} may have arrived all the same. Ask the client before you send it again.",
       "notTo": "It was not sent to {missed}.",
       "marked": "Marked as sent.",
       "creditUnsent": "The client has the invoice this credit note corrects, but not this credit note. Send it to them.",
@@ -7591,7 +7666,7 @@
     "personFilter": "Person",
     "anyone": "Anyone",
     "me": "Me",
-    "nobody": "Nobody",
+    "nobody": "Nobody yet",
     "groupBy": "Group by",
     "groupNone": "No grouping",
     "groupProject": "Project",
@@ -7866,5 +7941,280 @@
     "restored": "The original stages are back. New projects get them.",
     "cannotStartHere": "A stage that needs approval can’t be where new tasks start.",
     "cannotGateStart": "New tasks start here, so it can’t need approval. Choose another stage for new tasks first."
+  },
+  "guide": {
+    "title": "Guide",
+    "description": "How Fortleva fits together, and how to do the usual things.",
+    "open": "Open {page}",
+    "picture": {
+      "title": "How it fits together",
+      "client": "A client",
+      "clientHint": "A company you do work for. Nearly everything here belongs to one.",
+      "project": "A project",
+      "projectHint": "One job for the client, from start to finish.",
+      "money": "What you agree and charge",
+      "kept": "Kept for the client",
+      "things": {
+        "milestones": "The big steps, each with its day.",
+        "tasks": "Who does what, and by when.",
+        "time": "The hours each task takes.",
+        "updates": "What you tell the client about how it goes.",
+        "files": "What you make, and what they send you.",
+        "contracts": "What you have both signed.",
+        "agreements": "What they buy, once or every month.",
+        "invoices": "Made from the hours and the agreements.",
+        "contacts": "The people there.",
+        "logins": "Passwords, locked away.",
+        "assets": "What has to be renewed, and when."
+      },
+      "shared": "Only what you mark like this, launch or send them goes on to the portal.",
+      "portal": "The client portal",
+      "portalHint": "The client's own page with you. There they follow the work, ask for things, approve, send files, sign, and see what to pay."
+    },
+    "job": {
+      "title": "How a job goes, step by step",
+      "steps": {
+        "client": {
+          "title": "Add the client",
+          "hint": "The company's name is enough to begin with."
+        },
+        "people": {
+          "title": "Invite the people there",
+          "hint": "They get an email, choose a password and can follow the work. This can wait until there is something to see."
+        },
+        "project": {
+          "title": "Start a project",
+          "hint": "One for each job."
+        },
+        "tasks": {
+          "title": "Write down the tasks",
+          "hint": "Give each one a person and a day, and move it along the board as it goes."
+        },
+        "hours": {
+          "title": "Record the hours",
+          "hint": "Start the timer when you begin, or write the hours in afterwards."
+        },
+        "tell": {
+          "title": "Tell the client how it goes",
+          "hint": "Open the project for them first, on its page for the client portal. Then show them a task or a file, write an update, or ask them to approve something."
+        },
+        "invoice": {
+          "title": "Send the invoice",
+          "hint": "The hours become its lines. Mark it as paid when the money has come."
+        }
+      }
+    },
+    "questionsTitle": "How do I…?",
+    "groups": {
+      "clients": "Clients and their portal",
+      "work": "Projects and tasks",
+      "time": "Time",
+      "money": "Invoices and contracts",
+      "logins": "Logins",
+      "you": "You and your team"
+    },
+    "questions": {
+      "addClient": "How do I add a client?",
+      "letIn": "How do I let a client see the work?",
+      "sees": "What can a client see?",
+      "seeAsClient": "Can I look at the client's page myself?",
+      "approval": "How do I get the client to approve something?",
+      "requests": "A client asks for something. Where does it go?",
+      "clientEmails": "Which emails does a client get?",
+      "endAccess": "How do I stop somebody at a client from signing in?",
+      "today": "Where do I see what I should do today?",
+      "newProject": "How do I start a project?",
+      "newTask": "How do I add a task and give it to somebody?",
+      "views": "{board}, {list} and {requests}: what is the difference?",
+      "milestone": "What is a milestone?",
+      "update": "How do I tell the client how it is going?",
+      "repeat": "How do I make a task come back every month?",
+      "template": "How do I start a project from one I have made before?",
+      "importTasks": "How do I bring in tasks from another tool?",
+      "mistake": "I deleted something by mistake. Can I get it back?",
+      "hours": "How do I record my hours?",
+      "forgotTimer": "I forgot to stop the timer. What now?",
+      "price": "Where do I say what an hour costs?",
+      "clientHours": "Can the client see our hours?",
+      "invoice": "How do I send an invoice?",
+      "paid": "The client has paid. What do I do?",
+      "wrongInvoice": "An invoice is wrong. How do I correct it?",
+      "recurring": "How do I charge for something every month or year?",
+      "contract": "How do I get a contract signed?",
+      "monthlyReport": "How do I show a client what we have done in a month?",
+      "keepLogin": "Where do I keep passwords?",
+      "shareLogin": "How do I send a password to somebody safely?",
+      "getLogin": "How does a client send us a password?",
+      "colleague": "How do I add a colleague?",
+      "find": "How do I find something?",
+      "fewerEmails": "How do I get fewer emails?",
+      "phone": "How do I get Fortleva on my phone?",
+      "language": "How do I change the language?",
+      "contractOrAgreement": "{contracts} and {agreements}: what is the difference?",
+      "inbox": "What ends up in my inbox?"
+    },
+    "answers": {
+      "addClient": {
+        "s1": "Open <b>{clients}</b>, write the company's name and press <b>{add}</b>.",
+        "s2": "The rest can wait. Before the first invoice you need their address and the email their invoices go to: both are on the client's <b>{overview}</b>."
+      },
+      "letIn": {
+        "s1": "Open the client, then <b>{contacts}</b>. Write the person's name and email, tick <b>{invite}</b> and press <b>{add}</b>. They get an email and choose a password.",
+        "s2": "Open the project, then <b>{portal}</b>, and switch on <b>{open}</b>.",
+        "s3": "Choose what they see: change <b>{private}</b> to <b>{shared}</b> on a task or a file."
+      },
+      "sees": {
+        "s1": "Only what is marked <b>{shared}</b>, in the projects you have opened for them. A version shows once you launch it, or ask them to approve it.",
+        "s2": "A new task, file or milestone starts as <b>{private}</b>. A subtask or a file that you add to a task they can see is shared from the start, and so is an update unless you choose otherwise.",
+        "s3": "Reports once you have published them. Invoices and contracts once you have sent them, but only for whoever is <b>{main}</b> there.",
+        "s4": "Never your team's notes to each other, or what an hour costs you."
+      },
+      "seeAsClient": {
+        "s1": "Open the project and its tab <b>{portal}</b>. Under <b>{preview}</b> is this project as they see it, and the buttons there open their own pages."
+      },
+      "approval": {
+        "s1": "First let the client in: the project has to be open to them, and only somebody who is <b>{main}</b> there can answer.",
+        "s2": "A file: upload it under the project's <b>{files}</b>, tick <b>{deliverable}</b> and choose <b>{shared}</b>. Then choose <b>{ask}</b> in its menu.",
+        "s3": "A site or a launch: under <b>{milestones}</b>, add it as a version and choose <b>{askVersion}</b>.",
+        "s4": "They get an email and answer in the portal. You are told in your inbox."
+      },
+      "requests": {
+        "s1": "In the project, under <b>{tasks}</b> and then <b>{requests}</b>, and in your inbox.",
+        "s2": "<b>{accept}</b> puts it on the board as a task. <b>{snooze}</b> hides it until a day you choose. An owner or a manager can also <b>{decline}</b> it, with a few words back to the client."
+      },
+      "clientEmails": {
+        "s1": "One the same day about everything new for them, and a summary on Mondays. They can turn each of them off.",
+        "s2": "Invoices, contracts, reports and invitations come at once.",
+        "s3": "The first two can be turned off for all your clients under <b>{settings}</b> → <b>{workspace}</b>."
+      },
+      "endAccess": {
+        "s1": "Open the client, then <b>{contacts}</b>, and press the menu at the end of the person's row.",
+        "s2": "<b>{pause}</b> shuts them out until you open again. <b>{end}</b> is for somebody who has left."
+      },
+      "today": {
+        "s1": "<b>{home}</b> has your own tasks: what is late, what is due today and what comes in the next days.",
+        "s2": "<b>{tasks}</b> has everybody's in one list, and <b>{calendar}</b> has them day by day."
+      },
+      "newProject": {
+        "s1": "Open <b>{projects}</b> and fill in <b>{form}</b>: the client, a short name such as ACME, and a name.",
+        "s2": "Press <b>{create}</b>. The short name stands before every task's number: ACME-12."
+      },
+      "newTask": {
+        "s1": "Press <b>{newTask}</b> on the project, or the C key on any page. Write what needs doing and press Enter.",
+        "s2": "Open the task and choose <b>{person}</b> and <b>{due}</b>. The person is told in the inbox and by email."
+      },
+      "views": {
+        "s1": "<b>{board}</b> shows where each task stands: drag one to the next column.",
+        "s2": "<b>{list}</b> has the same tasks in the order they should be done, with everything about them in columns.",
+        "s3": "<b>{requests}</b> is what the client has asked for and nobody has answered yet, for those who may answer it."
+      },
+      "milestone": {
+        "s1": "A big step in the project, such as the design or the launch, with a day it should be done. They stand under <b>{milestones}</b>.",
+        "s2": "It is started with <b>{start}</b> in its menu and finished with <b>{complete}</b>. The project then shows how far it has come."
+      },
+      "update": {
+        "s1": "Open the project, then <b>{updates}</b>, and press <b>{newUpdate}</b>.",
+        "s2": "Choose how it is going, write a few lines and press <b>{publish}</b>. The numbers come by themselves.",
+        "s3": "The client reads it, if you have opened the project for them. Choose <b>{private}</b> when it is for the team alone."
+      },
+      "repeat": {
+        "s1": "Open the task and choose <b>{monthly}</b> at <b>{repeat}</b>.",
+        "s2": "A new copy is made each time, for the same person. It is hidden from the client until you show it."
+      },
+      "template": {
+        "s1": "Open the old project, press <b>{settings}</b> at the top of it and then <b>{save}</b>.",
+        "s2": "Choose it at <b>{template}</b> when you fill in <b>{form}</b>."
+      },
+      "importTasks": {
+        "s1": "Open the project, then <b>{tasks}</b> and <b>{list}</b>, and press <b>{importTasks}</b> below the list.",
+        "s2": "Save the spreadsheet as CSV, or the Trello board as JSON, and choose the file. You see what will be made before anything is saved."
+      },
+      "mistake": {
+        "s1": "A task: open its project, then <b>{tasks}</b>, <b>{list}</b> and <b>{deleted}</b>. It can be brought back for 30 days.",
+        "s2": "A client or a project is put away, never deleted. Press <b>{archived}</b> above the list and open it. A project is restored under <b>{settings}</b> at the top of its page, a client by an owner at the foot of its page."
+      },
+      "hours": {
+        "s1": "While you work: press <b>{start}</b> on the task, and <b>{stop}</b> when you are done. With the one at the top of the page you first choose what you are working on.",
+        "s2": "Afterwards: open <b>{time}</b> and fill in <b>{entry}</b>: the day, how long, and the task."
+      },
+      "forgotTimer": {
+        "s1": "Stop it, and correct the time in the window that opens. Afterwards: open <b>{time}</b> and press the duration on its row.",
+        "s2": "A timer that is left running stops by itself after some hours. It is marked <b>{check}</b>, so that you look at it."
+      },
+      "price": {
+        "s1": "Open <b>{settings}</b> → <b>{rates}</b> and use <b>{add}</b>. A price can be for everyone, or for one member, project or agreement.",
+        "s2": "The closest one counts: the agreement's own before the project's, then the member's, then the one for everyone."
+      },
+      "clientHours": {
+        "s1": "Only if you choose to show them. Open the project, then <b>{portal}</b>, and choose at <b>{sharing}</b>.",
+        "s2": "They see a summary, never who did what."
+      },
+      "invoice": {
+        "s1": "Open <b>{invoices}</b>, choose the client and press <b>{create}</b>.",
+        "s2": "Press <b>{hours}</b> to bring in the hours, or write a line of your own and press <b>{line}</b>.",
+        "s3": "Press <b>{issue}</b>. It gets its number, and from then on it can't be changed. The first time, your own company's details have to be filled in under <b>{settings}</b> → <b>{invoicing}</b>.",
+        "s4": "Press <b>{send}</b>. The client gets it by email as a PDF."
+      },
+      "paid": {
+        "s1": "Open the invoice and press <b>{paid}</b>. Give the day the money arrived.",
+        "s2": "<b>{waiting}</b> and <b>{overdue}</b> above the list of invoices show who still owes you."
+      },
+      "wrongInvoice": {
+        "s1": "An invoice with a number can't be changed. Open it, press <b>{credit}</b> and say why.",
+        "s2": "Leave <b>{copy}</b> ticked, and you get a new one to correct and send. Send the credit note too: it stands in the list of invoices."
+      },
+      "recurring": {
+        "s1": "Open the client, then <b>{agreements}</b>, and add what they buy: its name, how often, the price and the day it renews.",
+        "s2": "<b>{each}</b> is on from the start: 14 days before each renewal a draft is made, to check and send like any other invoice."
+      },
+      "contract": {
+        "s1": "Open <b>{contracts}</b> and fill in <b>{form}</b>: the client, a template or a title of your own, and who signs. That can only be a <b>{main}</b> who has signed in to the portal. Press <b>{start}</b>.",
+        "s2": "Read it through and press <b>{send}</b>. Your full name is your signature.",
+        "s3": "They sign in their portal, and you are told.",
+        "s4": "Already signed on paper? Use <b>{upload}</b>."
+      },
+      "monthlyReport": {
+        "s1": "Open the client, then <b>{reports}</b>. Early each month a draft for the month before is waiting there, and <b>{make}</b> makes one for any month that is over.",
+        "s2": "Read it, and choose <b>{publish}</b> in its menu. The client gets an email and finds it in their portal."
+      },
+      "keepLogin": {
+        "s1": "Open a client or a project, then <b>{logins}</b>, and add it there. Your company's own stand first under <b>{logins}</b> in the menu, for those who may see every client.",
+        "s2": "They open with a code from an app on your phone. You set it up under <b>{settings}</b> → <b>{account}</b>."
+      },
+      "shareLogin": {
+        "s1": "Open the login's menu and choose <b>{share}</b>. You get a link that shows it once.",
+        "s2": "Send the link yourself. When they open it, Fortleva emails a code to the address you gave."
+      },
+      "getLogin": {
+        "s1": "In their portal they press <b>{send}</b>. It goes straight to <b>{logins}</b> on that client, and is never emailed.",
+        "s2": "Or ask them for it: press <b>{askFor}</b> under <b>{logins}</b> on the client. They get an email and answer in their portal."
+      },
+      "colleague": {
+        "s1": "Open <b>{settings}</b> → <b>{members}</b>. Write their email, choose a role and press <b>{send}</b>.",
+        "s2": "The role decides what they may see and do. What each one holds is under <b>{settings}</b> → <b>{roles}</b>."
+      },
+      "find": {
+        "s1": "Write in the search box at the top of the page. Part of a word or a number is enough.",
+        "s2": "You can also write where you want to go, for example <b>{projects}</b>."
+      },
+      "fewerEmails": {
+        "s1": "Open <b>{settings}</b> → <b>{notifications}</b>. There you choose what comes by email, what comes to your phone, and when it should be quiet."
+      },
+      "phone": {
+        "s1": "Open this address in the phone's browser, sign in and add it to the home screen: with Share on an iPhone, in the browser's menu on Android.",
+        "s2": "Open it from there, go to <b>{settings}</b> → <b>{notifications}</b> and press <b>{turnOn}</b>."
+      },
+      "language": {
+        "s1": "Open <b>{settings}</b> → <b>{account}</b> and choose at <b>{language}</b>. It changes for you alone."
+      },
+      "contractOrAgreement": {
+        "s1": "An agreement is something the client buys, once or again and again, with its price. It stands under <b>{agreements}</b> on the client, and invoices are made from it.",
+        "s2": "A contract is a text you both sign. It stands under <b>{contracts}</b>."
+      },
+      "inbox": {
+        "s1": "What concerns you: a task you were given, somebody who mentioned you, an answer or a file from a client.",
+        "s2": "Press one to open what it is about. Put it away with <b>{archive}</b> when you are done."
+      }
+    }
   }
 }

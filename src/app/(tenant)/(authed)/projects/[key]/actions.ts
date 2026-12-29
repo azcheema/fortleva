@@ -122,8 +122,8 @@ export async function updateProjectAction(formData: FormData): Promise<FormResul
 
 /**
  * How the project's hours are rounded on invoices (Phase 4 slice 110; C75
- * (b), C80 (h)) — its own verb, `rate:manage_bill`, never a field of the
- * Overview's form (an admin sets rates but holds no `project:edit`). A null
+ * (b), C80 (h)) — its own verb, `rate:manage_bill`, never a field among the
+ * project's others (an admin sets rates but holds no `project:edit`). A null
  * step is off; the service checks the step, the direction and the minimum.
  */
 export async function setProjectRoundingAction(projectId: unknown, key: unknown, rule: unknown): Promise<FormResult> {

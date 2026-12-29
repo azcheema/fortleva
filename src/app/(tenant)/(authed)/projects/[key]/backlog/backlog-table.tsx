@@ -1381,21 +1381,18 @@ export function BacklogTable({
                 ) : null}
               </TableHead>
               {/* THE WIDEST TABLE IN THE PRODUCT, so it climbs every rung of
-                  column priority. Its MIN-CONTENT width per rung, measured with
-                  the table forced to 1px on the e2e seed, English / Swedish:
-                  key · title (its 224px floor) · actions, + select and
-                  visibility from `medium` — ~546 / ~556px against 608; + state
-                  from `low` — ~671 / ~669 against 736; + priority and assignee
-                  from `lower` — ~924 / ~958 against 984; + estimate and due
-                  from `lowest` — ~1099 / ~1157 against 1136 (two builds, ±2px).
-                  Swedish is the wider in every placeholder ("Ingen prioritet",
-                  "Ingen ansvarig", "Ange datum"). The state and assignee names
+                  column priority. The least width of its columns per rung, on the
+                  e2e seed (slice 155), English / Swedish: key · title (its 224px
+                  floor) · actions, + select and visibility from `medium` —
+                  524 / 536px against 608; + state from `low` — 628 / 618 against
+                  736; + priority and assignee from `lower` — 834 / 841 against
+                  984; + estimate and due from `lowest` — 1051 / 1058 against 1136.
+                  What is left over is the title's. The state and assignee names
                   are the tenant's own text, capped at 6rem below (a long pair
-                  adds 44–50px). Where a row is wider than its rung's box — the
-                  Swedish ten at `lowest`'s very edge (by up to ~21px, ~64 with
-                  long names), or an 8-character key with a four-digit number
-                  and a paperclip (+99px, measured) — the table scrolls UNDER
-                  the pinned actions column, and the row's verbs stay in view.
+                  adds 44–50px). Where a row is wider than its rung's box all the
+                  same — an 8-character key with a four-digit number and a
+                  paperclip adds 99px — the table scrolls UNDER the pinned actions
+                  column, and the row's verbs stay in view.
                   At 1280px with the rail open (1008px, 991 with a classic
                   scrollbar) estimate and due step aside; 1440 (1168 / 1151),
                   or 1280 with the rail collapsed (1184 / 1167), shows all ten.
@@ -1723,7 +1720,9 @@ export function BacklogTable({
                       measurement); they are `shrink-0` so they take their
                       content width and the title's `w-full` <InlineEdit>
                       shrinks around them, and capped at half the cell so a
-                      labelled task never loses its title.
+                      labelled task never loses its title. The flex row is
+                      the container `title`: below 20rem of it one name stands
+                      there, with the count of the rest.
 
                       `contain-inline-size` IS LOAD-BEARING, and was found by
                       the labels e2e, not by reading. Auto table layout sizes
@@ -1755,7 +1754,7 @@ export function BacklogTable({
                       hides the group), so a 400-character title is edited in
                       the whole cell rather than in the half the chips leave. */}
                   <TableCell className="min-w-56">
-                    <span className="flex w-full min-w-0 items-center gap-2 contain-inline-size has-[[data-editing]]:[&>[data-slot=label-chips]]:hidden">
+                    <span className="@container/title flex w-full min-w-0 items-center gap-2 contain-inline-size has-[[data-editing]]:[&>[data-slot=label-chips]]:hidden">
                       {/* The member's OWN running timer (UI rule 14 — never a
                           colleague's): a glyph before the title. HERE, inside
                           the contained wrapper, because nothing in it can

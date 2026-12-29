@@ -208,7 +208,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
         </SectionCard>
 
         {canManageBill ? (
-          <SectionCard id="new-rate" className="scroll-mt-16" title={t("form.title")}>
+          <SectionCard id="new-rate" title={t("form.title")}>
             <CreateRateCardForm
               kind="BILL"
               options={options}

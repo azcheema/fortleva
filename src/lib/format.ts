@@ -198,6 +198,15 @@ export const formatDate = (
   options: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" },
 ): string => dateFormat(locale, options).format(value);
 
+/** A calendar day (`YYYY-MM-DD`) in few letters, "Jan 27": its year only where it is not `today`'s. */
+export const formatShortDay = (locale: string, iso: string, today: string): string =>
+  formatDate(locale, new Date(`${iso}T00:00:00Z`), {
+    day: "numeric",
+    month: "short",
+    ...(iso.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  });
+
 /** A @db.Date (UTC midnight) as a day — always UTC, or the day shifts west of UTC. */
 export const formatDay = (locale: string, value: Date): string =>
   formatDate(locale, value, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });

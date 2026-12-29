@@ -340,7 +340,7 @@ describe("the summary's send", () => {
     const mail = sent[0]!;
     expect(mail.subject).toBe("Fortleva: 2 new updates in your inbox");
     expect(mail.text).toContain("- 1 task you follow has new comments");
-    expect(mail.text).toContain("- 1 project budget reached a threshold");
+    expect(mail.text).toContain("- 1 project budget has passed a limit you set");
     expect(mail.text).toContain("/inbox");
     expect(mail.text).toContain("/settings/notifications");
     expect(mail.text).not.toContain(f.tenantId);

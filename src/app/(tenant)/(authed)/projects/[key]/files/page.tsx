@@ -102,7 +102,6 @@ export default async function ProjectFilesPage({
         <div className="max-w-(--content-form)">
           <SectionCard
             id="new-file"
-            className="scroll-mt-16"
             title={tFiles("upload.title")}
             description={project.portalEnabled ? t("uploadPortalOn") : t("uploadPortalOff")}
           >

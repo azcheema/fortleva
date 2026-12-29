@@ -44,8 +44,11 @@ import { VisibilitySelect } from "./visibility-select";
  * A FILE THE CLIENT SENT SAYS SO (slice 153): its own mark, and who sent it
  * where there is room.
  *
- * THE NAME COMES FIRST ON A PHONE. What stands beside it there is an icon and no
- * more (`SPOKEN_BELOW`): a deliverable's mark, the clock of an open question.
+ * THE NAME COMES FIRST. What stands beside it is an icon and no more
+ * (`SPOKEN_BELOW`) until the name has room for itself too: a deliverable's mark,
+ * the clock of an open question. Pointing at one says it in words. The version an
+ * answer is about is there at every width, when it is not the newest: a green tick
+ * alone would say that the client has approved what they have never been shown.
  *
  * Sizes are split into value and unit so the digits right-align on
  * their own rail while "kB"/"MB" stays quiet beside them.
@@ -79,12 +82,20 @@ export async function DocumentsTable({
   canRequestSignoff: boolean;
 }) {
   const t = await getTranslations("files");
+  const tStates = await getTranslations("states");
   const tCommon = await getTranslations("common");
   const format = await getFormatter();
   const locale = await getLocale();
   // Whose a file is matters more than how large it is: where both are shown, the
-  // others wait for one step more of width.
-  const rung = showPlace ? ({ size: "low", rest: "lower" } as const) : ({ size: "medium", rest: "low" } as const);
+  // others wait for one step more of width. `asked` and `kind` are the WORDS beside
+  // the name, "Waiting for the client" and "Deliverable": 144 and 76px that never
+  // shrink. They stood there from `medium` on, 49px out of the cell on the Files page
+  // of an 882px window, and on a wider one they left the name no room (slice 155).
+  // With these steps a name keeps 123px and more from a tablet up, 64px on a phone,
+  // where the version a client answered about ("v1", not the newest) takes 16 of them.
+  const rung = showPlace
+    ? ({ size: "low", rest: "lower", asked: "lower", kind: "lowest" } as const)
+    : ({ size: "medium", rest: "low", asked: "lower", kind: "lower" } as const);
 
   return (
     <div className="flex flex-col gap-2">
@@ -170,7 +181,22 @@ export async function DocumentsTable({
                     ? t("fromClient")
                     : t("from", { name: d.sentBy.name });
               const Mark = d.kind === "DELIVERABLE" ? PackageIcon : from === null ? FileIcon : FileInputIcon;
+              const askedAbout =
+                d.approvalVersionNumber !== null && d.approvalVersionNumber !== d.latestVersion
+                  ? t("signoffVersion", { number: d.approvalVersionNumber })
+                  : null;
+              const answeredBy =
+                d.approvalByName && d.approvalDecidedAt
+                  ? t("signoffBy", {
+                      name: d.approvalByName,
+                      date: format.dateTime(d.approvalDecidedAt, { dateStyle: "medium" }),
+                    })
+                  : null;
+              const approvalInFull = [tStates(`approvalStatus.${d.approvalStatus}`), askedAbout, answeredBy]
+                .filter(Boolean)
+                .join(" · ");
               const belongsTo = d.place?.project?.name ?? d.place?.client ?? null;
+              const placeInFull = [d.place?.project?.name, d.place?.client].filter(Boolean).join(" · ");
               // The client's page lists what is on no project: for a project this member may not see, there is no page.
               const placeHref = d.place?.project
                 ? `/projects/${d.place.project.key}/files`
@@ -206,20 +232,30 @@ export async function DocumentsTable({
                       `project-item-peek` shows the EMPTY attachments. */}
                   <TableCell className="min-w-20">
                     <span className="flex w-full min-w-0 items-center gap-2 contain-inline-size">
-                      <Mark aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate font-medium" title={d.name}>
-                        {d.name}
+                      {/* For a pointer alone: its words follow in the row. */}
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0"
+                        title={d.kind === "DELIVERABLE" ? t("deliverable") : (from ?? undefined)}
+                      >
+                        <Mark className="size-3.5 text-muted-foreground" />
                       </span>
-                      {/* Gives way long before the name does. */}
-                      {from ? (
-                        <span
-                          data-slot="document-from"
-                          className={cn("min-w-0 shrink-[99] truncate text-xs text-muted-foreground", SPOKEN_BELOW.medium)}
-                          title={from}
-                        >
-                          {from}
+                      {/* Who sent it stands beside the name where both fit, and otherwise on a line
+                          this box does not show, as the client does in the next column. */}
+                      <span className="flex h-5 min-w-0 flex-wrap items-baseline gap-x-2 overflow-hidden">
+                        <span className="max-w-full truncate font-medium" title={d.name}>
+                          {d.name}
                         </span>
-                      ) : null}
+                        {from ? (
+                          <span
+                            data-slot="document-from"
+                            className={cn("max-w-full truncate text-xs leading-5 text-muted-foreground", SPOKEN_BELOW.medium)}
+                            title={from}
+                          >
+                            {from}
+                          </span>
+                        ) : null}
+                      </span>
                       {/* A DELIVERABLE is marked where the member reads the
                           row (Phase 3, the portal files slice): it is the
                           one kind a member chooses, it puts the file first
@@ -235,7 +271,7 @@ export async function DocumentsTable({
                           className={cn(
                             "inline-flex h-5 shrink-0 items-center rounded-full px-2 text-2xs whitespace-nowrap",
                             TONE_CHIP.brand,
-                            SPOKEN_BELOW.medium,
+                            SPOKEN_BELOW[rung.kind],
                           )}
                         >
                           {t("deliverable")}
@@ -250,25 +286,14 @@ export async function DocumentsTable({
                           data-slot="document-signoff"
                           data-status={d.approvalStatus}
                           className="inline-flex shrink-0 items-center gap-1"
-                          title={
-                            d.approvalByName && d.approvalDecidedAt
-                              ? t("signoffBy", {
-                                  name: d.approvalByName,
-                                  date: format.dateTime(d.approvalDecidedAt, { dateStyle: "medium" }),
-                                })
-                              : undefined
-                          }
+                          title={approvalInFull}
                         >
                           <StatusBadge
                             domain="approvalStatus"
                             value={d.approvalStatus}
-                            labelClassName={SPOKEN_BELOW.medium}
+                            labelClassName={SPOKEN_BELOW[rung.asked]}
                           />
-                          {d.approvalVersionNumber !== null && d.approvalVersionNumber !== d.latestVersion ? (
-                            <span className={cn("num text-2xs text-muted-foreground", SPOKEN_BELOW.medium)}>
-                              {t("signoffVersion", { number: d.approvalVersionNumber })}
-                            </span>
-                          ) : null}
+                          {askedAbout ? <span className="num text-2xs text-muted-foreground">{askedAbout}</span> : null}
                         </span>
                       ) : null}
                     </span>
@@ -283,24 +308,27 @@ export async function DocumentsTable({
                   {showPlace ? (
                     <TableCell priority="medium">
                       {d.place && belongsTo !== null ? (
-                        <span data-slot="document-place" className="flex w-full min-w-0 items-baseline gap-1.5 contain-inline-size">
+                        // THE CLIENT STANDS BESIDE THE PROJECT WHERE BOTH FIT, and otherwise wraps onto a
+                        // line this box does not show: sharing the first one it was an "E…" of 25px (slice
+                        // 155). It is still read out, and pointing at the cell says both. The padding is
+                        // the room of the link's focus ring, which the box would cut off.
+                        <span
+                          data-slot="document-place"
+                          title={placeInFull}
+                          className="-m-1 flex h-7 flex-wrap items-baseline gap-x-1.5 gap-y-1 overflow-hidden p-1 contain-inline-size"
+                        >
                           {placeHref === null ? (
-                            <span title={belongsTo} className="min-w-0 truncate">
-                              {belongsTo}
-                            </span>
+                            <span className="max-w-full truncate">{belongsTo}</span>
                           ) : (
                             <Link
                               href={placeHref}
-                              title={belongsTo}
-                              className="min-w-0 truncate rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              className="max-w-full truncate rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             >
                               {belongsTo}
                             </Link>
                           )}
                           {d.place.project && d.place.client !== null ? (
-                            <span className="min-w-0 shrink-[99] truncate text-xs text-muted-foreground" title={d.place.client}>
-                              {d.place.client}
-                            </span>
+                            <span className="max-w-full truncate text-xs text-muted-foreground">{d.place.client}</span>
                           ) : null}
                         </span>
                       ) : (
@@ -318,8 +346,7 @@ export async function DocumentsTable({
                         returnTo={returnTo}
                       />
                     ) : (
-                      // In line with the ones that can be changed, whose box has a border.
-                      <VisibilityBadge value={d.visibility} className="ml-px" />
+                      <VisibilityBadge value={d.visibility} />
                     )}
                   </TableCell>
                   <TableCell priority={rung.size} className="num text-right whitespace-nowrap">

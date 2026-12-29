@@ -105,7 +105,7 @@ export default async function ClientReportsPage({
         )}
       </SectionCard>
       {makeForm ? (
-        <SectionCard id="make-report" className="scroll-mt-16" title={t("make.title")} description={t("make.description")}>
+        <SectionCard id="make-report" title={t("make.title")} description={t("make.description")}>
           {/* The picker's newest month is LAST month: a made report covers a month that has ENDED (C95 (g)). */}
           <MakeReport
             clientId={client.id}
@@ -119,7 +119,7 @@ export default async function ClientReportsPage({
         </SectionCard>
       ) : null}
       {client.caps.uploadReports ? (
-        <SectionCard id="new-report" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
+        <SectionCard id="new-report" title={t("add.title")} description={t("add.description")}>
           <AddReport clientId={client.id} defaultMonth={defaultMonth} latestMonth={latestMonth} />
         </SectionCard>
       ) : null}

@@ -237,7 +237,6 @@ export default async function ClientsPage({
         <div className="mt-6">
           <SectionCard
             id="new-client"
-            className="scroll-mt-16"
             title={t("create.title")}
             description={t("create.description")}
           >

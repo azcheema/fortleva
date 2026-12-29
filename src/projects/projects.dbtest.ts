@@ -425,8 +425,24 @@ describe("the project's document caps follow the documentation switch (slice 78)
         p.caps.changeDocumentVisibility,
       ]).toEqual([false, false, false, false, false]);
       expect(p.caps.edit).toBe(before.caps.edit);
-      expect(p.caps.triage).toBe(before.caps.triage);
+      expect(p.waitingRequests).toBe(before.waitingRequests);
       expect(p.caps.managePortal).toBe(before.caps.managePortal);
+    } finally {
+      await db.tenantPreference.deleteMany({ where: { tenantId, key } });
+    }
+  });
+
+  it("work off: the Settings page offers no way to the stages, which are closed with it", async () => {
+    const db = getPlatformClient();
+    const key = "module.work.enabled";
+    const ways = async () => {
+      const { manageStages, saveTemplate, edit } = (await getProjectByKey(owner, "ACME")).caps;
+      return { manageStages, saveTemplate, edit };
+    };
+    expect(await ways()).toEqual({ manageStages: true, saveTemplate: true, edit: true });
+    await db.tenantPreference.create({ data: { tenantId, key, value: false } });
+    try {
+      expect(await ways()).toEqual({ manageStages: false, saveTemplate: false, edit: true });
     } finally {
       await db.tenantPreference.deleteMany({ where: { tenantId, key } });
     }

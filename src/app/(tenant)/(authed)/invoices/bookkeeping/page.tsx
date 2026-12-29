@@ -176,7 +176,7 @@ export default async function BookkeepingPageRoute({ searchParams }: { searchPar
         {/* Outside the card, always rendered: it outlives the card's last entry (slice 114c's code review, L1). */}
         <NeedsFocus count={needs.rows.length + needs.unsent.length} />
         {showNeeds ? (
-          <SectionCard id="needs-you" className="scroll-mt-16" title={t("needs.title")} description={t("needs.description")}>
+          <SectionCard id="needs-you" title={t("needs.title")} description={t("needs.description")}>
             <div id={NEEDS_YOU_BODY_ID} tabIndex={-1} className="flex flex-col gap-3 outline-none" data-testid="bookkeeping-needs">
               {needs.unsent.map((u) => (
                 <div key={u.exportId} className="flex flex-col gap-2" data-testid="bookkeeping-unsent" data-number={u.number}>
@@ -243,7 +243,6 @@ export default async function BookkeepingPageRoute({ searchParams }: { searchPar
         {yearEnd ? (
           <SectionCard
             id="year-end"
-            className="scroll-mt-16"
             title={t("yearEnd.title", { day: day(yearEnd.date) })}
             description={t("yearEnd.description", { day: day(yearEnd.date), nextDay: day(addDays(yearEnd.date, 1)) })}
           >

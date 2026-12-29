@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 
-import { auditPage } from "./audit";
+import { auditPage, tableLines } from "./audit";
 import { VIEWPORTS } from "./fixtures/stops";
 import { STORAGE_STATE, readyInvoicing, requireSeed, resetInvoiceDetails, setInvoiceSeries, type E2ESeed } from "./fixtures/tenant";
 
@@ -169,6 +169,8 @@ test.describe.serial("issuing an invoice", () => {
     await expect(page.getByLabel("New line")).toHaveCount(0);
     await expect(page.getByTestId("issue-open")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Draft invoice actions" })).toHaveCount(0);
+    // Its numbers still stand under their headings: what can no longer be edited is drawn another way.
+    expect(await page.evaluate(tableLines)).toEqual([]);
 
     if (HAS_R2) {
       const downloading = page.waitForEvent("download");
@@ -245,6 +247,7 @@ test.describe.serial("issuing an invoice", () => {
     await expect(page.getByTestId("credit-reason")).toContainText("Wrong hours on the September line");
     await expect(page.getByTestId("invoice-total")).toHaveText(/^-.*1,250\.00$/);
     await expect(page.getByTestId("invoice-download")).toBeVisible();
+    expect(await page.evaluate(tableLines)).toEqual([]);
 
     // …and it holds together on a phone.
     await page.setViewportSize(VIEWPORTS.mobile);

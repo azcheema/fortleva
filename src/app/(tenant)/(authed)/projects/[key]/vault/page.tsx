@@ -109,7 +109,7 @@ export default async function ProjectVaultPage({ params }: { params: Promise<{ k
         />
 
         {canAdd ? (
-          <SectionCard id="new-credential" className="scroll-mt-16" title={t("add.title")} description={t("add.description")}>
+          <SectionCard id="new-credential" title={t("add.title")} description={t("add.description")}>
             <AddCredentialForm
               surface={surface}
               where={[{ value: projectWhere(project.id), label: `${project.key} · ${project.name}` }]}

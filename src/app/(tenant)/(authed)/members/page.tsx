@@ -434,7 +434,6 @@ export default async function MembersPage() {
         {data.canInvite ? (
           <SectionCard
             id="new-member"
-            className="scroll-mt-16"
             title={t("invite.title")}
             description={t("invite.description")}
           >

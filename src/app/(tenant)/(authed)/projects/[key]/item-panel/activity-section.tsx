@@ -290,9 +290,8 @@ export async function ActivitySection({
   const rows = activity.rows;
 
   return (
-    // `scroll-mt-16`: the anchor both paging links land on sits under the
-    // shell's sticky header otherwise (§10.15 pattern 2).
-    <SectionCard id="activity" title={t("title")} className="scroll-mt-16">
+    // `id`: both paging links land here (§10.15 pattern 2).
+    <SectionCard id="activity" title={t("title")}>
       <div data-testid="item-activity" className="flex flex-col gap-4">
         {rows.length === 0 ? (
           paged ? (

@@ -1201,6 +1201,8 @@ describe("every portal read is an explicit allow-list (memo §2.2)", () => {
     expect(scanned).toContain("app/(portal)/portal/company/page.tsx");
     expect(scanned).toContain("app/(tenant)/view-as/files/page.tsx");
     expect(scanned).toContain("app/(tenant)/view-as/company/page.tsx");
+    expect(scanned).toContain("app/(portal)/portal/guide/guide-view.tsx");
+    expect(scanned).toContain("app/(tenant)/view-as/guide/page.tsx");
     // Phase 3 slice 75: the contact's comment writer and the task page on
     // both planes.
     expect(scanned).toContain("modules/work/portal-comment.ts");

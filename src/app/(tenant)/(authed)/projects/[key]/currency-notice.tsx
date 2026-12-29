@@ -24,18 +24,17 @@ export async function CurrencyNotice({
 }) {
   const priced = (amounts ?? []).map((a) => a.currency);
   const several = priced.length > 1;
+  const other = { priced: priced[0] ?? "", billing: billingCurrency ?? "" };
   if (!several && (priced.length === 0 || billingCurrency === null || priced[0] === billingCurrency)) return null;
   const t = await getTranslations("projects.time.currency");
   return (
     <div data-testid="currency-notice">
       <Callout tone="caution" role="status">
         <p>
-          {several
-            ? t("several", { priced: priced.join(", ") })
-            : t("other", { priced: priced[0] ?? "", billing: billingCurrency ?? "" })}
+          {several ? t("several", { priced: priced.join(", ") }) : t("other", other)}
           {several && clientSeesAmounts ? ` ${t("client")}` : null}
         </p>
-        <p className="mt-1">{t("fix")}</p>
+        <p className="mt-1">{several ? t("severalFix") : t("otherFix", other)}</p>
       </Callout>
     </div>
   );

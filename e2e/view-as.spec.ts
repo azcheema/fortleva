@@ -94,6 +94,7 @@ test.describe("view-as-contact", () => {
     let contactFilesHtml: string;
     let contactReportsHtml: string;
     let contactCompanyHtml: string;
+    let contactGuideHtml: string;
     let contactTaskHtml: string;
     try {
       const contactPage = await portal.newPage();
@@ -115,6 +116,10 @@ test.describe("view-as-contact", () => {
       contactReportsHtml = await portalSurface(contactPage);
       await contactPage.goto("/portal/company");
       contactCompanyHtml = await portalSurface(contactPage);
+      // …and the client's guide (slice 157): which pages and questions it has
+      // is asked for the reader, on either plane.
+      await contactPage.goto("/portal/guide");
+      contactGuideHtml = await portalSurface(contactPage);
       // …and the fifth (Phase 3 slice 75): a shared task's own page, with
       // its conversation and the client's comment box.
       await contactPage.goto(`/portal/tasks/${seed.sharedTaskId}`);
@@ -138,6 +143,7 @@ test.describe("view-as-contact", () => {
     expect(contactCompanyHtml).toContain(seed.serviceName);
     expect(contactCompanyHtml).toContain('data-slot="portal-agreement"');
     expect(contactCompanyHtml).not.toContain('data-slot="empty-state"');
+    expect(contactGuideHtml).toContain('data-question="approve"');
     // …the task page: the agency's reply to the client is in the thread,
     // the composer is drawn, and the internal note is not.
     expect(contactTaskHtml).toContain(seed.agencyCommentText);
@@ -237,6 +243,10 @@ test.describe("view-as-contact", () => {
       await expect(page.locator('[data-slot="view-as-banner"]')).toBeVisible();
       await expect.poll(() => page.locator("html").getAttribute("lang")).toBe("en");
       expect(await portalSurface(page)).toBe(contactCompanyHtml);
+      await page.goto("/view-as/guide");
+      await expect(page.locator('[data-slot="view-as-banner"]')).toBeVisible();
+      await expect.poll(() => page.locator("html").getAttribute("lang")).toBe("en");
+      expect(await portalSurface(page)).toBe(contactGuideHtml);
 
       // ── THE TASK PAGE, the same way (slice 75) ───────────────────────
       // Its comment box is a client component with a form: rendered on

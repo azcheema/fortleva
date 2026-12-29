@@ -36,10 +36,12 @@ export function InvoiceStateBadge({ standing, ...props }: { standing: InvoiceSta
  * page's Invoices tab (one client: `showClient` false). One table, so the two
  * lists cannot drift apart (UI.md §12).
  *
- * Its state stands in a column of its own; where the table is too narrow for one,
- * under the number, after "Credit note" or "Renewal" — ONE small line there
- * (`leading-4`), or the row would be taller than its neighbours. A draft's number
- * already reads "Draft".
+ * Its state stands in a column of its own. Where the table is too narrow for one it is
+ * a small line under the client's name, which gives way to the other columns; under the
+ * number, "Credit note" beside it made that column wider than a phone had room for. On a
+ * client's own tab there is no name, and all the room there is under the number. Never
+ * more than ONE small line in a cell (`leading-4`), or the row would be taller than its
+ * neighbours. A draft's number already reads "Draft".
  */
 export function InvoiceTable({ rows, showClient, label }: { rows: readonly InvoiceListRow[]; showClient: boolean; label: string }) {
   const t = useTranslations("invoices.list");
@@ -65,6 +67,16 @@ export function InvoiceTable({ rows, showClient, label }: { rows: readonly Invoi
           {rows.map((r) => {
             const made = r.kind === "CREDIT_NOTE" ? "credit" : r.origin === "RENEWAL" ? "renewal" : null;
             const late = r.standing === "overdue" || r.standing === "overdueUnsent";
+            const small = "block text-2xs text-muted-foreground";
+            /** The state, for where it has no column. */
+            const state =
+              r.standing === "draft" ? null : (
+                <span className={cn(TONE[r.standing] === "caution" && "text-(--tone-caution-fg)", HIDE_FROM.medium)}>
+                  {!showClient && made !== null ? " · " : null}
+                  {t(`states.${r.standing}`)}
+                </span>
+              );
+            const underNumber = showClient ? null : state;
             return (
               <TableRow key={r.id} data-testid="invoice-row" data-invoice-id={r.id} data-status={r.status} data-standing={r.standing}>
                 <TableCell className="whitespace-nowrap leading-4">
@@ -74,27 +86,23 @@ export function InvoiceTable({ rows, showClient, label }: { rows: readonly Invoi
                   >
                     {r.displayNumber ? <span className="num-id font-mono">{r.displayNumber}</span> : t("draftLink")}
                   </Link>
-                  {made !== null || r.standing !== "draft" ? (
-                    <span className={cn("block text-2xs text-muted-foreground", made === null && HIDE_FROM.medium)}>
+                  {made !== null || underNumber !== null ? (
+                    <span className={cn(small, made === null && HIDE_FROM.medium)}>
                       {made !== null ? (
                         <span data-testid={`invoice-row-${made}`}>{made === "credit" ? t("creditNote") : t("renewal")}</span>
                       ) : null}
-                      {r.standing !== "draft" ? (
-                        <span className={cn(TONE[r.standing] === "caution" && "text-(--tone-caution-fg)", HIDE_FROM.medium)}>
-                          {made !== null ? " · " : null}
-                          {t(`states.${r.standing}`)}
-                        </span>
-                      ) : null}
+                      {underNumber}
                     </span>
                   ) : null}
                 </TableCell>
                 {showClient ? (
                   // The client YIELDS (`contain-inline-size`): a long name never widens the card.
-                  <TableCell className="min-w-24">
-                    <div className="flex w-full min-w-0 contain-inline-size">
-                      <span className="min-w-0 truncate" title={r.client.name}>
+                  <TableCell className="min-w-24 leading-4">
+                    <div className="w-full min-w-0 contain-inline-size">
+                      <span className="block truncate" title={r.client.name}>
                         {r.client.name}
                       </span>
+                      {state !== null ? <span className={cn(small, "truncate", HIDE_FROM.medium)}>{state}</span> : null}
                     </div>
                   </TableCell>
                 ) : null}

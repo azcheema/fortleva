@@ -158,7 +158,8 @@
     "groupClients": "Kunder",
     "groupMoney": "Ekonomi",
     "labelSettings": "Etiketter",
-    "templateSettings": "Projektmallar"
+    "templateSettings": "Projektmallar",
+    "guide": "Guide"
   },
   "shell": {
     "palette": {
@@ -177,7 +178,8 @@
       "results": "Resultat",
       "allResults": "Visa alla träffar",
       "onThisPage": "På den här sidan",
-      "tooMany": "Många sökningar på kort tid. Vänta en minut och sök sedan igen."
+      "tooMany": "Många sökningar på kort tid. Vänta en minut och sök sedan igen.",
+      "behind": "{parent} → {page}"
     },
     "accountMenu": "Kontomeny",
     "shortcuts": {
@@ -257,7 +259,7 @@
       "createdVisible": "{key} skapad — kunden kan se den",
       "createdVisiblePortalOff": "{key} skapad och markerad för kunden — projektets portal är avstängd, så de ser inget ännu",
       "keepHint": "behåller ”Kunden kan se” till nästa",
-      "keepFieldsHint": "behåller person, datum och prioritet till nästa",
+      "keepFieldsHint": "behåller ansvarig, datum och prioritet till nästa",
       "descriptionLabel": "Beskrivning",
       "descriptionPlaceholder": "Beskrivning (valfri) — en rad som börjar med - [ ] blir en kryssruta",
       "submit": "Skapa uppgift"
@@ -378,7 +380,7 @@
       "assigned": "Du fick en uppgift",
       "mentioned": "Du omnämndes",
       "commented": "Ny kommentar på en uppgift du följer",
-      "budgetThreshold": "Ett projekts budget börjar ta slut",
+      "budgetThreshold": "Ett projekts budget har passerat en gräns som ni har satt",
       "generic": "Något har hänt",
       "requestReceived": "En kund har skickat en förfrågan",
       "completedByContact": "En kund har markerat sin uppgift som klar",
@@ -397,7 +399,7 @@
       "contractDeclined": "En kund har tackat nej till ett kontrakt",
       "contractEnding": "Ett kontrakt löper ut",
       "renewalDrafted": "En förnyelsefaktura väntar på granskning",
-      "reportDrafted": "En månadsrapport är utkast och väntar",
+      "reportDrafted": "Ett utkast till en månadsrapport väntar",
       "fortnoxStopped": "Överföringen till Fortnox behöver åtgärdas",
       "fortnoxStillStopped": "Överföringen till Fortnox behöver fortfarande åtgärdas",
       "fortnoxRestored": "Överföringen till Fortnox fungerar igen",
@@ -773,7 +775,7 @@
       "noCode": "Koden har gått ut, eller så har ingen skickats än. Be om en ny.",
       "wrongCode": "Koden stämmer inte. {left, plural, one {# försök kvar} other {# försök kvar}}.",
       "deadTitle": "Länken går inte att öppna",
-      "dead": "Den kan redan ha öppnats, ha gått ut eller ha återkallats. Be den som skickade den till dig om en ny länk. Har du ett konto i din byrås kundportal kan du logga in i stället.",
+      "dead": "Den kan redan ha öppnats, ha gått ut eller ha stoppats. Be den som skickade den till dig om en ny länk. Har du ett konto i din byrås kundportal kan du logga in i stället.",
       "signIn": "Logga in i kundportalen",
       "shown": {
         "once": "Det här är enda gången den visas. Kopiera det du behöver nu – när du lämnar eller laddar om sidan är den borta.",
@@ -1176,7 +1178,7 @@
         "decimal": "1,5 h"
       },
       "currency": "Valuta",
-      "currencyHint": "Föreslås för nya projekt och avtal. Var och en kan ha sin egen.",
+      "currencyHint": "Föreslås för nya projekt och avtal. Vart och ett kan ha sin egen.",
       "modulesTitle": "Delar av Fortleva",
       "modulesDescription": "Stäng av det ni inte använder. Det försvinner ur menyn för alla här, och inget i det raderas. Det som inte ingår i er plan förblir avstängt.",
       "notInPlan": "Ingår inte i planen",
@@ -1197,7 +1199,7 @@
         "documentation": "Filer för era kunder och projekt, och det ni delar med kunden.",
         "portal": "Era kunders egen sida: vad som är klart, vad som kommer, filer och deras förfrågningar till er.",
         "work": "Varje projekts uppgifter, på en tavla och i en lista.",
-        "time": "Tidtagning, arbetsdagar, avtal och rapporter över timmar.",
+        "time": "Tidtagning, arbetspass, avtal och rapporter över timmar.",
         "vault": "Lösenord och nycklar, inlåsta, och när domäner och licenser förnyas."
       },
       "regional": "Språk och region",
@@ -1370,10 +1372,10 @@
         "projectCurrency": "Projektet faktureras i {currency}.",
         "from": "Gäller från",
         "replace": "Avsluta det nuvarande priset för samma sak detta datum (en prisändring)",
-        "pinned": "Timmar som registrerats före det här datumet behåller sitt pris. För att ändra även dem, använd ”Ändra registrerade timmar” i prisets meny.",
+        "pinned": "Timmar som redan är registrerade behåller sitt pris. Ska de från och med det här datumet få det nya, välj ”Ändra registrerade timmar” i menyn för det pris de har nu, under Inställningar → Timpriser.",
         "submit": "Lägg till pris",
         "submitting": "Lägger till…",
-        "created": "{appliesTo}: priset gäller från {date}. Timmar som registrerats före dess behåller sitt; för att ändra även dem, använd ”Ändra registrerade timmar” i prisets meny."
+        "created": "{appliesTo}: priset gäller från {date}. Timmar som redan är registrerade behåller sitt pris. Ska de från och med den dagen få det nya, välj ”Ändra registrerade timmar” i menyn för det pris de har nu, under Inställningar → Timpriser."
       },
       "actions": {
         "close": "Avsluta priset…",
@@ -1388,13 +1390,13 @@
       },
       "repriceForm": {
         "title": "Ändra timmar som redan är registrerade",
-        "hint": "Ger timmarna som använde det här priset, och inte är fakturerade ännu, priset som gäller nu. Låsta timmar lämnas som de är, och räknas.",
+        "hint": "Slår upp priset igen för timmarna som använde det här: varje timme får det pris som gäller för dagen då den arbetades. Timmar som är fakturerade, ligger på ett fakturautkast, är fakturerade på annat sätt eller inte ska faktureras lämnas som de är.",
         "mode": "Vilka timmar",
         "fromDate": "Från ett datum",
         "allUnbilled": "Alla som inte är fakturerade ännu",
         "date": "Från",
         "submit": "Ändra timmarna",
-        "done": "{repriced, plural, one {# post har} other {# poster har}} fått ett nytt pris. Låsta och lämnade som de var: {skipped}."
+        "done": "Priset slogs upp igen för {repriced, plural, one {# post} other {# poster}}."
       }
     },
     "time": {
@@ -2180,11 +2182,11 @@
     "ENDS_IN_FUTURE": "Tid kan inte sluta i framtiden. Ange en kortare tid eller ett tidigare slut.",
     "SPLIT_TOO_SHORT": "Första delen måste vara kortare än helheten och lämna minst en minut till den andra.",
     "SERVICE_CLIENT_MISMATCH": "Det avtalet tillhör en annan kund eller ett annat projekt.",
-    "RATE_OVERLAP": "Det finns redan ett pris för den tiden. Avsluta det först eller välj ett senare startdatum.",
+    "RATE_OVERLAP": "Det finns redan ett pris för den tiden. Välj ett senare startdatum, eller låt det nya avsluta det.",
     "RATE_CARD_IMMUTABLE": "Ett pris går inte att ändra. Avsluta det här och lägg till ett nytt.",
     "REPORT_IMMUTABLE": "En publicerad tidrapport kan inte ändras eller tas bort — arkivera den och skapa en ny.",
     "REPORT_NAMES_PRIVATE_TASK": "Rapporten nämner en uppgift som nu är privat för teamet. Skapa en ny rapport innan du publicerar den.",
-    "REPORT_MIXED_CURRENCY": "Timmarna är prissatta i mer än en valuta, så en rapport kan inte visa ett belopp. Ta inte med beloppen, eller omprissätt timmarna först.",
+    "REPORT_MIXED_CURRENCY": "Timmarna är prissatta i mer än en valuta, så en rapport kan inte visa ett belopp. Ta inte med beloppen, eller låt en ägare ge timmarna samma valuta först, under Inställningar → Timpriser.",
     "REPORT_AMOUNTS_OUTDATED": "Rapporten skapades innan Fortleva kontrollerade vilken valuta timmarna är prissatta i, så beloppen kan vara fel. Skapa en ny rapport och publicera den i stället.",
     "REPORT_CHANGED": "Rapporten ändrades medan du publicerade den, så ingenting publicerades. Titta på den igen och publicera sedan.",
     "BREAK_OUT_OF_BOUNDS": "En rast måste ligga inom sitt arbetspass.",
@@ -2386,7 +2388,7 @@
     "TEMPLATE_INVALID": "Den här mallen går inte att använda. Spara den igen från ett projekt.",
     "STAGE_DEFAULT_GATED": "Nya uppgifter kan inte börja i ett steg som kräver godkännande.",
     "MOVE_TOO_BIG": "Uppgiften är för stor för att flyttas: högst 100 uppgifter under den och högst 5 000 tidsposter på dem.",
-    "MOVE_IN_TRIAGE": "En kundförfrågan i uppgiften väntar fortfarande på svar. Ta emot eller avböj den först och flytta sedan uppgiften.",
+    "MOVE_IN_TRIAGE": "En kundförfrågan i uppgiften väntar fortfarande på svar. Acceptera eller avböj den först och flytta sedan uppgiften.",
     "MOVE_HOURS_BILLED": "En del av tiden på uppgiften finns redan på en faktura, är fakturerad på annat håll eller markerad att inte faktureras, så den kan inte flyttas: de tidsposterna stannar i sitt projekt. Kopiera uppgiften i stället.",
     "MOVE_SOURCE_TAKEN": "Det andra projektet har redan en uppgift som importerats från samma rad i samma fil, så den här kan inte flyttas dit.",
     "MOVE_BUSY": "Någon annan ändrade ett av projekten i samma stund, så inget flyttades. Försök igen om en liten stund.",
@@ -2559,7 +2561,7 @@
         "NO_ACCESS": "Ingen portalåtkomst",
         "INVITED": "Inbjuden",
         "ACTIVE": "Portal aktiv",
-        "SUSPENDED": "Avstängd",
+        "SUSPENDED": "Åtkomst pausad",
         "REVOKED": "Åtkomst avslutad"
       },
       "portalHint": "Kryssa i rutan för att skicka en inbjudan direkt när personen läggs till; du kan också bjuda in från radmenyn senare.",
@@ -2915,7 +2917,7 @@
       },
       "refuse": {
         "tooBig": "Uppgiften är för stor för att flyttas: högst 100 uppgifter under den och högst 5 000 tidsposter på dem.",
-        "inTriage": "En kundförfrågan i den väntar fortfarande på svar. Ta emot eller avböj den först.",
+        "inTriage": "En kundförfrågan i den väntar fortfarande på svar. Acceptera eller avböj den först.",
         "hoursBilled": "En del av tiden finns redan på en faktura, är fakturerad på annat håll eller markerad att inte faktureras, så den stannar i det här projektet. Kopiera uppgiften i stället.",
         "shared": "Den är delad med kunden, och bara den som får dela uppgifter kan flytta delat arbete.",
         "othersHours": "Den har kollegors tid, och bara den som får ändra andras tid kan flytta den."
@@ -3064,7 +3066,7 @@
         "MONTHLY": "Månadsvis"
       },
       "updateWeekday": "Dag för uppdateringen",
-      "updateLayout": "Uppdateringens rubriker",
+      "updateLayout": "Mall för uppdateringen",
       "updateLayoutDefault": "Samma som arbetsytan ({name})",
       "updateLayoutStandard": "Fortlevas standard",
       "weekdays": {
@@ -3120,7 +3122,7 @@
         "update": "Senaste uppdatering",
         "updateNext": "nästa {date}",
         "updateDue": "nästa i dag",
-        "updateLate": "nästa skulle ha gått ut {date}",
+        "updateLate": "nästa skulle ha skickats {date}",
         "updateFirst": "Skriv den första uppdateringen",
         "portal": "Kundportal",
         "portalOn": "På",
@@ -3152,13 +3154,21 @@
         "withClient": "{count, plural, one {# uppgift som de har fått} other {# uppgifter som de har fått}}",
         "askedFile": "Deras svar om ”{name}”",
         "askedVersion": "Deras svar om version {version}",
-        "activity": "Allt som har hänt i projektet"
+        "activity": "Allt som har hänt i projektet",
+        "nothingSeen": "Inget av det du kan se här väntar.",
+        "handedBackCount": "{count, plural, one {# uppgift som kunden säger är klar} other {# uppgifter som kunden säger är klara}}",
+        "sentBackFiles": "{count, plural, one {# fil som kunden vill ha ändringar i} other {# filer som kunden vill ha ändringar i}}",
+        "sentBackVersions": "{count, plural, one {# version som kunden vill ha ändringar i} other {# versioner som kunden vill ha ändringar i}}",
+        "askedFiles": "{count, plural, one {# fil att godkänna} other {# filer att godkänna}}",
+        "askedVersions": "{count, plural, one {# version att godkänna} other {# versioner att godkänna}}",
+        "teamUpdateDue": "Uppdateringen ska ut i dag",
+        "teamUpdateLate": "Uppdateringen är sen"
       }
     },
     "timeline": {
-      "milestones": "Milstolpar",
+      "newMilestone": "Ny milstolpe",
       "milestonesEmpty": "Lägg till den första milstolpen",
-      "milestonesEmptyDescription": "Projektets faser i ordning — design, bygge, lansering. Ändra ordning med pilarna.",
+      "milestonesEmptyDescription": "De stora stegen i projektet, vart och ett med sin dag: design, bygge, lansering.",
       "addMilestone": "Lägg till milstolpe",
       "milestoneName": "Milstolpe",
       "milestonePlaceholder": "Design",
@@ -3181,7 +3191,7 @@
       },
       "completedOn": "klar {date}",
       "dueOn": "förfaller {date}",
-      "versions": "Versioner",
+      "newVersion": "Ny version",
       "versionsEmpty": "Lägg till den första versionen",
       "versionsEmptyDescription": "Det ni lanserar och när: en version, vad som är nytt i den och dagen då den gick live.",
       "addVersion": "Lägg till version",
@@ -3235,8 +3245,8 @@
       "clientNote": "Kunden skrev:",
       "more": "Fler åtgärder",
       "title": "Milstolpar",
-      "description": "Milstolpar i planens ordning, med varje lanserad version inlagd där den hamnade.",
-      "milestonesHint": "Projektets faser i ordning — design, bygge, lansering.",
+      "description": "De stora stegen i projektet, i ordning, med det ni har lanserat på vägen.",
+      "milestonesHint": "Ett stort steg i projektet och dess dag, till exempel design, bygge eller lansering.",
       "versionsHint": "Det ni lanserar. Be kunden godkänna det först och markera det som lanserat när det är live.",
       "setDate": "Ange datum"
     },
@@ -3290,7 +3300,9 @@
     "team": {
       "empty": "Ingen här ännu",
       "emptyDescription": "Lägg till en medlem för att släppa in personen i projektet. Den ser också kundens kort.",
-      "description": "De som är här kan öppna projektet."
+      "description": "De som är här kan öppna projektet.",
+      "emptyForbidden": "En ägare eller en chef avgör vilka som arbetar här.",
+      "emptyArchived": "Ingen kan läggas till medan projektet är arkiverat."
     },
     "board": {
       "scrollLabel": "Tavla",
@@ -3540,12 +3552,12 @@
       },
       "keys": {
         "navigate": "Gå mellan förfrågningar",
-        "ACCEPT": "Ta emot markerad förfrågan",
+        "ACCEPT": "Acceptera markerad förfrågan",
         "DECLINE": "Avböj markerad förfrågan",
         "DUPLICATE": "Markera som dubblett",
         "SNOOZE": "Skjut upp markerad förfrågan"
       },
-      "accepted": "{key} mottagen – den ligger på tavlan nu.",
+      "accepted": "{key} accepterad – den ligger på tavlan nu.",
       "declined": "{key} avböjd. Din kund kan läsa ditt svar.",
       "declinedUnshared": "{key} avböjd. Ditt svar är sparat, men kunden kan inte läsa det så länge uppgiften är privat för teamet eller ingen hos kunden kan öppna projektets portal.",
       "duplicated": "{key} markerad som dubblett. Din kund kan läsa ditt svar.",
@@ -3610,7 +3622,8 @@
         "other": "Timmarna är prissatta i {priced}, men projektet faktureras i {billing}. Inget räknas om: beloppen är i {priced}.",
         "several": "Timmarna är prissatta i mer än en valuta ({priced}). Inget räknas om, så varje valuta har sitt eget belopp.",
         "client": "Kunden ser timmarna utan belopp tills alla är i samma valuta.",
-        "fix": "Vill du ändra det? Byt valuta i projektets Inställningar. Eller lägg till ett pris för projektet och omprissätt sedan timmarna, under Inställningar → Timpriser."
+        "otherFix": "Ska projektet faktureras i {priced}, byt valuta i projektets Inställningar. Vad en timme kostar, och i vilken valuta, bestämmer en ägare under Inställningar → Timpriser.",
+        "severalFix": "Vad en timme kostar, och i vilken valuta, bestämmer en ägare under Inställningar → Timpriser."
       },
       "unassigned": "Projektnivå",
       "tiles": {
@@ -4082,7 +4095,7 @@
         "askQuestion": "Göra uppgiften privat, tillsammans med {list}?",
         "askConfirm": "Gör allt privat",
         "askCancel": "Behåll delad",
-        "changedWith": "Vem kan se den: {visibility}, tillsammans med {list}",
+        "changedWith": "Ändrat till ”{visibility}”, tillsammans med {list}",
         "endedAssignment": "{name} har inte längre uppgiften. Delar ni den igen senare lämnas den inte tillbaka.",
         "handBackWarning": "Görs den privat tas den också bort från listan hos {name}. Delar ni den igen senare lämnas den inte tillbaka.",
         "portalOff": "Projektets portal är avstängd, så kunden kan inte se uppgiften i vilket fall som helst.",
@@ -4695,7 +4708,8 @@
       "company": "Ditt företag",
       "logins": "Inloggningar",
       "invoices": "Fakturor",
-      "contracts": "Kontrakt"
+      "contracts": "Kontrakt",
+      "guide": "Guide"
     },
     "foot": {
       "label": "Om portalen",
@@ -5107,6 +5121,67 @@
       "errors": {
         "download": "Pdf:en kunde inte laddas ner just nu. Försök igen eller kontakta {agency}."
       }
+    },
+    "guide": {
+      "title": "Guide",
+      "description": "Vad du hittar här, och hur du gör det vanligaste.",
+      "whereTitle": "Vad som finns var",
+      "where": {
+        "home": "Hur det går med dina projekt, och vad som väntar på dig.",
+        "logins": "Inloggningar som {agency} sparar åt er."
+      },
+      "questionsTitle": "Hur gör jag…?",
+      "questions": {
+        "ask": "Hur ber jag om något?",
+        "write": "Hur frågar jag om något som är på gång?",
+        "files": "Hur skickar jag filer?",
+        "approve": "{agency} ber mig godkänna något. Vad gör jag?",
+        "pay": "Hur betalar jag en faktura?",
+        "sign": "Hur skriver jag under ett kontrakt?",
+        "password": "Hur skickar jag ett lösenord på ett säkert sätt?",
+        "emails": "Vilka mejl får jag, och kan jag stänga av dem?",
+        "who": "Vem kan se det jag skriver och skickar?",
+        "colleague": "Kan en kollega också komma in här?"
+      },
+      "answers": {
+        "ask": {
+          "s1": "På <b>{home}</b> trycker du på <b>{cta}</b>. Skriv vad du behöver och lägg till filer om de hjälper.",
+          "s2": "Din förfrågan står sedan på projektets sida. {agency} svarar där, och du får ett mejl."
+        },
+        "write": {
+          "s1": "Öppna projektet och sedan uppgiften. Skriv under <b>{comments}</b> och tryck på <b>{send}</b>.",
+          "s2": "Det du skickar kan inte ändras eller tas tillbaka."
+        },
+        "files": {
+          "s1": "Under <b>{files}</b> trycker du på <b>{cta}</b>. Du kan också lägga till dem när du ber om något eller skriver en kommentar."
+        },
+        "approve": {
+          "s1": "Det står först på <b>{home}</b>, under <b>{waiting}</b>. Öppna det och titta på det.",
+          "s2": "Tryck på <b>{approve}</b>, eller på <b>{changes}</b> och skriv vad som ska vara annorlunda."
+        },
+        "pay": {
+          "s1": "Öppna den under <b>{invoices}</b>. Under <b>{how}</b> finns en knapp att betala med, eller kontot och numret som ska anges."
+        },
+        "sign": {
+          "s1": "Öppna det under <b>{contracts}</b> och läs det.",
+          "s2": "Kryssa i rutan, skriv ditt fullständiga namn och tryck på <b>{sign}</b>.",
+          "s3": "Det undertecknade exemplaret finns kvar på samma ställe."
+        },
+        "password": {
+          "s1": "På <b>{home}</b> trycker du på <b>{cta}</b>. Det går direkt till {agency} och låses in.",
+          "s2": "Skicka aldrig ett lösenord via mejl eller i en kommentar."
+        },
+        "emails": {
+          "s1": "Det finns två som du kan stänga av: ett samma dag när det finns något nytt för dig, och en sammanfattning på måndagar. Under <b>{emails}</b> längst ner på sidan ser du vilka du får, och slår på och av dem.",
+          "s2": "Kontrakt, fakturor, rapporter och frågor om en inloggning kommer alltid med mejl."
+        },
+        "who": {
+          "s1": "Det du ber om, dina kommentarer och dina filer ses av teamet hos {agency}, och av dina kollegor som kan logga in här."
+        },
+        "colleague": {
+          "s1": "Ja. Be {agency} att bjuda in personen."
+        }
+      }
     }
   },
   "viewAs": {
@@ -5441,7 +5516,7 @@
     },
     "shift": {
       "title": "I dag",
-      "description": "Din arbetsdag, minus raster och tiden du har registrerat, är det som inte är på en uppgift. Bara du ser det här.",
+      "description": "Din arbetsdag, minus raster och tiden du har registrerat, är det som inte är på en uppgift. Här står bara din egen dag.",
       "clockIn": "Stämpla in",
       "clockOut": "Stämpla ut",
       "startBreak": "Börja rast",
@@ -5520,13 +5595,13 @@
     },
     "quickStart": {
       "title": "Starta en timer",
-      "description": "Skriv vad du gör. Välj projekt och uppgift för att fakturera tiden; fri text blir en snabbuppgift.",
+      "description": "Skriv vad du gör, välj projekt och tryck på Starta.",
       "noticeFirst": "Läs och bekräfta informationen ovan först.",
       "runningTitle": "Pågår",
       "what": "Vad gör du?",
       "whatPlaceholder": "t.ex. Designgranskning",
       "project": "Projekt",
-      "noProject": "Inget projekt (snabbuppgift)",
+      "noProject": "Inget projekt",
       "task": "Uppgift",
       "noTask": "Ingen uppgift",
       "agreement": "Avtal",
@@ -5535,7 +5610,7 @@
       "noWorkType": "—",
       "billable": "Fakturerbar",
       "billableDefault": "Fakturerbar (som projektet säger)",
-      "adhocNonBillable": "Snabbuppgifter är inte fakturerbara",
+      "adhocNonBillable": "Tid utan projekt kan inte faktureras",
       "start": "Starta",
       "stop": "Stoppa",
       "startAnother": "Starta en till",
@@ -5549,13 +5624,13 @@
     "stopConfirm": {
       "title": "Timern stoppad",
       "summary": "{label} · {duration}",
-      "adhoc": "Snabbuppgift",
+      "adhoc": "Utan anteckning",
       "note": "Anteckning",
       "notePlaceholder": "Vad gällde tiden?",
       "duration": "Längd",
       "durationHint": "1h 30m · 90m · 1,5",
       "billable": "Fakturerbar",
-      "adhocNonBillable": "Snabbuppgifter är inte fakturerbara",
+      "adhocNonBillable": "Tid utan projekt kan inte faktureras",
       "done": "Klar"
     },
     "week": {
@@ -5572,7 +5647,7 @@
         "actions": "Åtgärder"
       },
       "durationOnly": "Längd",
-      "adhoc": "Snabbuppgift",
+      "adhoc": "Utan anteckning",
       "badges": {
         "running": "Pågår",
         "overlap": "Överlappar",
@@ -5648,7 +5723,7 @@
           "billable": "Fakturerbart",
           "value": "Värde"
         },
-        "internal": "Snabbuppgifter",
+        "internal": "Utan projekt",
         "total": "Totalt"
       },
       "shifts": {
@@ -7588,14 +7663,14 @@
     "filterMine": "Mina",
     "projectFilter": "Projekt",
     "allProjects": "Alla projekt",
-    "personFilter": "Person",
+    "personFilter": "Ansvarig",
     "anyone": "Alla",
     "me": "Jag",
-    "nobody": "Ingen",
+    "nobody": "Ingen ännu",
     "groupBy": "Gruppera efter",
     "groupNone": "Ingen gruppering",
     "groupProject": "Projekt",
-    "groupPerson": "Person",
+    "groupPerson": "Ansvarig",
     "atClient": "hos kunden",
     "priority": "Prioritet: {priority}",
     "overdueSuffix": "(försenad)",
@@ -7866,5 +7941,280 @@
     "restored": "Originalstegen är tillbaka. Nya projekt får dem.",
     "cannotStartHere": "Ett steg som kräver godkännande kan inte vara där nya uppgifter börjar.",
     "cannotGateStart": "Nya uppgifter börjar här, så steget kan inte kräva godkännande. Välj ett annat steg för nya uppgifter först."
+  },
+  "guide": {
+    "title": "Guide",
+    "description": "Så hänger Fortleva ihop, och så gör du det vanligaste.",
+    "open": "Öppna {page}",
+    "picture": {
+      "title": "Så hänger det ihop",
+      "client": "En kund",
+      "clientHint": "Ett företag ni arbetar åt. Nästan allt här hör till en kund.",
+      "project": "Ett projekt",
+      "projectHint": "Ett jobb åt kunden, från början till slut.",
+      "money": "Det ni kommer överens om och tar betalt för",
+      "kept": "Sparat för kunden",
+      "things": {
+        "milestones": "De stora stegen, vart och ett med sin dag.",
+        "tasks": "Vem som gör vad, och till när.",
+        "time": "Timmarna som varje uppgift tar.",
+        "updates": "Det ni berättar för kunden om hur det går.",
+        "files": "Det ni gör, och det de skickar.",
+        "contracts": "Det ni båda har skrivit under.",
+        "agreements": "Det de köper, en gång eller varje månad.",
+        "invoices": "Görs av timmarna och avtalen.",
+        "contacts": "Personerna där.",
+        "logins": "Lösenord, inlåsta.",
+        "assets": "Det som ska förnyas, och när."
+      },
+      "shared": "Bara det ni märker så här, lanserar eller skickar kommer vidare till portalen.",
+      "portal": "Kundportalen",
+      "portalHint": "Kundens egen sida hos er. Där följer de arbetet, ber om saker, godkänner, skickar filer, skriver under och ser vad som ska betalas."
+    },
+    "job": {
+      "title": "Så går ett jobb till, steg för steg",
+      "steps": {
+        "client": {
+          "title": "Lägg till kunden",
+          "hint": "Företagets namn räcker till att börja med."
+        },
+        "people": {
+          "title": "Bjud in personerna där",
+          "hint": "De får ett mejl, väljer ett lösenord och kan följa arbetet. Det kan vänta tills det finns något att se."
+        },
+        "project": {
+          "title": "Starta ett projekt",
+          "hint": "Ett för varje jobb."
+        },
+        "tasks": {
+          "title": "Skriv ner uppgifterna",
+          "hint": "Ge varje uppgift en ansvarig och en dag, och flytta den längs tavlan allt eftersom."
+        },
+        "hours": {
+          "title": "Registrera timmarna",
+          "hint": "Starta timern när du börjar, eller skriv in timmarna efteråt."
+        },
+        "tell": {
+          "title": "Berätta för kunden hur det går",
+          "hint": "Öppna först projektet för dem, på dess sida för kundportalen. Visa sedan en uppgift eller en fil, skriv en uppdatering eller be dem godkänna något."
+        },
+        "invoice": {
+          "title": "Skicka fakturan",
+          "hint": "Timmarna blir dess rader. Markera den som betald när pengarna har kommit."
+        }
+      }
+    },
+    "questionsTitle": "Hur gör jag…?",
+    "groups": {
+      "clients": "Kunder och deras portal",
+      "work": "Projekt och uppgifter",
+      "time": "Tid",
+      "money": "Fakturor och kontrakt",
+      "logins": "Inloggningar",
+      "you": "Du och teamet"
+    },
+    "questions": {
+      "addClient": "Hur lägger jag till en kund?",
+      "letIn": "Hur låter jag en kund se arbetet?",
+      "sees": "Vad kan en kund se?",
+      "seeAsClient": "Kan jag se kundens sida själv?",
+      "approval": "Hur får jag kunden att godkänna något?",
+      "requests": "En kund ber om något. Var hamnar det?",
+      "clientEmails": "Vilka mejl får en kund?",
+      "endAccess": "Hur hindrar jag någon hos en kund från att logga in?",
+      "today": "Var ser jag vad jag ska göra i dag?",
+      "newProject": "Hur startar jag ett projekt?",
+      "newTask": "Hur lägger jag till en uppgift och ger den till någon?",
+      "views": "{board}, {list} och {requests}: vad är skillnaden?",
+      "milestone": "Vad är en milstolpe?",
+      "update": "Hur berättar jag för kunden hur det går?",
+      "repeat": "Hur får jag en uppgift att komma tillbaka varje månad?",
+      "template": "Hur startar jag ett projekt från ett jag har gjort förut?",
+      "importTasks": "Hur hämtar jag in uppgifter från ett annat verktyg?",
+      "mistake": "Jag tog bort något av misstag. Kan jag få tillbaka det?",
+      "hours": "Hur registrerar jag mina timmar?",
+      "forgotTimer": "Jag glömde stoppa timern. Vad gör jag?",
+      "price": "Var anger jag vad en timme kostar?",
+      "clientHours": "Kan kunden se våra timmar?",
+      "invoice": "Hur skickar jag en faktura?",
+      "paid": "Kunden har betalat. Vad gör jag?",
+      "wrongInvoice": "En faktura är fel. Hur rättar jag den?",
+      "recurring": "Hur tar jag betalt för något varje månad eller år?",
+      "contract": "Hur får jag ett kontrakt underskrivet?",
+      "monthlyReport": "Hur visar jag en kund vad vi har gjort under en månad?",
+      "keepLogin": "Var sparar jag lösenord?",
+      "shareLogin": "Hur skickar jag ett lösenord till någon på ett säkert sätt?",
+      "getLogin": "Hur skickar en kund ett lösenord till oss?",
+      "colleague": "Hur lägger jag till en kollega?",
+      "find": "Hur hittar jag något?",
+      "fewerEmails": "Hur får jag färre mejl?",
+      "phone": "Hur får jag Fortleva i telefonen?",
+      "language": "Hur byter jag språk?",
+      "contractOrAgreement": "{contracts} och {agreements}: vad är skillnaden?",
+      "inbox": "Vad hamnar i min inkorg?"
+    },
+    "answers": {
+      "addClient": {
+        "s1": "Öppna <b>{clients}</b>, skriv företagets namn och tryck på <b>{add}</b>.",
+        "s2": "Resten kan vänta. Före den första fakturan behövs adressen och e-postadressen dit fakturorna ska: båda finns på kundens <b>{overview}</b>."
+      },
+      "letIn": {
+        "s1": "Öppna <b>{contacts}</b> hos kunden. Skriv personens namn och e-post, kryssa i <b>{invite}</b> och tryck på <b>{add}</b>. Personen får ett mejl och väljer ett lösenord.",
+        "s2": "Öppna <b>{portal}</b> i projektet och slå på <b>{open}</b>.",
+        "s3": "Välj vad de ser: ändra <b>{private}</b> till <b>{shared}</b> på en uppgift eller en fil."
+      },
+      "sees": {
+        "s1": "Bara det som är märkt <b>{shared}</b>, i projekt som ni har öppnat för dem. En version syns när ni lanserar den, eller ber dem godkänna den.",
+        "s2": "En ny uppgift, fil eller milstolpe börjar som <b>{private}</b>. En deluppgift eller en fil som ni lägger till på en uppgift som de ser är delad från början. Även en uppdatering är delad från början, om ni inte väljer något annat.",
+        "s3": "Rapporter när ni har publicerat dem. Fakturor och kontrakt när ni har skickat dem, men bara för den som är <b>{main}</b> där.",
+        "s4": "Aldrig teamets anteckningar till varandra, eller vad en timme kostar er."
+      },
+      "seeAsClient": {
+        "s1": "Öppna projektet och fliken <b>{portal}</b>. Under <b>{preview}</b> står projektet så som de ser det, och knapparna där öppnar deras egna sidor."
+      },
+      "approval": {
+        "s1": "Släpp först in kunden: projektet måste vara öppet för dem, och bara den som är <b>{main}</b> där kan svara.",
+        "s2": "En fil: ladda upp den under projektets <b>{files}</b>, kryssa i <b>{deliverable}</b> och välj <b>{shared}</b>. Välj sedan <b>{ask}</b> i dess meny.",
+        "s3": "En webbplats eller en lansering: lägg till den som en version under <b>{milestones}</b> och välj <b>{askVersion}</b>.",
+        "s4": "De får ett mejl och svarar i portalen. Du får veta det i din inkorg."
+      },
+      "requests": {
+        "s1": "I projektet, under <b>{tasks}</b> och sedan <b>{requests}</b>, och i din inkorg.",
+        "s2": "<b>{accept}</b> lägger den på tavlan som en uppgift. <b>{snooze}</b> gömmer den till en dag du väljer. En ägare eller en chef kan också välja <b>{decline}</b>, med några ord tillbaka till kunden."
+      },
+      "clientEmails": {
+        "s1": "Ett samma dag om allt nytt för dem, och en sammanfattning på måndagar. De kan stänga av vart och ett.",
+        "s2": "Fakturor, kontrakt, rapporter och inbjudningar kommer direkt.",
+        "s3": "De två första går att stänga av för alla era kunder under <b>{settings}</b> → <b>{workspace}</b>."
+      },
+      "endAccess": {
+        "s1": "Öppna <b>{contacts}</b> hos kunden och menyn sist på personens rad.",
+        "s2": "<b>{pause}</b> stänger ute personen tills du öppnar igen. <b>{end}</b> är för någon som har slutat."
+      },
+      "today": {
+        "s1": "<b>{home}</b> har dina egna uppgifter: det som är sent, det som ska vara klart i dag och det som kommer de närmaste dagarna.",
+        "s2": "<b>{tasks}</b> har allas i en lista, och <b>{calendar}</b> har dem dag för dag."
+      },
+      "newProject": {
+        "s1": "Öppna <b>{projects}</b> och fyll i <b>{form}</b>: kunden, ett kortnamn som ACME och ett namn.",
+        "s2": "Tryck på <b>{create}</b>. Kortnamnet står före varje uppgifts nummer: ACME-12."
+      },
+      "newTask": {
+        "s1": "Tryck på <b>{newTask}</b> i projektet, eller på tangenten C på vilken sida som helst. Skriv vad som behöver göras och tryck på Enter.",
+        "s2": "Öppna uppgiften och välj <b>{person}</b> och <b>{due}</b>. Personen får veta det i inkorgen och via mejl."
+      },
+      "views": {
+        "s1": "<b>{board}</b> visar var varje uppgift står: dra en till nästa kolumn.",
+        "s2": "<b>{list}</b> har samma uppgifter i den ordning de ska göras, med allt om dem i kolumner.",
+        "s3": "<b>{requests}</b> är det som kunden har bett om och som ingen har svarat på ännu, för dem som får svara."
+      },
+      "milestone": {
+        "s1": "Ett stort steg i projektet, till exempel designen eller lanseringen, med en dag då det ska vara klart. De står under <b>{milestones}</b>.",
+        "s2": "Den startas med <b>{start}</b> i sin meny och avslutas med <b>{complete}</b>. Projektet visar då hur långt det har kommit."
+      },
+      "update": {
+        "s1": "Öppna <b>{updates}</b> i projektet och tryck på <b>{newUpdate}</b>.",
+        "s2": "Välj hur det går, skriv några rader och tryck på <b>{publish}</b>. Siffrorna kommer av sig själva.",
+        "s3": "Kunden läser den, om ni har öppnat projektet för dem. Välj <b>{private}</b> när den bara är för teamet."
+      },
+      "repeat": {
+        "s1": "Öppna uppgiften och välj <b>{monthly}</b> vid <b>{repeat}</b>.",
+        "s2": "En ny kopia görs varje gång, till samma person. Den är dold för kunden tills du visar den."
+      },
+      "template": {
+        "s1": "Öppna det gamla projektet, tryck på <b>{settings}</b> högst upp och sedan på <b>{save}</b>.",
+        "s2": "Välj den vid <b>{template}</b> när du fyller i <b>{form}</b>."
+      },
+      "importTasks": {
+        "s1": "Öppna <b>{tasks}</b> och sedan <b>{list}</b> i projektet, och tryck på <b>{importTasks}</b> under listan.",
+        "s2": "Spara kalkylbladet som CSV, eller Trello-tavlan som JSON, och välj filen. Du ser vad som skapas innan något sparas."
+      },
+      "mistake": {
+        "s1": "En uppgift: öppna <b>{tasks}</b>, sedan <b>{list}</b> och sedan <b>{deleted}</b> i projektet. Den går att ta tillbaka i 30 dagar.",
+        "s2": "En kund eller ett projekt läggs undan men tas aldrig bort. Tryck på <b>{archived}</b> ovanför listan och öppna det. Ett projekt återställs under <b>{settings}</b> högst upp på sin sida, en kund av en ägare längst ner på sin."
+      },
+      "hours": {
+        "s1": "Medan du arbetar: tryck på <b>{start}</b> på uppgiften, och på <b>{stop}</b> när du är klar. Med den högst upp på sidan väljer du först vad du arbetar med.",
+        "s2": "Efteråt: öppna <b>{time}</b> och fyll i <b>{entry}</b>: dagen, hur länge och uppgiften."
+      },
+      "forgotTimer": {
+        "s1": "Stoppa den och rätta tiden i rutan som öppnas. Efteråt: öppna <b>{time}</b> och tryck på längden på raden.",
+        "s2": "En timer som får gå stoppas av sig själv efter några timmar. Den märks <b>{check}</b>, så att du ser över den."
+      },
+      "price": {
+        "s1": "Öppna <b>{settings}</b> → <b>{rates}</b> och använd <b>{add}</b>. Ett pris kan gälla alla, eller en medlem, ett projekt eller ett avtal.",
+        "s2": "Det närmaste gäller: avtalets eget före projektets, sedan medlemmens, sedan det för alla."
+      },
+      "clientHours": {
+        "s1": "Bara om ni väljer att visa dem. Öppna <b>{portal}</b> i projektet och välj vid <b>{sharing}</b>.",
+        "s2": "De ser en sammanställning, aldrig vem som gjorde vad."
+      },
+      "invoice": {
+        "s1": "Öppna <b>{invoices}</b>, välj kunden och tryck på <b>{create}</b>.",
+        "s2": "Tryck på <b>{hours}</b> för att hämta timmarna, eller skriv en egen rad och tryck på <b>{line}</b>.",
+        "s3": "Tryck på <b>{issue}</b>. Den får sitt nummer och går sedan inte att ändra. Första gången behöver ert eget företags uppgifter vara ifyllda under <b>{settings}</b> → <b>{invoicing}</b>.",
+        "s4": "Tryck på <b>{send}</b>. Kunden får den som pdf via mejl."
+      },
+      "paid": {
+        "s1": "Öppna fakturan och tryck på <b>{paid}</b>. Ange dagen då pengarna kom in.",
+        "s2": "<b>{waiting}</b> och <b>{overdue}</b> ovanför fakturalistan visar vem som ännu inte har betalat."
+      },
+      "wrongInvoice": {
+        "s1": "En faktura med nummer går inte att ändra. Öppna den, tryck på <b>{credit}</b> och skriv varför.",
+        "s2": "Låt <b>{copy}</b> vara ikryssad, så får du en ny att rätta och skicka. Skicka kreditfakturan också: den står i fakturalistan."
+      },
+      "recurring": {
+        "s1": "Öppna <b>{agreements}</b> hos kunden och lägg till det de köper: namnet, hur ofta, priset och dagen då det förnyas.",
+        "s2": "<b>{each}</b> är på från början: 14 dagar före varje förnyelse görs ett utkast, att gå igenom och skicka som vilken faktura som helst."
+      },
+      "contract": {
+        "s1": "Öppna <b>{contracts}</b> och fyll i <b>{form}</b>: kunden, en mall eller en egen titel, och vem som skriver under. Det kan bara vara en <b>{main}</b> som har loggat in i portalen. Tryck på <b>{start}</b>.",
+        "s2": "Läs igenom det och tryck på <b>{send}</b>. Ditt fullständiga namn är din underskrift.",
+        "s3": "De skriver under i sin portal, och du får veta det.",
+        "s4": "Redan underskrivet på papper? Använd <b>{upload}</b>."
+      },
+      "monthlyReport": {
+        "s1": "Öppna <b>{reports}</b> hos kunden. I början av varje månad ligger ett utkast för månaden innan där, och med <b>{make}</b> gör du ett för vilken avslutad månad som helst.",
+        "s2": "Läs rapporten och välj <b>{publish}</b> i dess meny. Kunden får ett mejl och hittar den i sin portal."
+      },
+      "keepLogin": {
+        "s1": "Öppna <b>{logins}</b> hos en kund eller i ett projekt och lägg till det där. Ert företags egna står först under <b>{logins}</b> i menyn, för dem som får se alla kunder.",
+        "s2": "De öppnas med en kod från en app i din telefon. Du ställer in den under <b>{settings}</b> → <b>{account}</b>."
+      },
+      "shareLogin": {
+        "s1": "Öppna inloggningens meny och välj <b>{share}</b>. Du får en länk som visar den en gång.",
+        "s2": "Skicka länken själv. När den öppnas mejlar Fortleva en kod till adressen du angav."
+      },
+      "getLogin": {
+        "s1": "I sin portal trycker de på <b>{send}</b>. Det hamnar direkt under <b>{logins}</b> hos kunden och mejlas aldrig.",
+        "s2": "Eller be dem om den: tryck på <b>{askFor}</b> under <b>{logins}</b> hos kunden. De får ett mejl och svarar i sin portal."
+      },
+      "colleague": {
+        "s1": "Öppna <b>{settings}</b> → <b>{members}</b>. Skriv kollegans e-post, välj en roll och tryck på <b>{send}</b>.",
+        "s2": "Rollen avgör vad kollegan får se och göra. Vad varje roll innehåller står under <b>{settings}</b> → <b>{roles}</b>."
+      },
+      "find": {
+        "s1": "Skriv i sökrutan högst upp på sidan. En del av ett ord eller ett nummer räcker.",
+        "s2": "Du kan också skriva vart du vill, till exempel <b>{projects}</b>."
+      },
+      "fewerEmails": {
+        "s1": "Öppna <b>{settings}</b> → <b>{notifications}</b>. Där väljer du vad som kommer via mejl, vad som kommer till telefonen och när det ska vara tyst."
+      },
+      "phone": {
+        "s1": "Öppna den här adressen i telefonens webbläsare, logga in och lägg till den på hemskärmen: med Dela på en iPhone, i webbläsarens meny på Android.",
+        "s2": "Öppna den därifrån, gå till <b>{settings}</b> → <b>{notifications}</b> och tryck på <b>{turnOn}</b>."
+      },
+      "language": {
+        "s1": "Öppna <b>{settings}</b> → <b>{account}</b> och välj vid <b>{language}</b>. Det ändras bara för dig."
+      },
+      "contractOrAgreement": {
+        "s1": "Ett avtal är något som kunden köper, en gång eller om och om igen, med sitt pris. Det står under <b>{agreements}</b> hos kunden, och fakturor görs av det.",
+        "s2": "Ett kontrakt är en text som ni båda skriver under. Det står under <b>{contracts}</b>."
+      },
+      "inbox": {
+        "s1": "Det som rör dig: en uppgift du har fått, någon som har nämnt dig, ett svar eller en fil från en kund.",
+        "s2": "Tryck på en för att öppna det den gäller. Lägg undan den med <b>{archive}</b> när du är klar."
+      }
+    }
   }
 }

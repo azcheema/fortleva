@@ -40,13 +40,18 @@ import { LabelDot } from "./label-dot";
  * title cell inside a `--row-h` the craft audit measures, so it may not
  * wrap, it is `shrink-0` (it takes its content width and the title's
  * `w-full` field shrinks around it), and it may never exceed HALF the
- * cell — a task must not lose its title to its labels. A `"card"` is its
- * own block on the board card, so it wraps and takes the full width.
+ * cell — a task must not lose its title to its labels. In a cell narrower than
+ * 20rem it is ONE name and the count of the rest: two shared the half of a
+ * 231px cell on a phone and read "B…" and "D.", and were 19px in the 266 that
+ * are left in Swedish once the last columns come (slice 155). It asks the CELL
+ * and not the table, whose width says little about this one column's. A `"card"`
+ * is its own block on the board card, so it wraps and takes the full width.
  *
- * A `"row"` CALLER OWES ONE THING: the flex row it sits in must have a
- * definite width and be out of its table column's intrinsic sizing
- * (`w-full contain-inline-size`, as `backlog-table.tsx`'s title cell
- * has). Without it `max-w-1/2` cannot resolve while the table sizes its
+ * A `"row"` CALLER OWES ONE THING: the flex row it sits in must be the
+ * container called `title`, have a definite width and be out of its table
+ * column's intrinsic sizing (`@container/title w-full contain-inline-size`, as
+ * `backlog-table.tsx`'s title cell has). Without the first the second name is
+ * drawn and counted too. Without the others `max-w-1/2` cannot resolve while the table sizes its
  * columns, the chips' full width becomes the column's floor, and long
  * label names push the table past its scroll box — measured, not
  * assumed (UI.md §5.3a).
@@ -68,10 +73,19 @@ export function LabelChips({
   if (labels.length === 0) return null;
 
   const { shown, hidden } = splitLabelChips(labels, LABEL_CHIP_CAP[surface]);
-  // The folded names, spelled once and in the VIEWER's language ("Mitt and
-  // Zeta", "Mitt och Zeta" — never a hard-coded comma list): the `+n`
-  // chip's tooltip for a mouse and its sr-only words for a reader.
-  const hiddenNames = format.list(hidden.map((l) => l.name));
+  // In the VIEWER's language: "Mitt and Zeta", "Mitt och Zeta", never a
+  // hard-coded comma list.
+  const names = (of: readonly LabelEntry[]) => format.list(of.map((l) => l.name));
+  // "+2" alone says a task has labels nobody can read: for a mouse its tooltip
+  // names the ones it stands for, for a reader those that no chip reads out. NOT
+  // shrinkable: three glyphs that must stay readable at any width.
+  const count = (of: readonly LabelEntry[], testId: string, className?: string) =>
+    of.length === 0 ? null : (
+      <Badge variant="outline" data-testid={testId} title={names(of)} className={className}>
+        <span aria-hidden="true">{t("labels.more", { count: of.length })}</span>
+        {hidden.length > 0 ? <span className="sr-only">{t("labels.moreNames", { names: names(hidden) })}</span> : null}
+      </Badge>
+    );
 
   return (
     <span
@@ -85,7 +99,7 @@ export function LabelChips({
       )}
     >
       <span className="sr-only">{t("labels.aria")}</span>
-      {shown.map((l) => (
+      {shown.map((l, i) => (
         <Badge
           key={l.id}
           variant="outline"
@@ -95,24 +109,16 @@ export function LabelChips({
           // CLIP the last chip mid-word rather than truncate it. The
           // `title` is what a mouse reads when it does truncate — the
           // identifying-column pattern (UI.md §10.12).
-          className="min-w-0 shrink"
+          // In a narrow title cell the second one is read out and not drawn.
+          className={cn("min-w-0 shrink", surface === "row" && i > 0 && "@max-xs/title:sr-only")}
           title={l.name}
         >
           <LabelDot color={l.color} />
           <span className="truncate">{l.name}</span>
         </Badge>
       ))}
-      {hidden.length > 0 ? (
-        // NOT shrinkable: "+2" is three glyphs and is the one thing in
-        // the group that must stay readable at any width.
-        <Badge variant="outline" data-testid="label-chips-more" title={hiddenNames}>
-          {/* The count is the visible mark; the NAMES are what a reader
-              gets, because "+2" alone says a task has labels nobody can
-              read. `title` is for the mouse and is never the only copy. */}
-          <span aria-hidden="true">{t("labels.more", { count: hidden.length })}</span>
-          <span className="sr-only">{t("labels.moreNames", { names: hiddenNames })}</span>
-        </Badge>
-      ) : null}
+      {count(hidden, "label-chips-more", surface === "row" ? "hidden @xs/title:inline-flex" : undefined)}
+      {surface === "row" ? count(labels.slice(1), "label-chips-more-narrow", "@xs/title:hidden") : null}
     </span>
   );
 }

@@ -47,10 +47,8 @@ export function VisibilitySelect({
   return (
     <VisibilityInlineEdit
       value={current}
-      // The chip stands under its heading; the box round it reaches into the padding. So the
-      // box is as wide as its chip and not as its cell, or it would cut the chip's end off.
+      // As wide as its chip and not as its cell, or the box would cut the chip's end off.
       fit
-      className="-ml-2.5 max-w-none"
       onCommit={(next) => {
         startTransition(async () => {
           setCurrent(next);

@@ -63,21 +63,21 @@ test.describe.serial("a role's permissions", () => {
     await open(elsewhere);
     await box(elsewhere, "client:view").check();
     await box(elsewhere, "project:view").check();
-    await save(elsewhere, "project:view", "Permissions updated (2 granted, 0 revoked)");
+    await save(elsewhere, "project:view", "Saved (2 added, 0 taken away)");
 
     // This page never saw that, and adds a third to it.
     await expect(box(page, "client:view")).not.toBeChecked();
     await box(page, "work_item:view").check();
-    await save(page, "work_item:view", "Permissions updated (1 granted, 0 revoked)");
+    await save(page, "work_item:view", "Saved (1 added, 0 taken away)");
     await expect(box(page, "client:view")).toBeChecked({ timeout: 20_000 * SLOW });
 
     // Taken away elsewhere; this page still shows it ticked, and saves another.
     await box(elsewhere, "client:view").uncheck();
-    await save(elsewhere, "client:view", "Permissions updated (0 granted, 1 revoked)");
+    await save(elsewhere, "client:view", "Saved (0 added, 1 taken away)");
     await elsewhere.close();
     await expect(box(page, "client:view")).toBeChecked();
     await box(page, "comment:create").check();
-    await save(page, "comment:create", "Permissions updated (1 granted, 0 revoked)");
+    await save(page, "comment:create", "Saved (1 added, 0 taken away)");
     await open(page);
     await expect(box(page, "client:view")).not.toBeChecked();
     for (const code of ["project:view", "work_item:view", "comment:create"]) await expect(box(page, code)).toBeChecked();
@@ -162,7 +162,7 @@ test.describe.serial("a role's permissions", () => {
     const unsaved = card(page).getByTestId("role-unsaved");
     await expect(unsaved).toBeVisible({ timeout: 20_000 * SLOW });
     await expect(box(page, "document:view")).toBeChecked();
-    await save(page, "document:view", "Permissions updated (1 granted, 0 revoked)");
+    await save(page, "document:view", "Saved (1 added, 0 taken away)");
     await expect(unsaved).toHaveCount(0);
     await open(page);
     await expect(box(page, "document:view")).toBeChecked();

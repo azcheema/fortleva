@@ -141,12 +141,13 @@ function countPosts(page: Page, field: string): () => number {
 
 /**
  * Wait until the SERVER's answer for the value now on the trigger has
- * been announced. The live region speaks only after the action returns,
- * so this is the sync point before a reload or the next count.
+ * been announced, in the words that stand before it or `after` it. The live
+ * region speaks only after the action returns, so this is the sync point
+ * before a reload or the next count.
  */
-async function settled(page: Page, testId: string, prefix: string): Promise<void> {
+async function settled(page: Page, testId: string, before: string, after = ""): Promise<void> {
   const text = ((await rail(page).getByTestId(testId).locator("[data-value]").textContent()) ?? "").trim();
-  await expect(said(page, `${prefix} ${text}`)).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(said(page, `${before} ${text} ${after}`.trim())).toHaveCount(1, { timeout: 20_000 * SLOW });
 }
 
 /** The row is lit AND the combobox names it — what a screen reader follows. */
@@ -276,7 +277,7 @@ test("A: assign by typing, reassign by steering, a bare Enter posts nothing, una
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveText("E2E Employee");
-  await settled(page, "item-assignee", "has it now");
+  await settled(page, "item-assignee", "", "has it now");
   expect(assigneePosts()).toBe(1);
 
   // Set: the members keep their order (the owner joined first), the
@@ -298,7 +299,7 @@ test("A: assign by typing, reassign by steering, a bare Enter posts nothing, una
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveText("E2E Owner");
-  await settled(page, "item-assignee", "has it now");
+  await settled(page, "item-assignee", "", "has it now");
   expect(assigneePosts()).toBe(2);
 
   await page.reload();
@@ -523,7 +524,7 @@ test("V: share, then a make-private that ASKS what else goes private — never o
   await picker(page).getByTestId("item-visibility-CLIENT_VISIBLE").click();
   await expect(picker(page)).toHaveCount(0);
   await expect(chip).toHaveAttribute("data-visibility", "CLIENT_VISIBLE", { timeout: 20_000 * SLOW });
-  await expect(said(page, "Visibility changed to Client can see")).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(said(page, "Who can see it: Client can see")).toHaveCount(1, { timeout: 20_000 * SLOW });
   expect(visibilityPosts()).toBe(1);
 
   // Shared: the current row is second, seeded (lit) — a bare Enter is
@@ -566,7 +567,7 @@ test("V: share, then a make-private that ASKS what else goes private — never o
   await expect(question).toBeVisible({ timeout: 20_000 * SLOW });
   await question.getByTestId("item-visibility-question-confirm").click();
   await expect(chip).toHaveAttribute("data-visibility", "INTERNAL", { timeout: 20_000 * SLOW });
-  await expect(said(page, "Visibility changed to Private to team, together with 1 comment")).toHaveCount(1, {
+  await expect(said(page, "Changed to “Private to team”, together with 1 comment")).toHaveCount(1, {
     timeout: 20_000 * SLOW,
   });
   expect(visibilityPosts()).toBe(1);
@@ -625,7 +626,7 @@ test("V: a reversal picked while the first pick is in flight supersedes it — t
   // The newest pick decides: the share landed and was superseded, the
   // make-private landed last, and the task ends private — said so, shown
   // so, and stored so.
-  await expect(said(page, "Visibility changed to Private to team")).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(said(page, "Who can see it: Private to team")).toHaveCount(1, { timeout: 20_000 * SLOW });
   await expect(chip).toHaveAttribute("data-visibility", "INTERNAL");
   await page.reload();
   await expect(trigger).toBeVisible({ timeout: 20_000 * SLOW });
@@ -662,7 +663,7 @@ test("V: a reversal after a share that brought the client's own comment back sti
   await expect.poll(() => privatePosts(), { timeout: 20_000 * SLOW }).toBe(1);
   holding = false;
 
-  await expect(said(page, "Visibility changed to Private to team, together with 1 comment")).toHaveCount(1, {
+  await expect(said(page, "Changed to “Private to team”, together with 1 comment")).toHaveCount(1, {
     timeout: 20_000 * SLOW,
   });
   await expect(chip).toHaveAttribute("data-visibility", "INTERNAL");

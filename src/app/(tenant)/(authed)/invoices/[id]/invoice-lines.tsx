@@ -306,7 +306,7 @@ export function InvoiceLines({
                         onCommit={(next) => commit(line.id, "vatRate", next)}
                       />
                     ) : (
-                      <span className="num px-2.5 text-muted-foreground">{pct(line.vatRate)}</span>
+                      <span className="num text-muted-foreground">{pct(line.vatRate)}</span>
                     )}
                   </TableCell>
                   <TableCell className="num text-right whitespace-nowrap" data-testid="invoice-line-amount">

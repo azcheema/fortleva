@@ -1,6 +1,27 @@
 import { cn } from "@/lib/utils";
 
 /**
+ * IN A TABLE CELL THE BOX COVERS THE CELL'S OWN PADDING (UI.md §5.11). The cell keeps 8px
+ * on both sides already. A box with 11 more of its own set every value 11px to the right
+ * of its heading, made its column 22px wider than its words, and left a number at the
+ * left of a column whose heading stands at the right. So there it reaches over that
+ * padding, and its border and `px-1.75` are the same 8px: the words begin, or end, where
+ * the heading does. In the first column that is the table's very edge, so the focus ring
+ * is drawn inside the box.
+ *
+ * Asked of the CELL (`in-[td]`) and not of `density="table"`: rows that are no tables
+ * are as dense (an agreement, a login), and the labels beside them have the box's inset.
+ */
+export const CELL_CONTROL = "in-[td]:px-1.75 in-[td]:focus-visible:-outline-offset-2";
+
+/** How far such a box reaches: for its outermost element, which is the control itself where nothing stands round it. */
+export const cellReach = (o: { fit?: boolean; align?: "start" | "end" } = {}): string =>
+  cn(
+    o.fit ? "in-[td]:max-w-[calc(100%+--spacing(4))]" : "in-[td]:w-[calc(100%+--spacing(4))]",
+    o.fit && o.align === "end" ? "in-[td]:-mr-2 in-[td]:ml-auto" : "in-[td]:-mx-2",
+  );
+
+/**
  * The §5.11 resting control box, shared by `InlineEdit`'s rest button
  * and `PropertyPicker`'s trigger — the two controls whose rest state IS
  * the value as text (Founder Mandate 1).
@@ -12,10 +33,6 @@ import { cn } from "@/lib/utils";
  * `src/lib/work-view/params.ts` carries no directive. Keeping the
  * geometry here means slice 6's four pickers cannot each invent their
  * own.
- *
- * The output is byte-identical to the string `inline-edit.tsx` carried
- * before it moved: do not tidy a class, a value or an order here, or
- * every InlineEdit stop in the visual sweep shifts.
  */
 export const restBoxClass = (o: {
   density?: "default" | "table";
@@ -24,6 +41,7 @@ export const restBoxClass = (o: {
 }): string =>
   cn(
     "flex min-w-0 items-center gap-1.5 rounded-md border bg-clip-padding px-2.5 text-sm",
+    CELL_CONTROL,
     o.fit ? "w-fit max-w-full" : "w-full",
     o.density === "table" ? "h-7" : "h-8",
     o.align === "end" && "justify-end text-right",

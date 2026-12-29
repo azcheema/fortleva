@@ -55,7 +55,7 @@ describe("the Settings page", () => {
     vi.stubEnv("NODE_ENV", "production");
     const menu = visibleNav(NAV, () => false);
     vi.unstubAllEnvs();
-    expect(menu.map((e) => e.id)).toEqual(["home", "inbox", "settings", "search"]);
+    expect(menu.map((e) => e.id)).toEqual(["home", "inbox", "guide", "settings", "search"]);
     expect(menu.find((e) => e.id === "settings")!.children!.map((e) => e.id)).toEqual(["account", "notifications"]);
   });
 });

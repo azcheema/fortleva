@@ -1,6 +1,7 @@
 import {
   ActivityIcon,
   ArchiveIcon,
+  BookOpenIcon,
   Building2Icon,
   CoinsIcon,
   FileSignatureIcon,
@@ -57,6 +58,7 @@ const ICONS: Record<NavIconName, React.ComponentType<LucideProps>> = {
   contracts: FileSignatureIcon,
   reports: ChartColumnIcon,
   members: UsersIcon,
+  guide: BookOpenIcon,
   settings: SettingsIcon,
   roles: KeyRoundIcon,
   preferences: SlidersHorizontalIcon,

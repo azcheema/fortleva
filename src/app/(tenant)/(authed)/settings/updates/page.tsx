@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * the workspace's progress-update LAYOUTS: which headings a new update opens
  * with, in what order, and which numbers start ticked; and which layout is
  * the default for every project that has not picked its own (a project picks
- * on its Overview). `settings:view` reads the page; `settings:edit` (owners
+ * on its Settings page). `settings:view` reads the page; `settings:edit` (owners
  * and admins by default) changes anything on it — the service checks again.
  */
 export default async function UpdateSettingsPage() {

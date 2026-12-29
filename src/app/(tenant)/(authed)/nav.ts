@@ -43,6 +43,7 @@ export type NavIcon =
   | "contracts"
   | "reports"
   | "members"
+  | "guide"
   | "settings"
   | "roles"
   | "preferences"
@@ -80,6 +81,7 @@ export type NavEntry = {
     | "contracts"
     | "reports"
     | "members"
+    | "guide"
     | "settings"
     | "roles"
     | "preferences"
@@ -269,6 +271,11 @@ export const NAV: readonly NavEntry[] = [
     group: "money",
     permission: "report:view_portfolio",
   },
+
+  // Slice 157 (founder decision C120 (d)): THE GUIDE, how it all hangs together
+  // and how the usual things are done. Everybody has it, and each finds there
+  // what they themselves may do (`guide/guide.ts`). No `G` key: `G G` is no word.
+  { id: "guide", labelKey: "guide", href: "/guide", icon: "guide", group: "end" },
 
   // ── What is set up once ───────────────────────────────────────────
   // Behind one entry, on a page of its own (C120 (a)). Everybody has it: their

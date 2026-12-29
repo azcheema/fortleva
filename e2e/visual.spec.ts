@@ -7,6 +7,7 @@ import { expect, test, type BrowserContext, type Page } from "./fixtures/test";
 import {
   auditPage,
   offscreenRowActions,
+  tableLines,
   tableOverflow,
   type PageAudit,
   type TableOverflow,
@@ -117,8 +118,8 @@ mkdirSync(SHOTS, { recursive: true });
  * little scroll at its very edge in exchange for more columns — so a
  * future entry may be that trade rather than a bug, and must be labelled
  * as such. The harness is ENGLISH and cannot
- * see the trade at all: the backlog is 0 here and 29px over at the
- * `lowest` rung's narrow edge in Swedish. THE TRADES DO NOT BELONG IN
+ * see such a trade at all: the task list was 0 here and 29px over in
+ * Swedish until slice 155 took the spare width out of its cells. THE TRADES DO NOT BELONG IN
  * THIS MAP and never will — `zz-swedish-widths.spec.ts` shipped on
  * 2026-09-19 and owns them in `KNOWN_OVERFLOW_SV`. A key here is
  * language-blind, so copying a Swedish number in would license 29px of
@@ -190,6 +191,8 @@ type Finding = {
   offscreenRowActions: Record<string, string[]>;
   /** `tableOverflow` at the same widths — how FAR a table scrolls, not just whether its verbs survive. */
   tableOverflow: Record<string, string[]>;
+  /** `tableLines` at the same widths: words out of their cell, values off their heading, uneven edges. */
+  tableLines: Record<string, string[]>;
   trace: Trace;
 };
 
@@ -207,7 +210,11 @@ async function visit(
   clear(trace);
   const response = await page.goto(stop.path, { waitUntil: "domcontentloaded" });
   await settle(page);
-  if (stop.drive) await stop.drive(page);
+  if (stop.drive) {
+    await stop.drive(page);
+    // What lies under the mouse is drawn as pointed at, and no page is judged by that.
+    await page.mouse.move(0, 0);
+  }
   await settle(page);
 
   const shot = `${stop.name}__${theme}__${device}.png`;
@@ -239,6 +246,7 @@ async function visit(
     audit,
     offscreenRowActions: {},
     tableOverflow: {},
+    tableLines: {},
     trace: JSON.parse(JSON.stringify(trace)) as Trace,
   };
   findings.push(finding);
@@ -309,8 +317,6 @@ async function visit(
   expect.soft(craft.flushText, `${at}: text flush against the edge of its box`).toEqual([]);
   // A chip is drawn whole, and so is whatever is pressed or written in.
   expect.soft(craft.cutOff, `${at}: a chip or a control cut off by the box it stands in`).toEqual([]);
-  // A table's rows keep as far from one edge as from the other.
-  expect.soft(craft.unevenTables, `${at}: a table with uneven edges`).toEqual([]);
 
   // §10.15.1 — a bordered table inside a padded card is two hairlines.
   expect.soft(craft.doubleHairlines, `${at}: bordered DataTable inside a padded SectionCard`).toEqual([]);
@@ -360,6 +366,10 @@ async function visit(
   expect
     .soft(overflowing(ownOver, ownWidth), `${at}: a table overflows its own scroll box`)
     .toEqual([]);
+  // And that what stands in it stands where it should, whichever columns this width has.
+  const ownLines = await page.evaluate(tableLines);
+  finding.tableLines[String(ownWidth)] = ownLines;
+  expect.soft(ownLines, `${at}: a table's words out of line`).toEqual([]);
   if (device === "desktop" && theme === "light") {
     try {
       for (const width of RUNG_WIDTHS) {
@@ -375,6 +385,9 @@ async function visit(
             `${at} at ${width}px: a table overflows its own scroll box`,
           )
           .toEqual([]);
+        const lines = await page.evaluate(tableLines);
+        finding.tableLines[String(width)] = lines;
+        expect.soft(lines, `${at} at ${width}px: a table's words out of line`).toEqual([]);
       }
     } finally {
       await page.setViewportSize(VIEWPORTS[device]);
@@ -544,8 +557,8 @@ for (const theme of ["light", "dark"] as const) {
         // this in the worst case — ci.yml's ceiling comment does the
         // arithmetic. DERIVED, like every other number in this change —
         // read the real per-walk time off the first green run. The light
-        // desktop walk also resizes nine times per stop (`RUNG_WIDTHS`);
-        // with seven it took 2.4 min locally against the remote dev DB.
+        // desktop walk also resizes nine times per stop (`RUNG_WIDTHS`): 3.2 min
+        // locally beside two other walks.
         test.setTimeout(process.env["CI"] ? 600_000 : 300_000);
         const seed = requireSeed();
         const all = stops(seed);

@@ -189,6 +189,9 @@ const PORTAL_REPORTS_PAGE = join(SRC, "app", "(portal)", "portal", "reports", "p
 const VIEW_AS_REPORTS_PAGE = join(SRC, "app", "(tenant)", "view-as", "reports", "page.tsx");
 const PORTAL_COMPANY_PAGE = join(SRC, "app", "(portal)", "portal", "company", "page.tsx");
 const VIEW_AS_COMPANY_PAGE = join(SRC, "app", "(tenant)", "view-as", "company", "page.tsx");
+// The client's guide and its twin (slice 157, C120 (d)).
+const PORTAL_GUIDE_PAGE = join(SRC, "app", "(portal)", "portal", "guide", "page.tsx");
+const VIEW_AS_GUIDE_PAGE = join(SRC, "app", "(tenant)", "view-as", "guide", "page.tsx");
 // The task page and its twin (Phase 3 slice 75, C41): the conversation
 // under a shared task, the portal's fifth navigable page.
 const PORTAL_TASK_PAGE = join(SRC, "app", "(portal)", "portal", "tasks", "[id]", "page.tsx");
@@ -322,6 +325,14 @@ describe("view-as-contact renders the contact's own page", () => {
       expect(importsFrom(text, "@/clients/portal")).toBe(false);
       expect(importsFrom(text, "@/services/portal")).toBe(false);
     }
+    // …and the guide (slice 157): both render <PortalGuideView>, and neither
+    // asks for itself what is open to the reader.
+    for (const file of [PORTAL_GUIDE_PAGE, VIEW_AS_GUIDE_PAGE]) {
+      const text = readFileSync(file, "utf8");
+      expect(importsFrom(text, "guide-view")).toBe(true);
+      expect(importsFrom(text, "@/projects/portal")).toBe(false);
+      expect(importsFrom(text, "@/modules/vault")).toBe(false);
+    }
     // …and the task page (slice 75): both render <PortalTaskView>, which
     // resolves the id under the CONTACT principal itself, and neither
     // reaches the work module or the task list itself.
@@ -343,6 +354,7 @@ describe("view-as-contact renders the contact's own page", () => {
     expect(delegatesOf(VIEW_AS_PROJECT_PAGE).size).toBe(0);
     expect(delegatesOf(VIEW_AS_FILES_PAGE).size).toBe(0);
     expect(delegatesOf(VIEW_AS_COMPANY_PAGE).size).toBe(0);
+    expect(delegatesOf(VIEW_AS_GUIDE_PAGE).size).toBe(0);
     expect(delegatesOf(VIEW_AS_TASK_PAGE).size).toBe(0);
   });
 
@@ -398,6 +410,7 @@ describe("view-as-contact renders the contact's own page", () => {
       [VIEW_AS_FILES_PAGE, "ViewAsFilesPage", "<PortalFilesView"],
       [VIEW_AS_REPORTS_PAGE, "ViewAsReportsPage", "<PortalReportsView"],
       [VIEW_AS_COMPANY_PAGE, "ViewAsCompanyPage", "<PortalCompanyView"],
+      [VIEW_AS_GUIDE_PAGE, "ViewAsGuidePage", "<PortalGuideView"],
       [VIEW_AS_TASK_PAGE, "ViewAsTaskPage", "<PortalTaskView"],
     ] as const) {
       const text = readFileSync(file, "utf8");

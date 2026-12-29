@@ -56,15 +56,30 @@ test.describe("a project's page (owner)", () => {
     }
     await expect(fact(page, "tasks")).toContainText(/\d+ open/);
     await expect(fact(page, "portal")).toContainText("can sign in");
-    // What waits is a list of ways to deal with it, whoever it waits for.
-    const waiting = page.getByTestId("project-waiting").locator("[data-waiting]");
-    expect(await waiting.count()).toBeGreaterThan(0);
-    for (const row of await waiting.all()) await expect(row).toHaveAttribute("href", /^(\/|#)/);
+    // What waits is a list of ways to deal with it: the task past its day is among those the line leads to.
+    await page.getByTestId("project-waiting-team").locator('[data-waiting="late"]').click();
+    await page.waitForURL((url) => url.pathname === "/tasks" && url.searchParams.get("due") === "overdue", { timeout: 20_000 * SLOW });
+    await expect(page.getByRole("link", { name: new RegExp(`^${seed.projectKey}-\\d+ `) }).first()).toBeVisible({ timeout: 20_000 * SLOW });
+    await page.goBack();
 
     // The team is here since its tab went, and the old address of that tab leads to it.
+    const team = page.locator("#team").getByRole("heading", { name: "Team" });
+    await expect(team).not.toBeInViewport();
     await page.goto(`${base}/team`);
     await page.waitForURL((url) => url.pathname === base && url.hash === "#team");
-    await expect(page.locator("#team").getByRole("heading", { name: "Team" })).toBeInViewport();
+    await expect(team).toBeInViewport({ timeout: 20_000 * SLOW });
+  });
+
+  test("an address that names a place on the page leads to it, however late the place comes", async ({ page }) => {
+    // Opened by itself, as from an email or a bookmark: the frame comes first, and the place after it.
+    const team = page.locator("#team").getByRole("heading", { name: "Team" });
+    await page.goto(`/projects/${seed.projectKey}#team`);
+    await expect(team).toBeInViewport({ timeout: 20_000 * SLOW });
+
+    // And on the longest page there is.
+    await page.goto("/settings/invoicing#bookkeeping");
+    await expect(page.locator("#bookkeeping").getByRole("heading", { name: "Bookkeeping" })).toBeInViewport({ timeout: 20_000 * SLOW });
+    await expect(page.getByRole("heading", { level: 1 })).not.toBeInViewport();
   });
 
   test("what a project is set up with is behind the gear: written there, read on the first page", async ({ page }) => {
@@ -76,7 +91,16 @@ test.describe("a project's page (owner)", () => {
       await expect(fact(page, "tasks")).toContainText("1 open");
       await expect(fact(page, "milestone")).toContainText("Add the first milestone");
       await expect(fact(page, "update")).toContainText("Write the first update");
-      await expect(page.locator("main")).not.toContainText("What is included");
+      await expect(page.getByRole("heading", { name: "What is included" })).toHaveCount(0);
+      // What is dealt with on this very page is a press away every time, for the keyboard too.
+      const about = page.locator("#about");
+      const nobody = page.getByTestId("project-waiting-team").locator('[data-waiting="lead"]');
+      for (let press = 1; press <= 2; press++) {
+        await nobody.click();
+        await expect(about).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(about).not.toBeFocused();
+      }
 
       await page.getByTestId("project-settings-link").click();
       await expect(page.getByRole("heading", { name: "Project settings" })).toBeVisible({ timeout: 20_000 * SLOW });
@@ -91,6 +115,25 @@ test.describe("a project's page (owner)", () => {
       await expect(page.getByText(agreed)).toBeVisible({ timeout: 20_000 * SLOW });
       await page.getByRole("link", { name: "Edit: What is included" }).click();
       await expect(scope.getByRole("textbox", { name: "What is included" })).toHaveValue(agreed, { timeout: 20_000 * SLOW });
+      // The card stands under the header that stays at the top, not behind it.
+      await expect(async () => {
+        const [header, heading] = [
+          await page.locator("header").first().boundingBox(),
+          await scope.getByRole("heading", { name: "What is included" }).boundingBox(),
+        ];
+        expect(heading!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+        expect(heading!.y).toBeLessThan(400);
+      }).toPass({ timeout: 10_000 * SLOW });
+
+      // Put away, it owes nobody anything, and offers nothing that can no longer be done.
+      await page.getByRole("button", { name: "Archive project" }).click();
+      await page.getByRole("button", { name: "Yes" }).click();
+      await expect(page.getByRole("button", { name: "Restore project" })).toBeVisible({ timeout: 20_000 * SLOW });
+      await tabs(page).filter({ hasText: "Overview" }).click();
+      await expect(fact(page, "milestone")).toContainText("None yet", { timeout: 20_000 * SLOW });
+      await expect(fact(page, "update")).toContainText("None yet");
+      await expect(page.getByTestId("project-waiting")).toHaveCount(0);
+      await expect(page.locator("#team")).toContainText("Nobody can be added while the project is archived.");
     } finally {
       await dropProject(projectId);
     }
@@ -100,18 +143,23 @@ test.describe("a project's page (owner)", () => {
 test.describe("a project's page (employee)", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test("no gear for somebody who may set nothing up, and nothing stands at its address", async ({ page }) => {
+  test("shows what is theirs to see, and sets up what is theirs to set up", async ({ page }) => {
     await page.goto("/login");
     await page.locator("#email").fill(seed.employeeEmail);
     await page.locator("#password").fill(seed.employeePassword);
     await page.locator('form button[type="submit"]').click();
     await page.waitForURL("**/home", { timeout: 30_000 });
 
+    // Neither the hours of everybody nor the client's portal is an employee's: no tab, and no fact.
     await page.goto(`/projects/${seed.projectKey}`);
+    await expect(tabs(page)).toHaveText(["Overview", "Tasks", "Milestones", "Updates", "Files", "Logins"]);
     await expect(fact(page, "tasks")).toBeVisible();
-    await expect(page.getByTestId("project-settings-link")).toHaveCount(0);
-    await page.goto(`/projects/${seed.projectKey}/settings`);
-    await expect(page.getByText("Page not found")).toBeVisible();
-    await expect(page.getByText("Project settings")).toHaveCount(0);
+    await expect(page.getByTestId("project-facts").locator("[data-fact]")).toHaveCount(3);
+
+    // They may write what is included, and may not archive the project.
+    await page.getByTestId("project-settings-link").click();
+    await expect(page.getByRole("heading", { name: "Project settings" })).toBeVisible({ timeout: 20_000 * SLOW });
+    await expect(page.locator("#scope").getByRole("textbox", { name: "What is included" })).toBeEditable();
+    await expect(page.getByRole("heading", { name: "Danger zone" })).toHaveCount(0);
   });
 });

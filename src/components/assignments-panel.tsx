@@ -38,6 +38,7 @@ export function AssignmentsPanel({
   unassign,
   emptyTitle,
   emptyDescription,
+  emptyForbidden,
 }: {
   assigned: AssignmentRow[];
   members: AssignableMember[];
@@ -46,6 +47,8 @@ export function AssignmentsPanel({
   unassign: (memberId: string) => Promise<AssignmentActionResult>;
   emptyTitle: string;
   emptyDescription: string;
+  /** Who does decide it, for a reader who may not. */
+  emptyForbidden: string;
 }) {
   const t = useTranslations("assignments");
   const tCommon = useTranslations("common");
@@ -90,7 +93,7 @@ export function AssignmentsPanel({
         action={picker}
       />
     ) : (
-      <EmptyState variant="forbidden" icon={UsersIcon} title={emptyTitle} body={t("emptyForbidden")} />
+      <EmptyState variant="forbidden" icon={UsersIcon} title={emptyTitle} body={emptyForbidden} />
     );
   }
 
