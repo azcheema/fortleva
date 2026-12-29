@@ -2,6 +2,7 @@
 
 import { ShieldCheckIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 
 import { JumpLink, moveKeyboard, Place } from "@/components/jump-link";
 import { SectionCard } from "@/components/semantic";
@@ -11,10 +12,13 @@ import { useRun } from "@/components/use-run";
 import { acknowledgeNoticeAction } from "./actions";
 import { NOTICE_ID } from "./notice-id";
 
+const toTheStart = () => moveKeyboard({ from: NOTICE_ID, to: "quick-start", show: true });
+
 /**
  * The staff notice (SECURITY.md §9.7.5): shown until the member has read it,
  * and again whenever a new version is published — nobody tracks time or
- * clocks in before. They acknowledge it (notice, not consent). The body is markdown-light
+ * clocks in before. They acknowledge it (notice, not consent), at its end, where
+ * they are when they have read it. The body is markdown-light
  * from the seed or the tenant's own text: headings, bullets, bold —
  * rendered by a tiny structural renderer, never as HTML.
  */
@@ -25,27 +29,37 @@ export function NoticeGate({
 }) {
   const t = useTranslations("time.notice");
   const { pending, run } = useRun();
+  // The keyboard goes where time is started, and that is drawn when this card goes:
+  // with the answer, or a moment after it. So does the page: the button was at the
+  // end of a long text.
+  const answered = useRef(false);
+  useEffect(
+    () => () => {
+      if (answered.current) toTheStart();
+    },
+    [],
+  );
 
   return (
     <Place id={NOTICE_ID} name={notice.title}>
-      <SectionCard
-        title={notice.title}
-        description={t("description", { version: notice.version })}
-        actions={
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void run(() => acknowledgeNoticeAction(notice.id), () => moveKeyboard({ from: NOTICE_ID, to: "quick-start" }))}
-            disabled={pending}
-            data-testid="notice-acknowledge"
-          >
-            <ShieldCheckIcon aria-hidden="true" />
-            {t("acknowledge")}
-          </Button>
-        }
-      >
-        <NoticeBody body={notice.body} />
-        <p className="mt-4 text-xs text-muted-foreground">{t("footnote")}</p>
+      <SectionCard title={notice.title} description={t("description")}>
+        <NoticeBody body={notice.body} inColumns />
+        <p className="mt-4 max-w-prose text-xs text-muted-foreground">{t("footnote", { version: notice.version })}</p>
+        <Button
+          type="button"
+          className="mt-4"
+          onClick={() =>
+            void run(() => acknowledgeNoticeAction(notice.id), () => {
+              answered.current = true;
+              toTheStart();
+            })
+          }
+          disabled={pending}
+          data-testid="notice-acknowledge"
+        >
+          <ShieldCheckIcon aria-hidden="true" />
+          {t("acknowledge")}
+        </Button>
       </SectionCard>
     </Place>
   );
@@ -61,8 +75,8 @@ export function ToNotice() {
   );
 }
 
-/** `## `, `- ` and `**bold**` only — the shape the seed uses. */
-export function NoticeBody({ body }: { body: string }) {
+/** `## `, `- ` and `**bold**` only — the shape the seed uses. `inColumns`: beside each other where the page has room for two. */
+export function NoticeBody({ body, inColumns = false }: { body: string; inColumns?: boolean }) {
   const blocks: { kind: "h" | "li" | "p"; text: string }[] = [];
   for (const raw of body.split("\n")) {
     const line = raw.trim();
@@ -97,9 +111,14 @@ export function NoticeBody({ body }: { body: string }) {
       return;
     }
     flush();
-    if (b.kind === "h") out.push(<h3 key={i} className="mt-4 text-sm font-semibold first:mt-0">{inline(b.text)}</h3>);
+    if (b.kind === "h") out.push(<h3 key={i} className="mt-4 break-after-avoid text-sm font-semibold first:mt-0">{inline(b.text)}</h3>);
     else out.push(<p key={i} className="my-2 text-sm text-muted-foreground">{inline(b.text)}</p>);
   });
   flush();
-  return <div className="max-w-prose">{out}</div>;
+  if (!inColumns) return <div className="max-w-prose">{out}</div>;
+  return (
+    <div className="@container">
+      <div className="max-w-prose @4xl:max-w-none @4xl:columns-2 @4xl:gap-10">{out}</div>
+    </div>
+  );
 }

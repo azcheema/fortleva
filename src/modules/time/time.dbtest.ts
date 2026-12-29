@@ -393,19 +393,16 @@ describe("rates — tiers, SERVICE, snapshot stability, EXCLUDE, immutability, C
     expect(nbRow?.rateSource).toBe("NONE");
   });
 
-  it("a second open card on the same dimension is RATE_OVERLAP; closeOpen replaces it and old snapshots stay", async () => {
-    expect(
-      await domainCode(
-        createRateCard(ownerCtx(), {
-          kind: "BILL",
-          scope: "PROJECT",
-          projectId: acmeProject,
-          amount: "1300",
-          currency: "SEK",
-          effectiveFrom: "2026-06-01",
-        }),
-      ),
-    ).toBe("RATE_OVERLAP");
+  it("two cards never share a day; a new one takes over from the one that is there, and old snapshots stay", async () => {
+    // The floor, for a writer that is not `createRateCard`.
+    await expect(
+      f.platform.rateCard.create({
+        data: {
+          tenantId: f.tenantId, kind: "BILL", scope: "PROJECT", projectId: acmeProject, amount: "1300", currency: "SEK",
+          effectiveFrom: new Date("2026-06-01T00:00:00Z"),
+        },
+      }),
+    ).rejects.toThrow(/rate_card_no_overlap/);
     const replaced = await createRateCard(ownerCtx(), {
       kind: "BILL",
       scope: "PROJECT",
@@ -413,7 +410,6 @@ describe("rates — tiers, SERVICE, snapshot stability, EXCLUDE, immutability, C
       amount: "1300",
       currency: "SEK",
       effectiveFrom: "2026-08-15",
-      closeOpen: true,
     });
     const cards = await listBillRateCards(ownerCtx(), { projectId: acmeProject });
     expect(cards.find((c) => c.id === projectCard)?.effectiveTo).toBe("2026-08-15");
@@ -437,13 +433,19 @@ describe("rates — tiers, SERVICE, snapshot stability, EXCLUDE, immutability, C
     await deleteEntry(ownerCtx(), sept.id);
   });
 
-  it("rate cards are immutable at the database (only effective_to, NULL → date)", async () => {
-    await expect(
-      f.platform.rateCard.update({ where: { id: projectCard }, data: { amount: "1" } }),
-    ).rejects.toThrow(/RATE_CARD_IMMUTABLE/);
-    await expect(
-      f.platform.rateCard.update({ where: { id: projectCard }, data: { effectiveTo: new Date("2026-10-01T00:00:00Z") } }),
-    ).rejects.toThrow(/RATE_CARD_IMMUTABLE/);
+  it("rate cards are immutable at the database: only their end, and that only to an earlier day", async () => {
+    // It ends on 15 August, since the test above. All of it is undone.
+    const change = (...data: Parameters<typeof f.platform.rateCard.update>[0]["data"][]) =>
+      f.platform.$transaction(async (tx) => {
+        for (const d of data) await tx.rateCard.update({ where: { id: projectCard }, data: d });
+        throw new Error("allowed");
+      });
+    const to = (day: string) => ({ effectiveTo: new Date(`${day}T00:00:00Z`) });
+    for (const data of [{ amount: "1" }, { currency: "EUR" }, to("2026-10-01"), { effectiveTo: null }, { ...to("2026-08-01"), amount: "1" }]) {
+      await expect(change(data)).rejects.toThrow(/RATE_CARD_IMMUTABLE/);
+    }
+    await expect(change(to("2026-08-01"), to("2026-07-01"))).rejects.toThrow("allowed");
+    await expect(change(to("2026-08-01"), to("2026-08-02"))).rejects.toThrow(/RATE_CARD_IMMUTABLE/);
   });
 
   it("COST cards: salary-grade — encrypted v2, omitted from reads, revealed only with ✦ + fresh factor, audited", async () => {

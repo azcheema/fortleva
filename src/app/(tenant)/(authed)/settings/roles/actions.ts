@@ -5,9 +5,10 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 import { ROLE_TEMPLATES, type TemplateKey } from "@/authz/catalog";
-import { AuthzError } from "@/authz/errors";
 import { handleAuthzRedirect } from "@/authz/redirects";
-import type { FormResult } from "@/lib/server-actions";
+import { messageForError, type FormResult } from "@/lib/server-actions";
+import { EscalationDenied } from "@/members/guards";
+import { beyondYours } from "@/members/role-words";
 import { changeRolePermissions, createRole, deleteRole } from "@/members/roles";
 import { requireTenantContext } from "@/members/tenant-context";
 
@@ -17,7 +18,7 @@ const PATH = "/settings/roles";
 const uuid = z.uuid();
 const templateKeys = ROLE_TEMPLATES.map((t) => t.templateKey) as [TemplateKey, ...TemplateKey[]];
 
-/** MFA_REQUIRED → step-up/enrolment redirect (role:edit is ✦); other denials inline. */
+/** MFA_REQUIRED → step-up/enrolment redirect (role:edit is ✦); other denials inline, in the reader's language. */
 async function run(fn: () => Promise<string>): Promise<FormResult> {
   try {
     const message = await fn();
@@ -25,7 +26,11 @@ async function run(fn: () => Promise<string>): Promise<FormResult> {
     return { ok: true, message };
   } catch (e) {
     handleAuthzRedirect(e, PATH, true);
-    if (e instanceof AuthzError) return { ok: false, message: e.message };
+    const message =
+      e instanceof EscalationDenied
+        ? beyondYours(await getTranslations("roles"), await getTranslations("permissions"), e.audit.codes ?? [])
+        : await messageForError(e);
+    if (message) return { ok: false, message };
     throw e;
   }
 }

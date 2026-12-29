@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { AutoForm } from "@/components/auto-form";
-import { InlineEdit, RowActions, StatusBadge, type RowAction } from "@/components/semantic";
+import { InlineEdit, PropColumns, RowActions, StatusBadge, type RowAction } from "@/components/semantic";
 import { Pending } from "@/components/semantic/field";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -23,7 +23,7 @@ import {
   setAgreementRunningAction,
   updateAgreementAction,
 } from "../actions";
-import { DAY_MAX, DAY_MIN, type AgreementItem } from "./agreement-shape";
+import { DAY_MAX, DAY_MIN, renewalInvoicing, type AgreementItem, type RenewalInvoicing } from "./agreement-shape";
 
 /** What the member may do with a row (the client loader's `service:*` caps). */
 export type AgreementRowAbilities = { readonly edit: boolean; readonly delete: boolean };
@@ -52,12 +52,15 @@ export function AgreementRow({
   clientId,
   item,
   can,
+  invoiced,
   currencies,
   defaultCurrency,
 }: {
   clientId: string;
   item: AgreementItem;
   can: AgreementRowAbilities;
+  /** Invoices are drafted for this client at all: the module is open, and the client not archived. */
+  invoiced: boolean;
   currencies: readonly string[];
   defaultCurrency: string;
 }) {
@@ -90,7 +93,12 @@ export function AgreementRow({
       label: t("row.end"),
       icon: CircleSlashIcon,
       tone: "danger",
-      confirm: t("row.endConfirm", { name: item.name }),
+      // Ended today, it is invoiced for days it does not run: said before, as nothing on the row says so after.
+      confirm: !recurring
+        ? t("row.endConfirmOnce", { name: item.name })
+        : item.invoicedAhead
+          ? t("row.endConfirmInvoiced", { name: item.name, through: item.invoicedThroughLabel ?? "" })
+          : t("row.endConfirm", { name: item.name }),
       onSelect: () => run(() => endServiceAction(clientId, item.id)),
     });
   }
@@ -117,8 +125,9 @@ export function AgreementRow({
 
   const body = (
     <>
-      <div className="flex min-w-0 items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      {/* The question before an agreement is ended is longer than the room beside its name: it takes a line of its own. */}
+      <div className="flex min-w-0 flex-wrap items-start gap-2">
+        <div className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-2">
           <InlineEdit
             kind="text"
             name="name"
@@ -131,37 +140,39 @@ export function AgreementRow({
             inputProps={{ required: true, maxLength: 200 }}
             controlClassName="font-medium"
             display={<span className="font-medium">{item.name}</span>}
+            className={readOnly ? undefined : "-ml-2.5"}
           />
           {item.project ? <Badge variant="outline">{item.project.key}</Badge> : null}
           {item.status !== "ACTIVE" ? <StatusBadge domain="serviceStatus" value={item.status} /> : null}
         </div>
         {items.length > 0 ? <RowActions label={tCommon("actionsFor", { name: item.name })} items={items} /> : null}
       </div>
-      <dl className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-2">
-        {/* Billing is TEXT, never a control (the code review's low): a select
-            saves on change, and one arrow key on a focused one would turn a
-            recurring agreement one-time — clearing its interval and its
+      <PropColumns>
+        {/* "Once" is TEXT and not one of the list's choices (the code review's
+            low): a select saves on change, and one arrow key on a focused one
+            would turn a recurring agreement into a one-off, clearing its
             renewal date with no question. Set when the agreement is added. */}
-        {prop(t("row.billing"), <span className="px-2.5 text-sm">{t(`kinds.${item.kind}`)}</span>)}
-        {recurring
-          ? prop(
-              t("interval"),
-              <InlineEdit
-                kind="select"
-                name="billingInterval"
-                value={item.billingInterval ?? "MONTHLY"}
-                label={t("interval")}
-                placeholder={t(`intervals.${item.billingInterval ?? "MONTHLY"}`)}
-                options={[
-                  { value: "MONTHLY", label: t("intervals.MONTHLY") },
-                  { value: "QUARTERLY", label: t("intervals.QUARTERLY") },
-                  { value: "YEARLY", label: t("intervals.YEARLY") },
-                ]}
-                readOnly={readOnly}
-                density="table"
-              />,
-            )
-          : null}
+        {prop(
+          t("howOften"),
+          recurring ? (
+            <InlineEdit
+              kind="select"
+              name="billingInterval"
+              value={item.billingInterval ?? "MONTHLY"}
+              label={t("howOften")}
+              placeholder={t(`often.${item.billingInterval ?? "MONTHLY"}`)}
+              options={[
+                { value: "MONTHLY", label: t("often.MONTHLY") },
+                { value: "QUARTERLY", label: t("often.QUARTERLY") },
+                { value: "YEARLY", label: t("often.YEARLY") },
+              ]}
+              readOnly={readOnly}
+              density="table"
+            />
+          ) : (
+            <span className="px-2.5 text-sm">{t("often.ONCE")}</span>
+          ),
+        )}
         {prop(
           t("row.price"),
           <>
@@ -256,7 +267,7 @@ export function AgreementRow({
             {item.thisMonth ?? "—"}
           </span>,
         )}
-      </dl>
+      </PropColumns>
     </>
   );
 
@@ -264,19 +275,18 @@ export function AgreementRow({
   // form renders a checkbox the form would save.
   // Never on an ended agreement: nothing renews (the code review of 113b).
   const invoicing =
-    recurring && item.status !== "ENDED" ? (
+    invoiced && recurring && item.status !== "ENDED" ? (
       <AgreementInvoicing
         clientId={clientId}
         serviceId={item.id}
-        on={item.invoiceRenewals}
-        priced={item.price !== null && Number(item.price) > 0}
-        hasCurrency={item.currency !== null}
+        state={renewalInvoicing(item)}
+        through={item.invoicedThroughLabel}
         canEdit={can.edit}
       />
     ) : null;
 
   return (
-    <li id={`agreement-${item.id}`} className="flex scroll-mt-16 flex-col gap-2 px-3 py-3" data-testid="agreement-item" data-name={item.name} data-agreement-id={item.id}>
+    <li id={`agreement-${item.id}`} className="flex scroll-mt-16 flex-col gap-2 px-4 py-3" data-testid="agreement-item" data-name={item.name} data-agreement-id={item.id}>
       {readOnly ? (
         <div className="flex flex-col gap-2">{body}</div>
       ) : (
@@ -303,19 +313,16 @@ export function AgreementRow({
 function AgreementInvoicing({
   clientId,
   serviceId,
-  on,
-  priced,
-  hasCurrency,
+  state,
+  through,
   canEdit,
 }: {
   clientId: string;
   serviceId: string;
   /** The server's answer. */
-  on: boolean;
-  /** A price above zero — the job drafts nothing without one. */
-  priced: boolean;
-  /** A currency of its own — the job drafts nothing without one (it would bill in whatever the default became). */
-  hasCurrency: boolean;
+  state: RenewalInvoicing;
+  /** The last day its invoices have been drafted for, as it is read. */
+  through: string | null;
   canEdit: boolean;
 }) {
   const t = useTranslations("clients.services.invoicing");
@@ -349,13 +356,13 @@ function AgreementInvoicing({
           {t("label")}
         </Label>
         <span className="text-xs text-muted-foreground" data-testid="agreement-invoicing-state">
-          {!on ? t("off") : !priced ? t("noPrice") : !hasCurrency ? t("noCurrency") : t("on")}
+          {state === "pastEnd" ? t("pastEnd", { through: through ?? "" }) : t(state)}
         </span>
       </div>
       {busy ? <Pending label={tCommon("loading")} className="mt-1" /> : null}
       <Switch
         id={id}
-        checked={on}
+        checked={state !== "off"}
         disabled={!canEdit || busy}
         onCheckedChange={(next) => void set(next)}
         className="mt-1"

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { CircleCheckIcon, CircleDashedIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { effectivePermissions } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
+import { JumpLink } from "@/components/jump-link";
 import { DataTable, Disclosure, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,12 +85,12 @@ export default async function TimeSettingsPage() {
         title={t("title")}
         description={t("description")}
         actions={
-          canManageTypes ? (
+          canManageTypes && workTypes ? (
             <Button asChild size="sm" variant="outline">
-              <Link href="#new-work-type">
+              <JumpLink to="new-work-type">
                 <PlusIcon />
                 {t("workTypes.add.submit")}
-              </Link>
+              </JumpLink>
             </Button>
           ) : null
         }

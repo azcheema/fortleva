@@ -140,6 +140,10 @@ test.describe("the workspace picker", () => {
     const menu = page.locator('[data-slot="dropdown-menu-content"]');
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Account" })).toBeVisible();
+    // Which workspace is open stands here at every width: the bar has no room for it in a small window.
+    // Somebody who listens hears it as the menu's own name, for nothing reads out a menu's heading.
+    await expect(menu.getByText(`Workspace: ${requireSeed().tenantName}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("menu", { name: `Account menu, workspace ${requireSeed().tenantName}`, exact: true })).toBeVisible();
     // BOTH, and each covers the other's blind spot: a name match is a
     // substring match, so an English copy change would make the first
     // vacuously true forever; and a refactor that rendered the entry as
@@ -152,7 +156,7 @@ test.describe("the workspace picker", () => {
     const seed = requireSeed();
     // The header carries the workspace name TWICE — the phone section
     // label falls back to it on a route no nav entry owns (/dashboard is
-    // one), and the desktop span always shows it. Only one of the two is
+    // one), and the desktop span shows it (this window is wide, and no timer runs). Only one of the two is
     // ever on screen, so the visible filter is the whole selector: an
     // unfiltered getByText is a strict-mode violation on /dashboard.
     const inHeader = (name: string) =>

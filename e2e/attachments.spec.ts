@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
+import { openFold } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -62,7 +63,9 @@ test("the backlog key opens the item peek; an INTERNAL task locks the upload's v
   await expect(peek.getByText(`${seed.projectKey}-1`, { exact: true })).toBeVisible();
 
   // The INTERNAL task locks the select and says why.
+  await openFold(peek, "Upload a file");
   const visibility = peek.locator("#upload-visibility");
+  await expect(visibility).toBeVisible();
   await expect(visibility).toBeDisabled();
   await expect(visibility).toHaveValue("INTERNAL");
   // The UPLOAD's hint by its id: since slice 10 the comment composer's
@@ -133,6 +136,7 @@ test("upload from the peek follows the task's visibility, downloads back, and th
 
   const name = `leverans-${Date.now()}.txt`;
   uploadedName = name; // afterEach removes it, pass or fail
+  await openFold(peek, "Upload a file");
   await peek
     .locator("#upload-file")
     .setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("delivered work\n") });

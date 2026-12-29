@@ -1,5 +1,6 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { SectionCard, StatusBadge } from "@/components/semantic";
 import { ASK_MAIL_EVERY_HOURS, CREDENTIAL_TYPES, type AskTargets, type LoginAskView } from "@/modules/vault";
 
@@ -105,12 +106,12 @@ export async function LoginAsksSection({
                       <span>{t("sentOn", { date: when(a.state.at) })}</span>
                       {/* Only while the login is live, so listed on this page. */}
                       {a.state.credentialId ? (
-                        <a
-                          href={`#credential-${a.state.credentialId}`}
+                        <JumpLink
+                          to={`credential-${a.state.credentialId}`}
                           className="rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         >
                           {t("showLogin")}
-                        </a>
+                        </JumpLink>
                       ) : null}
                     </span>
                   ) : null}

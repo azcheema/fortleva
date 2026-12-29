@@ -214,6 +214,11 @@ test.describe.serial("logins shown to a client — behind the client's door", ()
     await askAsAstrid(page, "E2E: please open the hosting panel.");
     const { context, page: owner } = await signInVaultOwner(browser, seed);
     try {
+      // It stands on the client's own page too, among what waits for the team.
+      await owner.goto(`/clients/${seed.clientId}`);
+      const waits = owner.getByTestId("client-waiting-team").locator('[data-waiting^="sealed-"]');
+      await expect(waits).toContainText("The client asks to open their sealed logins", { timeout: 30_000 });
+      await expect(waits).toHaveAttribute("href", /^\/vault\/requests\/[0-9a-f-]{36}$/);
       const request = await openTheAsk(owner);
       await expect(request).toHaveAttribute("data-state", "waiting");
       await expect(owner.getByTestId("sealed-request-reason")).toHaveText("E2E: please open the hosting panel.");

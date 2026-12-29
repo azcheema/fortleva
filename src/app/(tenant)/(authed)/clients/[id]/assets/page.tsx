@@ -1,8 +1,8 @@
 import { GlobeIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
@@ -101,9 +101,9 @@ export default async function ClientAssetsPage({ params }: { params: Promise<{ i
           <ul className="flex flex-col gap-0.5" data-testid="assets-coming">
             {coming.map((i) => (
               <li key={i.id}>
-                <Link href={`#asset-${i.id}`} className="font-medium underline-offset-4 hover:underline">
+                <JumpLink to={`asset-${i.id}`} className="font-medium underline-offset-4 hover:underline">
                   {i.name}
-                </Link>
+                </JumpLink>
                 {" — "}
                 {i.daysLeft !== null && i.daysLeft < 0
                   ? t("coming.expired", { date: i.expiresLabel ?? "" })
@@ -131,10 +131,10 @@ export default async function ClientAssetsPage({ params }: { params: Promise<{ i
                 body={t("list.emptyDescription")}
                 action={
                   <Button asChild size="sm">
-                    <Link href="#new-asset">
+                    <JumpLink to="new-asset">
                       <PlusIcon />
                       {t("add.title")}
-                    </Link>
+                    </JumpLink>
                   </Button>
                 }
               />

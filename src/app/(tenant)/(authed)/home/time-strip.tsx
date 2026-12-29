@@ -29,7 +29,7 @@ export type HomeTimeStripProps = {
   running: { startedAt: string; label: string; countsToday: boolean; countsThisWeek: boolean } | null;
   serverNow: string;
   durationStyle: DurationStyle;
-  /** "Week 34 · 2026-08-17 – 2026-08-23", formatted by the page. */
+  /** "Week 34 · Aug 17 – Aug 23", formatted by the page. */
   weekLabel: string;
 };
 

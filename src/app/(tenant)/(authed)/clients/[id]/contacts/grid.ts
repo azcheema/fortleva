@@ -14,9 +14,17 @@
  * is exactly what it did.
  *
  * It carries the COLUMNS only, not `display`: the header is hidden
- * below sm and the rows never are, so each consumer says `grid` or
- * `hidden sm:grid` for itself. A shared `grid` here would have fought
- * the header's `hidden` at equal specificity.
+ * where the rows are two or three columns and the rows never are, so each consumer
+ * says `grid` or `hidden @min-[59rem]:grid` for itself. A shared `grid` here
+ * would have fought the header's `hidden` at equal specificity.
+ *
+ * SIX COLUMNS FROM A CARD OF 59REM, never from a window of so and so much
+ * (slice 158): with the menu open a 768px window leaves this card 494px, and
+ * six columns in it showed the first letters of a name, "+…" for a number and
+ * nothing at all of the profile. 59rem is where a whole Swedish number fits its
+ * track; a 1280px window has 63. Below it stands the form a phone has, which names
+ * every value itself: two to a line, and three from 30rem. The card's content is the
+ * container.
  */
 /**
  * EMAIL GETS THE WIDEST TRACK. It is the contact's primary identifier
@@ -39,4 +47,4 @@
  * track and still clears its longest address.
  */
 export const CONTACT_GRID =
-  "grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.8fr)_minmax(0,0.95fr)_minmax(0,1.25fr)_minmax(0,1.15fr)_11rem]";
+  "grid-cols-2 gap-x-3 gap-y-1 @min-[30rem]:grid-cols-3 @min-[59rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1.8fr)_minmax(0,0.95fr)_minmax(0,1.25fr)_minmax(0,1.15fr)_11rem]";

@@ -223,10 +223,11 @@ export function WorkspaceWatch({
               open past a membership being revoked lands on the picker
               with a notice rather than anywhere it should not be. */}
           {/* eslint-disable-next-line no-restricted-syntax -- one hidden field: nothing typed to lose */}
-          <form action={stay}>
+          <form action={stay} className="min-w-0">
             <input type="hidden" name="tenantId" value={tenantId ?? ""} />
-            <Button type="submit" variant="outline">
-              {t("stay", { name })}
+            <Button type="submit" variant="outline" className="w-full min-w-0">
+              {/* The sentence above says the name in full. */}
+              <span className="truncate">{t("stay", { name })}</span>
             </Button>
           </form>
           {/* A reload, not `router.refresh()`: the router cache in this

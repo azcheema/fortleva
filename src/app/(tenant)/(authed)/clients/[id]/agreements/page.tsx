@@ -1,31 +1,57 @@
 import { PlusIcon, ReceiptIcon } from "lucide-react";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 
 import { AuthzError } from "@/authz/errors";
-import { EmptyState, SectionCard } from "@/components/semantic";
+import { JumpLink } from "@/components/jump-link";
+import { Disclosure, EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
-import { accessibleCodes } from "@/entitlements/resolver";
+import { accessibleCodes, moduleOpenForMember } from "@/entitlements/resolver";
 import { resolveTimeZone } from "@/i18n/resolve";
 import { localDateString } from "@/lib/duration";
-import { formatDurationSeconds, formatMoney } from "@/lib/format";
-import { monthContaining } from "@/lib/week";
+import { formatDurationSeconds } from "@/lib/format";
+import { addDays, monthContaining } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
+import { nextInvoiced } from "@/modules/invoicing";
 import { agreementConsumption, listBillRateCards, type RateCardView } from "@/modules/time";
 import { CURRENCIES, readPreferences } from "@/preferences/service";
-import { listServices } from "@/services/service";
+import { anchorOf } from "@/services/renewal-dates";
+import { listServices, type ServiceRow } from "@/services/service";
 
-import { CreateRateCardForm, RateCardTable, type RateCardRow } from "@/app/(tenant)/(authed)/settings/rates/rate-cards";
+import { CreateRateCardForm, RateCardTable } from "@/app/(tenant)/(authed)/settings/rates/rate-cards";
+import { daysOf } from "@/app/(tenant)/(authed)/settings/rates/rate-for";
+import { rateRows, rateText } from "@/app/(tenant)/(authed)/settings/rates/rate-rows";
 
 import { loadClient } from "../data";
-import { CreateServiceForm } from "../overview-forms";
 
 import { AgreementRow } from "./agreement-row";
 import { utcDayOf, type AgreementItem } from "./agreement-shape";
+import { NewAgreement } from "./new-agreement";
 
 /** The tab's rate verbs — `time`-module codes, none of them ✦. */
 const AGREEMENT_CODES = ["rate:view_bill", "rate:manage_bill", "time:reprice"] as const;
+
+/** The renewal day an agreement's next invoice is for, or would be if it had a price, by the renewal job's own rule. */
+function nextInvoicedOf(s: ServiceRow, today: string): string | null {
+  const renewsOn = utcDayOf(s.renewsAt);
+  const anchorDay = renewsOn === null ? null : anchorOf(renewsOn, s.renewalDay);
+  if (renewsOn === null || anchorDay === null || s.billingInterval === null) return null;
+  // A paused one as "Run again" leaves it (`setAgreementRunning`): from the first renewal from today on.
+  const paused = s.status === "PAUSED";
+  const through = utcDayOf(s.invoicedThrough);
+  return nextInvoiced({
+    renewsOn,
+    interval: s.billingInterval,
+    anchorDay,
+    endsOn: utcDayOf(s.endsAt),
+    invoicedThrough: paused && through !== null && through < addDays(today, -1) ? null : through,
+    invoiceFrom: paused ? null : utcDayOf(s.invoiceFrom),
+    today,
+    // The day alone is asked for, and it is the same for every price there can be.
+    price: 1n,
+  });
+}
 
 /**
  * Agreements tab (UI.md §3.1, 2T D4): the client's Service rows
@@ -35,10 +61,15 @@ const AGREEMENT_CODES = ["rate:view_bill", "rate:manage_bill", "time:reprice"] a
  * and an add-a-rate form pinned to this client's agreements
  * (rate:manage_bill). Creating and ending agreements is service:*, as
  * on the old Overview card.
+ *
+ * Since slice 158 it says "agreement" and never "service", tells it from a
+ * contract in its first line, and keeps both forms folded once there is
+ * something above them to read.
  */
 export default async function ClientAgreementsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const client = await loadClient(id);
+  if (!client.caps.viewServices) notFound();
   const { membership, actor } = await requireTenantContext();
   const ctx = { tenantId: membership.tenantId, actor };
   const t = await getTranslations("clients");
@@ -48,8 +79,8 @@ export default async function ClientAgreementsPage({ params }: { params: Promise
   const timezone = await resolveTimeZone();
   const returnTo = `/clients/${client.id}/agreements`;
 
-  const [services, { open, prefs }] = await Promise.all([
-    client.caps.viewServices ? listServices(ctx, { clientId: client.id }) : Promise.resolve([]),
+  const [services, { open, prefs, invoicing }] = await Promise.all([
+    listServices(ctx, { clientId: client.id }),
     withTenant(membership.tenantId, { type: "member", id: membership.memberId }, async (tx) => {
       // IN SEQUENCE on this one transaction (AGENTS.md: a `Promise.all`
       // leg on one interactive transaction can resolve `undefined`). And
@@ -58,7 +89,9 @@ export default async function ClientAgreementsPage({ params }: { params: Promise
       // rate", Close and Reprice were drawn over services that refused.
       const open = await accessibleCodes(tx, membership.tenantId, actor, AGREEMENT_CODES);
       const prefs = await readPreferences(tx, membership.tenantId);
-      return { open, prefs };
+      // Without it nothing is drafted for a renewal, and the page says nothing of invoices.
+      const invoicing = await moduleOpenForMember(tx, membership.tenantId, "invoicing");
+      return { open, prefs, invoicing };
     }),
   ]);
   const canViewBill = open.has("rate:view_bill");
@@ -92,29 +125,17 @@ export default async function ClientAgreementsPage({ params }: { params: Promise
     }
   }
   const serviceName = new Map(services.map((s) => [s.id, s.name]));
-  const rateLabel = (amount: string | null, currency: string) =>
-    amount === null ? null : `${formatMoney(locale, Number(amount), currency)}${tRates("perHour")}`;
-  const dateLabel = (iso: string) => format.dateTime(new Date(`${iso}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
-  const rows: RateCardRow[] = cards.map((c) => ({
-    id: c.id,
-    kind: c.kind,
-    scope: c.scope,
-    appliesTo: serviceName.get(c.serviceId ?? "") ?? tRates("unknownService"),
-    rateLabel: rateLabel(c.amount, c.currency),
-    fromLabel: dateLabel(c.effectiveFrom),
-    toLabel: c.effectiveTo ? dateLabel(c.effectiveTo) : null,
-    effectiveFrom: c.effectiveFrom,
-    open: c.effectiveTo === null,
-  }));
-  const openRows = [...rows.filter((r) => r.open), ...rows.filter((r) => !r.open)];
-  // The rate: the open SERVICE card today, one per agreement (the EXCLUDE guarantees at most one).
+  const rows = await rateRows(cards, today, (c) => serviceName.get(c.serviceId ?? "") ?? tRates("unknownService"));
+  // The rate: the SERVICE card that applies today, one per agreement (the EXCLUDE guarantees at most one).
   const rateOf = (serviceId: string): string | null => {
     const current = cards.find(
       (c) => c.serviceId === serviceId && c.effectiveFrom <= today && (c.effectiveTo === null || c.effectiveTo > today),
     );
-    return current ? rateLabel(current.amount, current.currency) : null;
+    return current?.amount ? rateText(locale, tRates("perHour"), current.amount, current.currency) : null;
   };
   const day = (d: Date | null) => (d ? format.dateTime(d, { dateStyle: "medium", timeZone: "UTC" }) : null);
+  // The job goes by the workspace's calendar, whatever the reader's.
+  const jobDay = localDateString(new Date(), prefs.timezone);
   const items: AgreementItem[] = services.map((s) => {
     const amount = s.priceExVat === null ? Number.NaN : Number(s.priceExVat);
     return {
@@ -141,6 +162,10 @@ export default async function ClientAgreementsPage({ params }: { params: Promise
       ...(canViewBill ? { rate: rateOf(s.id) } : {}),
       thisMonth: usage[s.id] ?? null,
       invoiceRenewals: s.invoiceRenewals,
+      invoicedThrough: utcDayOf(s.invoicedThrough),
+      invoicedThroughLabel: day(s.invoicedThrough),
+      invoicedAhead: invoicing && s.invoicedThrough !== null && utcDayOf(s.invoicedThrough)! > jobDay,
+      nextInvoiced: nextInvoicedOf(s, jobDay),
     };
   });
 
@@ -154,13 +179,13 @@ export default async function ClientAgreementsPage({ params }: { params: Promise
                 variant="empty"
                 icon={ReceiptIcon}
                 title={t("services.empty")}
-                body={t("services.emptyDescription")}
+                body={[t("services.emptyDescription"), ...(invoicing ? [t("services.emptyInvoices")] : [])].join(" ")}
                 action={
                   <Button asChild size="sm">
-                    <Link href="#new-service">
+                    <JumpLink to="new-service">
                       <PlusIcon />
                       {t("services.add")}
-                    </Link>
+                    </JumpLink>
                   </Button>
                 }
               />
@@ -181,6 +206,7 @@ export default async function ClientAgreementsPage({ params }: { params: Promise
                 clientId={client.id}
                 item={item}
                 can={{ edit: client.caps.editServices, delete: client.caps.deleteServices }}
+                invoiced={invoicing && client.status === "ACTIVE"}
                 currencies={CURRENCIES}
                 defaultCurrency={prefs.currencyDefault}
               />
@@ -189,41 +215,54 @@ export default async function ClientAgreementsPage({ params }: { params: Promise
         )}
         {canAddService ? (
           <div id="new-service" className="scroll-mt-16 border-t border-border p-4">
-            <CreateServiceForm clientId={client.id} projects={client.projects.map((p) => ({ id: p.id, key: p.key, name: p.name }))} defaultCurrency={prefs.currencyDefault} />
+            <NewAgreement
+              clientId={client.id}
+              projects={client.projects.map((p) => ({ id: p.id, key: p.key, name: p.name }))}
+              currencies={CURRENCIES}
+              defaultCurrency={prefs.currencyDefault}
+              first={services.length === 0}
+              invoicing={invoicing}
+            />
           </div>
         ) : null}
       </SectionCard>
 
       {canViewBill && services.length > 0 ? (
         <SectionCard title={t("agreements.rates.title")} description={t("agreements.rates.description")} contentClassName="p-0">
-          <RateCardTable
-            rows={openRows}
-            canClose={canManageBill}
-            canReprice={canReprice}
-            today={today}
-            returnTo={returnTo}
-            scrollLabel={t("agreements.rates.title")}
-            emptyTitle={t("agreements.rates.empty")}
-            emptyBody={t("agreements.rates.emptyBody")}
-            addHref={canManageBill ? "#new-agreement-rate" : undefined}
-            addLabel={canManageBill ? tRates("bill.add") : undefined}
-          />
+          {/* Most agreements never have one: a sentence and a closed fold until they do. */}
+          {rows.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">{t("agreements.rates.empty")}</p>
+          ) : (
+            <RateCardTable
+              rows={rows}
+              canClose={canManageBill}
+              canReprice={canReprice}
+              today={today}
+              returnTo={returnTo}
+              scrollLabel={t("agreements.rates.title")}
+              emptyTitle={t("agreements.rates.empty")}
+              emptyBody={t("agreements.rates.description")}
+            />
+          )}
           {canManageBill ? (
-            <div id="new-agreement-rate" className="scroll-mt-16 border-t border-border p-4">
-              <h3 className="mb-3 text-sm font-semibold">{t("agreements.rates.add")}</h3>
-              <CreateRateCardForm
-                kind="BILL"
-                fixedScope="SERVICE"
-                options={{
-                  members: [],
-                  projects: [],
-                  services: services.filter((s) => s.status !== "ENDED").map((s) => ({ id: s.id, label: s.name })),
-                }}
-                currencies={CURRENCIES}
-                defaultCurrency={services.find((s) => s.currency)?.currency ?? prefs.currencyDefault}
-                today={today}
-                returnTo={returnTo}
-              />
+            <div className="border-t border-border p-4">
+              <Disclosure label={t("agreements.rates.add")} className="-ml-2.5" contentClassName="ml-2.5">
+                <CreateRateCardForm
+                  kind="BILL"
+                  rates={daysOf(cards)}
+                  fixedScope="SERVICE"
+                  options={{
+                    members: [],
+                    projects: [],
+                    services: services.filter((s) => s.status !== "ENDED").map((s) => ({ id: s.id, label: s.name })),
+                  }}
+                  currencies={CURRENCIES}
+                  defaultCurrency={services.find((s) => s.currency)?.currency ?? prefs.currencyDefault}
+                  today={today}
+                  returnTo={returnTo}
+                  canReprice={canReprice}
+                />
+              </Disclosure>
             </div>
           ) : null}
         </SectionCard>

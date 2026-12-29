@@ -8,6 +8,7 @@ import { STEP_UP_WINDOW_MINUTES, factorNeeded, isProtectedCode, resolvePermissio
 import { AuthzError } from "@/authz/errors";
 import { enrolUrl } from "@/authz/redirects";
 import { requireAccess } from "@/entitlements/resolver";
+import { JumpLink } from "@/components/jump-link";
 import {
   Callout,
   DataTable,
@@ -31,6 +32,7 @@ import {
 import { HIDE_FROM } from "@/components/ui/table-rungs";
 import { withTenant } from "@/db";
 import { rolesStillGiven } from "@/members/invites";
+import { inRoleOrder, wordsOfRole } from "@/members/role-words";
 import { requireTenantContext } from "@/members/tenant-context";
 import { cn } from "@/lib/utils";
 import { undeliverableAmong } from "@/notify/undeliverable";
@@ -183,14 +185,17 @@ export default async function MembersPage() {
     );
   }
 
-  const roleOptions = data.roles.map((r) => ({ id: r.id, name: r.name }));
+  const tRoles = await getTranslations("roles");
+  const roles = inRoleOrder(data.roles).map((r) => ({ ...wordsOfRole(tRoles, r), id: r.id, codes: r.rolePermissions }));
+  const roleOptions = roles.map((r) => ({ id: r.id, name: r.name }));
   // What an invitation to it asks for: a fresh code, when the role has a protected power.
-  const invitable = data.roles.map((r) => ({
+  const invitable = roles.map((r) => ({
     id: r.id,
     name: r.name,
-    guarded: r.rolePermissions.some((p) => isProtectedCode(p.permission.code)),
+    what: r.what,
+    guarded: r.codes.some((p) => isProtectedCode(p.permission.code)),
   }));
-  const roleNames = new Map(data.roles.map((r) => [r.id, r.name]));
+  const roleNames = new Map(roles.map((r) => [r.id, r.name]));
   const memberNames = new Map(data.members.map((m) => [m.id, m.user.name]));
   const pending = data.invites.map((i) => {
     const roles = ((i.proposedRoleIds as string[] | null) ?? []).flatMap((id) => roleNames.get(id) ?? []);
@@ -227,10 +232,10 @@ export default async function MembersPage() {
         actions={
           data.canInvite ? (
             <Button asChild size="sm">
-              <Link href="#new-member">
+              <JumpLink to="new-member">
                 <UserPlusIcon />
                 {t("invite.title")}
-              </Link>
+              </JumpLink>
             </Button>
           ) : null
         }

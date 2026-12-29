@@ -252,7 +252,7 @@ function RenameDialog({ view, onClose }: { view: SavedViewLink; onClose: () => v
             </Callout>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
               {t("cancel")}
             </Button>
             <Button type="submit" disabled={!canSave} data-testid="rename-view-submit">
@@ -333,7 +333,7 @@ function DeleteDialog({
           </Callout>
         ) : null}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
             {t("cancel")}
           </Button>
           <Button type="button" variant="destructive" onClick={() => void remove()} disabled={pending} data-testid="delete-view-submit">

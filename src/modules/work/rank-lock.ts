@@ -118,11 +118,12 @@ import { lockContactBudget } from "@/portal/contact-budget-lock";
  *     recovered and a copy chosen as the victim came back a 500 with the
  *     week uncopied. BOTH sides retry now; neither prevents.
  *     A review found a SECOND multi-row `time_entry` writer this list
- *     had never named while checking that one: `repriceRateCard` reads
- *     by `startedAt` but writes one `updateMany` per distinct resulting
- *     snapshot, so its lock order is the GROUPING's — two reprices over
- *     overlapping entries can cycle with each other, nothing to do with
- *     ranks. It takes the same retry. The lesson for whoever edits this
+ *     had never named while checking that one: `repriceRateCard`, which
+ *     wrote one `updateMany` per distinct result, in the order of the
+ *     GROUPING, so two of them could cycle with each other, nothing to do
+ *     with ranks. It takes the same retry, and since slice 158 it and
+ *     `createRateCard` queue on `lockRates` and take their hours by id
+ *     first. The lesson for whoever edits this
  *     list: it names the lockers someone thought to look for.
  *   • deleteItem against an attachment's visibility flip (below). The
  *     lock the flip takes is REAL and takes two migrations to see: the

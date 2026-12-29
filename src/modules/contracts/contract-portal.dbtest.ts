@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
+import { withTenant } from "@/db";
 import { withRequestContext } from "@/lib/request-context";
 import { DomainError } from "@/lib/domain-error";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
@@ -14,6 +15,7 @@ import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
 import { LocalDiskTransport, setStorage } from "@/storage";
 
+import { readClientContracts } from "./client-glance";
 import { listContracts, peopleAskedToSign, readContract, startContract, updateContractDraft } from "./drafts";
 import { countPortalContractsToSign, listPortalContracts, portalContractsShown, readPortalContract } from "./portal";
 import { decidePortalContract } from "./portal-sign";
@@ -371,6 +373,65 @@ describe("a contract is signed from the address it names (slice 144)", () => {
     } finally {
       await putEva(emails[eva]!);
     }
+  });
+
+  it("the client's first page: what is out waits for the client, and for the team once whoever signs it has another address (slice 158)", async () => {
+    const id = await sent("On the first page");
+    const read = (clientId: string, portalOpen = true) =>
+      withTenant(f.tenantId, { type: "member", id: f.seats.manager.memberId }, (tx) => readClientContracts(tx, f.tenantId, clientId, portalOpen));
+    const nobody = { count: 0, named: [] };
+    const before = await read(acme);
+    expect(before.toSign.count).toBeGreaterThan(0);
+    expect([before.toSendAgain, before.shutOut]).toEqual([nobody, nobody]);
+    // With the workspace's portal closed there is nowhere to sign it.
+    expect(await read(acme, false)).toEqual({ toSign: nobody, toSendAgain: nobody, shutOut: nobody });
+    // Every one that is out names Eva.
+    await putEva(`now-${emails[eva]}`);
+    try {
+      expect(await read(acme)).toEqual({ toSign: nobody, toSendAgain: before.toSign, shutOut: nobody });
+    } finally {
+      await putEva(emails[eva]!);
+    }
+    await withdrawContract(manager(), id);
+    expect((await read(acme)).toSign.count).toBe(before.toSign.count - 1);
+    expect(await read(beta)).toEqual({ toSign: nobody, toSendAgain: nobody, shutOut: nobody });
+  });
+
+  it("…and for the team while whoever signs it is no longer a main contact with access, which its own page and the list say as well (slice 158)", async () => {
+    const id = await sent("Named somebody who is out");
+    const standing = (data: { portalStatus?: "SUSPENDED" | "REVOKED" | "INVITED"; portalProfile?: "CONTACT_COLLABORATOR" }) =>
+      f.platform.contact.updateMany({
+        where: { tenantId: f.tenantId, id: eva },
+        data: { portalStatus: "ACTIVE", portalProfile: "CONTACT_PRIMARY", ...data },
+      });
+    const read = () => withTenant(f.tenantId, { type: "member", id: f.seats.manager.memberId }, (tx) => readClientContracts(tx, f.tenantId, acme, true));
+    /** Its own page, and its row in the list. */
+    const page = async () => [
+      (await readContract(manager(), id)).signerShutOut,
+      (await listContracts(manager())).rows.find((r) => r.id === id)!.signerShutOut,
+    ];
+    const [no, yes] = [[false, false], [true, true]];
+    const nobody = { count: 0, named: [] };
+    const before = await read();
+    expect([before.toSign.count > 0, before.shutOut, await page()]).toEqual([true, nobody, no]);
+    try {
+      for (const data of [{ portalStatus: "SUSPENDED" }, { portalStatus: "REVOKED" }, { portalProfile: "CONTACT_COLLABORATOR" }] as const) {
+        await standing(data);
+        expect([data, await read(), await page()]).toEqual([data, { toSign: nobody, toSendAgain: nobody, shutOut: before.toSign }, yes]);
+      }
+      // Asked in again: they sign as soon as they come, and nobody has to do anything here.
+      await standing({ portalStatus: "INVITED" });
+      expect([await read(), await page()]).toEqual([before, no]);
+      // Another address as well: it is sent again to whoever signs it then, and stands in one line, not in two.
+      await standing({ portalStatus: "SUSPENDED" });
+      await putEva(`now-${emails[eva]}`);
+      expect(await read()).toEqual({ toSign: nobody, toSendAgain: before.toSign, shutOut: nobody });
+    } finally {
+      await standing({});
+      await putEva(emails[eva]!);
+    }
+    await withdrawContract(manager(), id);
+    expect(await page()).toEqual(no);
   });
 
   it("whose signature is waited for, for the Contacts tab: only for who may see contracts", async () => {

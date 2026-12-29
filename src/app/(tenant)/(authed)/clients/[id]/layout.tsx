@@ -16,7 +16,11 @@ export async function generateMetadata({
   return { title: client.name };
 }
 
-/** /clients/[id] shell: name + status, tabs Overview · Projects · Contacts · Files · Reports · Agreements · Contracts · Invoices · Vault · Assets (UI.md §3.1). */
+/**
+ * /clients/[id] shell: name + status and the tabs (UI.md §3.1), in the order somebody
+ * comes to need them (slice 158): who they are, the work, what is kept for them, and
+ * the money.
+ */
 export default async function ClientLayout({
   params,
   children,
@@ -31,16 +35,17 @@ export default async function ClientLayout({
 
   const tabs = [
     { href: base, label: t("tabs.overview"), exact: true },
-    ...(client.caps.viewProjects ? [{ href: `${base}/projects`, label: t("tabs.projects") }] : []),
     { href: `${base}/contacts`, label: t("tabs.contacts") },
+    ...(client.caps.viewProjects ? [{ href: `${base}/projects`, label: t("tabs.projects") }] : []),
     // Directly assigned: the files. Through a project only: the tab says
     // where the files live. Either way only with `document:view` on all
     // four gates — the documentation module switched off hides it.
     ...(client.caps.viewDocumentsAnyScope ? [{ href: `${base}/files`, label: t("tabs.files") }] : []),
-    // Phase 6 slice 115 (C91): the client's monthly reports — uploaded,
-    // published to their portal, hidden again — for `document:view` +
-    // `report:view` and a direct assignment.
-    ...(client.caps.viewReports ? [{ href: `${base}/reports`, label: t("tabs.reports") }] : []),
+    // 3V: the client's logins and keys, behind the vault's own door (C52).
+    ...(client.caps.viewCredentials ? [{ href: `${base}/vault`, label: t("tabs.vault") }] : []),
+    // 3V: the client's domains, hosting, certificates and licences — not
+    // behind the vault's door, since nothing on it is a secret.
+    ...(client.caps.viewAssets ? [{ href: `${base}/assets`, label: t("tabs.assets") }] : []),
     // 2T: Service rows presented as agreements, with their rate cards
     // and this month's consumption (UI.md §3.1).
     ...(client.caps.viewServices ? [{ href: `${base}/agreements`, label: t("tabs.agreements") }] : []),
@@ -50,11 +55,10 @@ export default async function ClientLayout({
     // Slice 154: what the client has been billed, and what of it is unpaid —
     // for `invoice:view` and a direct assignment.
     ...(client.caps.viewInvoices ? [{ href: `${base}/invoices`, label: t("tabs.invoices") }] : []),
-    // 3V: the client's logins and keys, behind the vault's own door (C52).
-    ...(client.caps.viewCredentials ? [{ href: `${base}/vault`, label: t("tabs.vault") }] : []),
-    // 3V: the client's domains, hosting, certificates and licences — not
-    // behind the vault's door, since nothing on it is a secret.
-    ...(client.caps.viewAssets ? [{ href: `${base}/assets`, label: t("tabs.assets") }] : []),
+    // Phase 6 slice 115 (C91): the client's monthly reports — uploaded,
+    // published to their portal, hidden again — for `document:view` +
+    // `report:view` and a direct assignment.
+    ...(client.caps.viewReports ? [{ href: `${base}/reports`, label: t("tabs.reports") }] : []),
   ];
 
   return (

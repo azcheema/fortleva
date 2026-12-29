@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { Field, FormMessage, SectionCard } from "@/components/semantic";
+import { Disclosure, Field, FormMessage, SectionCard } from "@/components/semantic";
 import { notifyTimerChanged } from "@/components/shell/timer-pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,7 +92,7 @@ export function NewEntryForm({
           e.preventDefault();
           submit(e.currentTarget);
         }}
-        className="grid grid-cols-1 items-end gap-3 md:grid-cols-6"
+        className="grid grid-cols-1 items-start gap-3 md:grid-cols-6"
       >
         <Field htmlFor="ne-date" label={t("date")}>
           <Input id="ne-date" name="date" type="date" defaultValue={today} required />
@@ -126,45 +126,47 @@ export function NewEntryForm({
             ))}
           </NativeSelect>
         </Field>
-        <Field htmlFor="ne-agreement" label={t("agreement")}>
-          <NativeSelect id="ne-agreement" name="serviceId" disabled={!projectId} defaultValue="">
-            <option value="">{t("defaultAgreement")}</option>
-            {options.services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field htmlFor="ne-type" label={t("workType")}>
-          <NativeSelect id="ne-type" name="workTypeId" defaultValue="">
-            <option value="">{t("noWorkType")}</option>
-            {workTypes.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field htmlFor="ne-description" label={t("note")} className="md:col-span-4">
+        <Field htmlFor="ne-description" label={t("note")} className="md:col-span-2">
           <Input id="ne-description" name="description" placeholder={t("notePlaceholder")} autoComplete="off" data-testid="new-entry-description" />
         </Field>
-        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+        <div className="flex items-start gap-3 md:col-span-6">
           {/* "" ⇒ the default decides; "1" / "0" ⇒ explicit (the action maps it to null / true / false). */}
           <input type="hidden" name="billable" value={billable === "" ? "" : billable === "yes" ? "1" : "0"} />
-          <label className="flex items-center gap-2 text-sm">
-            <NativeCheckbox
-              checked={billable === "yes"}
-              ref={(el) => {
-                if (el) el.indeterminate = billable === "";
-              }}
-              onChange={(e) => setBillable(e.target.checked ? "yes" : "no")}
-              disabled={!projectId}
-              aria-label={t("billable")}
-            />
-            {projectId ? (billable === "" ? t("billableDefault") : t("billable")) : t("adhocNonBillable")}
-          </label>
-          <Button type="submit" size="sm" disabled={pending} className="ml-auto" data-testid="new-entry-submit">
+          <Disclosure label={t("more")} className="min-w-0 flex-1" contentClassName="grid grid-cols-1 items-end gap-3 md:grid-cols-3">
+            <Field htmlFor="ne-agreement" label={t("agreement")}>
+              <NativeSelect id="ne-agreement" name="serviceId" disabled={!projectId} defaultValue="">
+                <option value="">{t("defaultAgreement")}</option>
+                {options.services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field htmlFor="ne-type" label={t("workType")}>
+              <NativeSelect id="ne-type" name="workTypeId" defaultValue="">
+                <option value="">{t("noWorkType")}</option>
+                {workTypes.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <label className="flex min-h-8 items-center gap-2 text-sm">
+              <NativeCheckbox
+                checked={billable === "yes"}
+                ref={(el) => {
+                  if (el) el.indeterminate = billable === "";
+                }}
+                onChange={(e) => setBillable(e.target.checked ? "yes" : "no")}
+                disabled={!projectId}
+                aria-label={t("billable")}
+              />
+              {projectId ? (billable === "" ? t("billableDefault") : t("billable")) : t("adhocNonBillable")}
+            </label>
+          </Disclosure>
+          <Button type="submit" size="sm" disabled={pending} data-testid="new-entry-submit">
             {t("add")}
           </Button>
         </div>

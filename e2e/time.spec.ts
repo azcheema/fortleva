@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Download, type Locator, type Page, type Request } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
-import { createOwnTask, deleteOwnTasks, keyLink, overlaySection, pressUntil } from "./fixtures/keys";
+import { createOwnTask, deleteOwnTasks, keyLink, openFold, overlaySection, pressUntil } from "./fixtures/keys";
 import { forgetStaffNotice, requireSeed, type E2ESeed } from "./fixtures/tenant";
 import {
   acknowledgeNoticeIfShown,
@@ -216,8 +216,24 @@ test.describe("my time (owner)", () => {
     const flip = `E2E billable flip ${Date.now()}`;
     await page.getByTestId("quick-start-project").selectOption(seed.projectId);
     await page.getByTestId("quick-start-description").fill(flip);
+    // What stands behind "More choices" is for this timer alone. The next one would have
+    // taken it along, and with the fold closed nobody would have seen it.
+    const quickStart = page.locator("#quick-start");
+    await openFold(quickStart, "More choices");
+    const forThisOne = ["#qs-agreement", "#qs-type"].map((id) => quickStart.locator(id));
+    for (const choice of forThisOne) {
+      await expect.poll(() => choice.locator("option").count()).toBeGreaterThan(1);
+      await choice.selectOption({ index: 1 });
+    }
+    const asTheProjectSays = quickStart.getByText("Billable (as the project says)", { exact: true });
+    await quickStart.getByRole("checkbox", { name: "Billable" }).check();
+    await expect(asTheProjectSays).toHaveCount(0);
     await page.getByTestId("quick-start-start").click();
     await expect(pill(page)).toContainText(flip, { timeout: 15_000 * SLOW });
+    for (const choice of forThisOne) await expect(choice).toHaveValue("");
+    await expect(asTheProjectSays).toBeVisible();
+    await expect(page.getByTestId("quick-start-description")).toHaveValue("");
+    await expect(page.getByTestId("quick-start-project")).toHaveValue(seed.projectId);
     await page.getByTestId("quick-start-stop").click();
     await expect(confirm).toBeVisible({ timeout: 15_000 * SLOW });
     const billable = confirm.getByTestId("stop-confirm-billable");
@@ -676,7 +692,7 @@ test.describe("my time (owner)", () => {
     await expect(page.getByTestId("entry-continue")).toHaveCount(0);
     await expect(page.getByTestId("shift-clock-in")).toHaveCount(0);
 
-    // The answer is a while in coming, and by then they are typing in the card below.
+    // The answer is a while in coming, and by then they are typing in a row below.
     let release!: () => void;
     const released = new Promise<void>((r) => {
       release = r;
@@ -687,12 +703,13 @@ test.describe("my time (owner)", () => {
     });
     try {
       await page.getByTestId("notice-acknowledge").click();
-      const field = page.getByTestId("quick-start-description");
-      await field.fill("Design");
+      await row.getByRole("button", { name: /^Edit Duration, currently/ }).click();
+      const field = row.getByRole("textbox", { name: "Duration", exact: true });
+      await field.fill("35m");
       release();
       await expect(page.locator("#notice")).toHaveCount(0, { timeout: 15_000 * SLOW });
       await expect(field).toBeFocused();
-      await expect(field).toHaveValue("Design");
+      await expect(field).toHaveValue("35m");
       await expect(row.getByTestId("entry-continue")).toBeVisible();
       await expect(page.getByTestId("shift-clock-in")).toBeVisible();
     } finally {
@@ -930,6 +947,8 @@ test.describe("as the employee", () => {
       await start.click();
       await expect(notice).toBeVisible({ timeout: 15_000 * SLOW });
       await expect(notice).toContainText("What is never recorded");
+      // Which version it is, in a number: the dialog said "Version {version}", braces and all.
+      await expect(notice).toContainText("Version 1. This is information about how your working time is recorded");
       // The dialog owns the keyboard: `p` must not open the Priority picker
       // behind it. The picker would mount in the key's own commit, so two
       // frames later it would be there.

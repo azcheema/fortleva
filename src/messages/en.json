@@ -22,7 +22,6 @@
     "expires": "expires {date}",
     "versions": "{count, plural, =1 {1 version} other {# versions}}",
     "members": "{count, plural, =1 {1 member} other {# members}}",
-    "permissions": "{count, plural, =1 {1 permission} other {# permissions}}",
     "saved": "Saved",
     "yes": "Yes",
     "no": "No",
@@ -159,7 +158,8 @@
     "groupMoney": "Money",
     "labelSettings": "Labels",
     "templateSettings": "Project templates",
-    "guide": "Guide"
+    "guide": "Guide",
+    "openWorkspace": "Workspace: {name}"
   },
   "shell": {
     "palette": {
@@ -263,7 +263,8 @@
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "Description (optional) — a line starting with - [ ] becomes a checkbox",
       "submit": "Create task"
-    }
+    },
+    "accountMenuIn": "Account menu, workspace {workspace}"
   },
   "home": {
     "title": "My Work",
@@ -957,7 +958,7 @@
   "members": {
     "title": "{tenant} — members",
     "description": "Who is in the workspace, and what each of them may do.",
-    "manageRoles": "Manage roles →",
+    "manageRoles": "What each role may do",
     "noPermission": "You do not have permission to view the member list.",
     "undeliverable": "Emails to this address aren't being delivered",
     "columns": {
@@ -1042,33 +1043,11 @@
     }
   },
   "roles": {
-    "title": "{tenant} — roles",
     "shortTitle": "Roles",
-    "intro": "The roles that come with Fortleva can't be changed. In a role of your own you decide what its members may see and do, among what you may do yourself. ✦ asks for a code from an authenticator app.",
+    "intro": "A role decides what somebody may see and do here. Four come with Fortleva. When none of them fits, make one of your own.",
     "noPermission": "You do not have permission to view roles.",
-    "meta": {
-      "system": "comes with Fortleva ({template})",
-      "cloned": "your own, copied from {template}",
-      "custom": "your own",
-      "template": "copied from {template}"
-    },
-    "permissions": "Permissions",
-    "tombstone": "(no longer in the role it was copied from)",
     "requiresMfa": "asks for a code from an authenticator app",
-    "modules": {
-      "core": "Clients, projects and members",
-      "invoicing": "Invoicing",
-      "contracts": "Contracts",
-      "reports": "Reports",
-      "issues": "Issues",
-      "documentation": "Files",
-      "continuity_box": "Continuity box",
-      "portal": "Portal",
-      "work": "Tasks",
-      "time": "Time",
-      "vault": "Logins"
-    },
-    "save": "Save permissions",
+    "save": "Save changes",
     "saving": "Saving…",
     "unsaved": {
       "title": "These are your changes from last time",
@@ -1077,30 +1056,72 @@
     },
     "noChanges": "No changes",
     "updated": "Saved ({granted} added, {revoked} taken away)",
-    "delete": "Delete \"{name}\"",
     "deleted": "Role deleted",
     "create": {
       "title": "Create a role",
       "name": "Role name",
       "description": "Description (optional)",
       "startFrom": "Start from",
-      "blank": "Blank (no permissions)",
-      "clone": "A copy of {name} (without the ✦ ones)",
+      "blank": "Blank (may do nothing yet)",
+      "clone": "A copy of {name}",
       "submit": "Create role",
       "submitting": "Creating…",
       "created": "Role \"{name}\" created",
-      "startFromHint": "A copy may do the same as the role it is made from, except what is marked ✦."
+      "startFromHint": "A copy may do the same as the role it is made from, except what asks for a code from an authenticator app (✦). After that you change it as you like."
     },
     "badge": {
       "system": "Built in",
       "custom": "Your own"
     },
-    "systemReadOnly": "This role comes with Fortleva and can't be changed. Copy it to make one of your own.",
-    "tombstoneTitle": "No longer in the role it was copied from",
-    "tombstoneBody": "{count, plural, =1 {1 permission is no longer in the role this one was copied from. It keeps working until you take it away.} other {# permissions are no longer in the role this one was copied from. They keep working until you take them away.}}",
+    "systemReadOnly": "This role comes with Fortleva and can't be changed.",
     "granted": "allowed",
     "notGranted": "not allowed",
-    "deleteConfirm": "Delete the role {name}?"
+    "deleteConfirm": "Delete the role {name}?",
+    "builtIn": {
+      "owner": {
+        "name": "Owner",
+        "what": "May do everything. Only an owner sees what an hour costs you, switches parts of Fortleva on and off, connects Fortnox, and downloads everything or all logins."
+      },
+      "manager": {
+        "name": "Manager",
+        "what": "Runs the work: clients, projects, tasks, contracts and the team's hours. Can prepare an invoice but not issue or send one, and can't invite colleagues or change the company's settings."
+      },
+      "admin": {
+        "name": "Admin",
+        "what": "Runs the office: invoices from start to finish, contracts and the settings, and can invite other admins. Works on tasks too, but doesn't start or run projects."
+      },
+      "employee": {
+        "name": "Employee",
+        "what": "Works on the clients and projects they are on: tasks, files, milestones and their own hours. Sees no invoices and no contracts."
+      }
+    },
+    "copiedFrom": "copied from {name}",
+    "mayDo": "What it may do ({granted} of {total})",
+    "ofThem": "{on} of {all}",
+    "factorNote": "What is marked ✦ also asks for a code from an authenticator app.",
+    "areas": {
+      "clients": "Clients",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "updates": "Updates",
+      "files": "Files",
+      "time": "Time",
+      "rates": "Hourly rates and budgets",
+      "invoices": "Invoices",
+      "agreements": "Agreements",
+      "contracts": "Contracts",
+      "reports": "Reports",
+      "logins": "Logins",
+      "assets": "Domains and licences",
+      "team": "Team and roles",
+      "settings": "Settings"
+    },
+    "beyond": {
+      "unnamed": "That takes more than you may do yourself. Ask an owner.",
+      "one": "That takes something you may not do yourself: “{what}”. Ask an owner.",
+      "more": "That takes more than you may do yourself: “{what}”, and {count} more. Ask an owner."
+    },
+    "systemCopy": "This role comes with Fortleva and can't be changed. Copy it to make one of your own."
   },
   "settings": {
     "index": {
@@ -1199,7 +1220,7 @@
         "documentation": "Files for your clients and projects, and what you share with them.",
         "portal": "Your clients' own page: what is done, what is next, files, and their requests to you.",
         "work": "Every project's tasks, on a board and in a list.",
-        "time": "Timers, shifts, agreements and reports of hours.",
+        "time": "Timers, shifts, hourly rates and reports of hours.",
         "vault": "Passwords and keys, locked away, and when domains and licences renew."
       },
       "regional": "Language and region",
@@ -1315,13 +1336,13 @@
     },
     "rates": {
       "title": "Hourly rates",
-      "description": "What an hour costs a client: for everyone, for one member, for one project or for one agreement. An hour keeps the rate it had when it was logged. What an hour costs you needs a code from your authenticator app.",
+      "description": "What an hour costs a client: for everyone, for one member, for one project or for one agreement. A new rate changes hours already logged only when you say so. What an hour costs you needs a code from your authenticator app.",
       "noPermission": "You do not have permission to see the hourly rates.",
       "bill": {
         "title": "What clients pay",
         "description": "The closest rate counts: the agreement's first, then the member's in that project, the project's, the member's, and last the one for everyone.",
         "empty": "No rates yet",
-        "emptyBody": "Start with one for everyone. Hours logged after that carry it.",
+        "emptyBody": "Start with one for everyone, from the day of your first hour.",
         "add": "Add rate"
       },
       "cost": {
@@ -1338,14 +1359,16 @@
         "hide": "Hide amounts",
         "hidden": "Hidden",
         "revealed": "The amounts are shown until you leave this page. This look has been recorded.",
-        "add": "Add a cost"
+        "add": "Add a cost",
+        "appRequired": "To see them, first set up an authenticator app on your account.",
+        "setUpApp": "Set up an authenticator app"
       },
       "columns": {
         "appliesTo": "Applies to",
         "scope": "For",
         "rate": "Rate",
         "from": "From",
-        "to": "To"
+        "lastDay": "Last day"
       },
       "scopes": {
         "TENANT": "Everyone",
@@ -1371,32 +1394,56 @@
         "currency": "Currency",
         "projectCurrency": "This project is billed in {currency}.",
         "from": "Applies from",
-        "replace": "End the present rate for the same thing on this date (a change of price)",
-        "pinned": "Hours already logged keep the rate they have. If those from this date on should have the new one, choose “Change logged hours” in the menu of the rate they have now, under Settings → Hourly rates.",
+        "pinned": "Hours already logged are left as they are.",
         "submit": "Add rate",
         "submitting": "Adding…",
-        "created": "{appliesTo}: rate added from {date}. Hours already logged keep the rate they have. If those from that day on should have the new one, choose “Change logged hours” in the menu of the rate they have now, under Settings → Hourly rates."
+        "created": "{appliesTo}: rate added from {date}.",
+        "alsoLogged": "Also for hours already logged, for that day and later",
+        "cost": "Cost per hour",
+        "createdUntil": "{appliesTo}: rate added from {date} to {last}. After that, the next one applies.",
+        "endsOther": "The rate that is there ends the day before.",
+        "replacesOther": "It replaces the rate that is there from the same day.",
+        "lasts": "It lasts until {last}: the next one begins the day after.",
+        "loggedBilled": "Hours on an invoice or a draft, billed elsewhere or not to be invoiced are left as they are.",
+        "loggedCost": "Invoiced hours too: an invoice does not show what they cost you.",
+        "tookOver": "It takes over from the one that was there.",
+        "outlasts": "The old one was to end on {last}; the new one goes on after that day."
       },
       "actions": {
         "close": "End this rate…",
-        "reprice": "Change logged hours…"
+        "reprice": "Change logged hours…",
+        "closeEarlier": "End it earlier…",
+        "takeBack": "Take it back…"
       },
       "closeForm": {
         "title": "End this rate",
         "date": "Last day",
-        "hint": "The rate stops after this date. Hours already logged keep it.",
-        "submit": "End rate",
-        "closed": "The rate has an end now."
+        "hint": "The last day counts too. Hours already logged are left as they are.",
+        "submit": "Save the last day",
+        "closed": "The last day is saved.",
+        "titleEarlier": "End it earlier"
       },
       "repriceForm": {
         "title": "Change hours already logged",
-        "hint": "Looks up the rate again for the hours that used this one: each gets the rate that applies on the day it was worked. Hours that are invoiced, on an invoice draft, billed elsewhere or not to be invoiced are left as they are.",
+        "hint": "Gives this rate to the hours it applies to. Hours that have it although it no longer applies to them get the one that does, or none. Hours that are invoiced, on an invoice draft, billed elsewhere or not to be invoiced are left as they are.",
         "mode": "Which hours",
         "fromDate": "From a date",
-        "allUnbilled": "All that are not invoiced yet",
+        "allUnbilled": "All of them",
         "date": "From",
         "submit": "Change the hours",
-        "done": "The rate was looked up again for {repriced, plural, one {# entry} other {# entries}}."
+        "done": "{repriced, plural, one {# entry} other {# entries}} changed.",
+        "none": "No logged hours needed changing.",
+        "hintCost": "Gives this cost to the hours it applies to, invoiced ones too: an invoice does not show it. Hours that have it although it no longer applies to them get the one that does, or none.",
+        "onInvoice": "{count, plural, one {# entry is on an invoice or a draft and was left as it is.} other {# entries are on an invoice or a draft and were left as they are.}}",
+        "limited": "Hours for clients and projects you are not on are left as they are."
+      },
+      "since": "From {from}",
+      "noDay": "Applies to no day",
+      "takeBackForm": {
+        "title": "Take it back",
+        "hint": "It will apply to no day, and one that ended when it began does not go on by itself. Hours already logged are left as they are.",
+        "submit": "Take it back",
+        "done": "Taken back: it applies to no day."
       }
     },
     "time": {
@@ -1452,8 +1499,6 @@
           "archive": "Archive",
           "restore": "Restore"
         },
-        "editName": "Edit name",
-        "editBillable": "Change whether it is billable",
         "add": {
           "title": "Add a work type",
           "name": "Name",
@@ -1716,7 +1761,7 @@
           "addressLine2": "Address line 2",
           "postalCode": "Postal code",
           "city": "City",
-          "countryCode": "Country (two letters)"
+          "countryCode": "Country"
         },
         "change": "Change company details…",
         "formLabel": "Company details",
@@ -1726,7 +1771,7 @@
       },
       "payment": {
         "title": "How clients pay",
-        "description": "Your bank details and the note printed on every invoice. Changing them asks for your authenticator code, and every owner gets an email.",
+        "description": "Your bank details and the note printed on every invoice.",
         "fields": {
           "bankgiro": "Bankgiro",
           "plusgiro": "PlusGiro",
@@ -2173,7 +2218,7 @@
     "BREAK_NOT_OPEN": "No break is running.",
     "SHIFTS_DISABLED": "Shifts are switched off for this workspace.",
     "ADHOC_DISABLED": "Time without a project is switched off in this workspace.",
-    "DESCRIPTION_REQUIRED": "Add a short description for time that is not on a task.",
+    "DESCRIPTION_REQUIRED": "Write what the time is for, or choose a task.",
     "ITEM_REQUIRED": "Choose a task: in this workspace every entry belongs to one.",
     "TARGET_MISMATCH": "That task is not in the chosen project.",
     "OVERLAP_BLOCKED": "This is at the same time as another of your entries, and that is not allowed here.",
@@ -2182,11 +2227,11 @@
     "ENDS_IN_FUTURE": "Time can't end in the future. Enter a shorter time or an earlier end.",
     "SPLIT_TOO_SHORT": "The first part must be shorter than the whole and leave the second part at least a minute.",
     "SERVICE_CLIENT_MISMATCH": "That agreement belongs to another client or project.",
-    "RATE_OVERLAP": "There is already a rate for that time. Choose a later start date, or let the new one end it.",
-    "RATE_CARD_IMMUTABLE": "A rate can't be changed. End this one and add a new one.",
+    "RATE_OVERLAP": "There is already a rate for the same thing on that day. Reload the page and try again.",
+    "RATE_CARD_IMMUTABLE": "It ends on that day already, or earlier. An end can only be moved to an earlier day.",
     "REPORT_IMMUTABLE": "A published time report cannot be changed or deleted — archive it and generate a new one.",
     "REPORT_NAMES_PRIVATE_TASK": "This report names a task that is private to your team now. Generate a new report before you publish it.",
-    "REPORT_MIXED_CURRENCY": "These hours are priced in more than one currency, so a report cannot show one amount. Leave the amounts out, or have an owner give the hours one currency first, under Settings → Hourly rates.",
+    "REPORT_MIXED_CURRENCY": "These hours are priced in more than one currency, so a report cannot show one amount. Leave the amounts out, or choose a period whose hours are all in one currency.",
     "REPORT_AMOUNTS_OUTDATED": "This report was made before Fortleva checked which currency its hours are priced in, so its amounts may be wrong. Generate a new report, and publish that one.",
     "REPORT_CHANGED": "This report changed while you were publishing it, so nothing was published. Look at it again, then publish.",
     "BREAK_OUT_OF_BOUNDS": "A break must lie inside its shift.",
@@ -2405,7 +2450,10 @@
     "SHIFT_IN_FUTURE": "A shift or a break can't start or end later than now.",
     "SHIFT_OVERLAP": "There is already a shift at that time.",
     "SHIFT_CHANGED": "This shift was changed or deleted in the meantime. Check the list and try again.",
-    "BREAK_INVALID": "A break has to end after it starts, and two breaks can't cover the same time."
+    "BREAK_INVALID": "A break has to end after it starts, and two breaks can't cover the same time.",
+    "ROLE_NAME_TAKEN": "There is already a role with that name. Choose another one.",
+    "ROLE_IN_USE": "Somebody still has this role. Give them another one first.",
+    "ROLE_NAME_KEPT": "That name belongs to one of the roles that come with Fortleva. Choose another one."
   },
   "assignments": {
     "title": "Team",
@@ -2470,14 +2518,14 @@
       "name": "Name",
       "orgNr": "Org. no.",
       "vatNumber": "VAT number",
-      "vatProfile": "VAT profile",
+      "vatProfile": "VAT on invoices",
       "vatProfiles": {
-        "none": "Not set",
-        "SE_DOMESTIC": "Swedish (domestic VAT)",
-        "EU_REVERSE_CHARGE": "EU reverse charge",
-        "OUTSIDE_SCOPE": "Outside VAT scope"
+        "none": "By country",
+        "SE_DOMESTIC": "Swedish VAT",
+        "EU_REVERSE_CHARGE": "Reverse charge (EU business)",
+        "OUTSIDE_SCOPE": "Outside the scope of Swedish VAT"
       },
-      "countryCode": "Country (ISO)",
+      "countryCode": "Country",
       "addressLine1": "Address",
       "addressLine2": "Address line 2",
       "postalCode": "Postal code",
@@ -2487,19 +2535,67 @@
       "invoiceLocales": {
         "byCountry": "By country: Swedish for Swedish clients, otherwise English",
         "sv": "Swedish",
-        "en": "English"
+        "en": "English",
+        "unset": "By country"
       },
       "notes": "Internal notes",
       "notesHint": "Only your team can ever read this — never a client, never the portal.",
       "notesPlaceholder": "Good to know: who to call, what has happened…",
-      "liftedNotice": "You see this client because you work on one of their projects: this card and the contacts, nothing more.",
+      "liftedNotice": "You see this client because you work on one of their projects: who they are, their contacts and what is waiting in that project.",
       "archive": "Archive client",
       "archiveConfirm": "Archive this client?",
       "dangerDescription": "Archiving hides the client from lists, and nothing about it can be changed. You can restore it at any time.",
       "unarchive": "Restore client",
       "archivedBanner": "This client is archived. Nothing here can be changed until it is restored.",
       "archivedToast": "Client archived",
-      "restoredToast": "Client restored"
+      "restoredToast": "Client restored",
+      "facts": {
+        "label": "This client in short",
+        "none": "None yet",
+        "projectsOpen": "{count} open",
+        "projectsNoneOpen": "None open",
+        "projectsEarlier": "{count} earlier",
+        "projectsFirst": "Start the first project",
+        "people": "{count, plural, one {# person} other {# people}}",
+        "peopleSignIn": "{count} can sign in",
+        "peopleNobody": "Nobody can sign in",
+        "peopleFirst": "Add the first person",
+        "unpaid": "unpaid",
+        "unpaidLate": "unpaid and overdue",
+        "unpaidPartLate": "unpaid, of which {amount} is overdue",
+        "nothingUnpaid": "Nothing unpaid",
+        "drafts": "{count, plural, one {# draft} other {# drafts}}",
+        "unsent": "{count} not sent",
+        "invoicesFirst": "Write the first invoice",
+        "agreementsActive": "{count} active",
+        "agreementsNoneActive": "None active",
+        "agreementRenews": "“{name}” renews {date}",
+        "agreementEnds": "“{name}” ends {date}",
+        "agreementsFirst": "Add the first agreement"
+      },
+      "waiting": {
+        "contract": "The contract “{title}” waits for their signature",
+        "contracts": "{count} contracts wait for their signature",
+        "contractAgain": "The contract “{title}” has to be sent again: whoever signs it has a new address",
+        "contractsAgain": "{count} contracts have to be sent again: whoever signs them has a new address",
+        "invited": "{name} has not used their invitation yet",
+        "invitedCount": "{count} people have not used their invitation yet",
+        "inviteOver": "The invitation to {name} no longer works. Send it again.",
+        "invitesOver": "{count} invitations no longer work. Send them again.",
+        "unsent": "{count, plural, one {# invoice has not been sent} other {# invoices have not been sent}}",
+        "neverSent": "Invoice {number} is past its due date and was never sent",
+        "neverSentCount": "{count} invoices are past their due date and were never sent",
+        "overdue": "Invoice {number} has not been paid",
+        "overdueCount": "{count} invoices are overdue",
+        "toPay": "{count, plural, one {# invoice to pay} other {# invoices to pay}}",
+        "activity": "What has happened in their projects",
+        "noLead": "Nobody leads it",
+        "contractShutOut": "The contract “{title}” waits for somebody who can no longer open it",
+        "contractsShutOut": "{count} contracts wait for somebody who can no longer open them",
+        "sealedAsk": "The client asks to open their sealed logins",
+        "unreached": "Emails to {name} are not arriving. Check the address.",
+        "unreachedCount": "Emails to {count} people are not arriving. Check their addresses."
+      }
     },
     "contacts": {
       "title": "Contacts",
@@ -2557,13 +2653,6 @@
       "revokeConfirm": "End access?",
       "accessRevoked": "Access ended — {count, plural, =1 {1 task came back to the team} other {# tasks came back to the team}}",
       "accessRevokedNone": "Access ended",
-      "portalStatus": {
-        "NO_ACCESS": "No portal access",
-        "INVITED": "Invited",
-        "ACTIVE": "Portal active",
-        "SUSPENDED": "Access paused",
-        "REVOKED": "Access ended"
-      },
       "portalHint": "Tick the box to send an invitation as soon as the person is added; you can also invite from the row menu later.",
       "columns": {
         "status": "Portal"
@@ -2603,7 +2692,7 @@
     },
     "projects": {
       "empty": "Create the first project",
-      "emptyDescription": "Give it a name and a short name, for example ACME. Its tasks, milestones and files are kept in it.",
+      "emptyDescription": "Give it a name and press Enter. Its tasks, milestones and files are kept in it.",
       "emptyReadOnly": "No projects yet",
       "emptyReadOnlyDescription": "This client has no projects.",
       "scopedEmpty": "You have no projects here",
@@ -2718,54 +2807,37 @@
       }
     },
     "services": {
-      "title": "Services",
-      "empty": "Add the first service",
-      "emptyDescription": "What the client buys from you: hosting, monthly agreements, one-off jobs, and when each renews.",
-      "emptyReadOnly": "No services yet",
+      "empty": "Add the first agreement",
+      "emptyDescription": "Hosting every month, the care of a website, a job done once: what the client buys, and its price.",
+      "emptyReadOnly": "No agreements yet",
       "emptyReadOnlyDescription": "Nothing has been recorded for this client.",
-      "name": "Service",
-      "kind": "Kind",
-      "kinds": {
-        "ONE_TIME": "One-time",
-        "RECURRING": "Recurring"
-      },
-      "interval": "Interval",
-      "intervals": {
-        "MONTHLY": "Monthly",
-        "QUARTERLY": "Quarterly",
-        "YEARLY": "Yearly"
-      },
-      "price": "Price ex. VAT",
+      "name": "What they buy",
       "currency": "Currency",
       "renewsAt": "Renews",
       "endsAt": "Ends on",
       "project": "Project",
-      "clientLevel": "Client level",
-      "status": {
-        "ACTIVE": "Active",
-        "PAUSED": "Paused",
-        "ENDED": "Ended"
-      },
-      "add": "Add service",
+      "clientLevel": "The client as a whole",
+      "add": "Add agreement",
       "adding": "Adding…",
       "added": "Added {name}",
-      "ended": "Service ended",
-      "deleted": "Service deleted",
+      "ended": "Agreement ended",
+      "deleted": "Agreement deleted",
       "row": {
         "name": "Name",
-        "billing": "Billing",
         "price": "Price ex. VAT",
         "currency": "Currency",
         "renewsOn": "Renews on",
         "endsOn": "Ends on",
-        "rate": "Bill rate",
-        "thisMonth": "This month",
+        "rate": "Hourly rate",
+        "thisMonth": "Hours this month",
         "pause": "Pause",
         "resume": "Run again",
         "paused": "Agreement paused",
         "resumed": "Agreement running again",
         "end": "End agreement",
         "endConfirm": "End {name}? It stops renewing, and an ended agreement can't be started again.",
+        "endConfirmOnce": "End {name}? An ended agreement can't be started again.",
+        "endConfirmInvoiced": "End {name}? It stops renewing, and an ended agreement can't be started again. Invoices have already been made for it up to and including {through}. If the days after today are not to be paid, correct the drafts and credit what has been sent.",
         "delete": "Delete agreement",
         "deleteConfirm": "Delete {name}? This can't be undone."
       },
@@ -2776,8 +2848,26 @@
         "noPrice": "On, but it has no price: set one to have its invoices drafted.",
         "noCurrency": "On, but it has no currency of its own: set one to have its invoices drafted.",
         "turnedOn": "Its renewals will be invoiced",
-        "turnedOff": "Its renewals won't be invoiced"
-      }
+        "turnedOff": "Its renewals won't be invoiced",
+        "paused": "On, but the agreement is paused: no invoice is drafted until it runs again.",
+        "noDate": "On, but it has no renewal date: set one to have its invoices drafted.",
+        "endsFirst": "On, but it ends before it renews: no more invoices are drafted.",
+        "lastDrafted": "On, and its last invoice has been drafted: it covers the days until the agreement ends.",
+        "pastEnd": "On, but invoices have been made up to and including {through}, past the day the agreement ends. Correct the drafts and credit what has been sent, unless that is done."
+      },
+      "namePlaceholder": "Hosting and care",
+      "howOften": "How often",
+      "often": {
+        "MONTHLY": "Every month",
+        "QUARTERLY": "Every quarter",
+        "YEARLY": "Every year",
+        "ONCE": "Once"
+      },
+      "priceIn": "Price ex. VAT ({currency})",
+      "more": "More choices",
+      "projectOption": "{key} · {name}",
+      "renewsHint": "Its invoices are for the time from that day on, and without the day none is drafted. To start now, write today's date. With a day that has passed, the first invoice is for the next renewal from today on.",
+      "emptyInvoices": "Fortleva drafts the invoices for what renews; you invoice a one-time job yourself."
     },
     "filters": {
       "archived": "Archived clients shown too",
@@ -2785,18 +2875,17 @@
     },
     "agreements": {
       "title": "Agreements",
-      "description": "What the client buys. An agreement can have an hourly rate of its own, used when time is logged on it. The hours here are this month's.",
+      "description": "An agreement is what the client buys from you, once or again and again, and what it costs. A text you both sign is called a contract.",
       "rates": {
-        "title": "Agreement rates",
+        "title": "Hourly rates for agreements",
         "description": "An hourly rate for one agreement. It counts before the project's, the member's and the one for everyone.",
-        "empty": "No agreement rates",
-        "emptyBody": "Add a rate to an agreement. Hours logged on it carry it.",
-        "add": "Add an agreement rate"
+        "empty": "No agreement has an hourly rate of its own.",
+        "add": "Add an hourly rate"
       }
     },
     "contracts": {
       "title": "Contracts",
-      "description": "Contracts with this client — written in Fortleva, or signed elsewhere and put in.",
+      "description": "A contract is a text you both sign, written in Fortleva or put in already signed. What the client buys, and its price, is called an agreement.",
       "write": "Write a contract",
       "empty": "No contracts with this client yet",
       "emptyBody": "Write one in Fortleva, or put in one that was signed elsewhere.",
@@ -2838,7 +2927,7 @@
     },
     "empty": {
       "title": "Create the first project",
-      "description": "Choose a client, a short name such as ACME and a name, and press Enter.",
+      "description": "Choose a client, give the project a name and press Enter.",
       "scoped": "You have no projects yet",
       "scopedDescription": "Ask a manager to add you to a client or a project."
     },
@@ -2847,20 +2936,22 @@
       "client": "Client",
       "key": "Short name",
       "keyPlaceholder": "ACME",
-      "keyHint": "1–8 letters and digits. It stands before every task's number: ACME-12.",
+      "keyHint": "The short name stands before every task's number, as in {key}-12. It is made from the name, and you can change it.",
       "name": "Name",
       "namePlaceholder": "Acme website",
       "submit": "Create project",
       "submitting": "Creating…",
       "created": "Created {key}",
-      "description": "A project belongs to a client. Its short name stands before every task's number.",
+      "description": "Choose the client and give it a name. Everything else can wait.",
       "enterHint": "creates it and starts the next",
       "template": "Template",
       "noTemplate": "No template",
       "templateOption": "{name} ({count, plural, one {# task} other {# tasks}})",
       "startDate": "Start date",
       "startDateHint": "The template’s dates are counted from this day.",
-      "createdFromTemplate": "Created {key} with {tasks, plural, one {# task} other {# tasks}} and {milestones, plural, one {# milestone} other {# milestones}}"
+      "createdFromTemplate": "Created {key} with {tasks, plural, one {# task} other {# tasks}} and {milestones, plural, one {# milestone} other {# milestones}}",
+      "descriptionForClient": "Give it a name. Everything else can wait.",
+      "keyRule": "1–8 letters and digits, beginning with a letter"
     },
     "showArchived": "Show archived",
     "hideArchived": "Hide archived",
@@ -2955,7 +3046,7 @@
       "calloutTitle": "This switch decides what the client can reach",
       "hint": "Off means the client sees nothing of this project, not even what is marked “Client can see”. It takes effect within seconds; if it says busy, try again.",
       "enabled": "The client can open this project",
-      "on": "The client can now open this project",
+      "on": "The client can open this project",
       "off": "The client can no longer open this project",
       "hoursSharing": "Hours shown to the client",
       "hoursSharingHint": "A summary only — never per member, never who did what.",
@@ -2968,7 +3059,7 @@
       "preview": {
         "title": "What the client sees",
         "viewingAs": "Exactly what {name} ({profile}) sees — the portal’s own code, in your language.",
-        "noViewer": "Nobody at this client can sign in yet, so this is what the portal would show.",
+        "noViewer": "Nobody at this client can sign in, so there is no page of theirs to show.",
         "truncated": "Only {count} tasks are shown here: the open ones first, then the last to be finished."
       },
       "blocked": {
@@ -2976,7 +3067,7 @@
         "MODULE_OFF": "A part of Fortleva that the portal needs is switched off in your workspace.",
         "PORTAL_OFF": "The portal is off for this project — the switch beside this panel.",
         "PROJECT_ARCHIVED": "This project is archived, so its shared tasks stay hidden until it is restored.",
-        "NO_AUDIENCE": "No contact at this client has portal access yet.",
+        "NO_AUDIENCE": "Nobody at this client can sign in to the portal: invite a contact, or wait for them to accept.",
         "NOTHING_SHARED": "No task, update or milestone in this project is shared with the client yet. Share a task by marking it “Client can see” in the list of tasks.",
         "SECTIONS_HIDDEN": "What you share on this project is in a section you’ve hidden, so its card on the client’s first page is empty. Links and “Waiting on you” still lead in."
       },
@@ -3006,8 +3097,8 @@
         "count": "{count, plural, =1 {1 contact can sign in} other {# contacts can sign in}}",
         "manage": "Manage contacts",
         "empty": {
-          "title": "No one can sign in",
-          "body": "Give a contact at this client portal access, and what they see appears here."
+          "title": "Nobody can sign in",
+          "body": "A contact can sign in once you have invited them and they have used the invitation."
         }
       },
       "archivedHint": "Archived — you can still switch sharing off."
@@ -3128,7 +3219,7 @@
         "portalOn": "On",
         "portalOff": "Off",
         "portalPeople": "{count, plural, one {# person can sign in} other {# people can sign in}}",
-        "portalNobody": "Nobody can sign in yet",
+        "portalNobody": "Nobody can sign in",
         "portalOffHint": "The client sees nothing of this project",
         "hours": "Hours this month",
         "budgetUsed": "{percent} of the budget is used",
@@ -3143,7 +3234,7 @@
         "late": "{count, plural, one {# task is past its day} other {# tasks are past their day}}",
         "launch": "The launch day has passed",
         "milestone": "The milestone “{name}” is past its day",
-        "milestones": "{count} milestones are past their day",
+        "milestones": "{count, plural, one {# milestone is past its day} other {# milestones are past their day}}",
         "requests": "{count, plural, one {# request waits for an answer} other {# requests wait for an answer}}",
         "handedBack": "{name} has marked their part of “{task}” as done",
         "sentBackFile": "The client wants changes to “{name}”",
@@ -3162,7 +3253,9 @@
         "askedFiles": "{count, plural, one {# file to approve} other {# files to approve}}",
         "askedVersions": "{count, plural, one {# version to approve} other {# versions to approve}}",
         "teamUpdateDue": "The update is due today",
-        "teamUpdateLate": "The update is late"
+        "teamUpdateLate": "The update is late",
+        "logins": "{count, plural, one {# login you have asked them for} other {# logins you have asked them for}}",
+        "loginsStuck": "{count, plural, one {# login cannot be sent by the person you asked} other {# logins cannot be sent by the people you asked}}"
       }
     },
     "timeline": {
@@ -3337,7 +3430,7 @@
         "label": "{key}: {title}",
         "open": "Open"
       },
-      "moveTo": "Move to…",
+      "moveTo": "Move on the board…",
       "movePicker": {
         "title": "Move {key}",
         "search": "Stage or place",
@@ -3360,7 +3453,7 @@
       },
       "keys": {
         "create": "New task",
-        "move": "Move to…",
+        "move": "Move on the board…",
         "timer": "Start or stop a timer on the focused card",
         "navigate": "Move between cards"
       },
@@ -3395,8 +3488,8 @@
       },
       "lanes": {
         "unassigned": "Nobody yet",
-        "noEpic": "Outside a phase",
-        "epicUntitled": "Phase"
+        "noEpic": "Not part of a big task",
+        "epicUntitled": "Big task"
       },
       "move": {
         "up": "Move up",
@@ -3509,12 +3602,12 @@
         "deleteAnswered": "Your reply is the client’s to keep — archive it instead",
         "deleteAnsweredArchived": "Your reply is the client’s to keep",
         "copy": "Copy…",
-        "move": "Move…"
+        "move": "Move to another project…"
       },
       "priorityLabel": "Priority",
       "dueLabel": "Due date",
       "duePlaceholder": "Set date",
-      "attachments": "{count, plural, one {# attachment} other {# attachments}}",
+      "attachments": "{count, plural, one {# file} other {# files}}",
       "timerRunning": "Your timer is running on this task",
       "visibilityShared": "{key} is now visible to the client.",
       "visibilityPrivate": "{key} is now private to the team.",
@@ -3622,8 +3715,9 @@
         "other": "These hours are priced in {priced}, but the project is billed in {billing}. Nothing is converted: the amounts are in {priced}.",
         "several": "These hours are priced in more than one currency ({priced}). Nothing is converted, so each currency has its own amount.",
         "client": "Your client sees the hours without an amount until they are all in one currency.",
-        "otherFix": "If the project is to be billed in {priced}, change its currency in the project's Settings. What an hour costs, and in which currency, is set by an owner under Settings → Hourly rates.",
-        "severalFix": "What an hour costs, and in which currency, is set by an owner under Settings → Hourly rates."
+        "otherFix": "If the project is to be billed in {priced}, change its currency in the project's Settings. Otherwise an owner can add a rate for the project in {billing}, under Settings → Hourly rates, from the day of its first hour, and tick “{also}”.",
+        "severalFix": "An owner can add a rate for the project, under Settings → Hourly rates, from the day of its first hour, and tick “{also}”.",
+        "closer": "Where an agreement, or a member in this project, has a rate of its own, that is the one to replace. Hours on an invoice keep theirs."
       },
       "unassigned": "Project level",
       "tiles": {
@@ -3759,7 +3853,7 @@
     },
     "money": {
       "noPermission": "You do not have permission to see this project's money.",
-      "description": "What the hours are worth to the client: each billable hour at the rate it had when it was logged. What they cost you, and what is left, needs a new code from your authenticator app, and every look is recorded.",
+      "description": "What the hours are worth to the client: each billable hour at its own rate. What they cost you, and what is left, needs a new code from your authenticator app, and every look is recorded.",
       "timeLink": "Time",
       "exportCsv": "Export CSV",
       "exportCsvCost": "Export CSV with cost",
@@ -3791,7 +3885,7 @@
       "byAgreement": "By agreement"
     },
     "item": {
-      "sheetDescription": "Task details and attachments",
+      "sheetDescription": "Task details and files",
       "properties": {
         "state": "Stage",
         "assignee": "Person",
@@ -3864,12 +3958,10 @@
       "openFullPage": "Open full page",
       "currentValue": "(current)",
       "attachments": {
-        "title": "Attachments",
-        "empty": "No files on this task yet",
-        "emptyDescription": "Attach the delivered work — it stays private to your team unless you say otherwise.",
-        "emptyDescriptionVisible": "Attach the delivered work — this task is visible to the client, so new files start visible too.",
+        "title": "Files",
+        "empty": "No files yet.",
         "followsItem": "Follows {key} — files on a private task stay private to your team",
-        "noAccess": "You cannot view files"
+        "noAccess": "You don't have access to the files."
       },
       "subtasks": {
         "withClient": "With {name} at the client",
@@ -3881,11 +3973,11 @@
         "empty": {
           "TASK": {
             "title": "No tasks in this big task yet",
-            "body": "Add the tasks it is made of. Each one gets a number, a stage and a person of its own."
+            "body": "The tasks it is made of, each with a person and a stage of its own."
           },
           "SUBTASK": {
             "title": "No subtasks yet",
-            "body": "Divide this task into the steps it takes. Each one gets a number, a stage and a person of its own."
+            "body": "Divide the task when several people share it. Each part gets a person and a stage of its own."
           }
         },
         "add": {
@@ -4176,7 +4268,8 @@
         "noticeFor": "The timer starts on {task}."
       },
       "requestBandTitle": "This started as a client request",
-      "requestBandBody": "If the work is not going ahead, tell them why — they have been watching it since they asked."
+      "requestBandBody": "If the work is not going ahead, tell them why — they have been watching it since they asked.",
+      "more": "More choices"
     },
     "states": {
       "seed": {
@@ -4580,7 +4673,7 @@
   },
   "portal": {
     "shortTitle": "Client portal",
-    "title": "Shared with you",
+    "title": "Overview",
     "description": "Everything {agency} has shared with you.",
     "signedInAs": "Signed in as {name}",
     "tasks": {
@@ -4783,13 +4876,13 @@
       "agreements": "Agreements",
       "agreementsDescription": "What you buy from {agency}.",
       "kinds": {
-        "ONE_TIME": "One-time",
+        "ONE_TIME": "Once",
         "RECURRING": "Recurring"
       },
       "intervals": {
-        "MONTHLY": "monthly",
-        "QUARTERLY": "quarterly",
-        "YEARLY": "yearly"
+        "MONTHLY": "Every month",
+        "QUARTERLY": "Every quarter",
+        "YEARLY": "Every year"
       },
       "priceExVat": "{amount} ex. VAT",
       "renews": "Renews {date}",
@@ -5243,9 +5336,9 @@
       "POOR": "Poor"
     },
     "portalStatus": {
-      "NO_ACCESS": "No portal access",
+      "NO_ACCESS": "Not invited",
       "INVITED": "Invited",
-      "ACTIVE": "Portal active",
+      "ACTIVE": "Has access",
       "SUSPENDED": "Paused",
       "REVOKED": "Ended"
     },
@@ -5489,7 +5582,8 @@
       "billableDefault": "Billable (as the project says)",
       "adhocNonBillable": "Time without a project can't be billed",
       "add": "Add entry",
-      "durationPlaceholder": "1h 30m"
+      "durationPlaceholder": "1h 30m",
+      "more": "More choices"
     },
     "toasts": {
       "undone": "Undone — the previous timer is running again.",
@@ -5508,11 +5602,11 @@
       "invalidTime": "Enter start and end as HH:MM."
     },
     "notice": {
-      "description": "Version {version}. Please read it before you track time or clock in.",
+      "description": "Please read this once. After that you can log time and clock in.",
       "read": "Read the notice",
       "acknowledge": "I have read this",
       "acknowledged": "Thank you — you can start tracking time.",
-      "footnote": "This is information about how your working time is recorded; it is not a request for consent. Your employer can update it, and you will be asked to read the new version."
+      "footnote": "Version {version}. This is information about how your working time is recorded; it is not a request for consent. Your employer can update it, and you will be asked to read the new version."
     },
     "shift": {
       "title": "Today",
@@ -5537,7 +5631,9 @@
         "clockedOut": "Clocked out"
       },
       "clockedOutTimerStopped": "Clocked out — {worked} worked. The running timer was stopped.",
-      "changeLink": "Change or add a shift"
+      "changeLink": "Change or add a shift",
+      "descriptionBefore": "Clock in when you start work and out when you stop. This card shows your own day only.",
+      "notYet": "You haven't clocked in today."
     },
     "shifts": {
       "title": "Shifts",
@@ -5545,7 +5641,6 @@
       "add": "Add a shift",
       "empty": "No shifts this week",
       "emptyBody": "Shifts appear here when you clock in. Forgot to? Add the shift yourself.",
-      "emptyBodyNotice": "Shifts appear here when you clock in. Read and acknowledge the notice above first.",
       "scrollLabel": "Shifts of the week",
       "columns": {
         "day": "Day",
@@ -5596,7 +5691,7 @@
     "quickStart": {
       "title": "Start a timer",
       "description": "Write what you are doing, pick the project and press Start.",
-      "noticeFirst": "Read and acknowledge the notice above first.",
+      "noticeFirst": "Read the notice above first.",
       "runningTitle": "Running",
       "what": "What are you doing?",
       "whatPlaceholder": "e.g. Design review",
@@ -5614,7 +5709,8 @@
       "start": "Start",
       "stop": "Stop",
       "startAnother": "Start another",
-      "startAnotherHint": "Starting another timer stops this one — undo is in the toast."
+      "startAnotherHint": "Starting another timer stops this one — undo is in the toast.",
+      "more": "More choices"
     },
     "timer": {
       "started": "Timer started.",
@@ -5674,7 +5770,6 @@
       "empty": {
         "title": "No time this week",
         "body": "Start a timer above or add an entry below.",
-        "bodyNotice": "Read and acknowledge the notice above, then start a timer or add an entry.",
         "action": "Start a timer"
       },
       "durationPlaceholder": "0m",
@@ -5884,7 +5979,7 @@
       "title": "Logins asked of the client",
       "description": "What your team asked the client's people to send, and how they answered.",
       "empty": "Nothing asked yet.",
-      "nobody": "Nobody at this client can sign in to the portal yet, so nobody can be asked. Invite someone from the Contacts tab first.",
+      "nobody": "Nobody at this client can sign in to the portal, so nobody can be asked. Invite someone from the Contacts tab first.",
       "someone": "someone",
       "askedOf": "Asked of {contact} by {member}, {date}",
       "sentOn": "Sent {date}.",
@@ -6460,7 +6555,7 @@
       "allClients": "All clients",
       "empty": "No invoices yet",
       "emptyForClient": "No invoices for this client yet",
-      "emptyBody": "Pick a client above and create a draft.",
+      "emptyBody": "Choose a client below and create a draft.",
       "emptyAction": "Create a draft",
       "draftLink": "Draft",
       "tabs": {
@@ -6627,7 +6722,7 @@
         "clientCountry": "The client needs a country for this VAT treatment.",
         "clientVatNumber": "Reverse charge needs the client's VAT number.",
         "clientVatCountry": "Reverse charge is for a business in another EU country, and its VAT number must start with that country's code.",
-        "clientInEu": "This client is in the EU, so the invoice can't be outside the scope of Swedish VAT.",
+        "clientInEu": "This client is in the EU, so the invoice can't be outside the scope of Swedish VAT. Change the VAT on this draft, or the client's country if that is wrong.",
         "noLines": "Add at least one line.",
         "negativeTotal": "The total can't be below zero.",
         "fxTooOld": "The work period ended more than 90 days ago, earlier than the European Central Bank rates this app can read. Invoice it in SEK, or check the period's end.",
@@ -6725,7 +6820,7 @@
       "removed": "Line removed.",
       "moved": "Line moved.",
       "fromHours": "From {count, plural, one {# time entry} other {# time entries}}",
-      "hoursReturned": "{count, plural, one {# time entry is} other {# time entries are}} back on the ready-to-invoice list."
+      "hoursReturned": "{count, plural, one {# time entry is} other {# time entries are}} back under “Hours to invoice”."
     },
     "credit": {
       "button": "Credit…",
@@ -6856,8 +6951,8 @@
       "paymentAheadDraft": "The newest corrected copy is <link>a draft</link>. Once it's issued, its page says what to do with this payment."
     },
     "ready": {
-      "title": "Ready to invoice",
-      "description": "Billable hours that aren't on an invoice yet.",
+      "title": "Hours to invoice",
+      "description": "Billable hours that aren't on an invoice yet. Choose a client to invoice them.",
       "columns": {
         "client": "Client",
         "hours": "Hours",
@@ -6866,14 +6961,15 @@
       },
       "noRate": "{hours} without a rate",
       "archived": "Archived",
-      "empty": "No hours are waiting to be invoiced."
+      "empty": "No hours are waiting to be invoiced",
+      "emptyBody": "Billable hours come here as soon as somebody has written them down."
     },
     "hours": {
       "lineOtherWork": "Other work",
       "title": "{client}: hours to invoice",
       "description": "Choose the hours and how they become lines, then create the invoice.",
       "descriptionDraft": "Choose the hours and how they become lines, then add them to the draft.",
-      "back": "Ready to invoice",
+      "back": "Hours to invoice",
       "backToDraft": "Back to the draft",
       "noPermission": "You don't have permission to put hours on invoices.",
       "archivedClient": "This client is archived, so no invoice can be created for it. You can still mark its hours.",
@@ -6963,10 +7059,10 @@
         "splitHere": "On this invoice (split from a billed hour)"
       },
       "more": "and {count} more",
-      "returnHint": "After a part credit, choose the hours the credit note covered and put them back on the ready-to-invoice list.",
+      "returnHint": "After a part credit, choose the hours the credit note covered and put them back under “Hours to invoice”.",
       "return": "Return to not invoiced",
-      "confirmReturn": "Put {count, plural, one {# entry} other {# entries}} back on the ready-to-invoice list? This invoice doesn't change.",
-      "returned": "{count, plural, one {# entry is} other {# entries are}} back on the ready-to-invoice list.",
+      "confirmReturn": "Put {count, plural, one {# entry} other {# entries}} back under “Hours to invoice”? This invoice doesn't change.",
+      "returned": "{count, plural, one {# entry is} other {# entries are}} back under “Hours to invoice”.",
       "selectRow": "Select the time entry of {date}"
     },
     "bookkeeping": {
@@ -7216,7 +7312,7 @@
   "contracts": {
     "list": {
       "title": "Contracts",
-      "description": "Contracts with your clients, written from your templates.",
+      "description": "Texts that you and a client both sign, written from your templates or put in already signed. What a client buys, and its price, is an agreement, on the client's own page.",
       "noPermission": "You don't have access to contracts.",
       "newTitle": "New contract",
       "listTitle": "All contracts",
@@ -7235,7 +7331,8 @@
       "columnEnds": "Ends",
       "none": "—",
       "remindersOff": "Reminders off",
-      "sendAgain": "Must be sent again"
+      "sendAgain": "Must be sent again",
+      "shutOut": "Nobody can sign it"
     },
     "status": {
       "DRAFT": "Draft",
@@ -7375,7 +7472,10 @@
       "declinedNoReason": "They gave no reason.",
       "sendAgainTitle": "Nobody can sign it as it is",
       "sendAgainBody": "{name} has a new email address since it was sent, and the contract names the old one. “Change it” in the menu takes it back and opens a copy to send.",
-      "sendAgainAsk": "{name} has a new email address since it was sent, and the contract names the old one. Somebody who sends contracts has to send it again."
+      "sendAgainAsk": "{name} has a new email address since it was sent, and the contract names the old one. Somebody who sends contracts has to send it again.",
+      "shutOutTitle": "Nobody can sign it now",
+      "shutOutBody": "{name}'s access to the portal is paused or ended, or they are no longer a main contact. Change that on the client's Contacts page, or use “Change it” in the menu to send it to somebody else.",
+      "shutOutAsk": "{name}'s access to the portal is paused or ended, or they are no longer a main contact. Somebody who looks after the client's contacts, or who sends contracts, can put that right."
     },
     "uploaded": {
       "badge": "Signed elsewhere",
@@ -8056,7 +8156,7 @@
     "answers": {
       "addClient": {
         "s1": "Open <b>{clients}</b>, write the company's name and press <b>{add}</b>.",
-        "s2": "The rest can wait. Before the first invoice you need their address and the email their invoices go to: both are on the client's <b>{overview}</b>."
+        "s2": "The rest can wait. Before the first invoice you need their address and the email their invoices go to: both are on the client's <b>{overview}</b>, behind <b>{details}</b>."
       },
       "letIn": {
         "s1": "Open the client, then <b>{contacts}</b>. Write the person's name and email, tick <b>{invite}</b> and press <b>{add}</b>. They get an email and choose a password.",
@@ -8070,7 +8170,7 @@
         "s4": "Never your team's notes to each other, or what an hour costs you."
       },
       "seeAsClient": {
-        "s1": "Open the project and its tab <b>{portal}</b>. Under <b>{preview}</b> is this project as they see it, and the buttons there open their own pages."
+        "s1": "Open the project and its tab <b>{portal}</b>. Once somebody at the client can sign in, the project stands under <b>{preview}</b> as they see it, and the buttons above it open their own pages."
       },
       "approval": {
         "s1": "First let the client in: the project has to be open to them, and only somebody who is <b>{main}</b> there can answer.",
@@ -8085,7 +8185,7 @@
       "clientEmails": {
         "s1": "One the same day about everything new for them, and a summary on Mondays. They can turn each of them off.",
         "s2": "Invoices, contracts, reports and invitations come at once.",
-        "s3": "The first two can be turned off for all your clients under <b>{settings}</b> → <b>{workspace}</b>."
+        "s3": "An owner or an admin can turn off the first two for all your clients under <b>{settings}</b> → <b>{workspace}</b>."
       },
       "endAccess": {
         "s1": "Open the client, then <b>{contacts}</b>, and press the menu at the end of the person's row.",
@@ -8096,8 +8196,8 @@
         "s2": "<b>{tasks}</b> has everybody's in one list, and <b>{calendar}</b> has them day by day."
       },
       "newProject": {
-        "s1": "Open <b>{projects}</b> and fill in <b>{form}</b>: the client, a short name such as ACME, and a name.",
-        "s2": "Press <b>{create}</b>. The short name stands before every task's number: ACME-12."
+        "s1": "Open <b>{projects}</b> and fill in <b>{form}</b>: the client and a name.",
+        "s2": "Press <b>{create}</b>. The short name, made from the name, stands before every task's number: ACME-12."
       },
       "newTask": {
         "s1": "Press <b>{newTask}</b> on the project, or the C key on any page. Write what needs doing and press Enter.",
@@ -8118,7 +8218,7 @@
         "s3": "The client reads it, if you have opened the project for them. Choose <b>{private}</b> when it is for the team alone."
       },
       "repeat": {
-        "s1": "Open the task and choose <b>{monthly}</b> at <b>{repeat}</b>.",
+        "s1": "Open the task, press <b>{more}</b> and choose <b>{monthly}</b> at <b>{repeat}</b>.",
         "s2": "A new copy is made each time, for the same person. It is hidden from the client until you show it."
       },
       "template": {
@@ -8135,14 +8235,14 @@
       },
       "hours": {
         "s1": "While you work: press <b>{start}</b> on the task, and <b>{stop}</b> when you are done. With the one at the top of the page you first choose what you are working on.",
-        "s2": "Afterwards: open <b>{time}</b> and fill in <b>{entry}</b>: the day, how long, and the task."
+        "s2": "Afterwards: open <b>{time}</b> and fill in <b>{entry}</b>: the day, how long, the project and the task."
       },
       "forgotTimer": {
         "s1": "Stop it, and correct the time in the window that opens. Afterwards: open <b>{time}</b> and press the duration on its row.",
         "s2": "A timer that is left running stops by itself after some hours. It is marked <b>{check}</b>, so that you look at it."
       },
       "price": {
-        "s1": "Open <b>{settings}</b> → <b>{rates}</b> and use <b>{add}</b>. A price can be for everyone, or for one member, project or agreement.",
+        "s1": "Open <b>{settings}</b> → <b>{rates}</b> and use <b>{add}</b>. It can be for everyone, or for one member, project or agreement. It counts from the day you choose, and for hours already logged only when you tick that.",
         "s2": "The closest one counts: the agreement's own before the project's, then the member's, then the one for everyone."
       },
       "clientHours": {
@@ -8150,7 +8250,7 @@
         "s2": "They see a summary, never who did what."
       },
       "invoice": {
-        "s1": "Open <b>{invoices}</b>, choose the client and press <b>{create}</b>.",
+        "s1": "Open <b>{invoices}</b> and press <b>{begin}</b>. Choose the client and press <b>{create}</b>.",
         "s2": "Press <b>{hours}</b> to bring in the hours, or write a line of your own and press <b>{line}</b>.",
         "s3": "Press <b>{issue}</b>. It gets its number, and from then on it can't be changed. The first time, your own company's details have to be filled in under <b>{settings}</b> → <b>{invoicing}</b>.",
         "s4": "Press <b>{send}</b>. The client gets it by email as a PDF."
@@ -8164,7 +8264,7 @@
         "s2": "Leave <b>{copy}</b> ticked, and you get a new one to correct and send. Send the credit note too: it stands in the list of invoices."
       },
       "recurring": {
-        "s1": "Open the client, then <b>{agreements}</b>, and add what they buy: its name, how often, the price and the day it renews.",
+        "s1": "Open the client, then <b>{agreements}</b>, and add what they buy: its name, how often, the price and the day it renews. Write today's date there if the time from now on is to be invoiced too: with a day that has passed, the first invoice is for the next renewal from today on.",
         "s2": "<b>{each}</b> is on from the start: 14 days before each renewal a draft is made, to check and send like any other invoice."
       },
       "contract": {
@@ -8174,7 +8274,7 @@
         "s4": "Already signed on paper? Use <b>{upload}</b>."
       },
       "monthlyReport": {
-        "s1": "Open the client, then <b>{reports}</b>. Early each month a draft for the month before is waiting there, and <b>{make}</b> makes one for any month that is over.",
+        "s1": "Open the client, then <b>{reports}</b>. Early each month a draft for the month before is waiting there, if something they can see was finished or published in it and one of them can sign in. <b>{make}</b> makes one for any month that is over.",
         "s2": "Read it, and choose <b>{publish}</b> in its menu. The client gets an email and finds it in their portal."
       },
       "keepLogin": {
@@ -8191,7 +8291,7 @@
       },
       "colleague": {
         "s1": "Open <b>{settings}</b> → <b>{members}</b>. Write their email, choose a role and press <b>{send}</b>.",
-        "s2": "The role decides what they may see and do. What each one holds is under <b>{settings}</b> → <b>{roles}</b>."
+        "s2": "The role decides what they may see and do. What each one holds is under <b>{settings}</b> → <b>{roles}</b>. An admin can only give a role that may do no more than their own; for the others, ask an owner."
       },
       "find": {
         "s1": "Write in the search box at the top of the page. Part of a word or a number is enough.",
@@ -8208,13 +8308,168 @@
         "s1": "Open <b>{settings}</b> → <b>{account}</b> and choose at <b>{language}</b>. It changes for you alone."
       },
       "contractOrAgreement": {
-        "s1": "An agreement is something the client buys, once or again and again, with its price. It stands under <b>{agreements}</b> on the client, and invoices are made from it.",
+        "s1": "An agreement is something the client buys, once or again and again, with its price. It stands under <b>{agreements}</b> on the client. For one that renews, Fortleva drafts the invoices; you invoice a one-time purchase yourself.",
         "s2": "A contract is a text you both sign. It stands under <b>{contracts}</b>."
       },
       "inbox": {
         "s1": "What concerns you: a task you were given, somebody who mentioned you, an answer or a file from a client.",
         "s2": "Press one to open what it is about. Put it away with <b>{archive}</b> when you are done."
       }
+    }
+  },
+  "permissions": {
+    "client": {
+      "view": "See clients",
+      "view_all": "See every client and project, not only those they are on",
+      "create": "Add clients",
+      "edit": "Change a client's details and notes",
+      "delete": "Archive and restore clients",
+      "manage_assignments": "Choose who works with a client",
+      "manage_contacts": "Add a client's contacts, invite them to the portal and end their access"
+    },
+    "project": {
+      "view": "See projects, milestones and versions",
+      "create": "Start projects",
+      "edit": "Change a project's details, status and short name",
+      "manage_versions": "Add and change milestones and versions",
+      "manage_assignments": "Choose who works on a project",
+      "manage_portal": "Open a project to the client, choose what is shown there, and see it as they do",
+      "delete": "Archive and restore projects"
+    },
+    "project_template": {
+      "manage": "Make and change project templates"
+    },
+    "work_item": {
+      "view": "See tasks",
+      "create": "Add tasks",
+      "edit": "Change and move tasks, and give them to somebody",
+      "approve": "Move a task to a stage that needs approval, such as Done",
+      "delete": "Delete tasks and bring them back",
+      "change_visibility": "Show a task to the client, or hide it again",
+      "triage": "Accept a client's request, or snooze it",
+      "triage_decline": "Decline a client's request, or say it is a duplicate"
+    },
+    "comment": {
+      "create": "Write comments",
+      "edit_any": "Change other people's comments",
+      "delete": "Delete other people's comments",
+      "change_visibility": "Show a comment to the client, or hide it again"
+    },
+    "workflow": {
+      "manage": "Change the stages tasks go through"
+    },
+    "label": {
+      "manage": "Make and change labels"
+    },
+    "project_update": {
+      "view": "Read progress updates",
+      "create": "Write drafts of updates",
+      "publish": "Publish updates, now or at a set time, and take them back",
+      "change_visibility": "Show an update to the client, or hide it again"
+    },
+    "document": {
+      "view": "See and download files",
+      "upload": "Upload files and new versions",
+      "edit": "Rename files, and ask the client to approve one",
+      "delete": "Delete files",
+      "change_visibility": "Show a file to the client, or hide it again"
+    },
+    "time": {
+      "track": "Record their own hours",
+      "view_team": "See everybody's hours",
+      "edit_any": "Add and change other people's hours",
+      "delete_any": "Delete other people's hours",
+      "export": "Download hours as a file",
+      "write_off": "Mark hours as billed elsewhere, or as not to be invoiced",
+      "reprice": "Give hours already recorded a new rate"
+    },
+    "time_report": {
+      "manage": "Make and delete time reports for a client",
+      "publish": "Publish time reports to the client, and take them back"
+    },
+    "work_type": {
+      "manage": "Change the work types"
+    },
+    "rate": {
+      "view_bill": "See what an hour costs the client",
+      "manage_bill": "Change what an hour costs the client",
+      "view_cost": "See what an hour costs you, and the margin",
+      "manage_cost": "Change what an hour costs you"
+    },
+    "budget": {
+      "view": "See a project's budget and how much is used",
+      "manage": "Set and change a project's budget"
+    },
+    "invoice": {
+      "view": "See invoices",
+      "create": "Make invoice drafts",
+      "edit": "Change invoice drafts",
+      "generate_from_time": "Put hours on an invoice",
+      "delete": "Delete invoice drafts",
+      "issue": "Issue invoices: give them their number",
+      "send": "Send invoices to the client",
+      "record_payment": "Mark invoices as paid",
+      "credit": "Credit an invoice",
+      "export": "Make and download the bookkeeping file",
+      "manage_series": "Choose the first invoice number",
+      "connect_bookkeeping": "Connect Fortnox, and disconnect it"
+    },
+    "service": {
+      "view": "See agreements",
+      "create": "Add agreements",
+      "edit": "Change agreements: price, renewal, pause",
+      "delete": "Delete agreements"
+    },
+    "contract": {
+      "view": "See contracts",
+      "create": "Write contracts, and upload ones signed elsewhere",
+      "edit": "Change contract drafts, and switch a contract's reminders on and off",
+      "send": "Send contracts to be signed and withdraw them, and show an uploaded one to the client",
+      "delete": "Delete contract drafts and uploaded contracts",
+      "manage_templates": "Make and change contract templates"
+    },
+    "report": {
+      "view": "See the reports made for clients, and how fast their website is",
+      "upload": "Make and upload reports",
+      "delete": "Delete reports",
+      "view_portfolio": "See how every project is doing on one page"
+    },
+    "credential": {
+      "view": "See which logins there are, without the passwords",
+      "reveal": "See and copy passwords and codes",
+      "create": "Add logins, and ask a client for one",
+      "edit": "Change a login, and seal it for the client",
+      "delete": "Delete logins",
+      "share": "Send a password with a link that opens once",
+      "change_visibility": "Show a login to the client, or hide it again",
+      "unseal": "Unseal a login, and answer a client who asks to open theirs",
+      "export": "Download every login with its password"
+    },
+    "asset": {
+      "view": "See domains and licences, and when they renew",
+      "manage": "Add and change domains and licences",
+      "delete": "Delete domains and licences"
+    },
+    "member": {
+      "view": "See who is in the workspace",
+      "invite": "Invite colleagues",
+      "manage_roles": "Give colleagues a role, or take it away",
+      "remove": "Suspend and reactivate colleagues",
+      "reset_two_factor": "Sign a colleague out everywhere, and reset their two-factor"
+    },
+    "role": {
+      "view": "See the roles and what each may do",
+      "create": "Create roles",
+      "edit": "Change what a role may do",
+      "delete": "Delete roles nobody has"
+    },
+    "settings": {
+      "view": "See the settings",
+      "edit": "Change the settings",
+      "manage_modules": "Switch parts of Fortleva on and off"
+    },
+    "tenant": {
+      "export": "Download everything in the workspace"
     }
   }
 }

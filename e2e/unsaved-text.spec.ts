@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from "./fixtures/test";
 
 import { actionAnswered, isActionPost } from "./fixtures/actions";
-import { SLOW, createOwnTask, deleteOwnTasks, openOwnTaskPeek, picker, pressUntil, rail } from "./fixtures/keys";
+import { SLOW, createOwnTask, deleteOwnTasks, openFold, openOwnTaskPeek, picker, pressUntil, rail } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -52,7 +52,7 @@ test.afterEach(async ({ page, context }) => {
   if (titles.length > 0) await deleteOwnTasks(page, seed, titles);
   if (name === null) return;
   await page.goto(agreementsPath());
-  await expect(page.locator("#s-name")).toBeVisible({ timeout: 20_000 * SLOW });
+  await expect(page.locator("#s-name")).toBeAttached({ timeout: 20_000 * SLOW });
   if ((await agreementRow(page, name).count()) > 0) await deleteAgreement(page, name);
 });
 
@@ -61,21 +61,22 @@ test("a form that was refused, had no connection and was signed out keeps every 
   context,
 }) => {
   await page.goto(agreementsPath());
+  await openFold(page.locator("#new-service"), "Add agreement");
   const name = `E2E logotype ${Date.now()}`;
-  const kind = page.locator("#s-kind");
+  const howOften = page.locator("#s-how-often");
   const price = page.locator("#s-price");
-  const add = page.getByRole("button", { name: "Add service" });
+  const add = page.getByRole("button", { name: "Add agreement" });
   const expectKept = async (typedPrice: string) => {
     await expect(page.locator("#s-name")).toHaveValue(name);
     await expect(price).toHaveValue(typedPrice);
     // THE LIST IS THE ONE THAT MATTERED: it fell back to its first choice while
     // the page still looked right, and a one-off job was saved as a monthly one.
-    await expect(kind).toHaveValue("ONE_TIME");
-    await expect(page.locator("#s-interval")).toBeDisabled();
+    await expect(howOften).toHaveValue("ONCE");
+    await expect(page.locator("#s-renews")).toBeDisabled();
   };
 
   await page.locator("#s-name").fill(name);
-  await kind.selectOption("ONE_TIME");
+  await howOften.selectOption("ONCE");
   await price.fill("twelve thousand");
   await add.click();
   await expect(page.getByText("Invalid input.").first()).toBeVisible({ timeout: 20_000 * SLOW });
@@ -101,10 +102,10 @@ test("a form that was refused, had no connection and was signed out keeps every 
   await expect(page.getByText(`Added ${name}`)).toBeVisible({ timeout: 20_000 * SLOW });
   // Saved, so the form is ready for the next one — and shows what it would post.
   await expect(page.locator("#s-name")).toHaveValue("");
-  await expect(kind).toHaveValue("RECURRING");
-  await expect(page.locator("#s-interval")).toBeEnabled();
+  await expect(howOften).toHaveValue("MONTHLY");
+  await expect(page.locator("#s-renews")).toBeEnabled();
   const row = agreementRow(page, name);
-  await expect(row.getByText("One-time", { exact: true })).toBeVisible();
+  await expect(row.getByText("Once", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: /^Edit Price ex\. VAT, currently / })).toContainText("12,000");
 
   await deleteAgreement(page, name);

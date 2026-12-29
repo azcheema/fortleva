@@ -210,9 +210,10 @@ export function UploadForm({
         <Callout tone="caution" role="status">
           {t("upload.clientVisibleWarning")}
         </Callout>
-      ) : (
+      ) : visibilityEnabled ? (
+        // Where nothing can be chosen, the hint under the field has said it.
         <Callout tone="info">{t("upload.defaultPrivate")}</Callout>
-      )}
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy}>

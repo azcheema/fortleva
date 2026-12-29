@@ -465,6 +465,10 @@ export type DomainErrorCode =
   | "MEMBER_ALREADY_HERE" // that address belongs to an active member
   | "MEMBER_SUSPENDED_HERE" // ...or a suspended one: reactivate, don't invite
   | "EXPORT_LIMITED" // two whole-workspace exports in 24 hours
+  // Roles (src/members/roles.ts, slice 158).
+  | "ROLE_NAME_TAKEN" // another role's of the workspace's own
+  | "ROLE_NAME_KEPT" // a built-in one's: what the pages call it, or its row ("CEO")
+  | "ROLE_IN_USE" // somebody has it: give them another first
   | "CONTRACT_SIGNER_INVALID"; // the picked signer is not a main contact of this client in the portal (the database holds "of this client"; sending re-checks the rest — 112b)
 
 export class DomainError extends Error {

@@ -4,12 +4,12 @@ import { LockIcon, LockOpenIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 
 import { useScopeKeys } from "@/components/shell/use-hotkeys";
 import { whenServerAnswers, type ServerAnswer } from "@/lib/ask-server";
 import { cn } from "@/lib/utils";
 
+import { forgetNamedLogin } from "./login-toast";
 import { useVaultEnded, type VaultWindow } from "./use-vault-deadline";
 
 /**
@@ -19,9 +19,6 @@ import { useVaultEnded, type VaultWindow } from "./use-vault-deadline";
  * nothing.
  */
 const ASK_FIRST_MS = 10_000;
-
-/** The id of a toast that names a login: it goes with the list, not when its own seconds are up. */
-export const NAMES_A_LOGIN = "names-a-login";
 
 /**
  * "Open. Locks itself at 14:32" (C52 (a)), and the lock itself: when the
@@ -73,7 +70,7 @@ export function VaultLockTimer({
   // a password goes nowhere, never to the app's own keys, where C opens a new
   // task and shows it.
   useScopeKeys("modal", [], { exclusive: ended });
-  useEffect(() => () => void toast.dismiss(NAMES_A_LOGIN), [ended]);
+  useEffect(() => forgetNamedLogin, [ended]);
 
   const Icon = ended ? LockIcon : LockOpenIcon;
   return (

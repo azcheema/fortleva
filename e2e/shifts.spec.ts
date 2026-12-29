@@ -205,41 +205,35 @@ test("a night nobody clocked is added, put right and taken away", async ({ page 
   await expect(card(page)).toBeFocused();
 });
 
-test("until the staff notice has been read, a new entry and a new shift lead to it", async ({ page }) => {
+test("until the staff notice has been read it is the one thing there is to do", async ({ page }) => {
   await forgetStaffNotice(seed.tenantId, seed.email);
   const notice = page.locator("#notice");
-  const toIt = card(page).getByRole("link", { name: "Read the notice", exact: true });
-  // A new version of it, months in: a week with shifts of their own has the way too.
+  const start = page.locator("#quick-start");
+  const newEntry = page.getByRole("link", { name: "New entry", exact: true });
+  // A new version of it, months in: a week with shifts of their own keeps them, and the way to it.
   await page.goto(`/time?w=${days[0]}`);
   await expect(rows(page).first()).toBeVisible();
-  await expect(toIt).toBeVisible();
+  const fromShifts = card(page).getByRole("link", { name: "Read the notice", exact: true });
+  for (const press of [() => fromShifts.click(), () => fromShifts.press("Enter")]) {
+    await press();
+    await ledTo(page, notice);
+  }
 
   // A week in which nobody has clocked anything: the way everybody first sees this page.
   await page.goto(emptyWeek());
-  await page.getByRole("link", { name: "New entry", exact: true }).click();
-  await ledTo(page, notice);
-  for (const press of [() => toIt.click(), () => toIt.press("Enter")]) {
-    await toIt.scrollIntoViewIfNeeded();
-    await expect(notice).not.toBeInViewport();
-    await press();
-    await ledTo(page, notice);
-    await expect(notice.getByTestId("notice-acknowledge")).toBeInViewport();
+  await expect(notice).toBeVisible();
+  for (const waits of [start, newEntry, card(page), week(page), page.getByTestId("shift-clock-in"), page.getByTestId("new-entry-submit")]) {
+    await expect(waits).toHaveCount(0);
   }
-  // So do today's strip, where it will offer to clock in, and a week without any time, where it will offer a timer.
-  await expect(page.getByTestId("shift-clock-in")).toHaveCount(0);
-  const all = page.getByRole("link", { name: "Read the notice", exact: true });
-  await expect(all).toHaveCount(3);
-  for (const link of await all.all()) {
-    await link.click();
-    await ledTo(page, notice);
-  }
-  await page.keyboard.press("Tab");
-  await expect(notice.getByTestId("notice-acknowledge")).toBeFocused();
+  // It is answered where they are when they have read it: at its end, with the keyboard too.
+  await notice.getByTestId("notice-acknowledge").focus();
   await page.keyboard.press("Enter");
   await expect(card(page).getByTestId("add-shift")).toBeVisible(WAIT);
   await expect(notice).toHaveCount(0);
-  // The notice went with its answer, and the keyboard is where time is started.
-  await expect(page.locator("#quick-start")).toBeFocused();
+  await expect(newEntry).toBeVisible();
+  // The notice went with its answer, and the keyboard is where time is started, and so is the page.
+  await expect(start).toBeFocused();
+  await expect(start).toBeInViewport();
 });
 
 test("a link to a place on My Time leads there at every press, and one press of Back still leaves it", async ({ page }) => {

@@ -30,13 +30,17 @@ export {
   type InvoiceStatus,
   type LineInput,
   type LineParse,
+  type Owed,
 } from "./drafts";
+export { readClientInvoices, type ClientInvoices, type LateInvoice } from "./client-glance";
 export { INVOICE_SHOWS, isInvoiceShow, type InvoiceShow, type InvoiceStanding } from "./invoice-state";
+export { nextInvoiced } from "./renewal-plan";
 export {
   formatFixed,
   invoiceTotals,
   minorToNumber,
   rateToNumber,
+  readFixed,
   type InvoiceTotals,
   type Minor,
   type VatGroup,

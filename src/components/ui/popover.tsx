@@ -17,11 +17,15 @@ function PopoverTrigger({
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 }
 
-/** Floating layer: 1px hairline + --shadow-1, 120ms fade with a 4px lift. */
+/**
+ * Floating layer: 1px hairline + --shadow-1, 120ms fade with a 4px lift. It keeps
+ * a page's own margin from the edges of the screen.
+ */
 function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  collisionPadding = 16,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -30,6 +34,7 @@ function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
         className={cn(
           "z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-2.5 rounded-card border border-border bg-popover p-3 text-sm text-popover-foreground shadow-(--shadow-1) outline-hidden duration-(--dur-fast) ease-entrance data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-(--dur-instant) data-closed:ease-exit",
           className

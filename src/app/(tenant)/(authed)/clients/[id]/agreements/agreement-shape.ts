@@ -31,7 +31,47 @@ export type AgreementItem = {
   readonly thisMonth: string | null;
   /** Slice 113b (C88 (e)): "Invoice each renewal". */
   readonly invoiceRenewals: boolean;
+  /** The last day its invoices have been drafted for, its label, and whether that lies ahead (never while invoicing is off). */
+  readonly invoicedThrough: string | null;
+  readonly invoicedThroughLabel: string | null;
+  readonly invoicedAhead: boolean;
+  /** The renewal day its next invoice is for, or would be with a price, by the job's own rule (`nextInvoiced`), or null. */
+  readonly nextInvoiced: string | null;
 };
+
+/** Whether the agreement's renewals get their invoice drafted, and if not, the first thing that keeps them from it. */
+export type RenewalInvoicing = "off" | "paused" | "noPrice" | "noCurrency" | "noDate" | "pastEnd" | "lastDrafted" | "endsFirst" | "on";
+
+/**
+ * `draftRenewalInvoices`' own conditions, one by one: the row promised an invoice 14 days
+ * before each renewal to one that has no renewal date, and to one that is paused, and
+ * whoever read it waited for invoices that nobody would draft (slice 158).
+ */
+export function renewalInvoicing(
+  item: Pick<AgreementItem, "invoiceRenewals" | "status" | "price" | "currency" | "renewsOn" | "endsOn" | "invoicedThrough" | "nextInvoiced">,
+): RenewalInvoicing {
+  if (!item.invoiceRenewals) return "off";
+  // Its end first: one that renews no more was told to set a price "to have its invoices drafted", or to run again.
+  if (item.renewsOn !== null && item.endsOn !== null) {
+    if (item.invoicedThrough !== null && item.invoicedThrough >= item.endsOn) {
+      return item.invoicedThrough > item.endsOn ? "pastEnd" : "lastDrafted";
+    }
+    // A date that has passed and is owed nothing is not the one the next invoice is for.
+    if (item.endsOn < (item.nextInvoiced ?? item.renewsOn)) return "endsFirst";
+  }
+  if (item.status === "PAUSED") return "paused";
+  if (item.price === null || !(Number(item.price) > 0)) return "noPrice";
+  if (item.currency === null) return "noCurrency";
+  return item.renewsOn === null ? "noDate" : "on";
+}
+
+/**
+ * How often they pay for it, which is the one question the form asks (slice 158): the
+ * table keeps two answers, a kind and an interval, and a form that asked both could
+ * send two that disagreed.
+ */
+export const HOW_OFTEN = ["MONTHLY", "QUARTERLY", "YEARLY", "ONCE"] as const;
+export type HowOften = (typeof HOW_OFTEN)[number];
 
 /** The earliest and latest day a date field offers — the service's own range (2000–2199). */
 export const DAY_MIN = "2000-01-01";

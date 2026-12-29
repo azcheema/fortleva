@@ -1,4 +1,5 @@
 import type { TenantDb } from "@/db";
+import { countryName } from "@/lib/countries";
 import { fail } from "@/lib/domain-error";
 import { todayIn } from "@/lib/due-date";
 import { readPreferences } from "@/preferences/service";
@@ -31,14 +32,6 @@ export function printedAddress(a: AddressParts, locale: ContractLocale): string 
   const town = [a.postalCode?.trim(), a.city?.trim()].filter(Boolean).join(" ");
   const country = a.countryCode && a.countryCode !== "SE" ? countryName(a.countryCode, locale) : null;
   return addressLine([a.addressLine1, a.addressLine2, town, country]);
-}
-
-function countryName(code: string, locale: ContractLocale): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
 }
 
 /** "10 October 2026" / "10 oktober 2026" — a calendar day, written out. */

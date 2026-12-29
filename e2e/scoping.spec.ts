@@ -63,7 +63,7 @@ test.describe("as the employee", () => {
     // Control first: the assigned client is fully reachable, so the
     // denials below are scoping, not a broken build.
     await page.goto(`/clients/${seed.clientId}`);
-    await expect(page.getByRole("heading", { name: seed.clientName })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: seed.clientName })).toBeVisible();
 
     // The client LIST is filtered in SQL: the other clients' names
     // never reach the browser at all.
@@ -129,6 +129,6 @@ test.describe("as the owner", () => {
     // come from the actor, not the route.
     const response = await page.goto(`/clients/${seed.longClientId}`);
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { name: seed.longClientName })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: seed.longClientName })).toBeVisible();
   });
 });

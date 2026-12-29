@@ -4,7 +4,7 @@ import { ArchiveIcon, ArchiveRestoreIcon, ExternalLinkIcon, Trash2Icon } from "l
 import { useTranslations } from "next-intl";
 
 import { AutoForm } from "@/components/auto-form";
-import { InlineEdit, RowActions, type RowAction } from "@/components/semantic";
+import { InlineEdit, PropColumns, RowActions, type RowAction } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useRun } from "@/components/use-run";
@@ -107,7 +107,7 @@ export function AssetRow({
 
   /** One labelled property: a fixed-width label, the read-first value beside it. */
   const prop = (label: string, value: React.ReactNode, wide = false, key?: string) => (
-    <div key={key} className={wide ? "flex min-w-0 items-start gap-2 sm:col-span-2" : "flex min-w-0 items-center gap-2"}>
+    <div key={key} className={wide ? "flex min-w-0 items-start gap-2 @2xl:col-span-2" : "flex min-w-0 items-center gap-2"}>
       <dt className={wide ? "w-32 shrink-0 pt-1.5 text-xs text-muted-foreground" : "w-32 shrink-0 text-xs text-muted-foreground"}>{label}</dt>
       <dd className="flex min-w-0 flex-1 items-center gap-1">{value}</dd>
     </div>
@@ -159,7 +159,7 @@ export function AssetRow({
         </div>
         {items.length > 0 ? <RowActions label={tCommon("actionsFor", { name: item.name })} items={items} /> : null}
       </div>
-      <dl className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-2">
+      <PropColumns>
         {prop(
           t("row.type"),
           <InlineEdit
@@ -330,12 +330,12 @@ export function AssetRow({
               true,
             )
           : null}
-      </dl>
+      </PropColumns>
     </>
   );
 
   return (
-    <li id={`asset-${item.id}`} className="scroll-mt-16 px-3 py-3" data-testid="asset-item" data-name={item.name} data-asset-id={item.id}>
+    <li id={`asset-${item.id}`} className="scroll-mt-16 px-4 py-3" data-testid="asset-item" data-name={item.name} data-asset-id={item.id}>
       {readOnly ? (
         <div className="flex flex-col gap-2">{body}</div>
       ) : (

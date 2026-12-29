@@ -100,8 +100,8 @@ import { MovePicker } from "./move-picker";
  * action; the client sends ids, never a rank. Every move is optimistic
  * (`useOptimistic` over the server list → action → `router.refresh()`),
  * a failure reverts to the server's truth and says so in a toast. Drag
- * is desktop-only (Pragmatic, pointer: fine); the "Move to…" picker is
- * the keyboard / mobile twin and lives in the card's menu and on `S`.
+ * is desktop-only (Pragmatic, pointer: fine); the "Move on the board…" picker
+ * is the keyboard / mobile twin and lives in the card's menu and on `S`.
  * Freshness: a 12 s version poll + a check on focus (ARC-18).
  *
  * Group-by lanes (assignee / priority / epic) are read-only rows of the
@@ -732,7 +732,7 @@ function BoardLane(props: {
   onOpenPicker: (item: WorkItem) => void;
   /** "Copy…" on a card (slice 129) — null for a member who may not create tasks. REQUIRED, null included. */
   onCopy: ((item: WorkItem) => void) | null;
-  /** "Move…" on a card (slice 131) — null for a member who may not create AND edit tasks. REQUIRED, null included. */
+  /** "Move to another project…" on a card (slice 131) — null for a member who may not create AND edit tasks. REQUIRED, null included. */
   onMove: ((item: WorkItem) => void) | null;
   /** A card's "Cancel and reply…" menu item, or null where it has none (`Board`'s `endRequestFor`). */
   endRequestFor: (item: WorkItem) => RowAction | null;
@@ -1098,7 +1098,7 @@ function BoardCard({
   onOpenPicker: () => void;
   /** "Copy…" (slice 129, C106) — null for a member who may not create tasks. REQUIRED, null included. */
   onCopy: (() => void) | null;
-  /** "Move…" (slice 131, C108) — null for a member who may not create AND edit tasks. REQUIRED, null included. */
+  /** "Move to another project…" (slice 131, C108) — null for a member who may not create AND edit tasks. REQUIRED, null included. */
   onMove: (() => void) | null;
   /**
    * "Cancel and reply…" (C29b) — or "Decline…" in TRIAGE — on a live
@@ -1221,7 +1221,7 @@ function BoardCard({
         ]
       : []),
     { key: "move", label: t("moveTo"), onSelect: onOpenPicker },
-    // Beside Move to…, whose picker has no Cancelled for a request: this
+    // Beside Move on the board…, whose picker has no Cancelled for a request: this
     // is where that target went, with the reply the client is owed.
     // The DRAG still refuses the column — a card that visibly landed in
     // Cancelled and then waited on a 500-character modal would be a
@@ -1257,6 +1257,8 @@ function BoardCard({
       : []),
   ];
 
+  const hasMenu = canEdit && item.number > 0;
+
   return (
     <article
       ref={ref}
@@ -1290,19 +1292,21 @@ function BoardCard({
       ) : null}
       {/* BOTH STATES WEAR THE CHIP (founder decision C36, 2026-09-28 —
           UI.md §10.4: absence is not a state, it looks exactly like a
-          chip that failed to render). The row WRAPS rather than overflows:
-          a 16rem column holds the key, the priority, "Privat för teamet"
-          and the menu only just, so at the tightest the chip drops to its
-          own line instead of squeezing the key onto two. */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="num-id shrink-0 whitespace-nowrap text-xs text-muted-foreground">{key}</span>
-        {item.priority !== "NONE" ? <PriorityIndicator value={item.priority as Priority} /> : null}
-        <VisibilityBadge value={item.visibility} size="sm" className="ml-auto" />
-        {canEdit && item.number > 0 ? (
-          <span>
-            <RowActions label={tCommon("actionsFor", { name: key })} items={actions} />
+          chip that failed to render). A 16rem column has no room for the key,
+          the priority, "Privat för teamet" and the menu in one line, so the
+          CHIP goes under the key: what stands beside the menu wraps among
+          itself, and the menu keeps its corner (UI.md §5.12). As one row the
+          menu was what fell, on every such card in Swedish. The outer row
+          wraps for the menu's own question alone, which is longer. */}
+      <div className="flex flex-wrap items-start gap-1.5">
+        <div className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-1.5">
+          <span className={cn("flex grow items-center gap-1.5", hasMenu && "min-h-7")}>
+            <span className="num-id shrink-0 whitespace-nowrap text-xs text-muted-foreground">{key}</span>
+            {item.priority !== "NONE" ? <PriorityIndicator value={item.priority as Priority} /> : null}
           </span>
-        ) : null}
+          <VisibilityBadge value={item.visibility} size="sm" />
+        </div>
+        {hasMenu ? <RowActions label={tCommon("actionsFor", { name: key })} items={actions} /> : null}
       </div>
       <p className={cn("leading-snug", done ? "text-muted-foreground line-through" : "font-medium")}>{item.title}</p>
       {/* Between the title and the meta row: a label is what the task IS
@@ -1327,9 +1331,8 @@ function BoardCard({
       repeatWords ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {/* Slice 127b: the task a repeat is made from — the newest of its
-              series. In the META row, not the top row, which holds the key,
-              the priority, the visibility chip and the menu "only just" (the
-              review's L3). No date, so the server's and the browser's ICU
+              series. In the META row, not the top row, which has no room
+              left (the review's L3). No date, so the server's and the browser's ICU
               can never disagree on hydration. */}
           {repeatWords ? (
             <span role="img" data-testid="repeat-marker" className="inline-flex items-center" aria-label={repeatWords}>

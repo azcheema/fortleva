@@ -57,6 +57,10 @@ const isSearch = (target: EventTarget): boolean => target instanceof Element && 
 /**
  * --popover surface, 1px hairline, 10px radius, 20px padding, shadow-3.
  *
+ * `grid-cols-1` because a grid's own column is as wide as the longest name in
+ * it that does not wrap: on a phone a project's name pushed the buttons of
+ * "New task" out of the window, past the edge of the screen.
+ *
  * ONCE SOMETHING IS FILLED IN, A PRESS BESIDE THE DIALOG NO LONGER CLOSES IT:
  * it is the one way out that is mostly taken by accident, and it took the
  * words with it. Cancel, the cross and Escape still do. `filled` is for one
@@ -80,7 +84,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-card border border-border bg-popover p-5 text-sm text-popover-foreground shadow-(--shadow-3) duration-(--dur-base) ease-entrance outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-(--dur-fast) data-closed:ease-exit",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-1 -translate-x-1/2 -translate-y-1/2 gap-4 rounded-card border border-border bg-popover p-5 text-sm text-popover-foreground shadow-(--shadow-3) duration-(--dur-base) ease-entrance outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-(--dur-fast) data-closed:ease-exit",
           className
         )}
         {...props}
@@ -158,7 +162,8 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-tight font-semibold text-foreground", className)}
+      // `pr-6`: the cross stands beside the title's first line.
+      className={cn("pr-6 text-lg leading-tight font-semibold text-foreground", className)}
       {...props}
     />
   )

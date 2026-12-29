@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { AutoForm } from "@/components/auto-form";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { Field, InlineEdit, SectionCard } from "@/components/semantic";
+import { Field, InlineEdit, Prop, PropList, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,7 +17,6 @@ import { UPDATE_WEEKDAYS } from "@/modules/work/update-schedule";
 import type { ProjectDetail } from "@/projects/service";
 
 import { changeProjectKeyAction, setProjectArchivedAction, setProjectRoundingAction, updateProjectAction } from "../actions";
-import { Prop, PropList } from "../prop";
 
 /**
  * WHAT A PROJECT IS SET UP WITH (slice 156; C120 (b)), one small form per card. They
@@ -65,7 +64,6 @@ export function ProjectNames({ project }: { project: ProjectDetail }) {
               placeholder={t("name")}
               readOnly={ro}
               inputProps={{ required: true }}
-              className="-ml-2.5"
             />
           </Prop>
           <Prop label={t("type")}>
@@ -76,7 +74,6 @@ export function ProjectNames({ project }: { project: ProjectDetail }) {
               label={t("type")}
               placeholder={t("typePlaceholder")}
               readOnly={ro}
-              className="-ml-2.5"
             />
           </Prop>
         </PropList>
@@ -161,7 +158,6 @@ export function ProjectUpdateRhythm({ project }: { project: ProjectDetail }) {
             placeholder={t("cadences.NONE")}
             options={CADENCES.map((c) => ({ value: c, label: t(`cadences.${c}`) }))}
             readOnly={ro}
-            className="-ml-2.5"
           />
         </Prop>
         {/* The day an update is due (Phase 5 slice 102, C70 (b)): Monday to Friday, Friday by
@@ -176,7 +172,6 @@ export function ProjectUpdateRhythm({ project }: { project: ProjectDetail }) {
               placeholder={t("weekdays.fri")}
               options={UPDATE_WEEKDAYS.map((d) => ({ value: String(d), label: t(`weekdays.${WEEKDAY_KEYS[d]}`) }))}
               readOnly={ro}
-              className="-ml-2.5"
             />
           </Prop>
         ) : null}
@@ -195,7 +190,6 @@ export function ProjectUpdateRhythm({ project }: { project: ProjectDetail }) {
                 ...project.updateLayouts.choices.map((c) => ({ value: c.id, label: c.name })),
               ]}
               readOnly={ro}
-              className="-ml-2.5"
             />
           </Prop>
         ) : null}
@@ -223,7 +217,6 @@ export function ProjectMoney({ project }: { project: ProjectDetail }) {
               readOnly={ro}
               inputProps={{ maxLength: 3, className: "w-24 uppercase" }}
               fit
-              className="-ml-2.5"
             />
           </Prop>
         </PropList>
@@ -279,7 +272,6 @@ function ProjectRounding({ project }: { project: ProjectDetail }) {
                   : { stepMinutes: Number(v) as RoundingStep, mode: current?.mode ?? "UP", minimumMinutes: current?.minimumMinutes ?? null },
               )
             }
-            className="-ml-2.5"
           />
         </Prop>
         {current ? (
@@ -294,7 +286,6 @@ function ProjectRounding({ project }: { project: ProjectDetail }) {
                 options={ROUNDING_MODES.map((m) => ({ value: m, label: t(`rounding.modes.${m}`) }))}
                 readOnly={ro}
                 onCommit={(v) => commit({ ...current, mode: v as RoundingMode })}
-                className="-ml-2.5"
               />
             </Prop>
             <Prop label={t("rounding.minimumLabel")}>
@@ -314,7 +305,6 @@ function ProjectRounding({ project }: { project: ProjectDetail }) {
                 ]}
                 readOnly={ro}
                 onCommit={(v) => commit({ ...current, minimumMinutes: v === "" ? null : Number(v) })}
-                className="-ml-2.5"
               />
             </Prop>
           </>

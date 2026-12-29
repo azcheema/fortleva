@@ -30,7 +30,6 @@ import { ForgottenShifts } from "./forgotten-shifts";
 import { labelOf } from "./label";
 import { NewEntryForm } from "./new-entry-form";
 import { NoticeGate } from "./notice-gate";
-import { NOTICE_ID } from "./notice-id";
 import type { PickerProject } from "./picker-types";
 import { QuickStart } from "./quick-start";
 import { ShiftStrip, type ShiftStripShift } from "./shift-strip";
@@ -51,7 +50,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * every row, inline duration, overlap and review badges), the New-entry
  * form and the week's shifts. Own rows only — the team
  * view is /time/team. Until the staff notice has been read nobody tracks time
- * or clocks in here: what waits for it leads up to it, or is not offered.
+ * or clocks in here, so it is the one thing there is to do: of the rest only what
+ * already holds something of the member's is drawn (slice 158).
  */
 export default async function TimePage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
   const { membership, actor } = await requireTenantContext();
@@ -179,6 +179,9 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const ofShift = { locale, today, now: timer.serverNow };
   const shiftDialog = { timeZone: timezone, serverNow, durationStyle: prefs.durationStyle };
   const ownShifts = withOpenShift(shifts, todayInWeek ? shift.shift : null);
+  /** A card that could only say "read the notice first" is not drawn. */
+  const drawn = (holds: boolean) => holds || !noticeRequired;
+  const shiftsDrawn = prefs.time.shiftsEnabled && drawn(ownShifts.length > 0);
 
   const prev = `/time?w=${addDays(week.from, -7)}`;
   const next = `/time?w=${addDays(week.from, 7)}`;
@@ -209,22 +212,28 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
                 <DownloadIcon aria-hidden="true" />
               </a>
             </Button>
-            <Button asChild size="sm">
-              {/* There is no form for one before the notice has been read. */}
-              <JumpLink to={noticeRequired ? NOTICE_ID : "new-entry"}>
-                <PlusIcon aria-hidden="true" />
-                {t("newEntryButton")}
-              </JumpLink>
-            </Button>
+            {noticeRequired ? null : (
+              <Button asChild size="sm">
+                <JumpLink to="new-entry">
+                  <PlusIcon aria-hidden="true" />
+                  {t("newEntryButton")}
+                </JumpLink>
+              </Button>
+            )}
           </div>
         }
       />
       <div className="mt-6 flex flex-col gap-4">
         {noticeRequired && notice.notice ? <NoticeGate notice={notice.notice} /> : null}
         {forgotten ? (
-          <ForgottenShifts {...shiftDialog} shifts={forgotten.shifts.map((s) => shiftView(s, ofShift))} total={forgotten.total} />
+          <ForgottenShifts
+            {...shiftDialog}
+            shifts={forgotten.shifts.map((s) => shiftView(s, ofShift))}
+            total={forgotten.total}
+            shiftsDrawn={shiftsDrawn}
+          />
         ) : null}
-        {prefs.time.shiftsEnabled ? (
+        {prefs.time.shiftsEnabled && drawn(shift.shift !== null || shiftsToday.length > 0) ? (
           <ShiftStrip
             shiftsToday={shiftsToday}
             openShift={shift.shift ? toShift(shift.shift) : null}
@@ -233,42 +242,47 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
             serverNow={serverNow}
             durationStyle={prefs.durationStyle}
             noticeRequired={noticeRequired}
+            shiftsDrawn={shiftsDrawn}
           />
         ) : null}
-        <Place id="quick-start" name={t(timer.running ? "quickStart.runningTitle" : "quickStart.title")}>
-          <QuickStart
-            running={
-              timer.running
-                ? {
-                    id: timer.running.id,
-                    label: labelOf(timer.running),
-                    projectKey: timer.running.project?.key ?? null,
-                    startedAt: timer.running.startedAt.toISOString(),
-                    description: timer.running.description,
-                  }
-                : null
-            }
-            projects={projects}
-            workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))}
-            serverNow={serverNow}
-            noticeRequired={noticeRequired}
-          />
-        </Place>
+        {drawn(timer.running !== null) ? (
+          <Place id="quick-start" name={t(timer.running ? "quickStart.runningTitle" : "quickStart.title")}>
+            <QuickStart
+              running={
+                timer.running
+                  ? {
+                      id: timer.running.id,
+                      label: labelOf(timer.running),
+                      projectKey: timer.running.project?.key ?? null,
+                      startedAt: timer.running.startedAt.toISOString(),
+                      description: timer.running.description,
+                    }
+                  : null
+              }
+              projects={projects}
+              workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))}
+              serverNow={serverNow}
+              noticeRequired={noticeRequired}
+            />
+          </Place>
+        ) : null}
         {/* Copy last week (D6): only with something to copy and only past the notice gate — no verb before either. */}
-        <TimeWeek
-          days={week.days}
-          dayLabels={dayLabels}
-          entries={rows}
-          durationStyle={prefs.durationStyle}
-          noticeRequired={noticeRequired}
-          actions={lastWeekHasRows && !noticeRequired ? <CopyLastWeek weekFrom={week.from} /> : undefined}
-        />
+        {drawn(rows.length > 0) ? (
+          <TimeWeek
+            days={week.days}
+            dayLabels={dayLabels}
+            entries={rows}
+            durationStyle={prefs.durationStyle}
+            noticeRequired={noticeRequired}
+            actions={lastWeekHasRows && !noticeRequired ? <CopyLastWeek weekFrom={week.from} /> : undefined}
+          />
+        ) : null}
         {noticeRequired ? null : (
           <Place id="new-entry" name={t("newEntry.title")}>
             <NewEntryForm today={today} projects={projects} workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))} />
           </Place>
         )}
-        {prefs.time.shiftsEnabled ? (
+        {shiftsDrawn ? (
           <ShiftsCard
             {...shiftDialog}
             shifts={ownShifts.map((s) => shiftView(s, ofShift))}

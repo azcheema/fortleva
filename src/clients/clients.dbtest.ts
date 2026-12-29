@@ -151,6 +151,21 @@ describe("what helps a member who has no client to choose (slice 150)", () => {
     await db.memberClient.deleteMany({ where: { tenantId, clientId: theirs.id } });
     await db.client.deleteMany({ where: { tenantId, id: { in: [theirs.id, seen.id] } } });
   });
+
+  it("a client's page tells the names of its projects only to a role that may see projects (slice 158)", async () => {
+    const db = getPlatformClient();
+    const { id } = await db.client.create({ data: { tenantId, name: "Named" }, select: { id: true } });
+    await db.project.create({ data: { tenantId, clientId: id, key: "NAMED", name: "Not for everybody" } });
+    const read = async (codes: readonly string[]) => {
+      const { projects, caps } = await getClient(await customMember(codes.join("+").replaceAll(":", "-"), codes, id), id);
+      return { names: projects.map((p) => p.name), tab: caps.viewProjects };
+    };
+    expect(await read(["client:view"])).toEqual({ names: [], tab: false });
+    expect(await read(["client:view", "project:view"])).toEqual({ names: ["Not for everybody"], tab: true });
+    await db.project.deleteMany({ where: { tenantId, clientId: id } });
+    await db.memberClient.deleteMany({ where: { tenantId, clientId: id } });
+    await db.client.deleteMany({ where: { tenantId, id } });
+  });
 });
 
 describe("create + list + scoping", () => {

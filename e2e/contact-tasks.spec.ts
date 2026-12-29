@@ -69,7 +69,7 @@ async function portalSays(browser: Browser, title: string, present: boolean): Pr
     // is an absence in the list rather than a page that never arrived —
     // the difference between "the client cannot see it" and "the test
     // asked too early", which is the whole value of the assertion.
-    await expect(page.getByRole("heading", { name: "Shared with you" })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible({
       timeout: 30_000 * SLOW,
     });
     // In its project's list, not under "Waiting on you", where a task given to

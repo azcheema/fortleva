@@ -12,8 +12,10 @@ import { Field, FormMessage } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useReach } from "@/components/use-reach";
+import { optionLabel, type InlineEditOption } from "@/lib/inline-edit";
 import type { FormResult } from "@/lib/server-actions";
 
 /** An action's answer; `codeChecked: false` when it refused before checking the code (a typo). */
@@ -22,7 +24,9 @@ export type ProtectedResult = FormResult & { readonly codeChecked?: boolean };
 export type ProtectedField = {
   readonly name: string;
   readonly label: string;
-  readonly kind: "text" | "textarea" | "checkbox";
+  readonly kind: "text" | "textarea" | "checkbox" | "select";
+  /** What a select offers, the empty choice included; the stored one is read by its name here. */
+  readonly options?: readonly InlineEditOption[];
   /** Identifiers read in the mono face (§10.7). */
   readonly mono?: boolean;
   readonly maxLength?: number;
@@ -157,7 +161,7 @@ export function ProtectedCard({
   const resting = (f: ProtectedField) => {
     const v = values[f.name];
     if (f.kind === "checkbox") return v ? tCommon("yes") : tCommon("no");
-    if (typeof v === "string" && v !== "") return v;
+    if (typeof v === "string" && v !== "") return f.kind === "select" ? optionLabel(f.options, v) : v;
     return null;
   };
 
@@ -250,6 +254,19 @@ export function ProtectedCard({
                         maxLength={f.maxLength}
                         rows={3}
                       />
+                    ) : f.kind === "select" ? (
+                      <NativeSelect
+                        id={id}
+                        ref={setRef}
+                        value={String(draft[f.name] ?? "")}
+                        onChange={(ev) => setDraft((d) => ({ ...d, [f.name]: ev.target.value }))}
+                      >
+                        {(f.options ?? []).map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </NativeSelect>
                     ) : (
                       <Input
                         id={id}

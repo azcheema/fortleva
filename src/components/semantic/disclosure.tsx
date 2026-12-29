@@ -13,7 +13,7 @@ const TRIGGER = {
  *
  * Three screens grew their own `<details>` during the refinement pass —
  * client Overview's "Add details", project Overview's blank-field
- * disclosure and the role card's "Permissions" — at three sizes, with
+ * disclosure and the role card's list — at three sizes, with
  * three hover treatments. A disclosure is a control, so it wears the
  * control box: a 28px ghost trigger with a transparent border that
  * becomes `--input` on hover, control padding, and the standard
@@ -28,11 +28,16 @@ const TRIGGER = {
  * AS A ROW (`variant="row"`, slice 157) it is a line of a list in a card, the
  * whole width of it, for a page of questions: what it opens stands under its
  * words, clear of the arrow.
+ *
+ * WHOEVER HAS TO KNOW whether it is open (`onOpenChange`, slice 158) is told, however
+ * it was opened: by hand, by find-in-page or by a picker inside it. A client
+ * component's only, as every handler is.
  */
 export function Disclosure({
   label,
   variant = "button",
   open,
+  onOpenChange,
   contentClassName,
   className,
   children,
@@ -41,12 +46,18 @@ export function Disclosure({
   label: string;
   variant?: keyof typeof TRIGGER;
   open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   contentClassName?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <details data-slot="disclosure" open={open} className={cn("group/disclosure", className)}>
+    <details
+      data-slot="disclosure"
+      open={open}
+      onToggle={onOpenChange ? (e) => onOpenChange(e.currentTarget.open) : undefined}
+      className={className}
+    >
       <summary
         data-slot="disclosure-trigger"
         className={cn(
@@ -57,7 +68,7 @@ export function Disclosure({
         <ChevronRightIcon
           aria-hidden="true"
           className={cn(
-            "size-3.5 shrink-0 transition-transform duration-(--dur-instant) ease-out group-open/disclosure:rotate-90",
+            "size-3.5 shrink-0 transition-transform duration-(--dur-instant) ease-out [details[open]>summary>&]:rotate-90",
             variant === "row" && "text-muted-foreground",
           )}
         />

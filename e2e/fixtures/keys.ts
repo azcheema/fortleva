@@ -22,6 +22,19 @@ export const picker = (page: Page): Locator => page.locator('[data-slot="popover
 /** The item panel's properties rail — the peek's and the full page's alike. */
 export const rail = (page: Page): Locator => page.getByTestId("item-properties");
 
+/** Opens a fold (`Disclosure`) by its words, and leaves one that is open as it is. */
+export async function openFold(within: Locator, words: string): Promise<void> {
+  const trigger = within.locator("summary", { hasText: words });
+  const fold = trigger.locator("..");
+  await expect(async () => {
+    if ((await fold.getAttribute("open")) === null) await trigger.click({ timeout: 2_000 });
+    await expect(fold).toHaveAttribute("open", "", { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 * SLOW });
+}
+
+/** The rail's rows nobody has filled in, for a test that looks at one or presses it. A row's own key needs no help. */
+export const openMore = (page: Page): Promise<void> => openFold(rail(page), "More choices");
+
 /** An open `<PropertyPicker>`'s search field. */
 export const searchField = (page: Page): Locator => picker(page).locator('[data-slot="command-input"]');
 

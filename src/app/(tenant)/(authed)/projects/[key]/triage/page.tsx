@@ -24,7 +24,7 @@ import { TriageLane } from "./triage-lane";
  * (`src/lib/keymap.ts`) makes `triage` a PEER of `board` at order 10,
  * and peers "never mount together" — they are region scopes on
  * different surfaces. They cannot both be live, because `S` means "Move
- * to…" on the board and "Snooze" here, and a member pressing it would
+ * on the board…" on the board and "Snooze" here, and a member pressing it would
  * get whichever scope registered last. One surface, one meaning.
  *
  * It is also the right shape for the work: triage is a QUEUE and a board

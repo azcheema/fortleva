@@ -21,6 +21,10 @@ import { ESCAPE_LOCAL_ATTR } from "@/components/ui/escape-local";
  * NOR DOES A KEY HELD DOWN ANSWER: "Yes" has the focus the moment the question
  * is there, and the Enter that opened it goes on repeating.
  *
+ * ANSWERED, OR CLOSED WITH ESCAPE, IT HANDS THE KEYBOARD BACK to its button, which
+ * is why that one waits as `aria-disabled` and never as `disabled`: a disabled
+ * button takes no focus, and the next Tab began at the top of the page.
+ *
  * RESTING WEIGHT AND CONFIRM WEIGHT ARE SEPARATE. `variant` styles the
  * button at rest and defaults to `outline`; `tone` decides the weight of
  * "Yes". A destructive action therefore sits quietly in the page — as an
@@ -54,7 +58,8 @@ export function InlineConfirm({
   disabled?: boolean;
   /** Controlled: when given, the parent drives the state. */
   asking?: boolean;
-  onAskingChange?: (asking: boolean) => void;
+  /** `left`: it closed because something else on the page took the keyboard, which stays there. */
+  onAskingChange?: (asking: boolean, left: boolean) => void;
   /** "none" renders only the asking UI — the parent owns the trigger. */
   trigger?: "button" | "none";
   /** The weight of "Yes". Defaults from `variant` so old call sites are unchanged. */
@@ -63,22 +68,41 @@ export function InlineConfirm({
   const t = useTranslations("common");
   const [uncontrolled, setUncontrolled] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
+  const restRef = useRef<HTMLButtonElement>(null);
+  /** Closed by an answer, and not left for something else on the page. */
+  const answered = useRef(false);
 
   const asking = askingProp ?? uncontrolled;
-  const setAsking = (next: boolean) => {
+  const setAsking = (next: boolean, left = false) => {
     if (askingProp === undefined) setUncontrolled(next);
-    onAskingChange?.(next);
+    onAskingChange?.(next, left);
+  };
+  const close = () => {
+    answered.current = true;
+    setAsking(false);
   };
   const resolvedTone = tone ?? (variant === "destructive" ? "danger" : "neutral");
 
   useEffect(() => {
     if (asking) yesRef.current?.focus();
+    else if (answered.current) restRef.current?.focus();
+    answered.current = false;
   }, [asking]);
 
   if (!asking) {
     if (trigger === "none") return null;
     return (
-      <Button type="button" variant={variant} size={size} disabled={disabled || pending} onClick={() => setAsking(true)}>
+      <Button
+        ref={restRef}
+        type="button"
+        variant={variant}
+        size={size}
+        disabled={disabled}
+        aria-disabled={pending || undefined}
+        onClick={() => {
+          if (!pending) setAsking(true);
+        }}
+      >
         {pending ? <Pending label={t("loading")} /> : label}
       </Button>
     );
@@ -91,10 +115,10 @@ export function InlineConfirm({
       className="inline-flex items-center gap-1 text-xs"
       onMouseDown={(e) => e.preventDefault()}
       onKeyDown={(e) => {
-        if (e.key === "Escape") setAsking(false);
+        if (e.key === "Escape") close();
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAsking(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAsking(false, e.relatedTarget !== null);
       }}
     >
       <span className="text-muted-foreground">{question}</span>
@@ -103,18 +127,19 @@ export function InlineConfirm({
         type="button"
         variant={resolvedTone === "danger" ? "destructive" : "default"}
         size="sm"
-        disabled={pending}
+        aria-disabled={pending || undefined}
         onKeyDown={(e) => {
           if (e.repeat && e.key === "Enter") e.preventDefault();
         }}
         onClick={() => {
-          setAsking(false);
+          if (pending) return;
+          close();
           onConfirm();
         }}
       >
         {pending ? <Pending label={t("loading")} /> : t("yes")}
       </Button>
-      <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(false)}>
+      <Button type="button" variant="ghost" size="sm" onClick={close}>
         {t("no")}
       </Button>
     </span>

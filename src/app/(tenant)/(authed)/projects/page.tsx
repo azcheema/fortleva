@@ -12,6 +12,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { isAuthorized } from "@/authz/authorize";
+import { JumpLink } from "@/components/jump-link";
 import {
   DataTable,
   EmptyState,
@@ -42,6 +43,7 @@ import { listProjectClients, listProjects } from "@/projects/service";
 
 import { NeedsClient } from "../clients/needs-client";
 import { CreateProjectForm } from "./create-project-form";
+import { createProjectAction } from "./actions";
 import { ProjectsTimeline } from "./projects-timeline";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -98,6 +100,15 @@ export default async function ProjectsPage({
         title={t("title")}
         actions={
           <>
+            {/* First, because the other view has none: what stands after it keeps its place. */}
+            {params.view === "list" ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={projectsHref({ ...params, archived: !includeArchived })}>
+                  {includeArchived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+                  {includeArchived ? t("hideArchived") : t("showArchived")}
+                </Link>
+              </Button>
+            ) : null}
             {/* List · Timeline (C107 (a)): two links, the one shown marked current. */}
             <nav aria-label={t("lineup.viewSwitch")} className="flex items-center gap-1" data-testid="projects-view-switch">
               <Button asChild variant={params.view === "list" ? "secondary" : "ghost"} size="sm">
@@ -117,20 +128,12 @@ export default async function ProjectsPage({
                 </Link>
               </Button>
             </nav>
-            {params.view === "list" ? (
-              <Button asChild variant="outline" size="sm">
-                <Link href={projectsHref({ ...params, archived: !includeArchived })}>
-                  {includeArchived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-                  {includeArchived ? t("hideArchived") : t("showArchived")}
-                </Link>
-              </Button>
-            ) : null}
             {canCreateHere ? (
               <Button asChild size="sm">
-                <Link href="#new-project">
+                <JumpLink to="new-project">
                   <PlusIcon />
                   {t("create.title")}
-                </Link>
+                </JumpLink>
               </Button>
             ) : null}
           </>
@@ -154,10 +157,10 @@ export default async function ProjectsPage({
                   body={t("empty.description")}
                   action={
                     <Button asChild size="sm">
-                      <Link href="#new-project">
+                      <JumpLink to="new-project">
                         <PlusIcon />
                         {t("create.title")}
-                      </Link>
+                      </JumpLink>
                     </Button>
                   }
                 />
@@ -314,12 +317,13 @@ export default async function ProjectsPage({
             description={t("create.description")}
           >
             <CreateProjectForm
+              action={createProjectAction}
               clients={clients}
               templates={templates.choices}
               today={templates.today}
               // Only the LIST's empty state hands focus to the form: on the
               // timeline `groups` is never read, so it is always empty, and
-              // a fresh load would scroll the chart away into the Key field
+              // a fresh load would scroll the chart away into the Name field
               // (the slice-130 review's MEDIUM).
               autoFocus={params.view === "list" && groups.length === 0}
             />

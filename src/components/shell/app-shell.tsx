@@ -466,14 +466,14 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
-        <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur md:px-4 print:hidden">
+        <header className="group/bar sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur md:px-4 print:hidden">
           {/* No hamburger here: §3.3 names `More` as the single sheet
               entry, and the same navigation offered at two opposite
               corners of a phone is duplication, not redundancy. */}
           <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
             <SheetContent side="left" className="w-72 overflow-y-auto p-4" {...sheetFocusReturn}>
               <SheetHeader className="p-0">
-                <SheetTitle>{tenantName ?? tCommon("appName")}</SheetTitle>
+                <SheetTitle className="pr-7">{tenantName ?? tCommon("appName")}</SheetTitle>
                 <SheetDescription>{t("signedInAs", { email: user.email })}</SheetDescription>
               </SheetHeader>
               <nav aria-label={t("menu")} className="mt-2 flex flex-col gap-3">
@@ -508,8 +508,21 @@ export function AppShell({
             )}
             <span className="truncate text-sm font-semibold">{sectionLabel}</span>
           </div>
-          <div className="hidden min-w-0 items-center gap-2 md:flex">
-            <span className="truncate text-sm font-semibold">{tenantName ?? tCommon("appName")}</span>
+          {/* A small window has no room for all of it, and what stands elsewhere too steps back. Behind Settings
+              the page's own name was "M…" in half a window: the workspace's goes there. Beside a running timer the
+              bar was 132px wider than a window of 768px, and up to 1100px nothing was left of either name: there
+              the page's goes as well, which stands over the page. The account menu names the workspace at every
+              width. Of what is left the timer's words yield first, its clock and its stop never. */}
+          <div className="hidden min-w-0 items-center gap-2 group-has-data-running/bar:max-lg:hidden md:flex">
+            <span
+              title={tenantName ?? undefined}
+              className={cn(
+                "shrink-1000 truncate text-sm font-semibold group-has-data-running/bar:max-xl:hidden",
+                behind && "max-lg:hidden",
+              )}
+            >
+              {tenantName ?? tCommon("appName")}
+            </span>
             {activeEntry ? (
               <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                 {behind ? (
@@ -528,7 +541,9 @@ export function AppShell({
             ) : null}
           </div>
 
-          {timer ? <TimerPill className="ml-2 hidden md:block" initial={timer} show="both" /> : null}
+          {timer ? (
+            <TimerPill className="ml-2 hidden data-running:min-w-48 data-running:shrink-1000 md:block" initial={timer} show="both" />
+          ) : null}
 
           <div className="ml-auto flex items-center gap-1">
             {/* On a phone the start stands here, and a running timer in a line
@@ -540,7 +555,7 @@ export function AppShell({
             <Button
               variant="outline"
               size="sm"
-              className="hidden w-48 justify-start gap-2 text-muted-foreground md:inline-flex lg:w-64"
+              className="hidden w-42 justify-start gap-2 text-muted-foreground md:inline-flex xl:w-64"
               onClick={openPalette}
               aria-label={tShell("palette.open")}
             >
@@ -582,11 +597,14 @@ export function AppShell({
                     what a screen reader announced for the whole account
                     surface, and for want of a name the specs that reach
                     this trigger located it by data-slot (`theme.spec`
-                    still does; `account.spec` now asks for the name). */}
+                    still does; `account.spec` now asks for the name).
+                    It says the workspace too: the bar leaves that out
+                    where it has no room, and the menu takes its name
+                    from here and never reads out its own heading. */}
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={tShell("accountMenu")}
+                  aria-label={tenantName ? tShell("accountMenuIn", { workspace: tenantName }) : tShell("accountMenu")}
                   className="gap-1.5 px-1.5"
                 >
                   <Avatar className="size-6">
@@ -601,6 +619,11 @@ export function AppShell({
                   <span className="truncate text-xs font-normal text-muted-foreground">
                     {user.email}
                   </span>
+                  {tenantName ? (
+                    <span title={tenantName} className="truncate text-xs font-normal text-muted-foreground">
+                      {t("openWorkspace", { name: tenantName })}
+                    </span>
+                  ) : null}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>

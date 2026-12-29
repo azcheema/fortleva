@@ -214,6 +214,11 @@ const eslintConfig = defineConfig([
           message: "Template strings in JSX must come from next-intl (t('…')).",
         },
         {
+          selector: 'JSXOpeningElement[name.name=/^(Link|a)$/] > JSXAttribute[name.name="href"] > Literal[value=/^#./]',
+          message:
+            "A link to a place on its own page is a <JumpLink>: next/link goes there once and leaves the keyboard behind, and a plain <a> leaves a step at which Back does nothing.",
+        },
+        {
           // Here and not in a block of its own: the last block that sets a
           // rule wins it outright (the note at the top of this file).
           selector:

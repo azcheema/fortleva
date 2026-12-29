@@ -44,6 +44,19 @@ test.describe("renewal invoices (owner)", () => {
     await expect(page.getByText("A renewal invoice is ready to check").first()).toBeVisible();
   });
 
+  test("before an agreement is ended, the question says up to when it has been invoiced", async ({ page }) => {
+    await page.goto(`/clients/${seed.longClientId}/agreements`);
+    const row = page.locator(`[data-testid="agreement-item"][data-agreement-id="${planted.serviceId}"]`);
+    await row.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "End agreement" }).click();
+    await expect(row.locator('[data-slot="inline-confirm"]')).toContainText(
+      /can't be started again\. Invoices have already been made for it up to and including .*\b\d{4}\. If the days after today are not to be paid, correct the drafts/,
+    );
+    await row.getByRole("button", { name: "No", exact: true }).click();
+    await expect(row.locator('[data-slot="inline-confirm"]')).toHaveCount(0);
+    await expect(row.getByText("Ended", { exact: true })).toHaveCount(0);
+  });
+
   test("an agreement's “Invoice each renewal” turns off — drawn from the server — and stays off", async ({ page }) => {
     await page.goto(`/clients/${seed.longClientId}/agreements`);
     const row = page.locator(`[data-testid="agreement-item"][data-agreement-id="${planted.serviceId}"]`);

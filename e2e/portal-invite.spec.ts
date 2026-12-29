@@ -446,7 +446,7 @@ test.describe("portal invitation", () => {
       const row = page.locator("li", { hasText: newEmail });
       // The test before left them ACTIVE, which is the only state that
       // offers Pause — and the state from which Delete is refused.
-      await expect(row).toContainText("Portal active", { timeout: 30_000 * SLOW });
+      await expect(row).toContainText("Has access", { timeout: 30_000 * SLOW });
       // Slice 77: accepting the invitation signed them in, so the line
       // says today — in the member's zone, which is the tenant's default
       // unless the seat set one; either reading of "today" is accepted

@@ -23,6 +23,8 @@ import { inviteMemberAction, type InviteFormState } from "./actions";
  * with. The roles sit in their own bordered group rather than loose
  * checkboxes, because "which permissions am I handing out" is the
  * consequential half of an invitation and should read as one decision.
+ * Each says under its name what it is for (slice 158): "Manager or Admin?" was
+ * a question only the roles page could answer, code by code.
  *
  * A role with protected powers takes a fresh code, asked for here and only
  * while such a role is ticked: `factor` is what this member would be asked for
@@ -35,7 +37,7 @@ export function InviteForm({
   factor,
   enrolHref,
 }: {
-  roles: { id: string; name: string; guarded: boolean }[];
+  roles: { id: string; name: string; what: string | null; guarded: boolean }[];
   factor: MfaRemedy | null;
   enrolHref: string;
 }) {
@@ -85,17 +87,27 @@ export function InviteForm({
         <legend className="mb-1.5 text-sm font-medium">{t("roles")}</legend>
         <div className="flex flex-col divide-y divide-border rounded-md border border-border">
           {roles.map((r) => (
-            <Label key={r.id} className="flex items-center gap-2.5 px-3 py-2 font-normal">
+            <Label key={r.id} className="items-start gap-2.5 px-3 py-2 leading-5 font-normal">
               <Checkbox
                 name="roleIds"
                 value={r.id}
                 disabled={pending}
+                className="mt-0.5"
+                aria-labelledby={`invite-role-${r.id}`}
+                aria-describedby={r.what ? `invite-role-${r.id}-what` : undefined}
                 onCheckedChange={(on) => {
                   setTicked((was) => new Set(on === true ? [...was, r.id] : [...was].filter((id) => id !== r.id)));
                   if (asked) setPutAway(answered);
                 }}
               />
-              {r.name}
+              <span className="min-w-0">
+                <span id={`invite-role-${r.id}`}>{r.name}</span>
+                {r.what ? (
+                  <span id={`invite-role-${r.id}-what`} className="block text-xs text-muted-foreground">
+                    {r.what}
+                  </span>
+                ) : null}
+              </span>
             </Label>
           ))}
         </div>

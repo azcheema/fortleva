@@ -42,7 +42,7 @@ export function NumberingCard({
   }
 
   return (
-    <AutoForm action={setFirstNumberAction} className="flex flex-col gap-1">
+    <AutoForm action={setFirstNumberAction} className="-mx-2.5 flex flex-col gap-1">
       <dl className="flex min-w-0 flex-col gap-0.5" data-testid="invoice-numbering">
         <dt className="px-2.5 text-xs text-muted-foreground">{t("firstLabel")}</dt>
         <dd className="min-w-0">

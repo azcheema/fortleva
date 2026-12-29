@@ -15,7 +15,7 @@ import { updateTermsAction } from "./actions";
 export function TermsCard({ days, editable }: { days: number; editable: boolean }) {
   const t = useTranslations("settings.invoicing.terms");
   return (
-    <AutoForm action={updateTermsAction} className="flex flex-col gap-1">
+    <AutoForm action={updateTermsAction} className="-mx-2.5 flex flex-col gap-1">
       <dl className="flex min-w-0 flex-col gap-0.5">
         <dt className="px-2.5 text-xs text-muted-foreground">{t("label")}</dt>
         <dd className="min-w-0">

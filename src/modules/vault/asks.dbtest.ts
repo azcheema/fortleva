@@ -24,10 +24,12 @@ import {
   listLoginAsks,
   listPortalLoginAsks,
   loginAskTargets,
+  openLoginAsks,
   readPortalLoginAsk,
   revealCredentialField,
   submitPortalCredential,
   type AskForLoginInput,
+  type LoginAskFilter,
   type PortalLoginInput,
 } from "./index";
 import { insertSubmittedCredential } from "./submission";
@@ -690,6 +692,54 @@ describe("the team's side: cancel, the list, the form's offer", () => {
       expect((await listLoginAsks(owner(), { clientId: acme })).find((a) => a.id === open.id)?.stuck).toBe(true);
     } finally {
       await updatePreferences(owner(), { vault: { allowContactSubmission: true } });
+    }
+  });
+
+  it("how many are out, for a first page: the list's own numbers by the same reach, with no code asked (slice 158)", async () => {
+    type Ctx = ReturnType<typeof owner>;
+    const count = (ctx: Ctx, filter: LoginAskFilter) =>
+      withTenant(f.tenantId, { type: "member", id: ctx.actor.memberId }, (tx) => openLoginAsks(tx, ctx, filter));
+    const listed = async (ctx: Ctx, filter: LoginAskFilter) => {
+      const open = (await listLoginAsks(ctx, filter)).filter((a) => a.state.kind === "open");
+      return { waiting: open.filter((a) => !a.stuck).length, stuck: open.filter((a) => a.stuck).length };
+    };
+    const before = (await count(owner(), { clientId: acme }))!;
+    const asked = await freshContact();
+    const gone = await freshContact();
+    await askForLogin(owner(), ask({ contactId: asked }));
+    await askForLogin(owner(), ask({ contactId: asked, projectId: acmeSite }));
+    await askForLogin(owner(), ask({ contactId: asked, projectId: acmeLater }));
+    await askForLogin(owner(), ask({ contactId: gone, projectId: acmeSite }));
+    await f.platform.contact.update({ where: { id: gone }, data: { portalStatus: "REVOKED" } });
+    // One that has its answer is not out any more.
+    await declinePortalLoginAsk(principal(asked), (await askForLogin(owner(), ask({ contactId: asked }))).id, null);
+
+    const all = (await count(owner(), { clientId: acme }))!;
+    expect(all).toEqual({ waiting: before.waiting + 3, stuck: before.stuck + 1 });
+    const employee = as(f.seats.employee.memberId);
+    for (const ctx of [owner(), as(f.seats.manager.memberId), employee]) {
+      for (const filter of [{ clientId: acme }, { projectId: acmeSite }]) expect(await count(ctx, filter)).toEqual(await listed(ctx, filter));
+    }
+    // Acme's site is all of it that the employee reaches.
+    expect(await count(employee, { clientId: acme })).toEqual(await count(owner(), { projectId: acmeSite }));
+    expect(await count(employee, { projectId: acmeLater })).toEqual({ waiting: 0, stuck: 0 });
+
+    // Numbers alone: no code of the authenticator is asked. Never of somebody who is being impersonated.
+    expect(await count({ tenantId: f.tenantId, actor: noMfa(f.seats.owner.memberId) }, { clientId: acme })).toEqual(all);
+    expect(await count({ tenantId: f.tenantId, actor: { ...actorFor(f.seats.owner.memberId), impersonated: true } }, { clientId: acme })).toBeNull();
+
+    // Nobody can answer: they are all stuck, and none waits for the client.
+    await updatePreferences(owner(), { vault: { allowContactSubmission: false } });
+    try {
+      expect(await count(owner(), { clientId: acme })).toEqual({ waiting: 0, stuck: all.waiting + all.stuck });
+    } finally {
+      await updatePreferences(owner(), { vault: { allowContactSubmission: true } });
+    }
+    await setModuleEnabled(owner(), "vault", false);
+    try {
+      expect(await count(owner(), { clientId: acme })).toBeNull();
+    } finally {
+      await setModuleEnabled(owner(), "vault", true);
     }
   });
 

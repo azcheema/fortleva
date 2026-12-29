@@ -20,7 +20,6 @@ import { cn } from "@/lib/utils";
 import type { EntryBilling } from "@/modules/time/entries";
 
 import { continueEntryAction, deleteEntryAction, splitEntryAction, updateEntryAction } from "./actions";
-import { ToNotice } from "./notice-gate";
 
 export type WeekEntryRow = {
   id: string;
@@ -71,7 +70,7 @@ export function TimeWeek({
   dayLabels: Record<string, string>;
   entries: WeekEntryRow[];
   durationStyle: DurationStyle;
-  /** Nothing is started or added before the staff notice has been read: no row offers to go on, and an empty week leads to it. */
+  /** Nothing is started before the staff notice has been read: no row offers to go on, and an empty week is not drawn. */
   noticeRequired: boolean;
   /** The card's header verbs (copy last week) — shown with rows and in the empty state alike. */
   actions?: React.ReactNode;
@@ -158,15 +157,11 @@ export function TimeWeek({
           variant="empty"
           icon={TimerIcon}
           title={t("empty.title")}
-          body={t(noticeRequired ? "empty.bodyNotice" : "empty.body")}
+          body={t("empty.body")}
           action={
-            noticeRequired ? (
-              <ToNotice />
-            ) : (
-              <Button asChild size="sm">
-                <JumpLink to="quick-start">{t("empty.action")}</JumpLink>
-              </Button>
-            )
+            <Button asChild size="sm">
+              <JumpLink to="quick-start">{t("empty.action")}</JumpLink>
+            </Button>
           }
           className="py-8"
         />

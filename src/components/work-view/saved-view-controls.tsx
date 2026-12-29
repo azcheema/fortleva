@@ -246,7 +246,7 @@ function SaveViewDialog({
             </Callout>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
               {t("cancel")}
             </Button>
             <Button type="submit" disabled={!canSave} data-testid="save-view-submit">

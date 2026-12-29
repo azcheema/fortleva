@@ -364,7 +364,7 @@ export function InboxList({
           <div
             data-testid="inbox-list"
             aria-busy={pending || undefined}
-            className="overflow-hidden rounded-card border border-border bg-card"
+            className="@container overflow-hidden rounded-card border border-border bg-card"
           >
             {runs.map(({ group, rows: inGroup }) => (
               <div
@@ -419,7 +419,9 @@ export function InboxList({
                         tabIndex={-1}
                         aria-labelledby={labelledBy}
                         aria-keyshortcuts={r.archived ? "J K E U" : "J K E U S"}
-                        className="flex scroll-mt-16 scroll-mb-4 items-start gap-3 border-t border-border px-3 py-3 first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                        // In a narrow list the hour stands under the words: beside them "42 seconds ago"
+                        // and the two buttons left the task's name nine letters.
+                        className="flex scroll-mt-16 scroll-mb-4 flex-wrap items-start gap-x-3 gap-y-0.5 border-t border-border px-3 py-3 first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @xl:flex-nowrap"
                       >
                         {/* Unread is TWO channels, never colour alone: the dot and
                             the weight of the label below it (UI.md §9). */}
@@ -479,7 +481,7 @@ export function InboxList({
                           id={part("time")}
                           at={r.createdAt}
                           now={serverNow}
-                          className="mt-0.5 shrink-0 text-xs whitespace-nowrap text-muted-foreground"
+                          className="shrink-0 text-xs whitespace-nowrap text-muted-foreground @max-xl:order-last @max-xl:w-full @max-xl:pl-12 @xl:mt-0.5"
                         />
                         <RowActions
                           label={tCommon("actionsFor", { name: label })}

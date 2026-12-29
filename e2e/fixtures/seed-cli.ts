@@ -317,6 +317,8 @@ const DBTEST_PREFIXES = [
   "pfil-",
   // Slice 156, how a project is going — `src/projects/glance.dbtest.ts`, `setupTenant("glan")`.
   "glan-",
+  // Slice 158, how it stands with a client — `src/clients/glance.dbtest.ts`, `setupTenant("cgla")`.
+  "cgla-",
   // Phase 6 slice 116, the project health table — `src/modules/reports/portfolio.dbtest.ts`,
   // `setupTenant("pfo")`.
   "pfo-",
@@ -367,6 +369,9 @@ const DBTEST_PREFIXES = [
   // Phase 5 slice 105, quiet hours — `src/notify/quiet-hours.dbtest.ts`,
   // `setupTenant("quiet")`.
   "quiet-",
+  // Slice 158, a rate and the hours already logged — `src/modules/time/rates.dbtest.ts`,
+  // `setupTenant("rates")`.
+  "rates-",
   // Phase 3V slice 89, the renewal reminders — `src/modules/vault/reminders.dbtest.ts`,
   // `setupTenant("remind")`.
   "remind-",
@@ -4184,8 +4189,8 @@ async function milestone(milestoneId: string): Promise<void> {
  */
 async function bigProject(tenantId: string, sizeArg: string | undefined): Promise<void> {
   const size = Number(sizeArg ?? "250");
-  if (!Number.isInteger(size) || size < 1 || size > 1000) {
-    throw new Error(`big-project size must be 1..1000, got "${sizeArg ?? ""}"`);
+  if (!Number.isInteger(size) || size < 0 || size > 1000) {
+    throw new Error(`big-project size must be 0..1000, got "${sizeArg ?? ""}"`);
   }
   const { getPlatformClient } = await import("../../src/db/client");
   const { ranksBetween } = await import("../../src/lib/rank");
@@ -4281,6 +4286,8 @@ async function dropProject(projectId: string): Promise<void> {
     await assertE2ETenant(db, project.tenantId);
     // Hours a spec planted on it (`plant-hours`): a project with hours is not deleted.
     await db.timeEntry.deleteMany({ where: { projectId } });
+    // Nor is one with a rate of its own (`settings.spec.ts`).
+    await db.rateCard.deleteMany({ where: { projectId } });
     await db.workItemActivity.deleteMany({ where: { projectId } });
     await db.workItem.deleteMany({ where: { projectId } });
     await db.workflowState.deleteMany({ where: { projectId } });

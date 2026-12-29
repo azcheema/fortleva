@@ -41,7 +41,7 @@ import { LabelDot } from "./label-dot";
  * wrap, it is `shrink-0` (it takes its content width and the title's
  * `w-full` field shrinks around it), and it may never exceed HALF the
  * cell — a task must not lose its title to its labels. In a cell narrower than
- * 20rem it is ONE name and the count of the rest: two shared the half of a
+ * 22rem it is ONE name and the count of the rest: two shared the half of a
  * 231px cell on a phone and read "B…" and "D.", and were 19px in the 266 that
  * are left in Swedish once the last columns come (slice 155). It asks the CELL
  * and not the table, whose width says little about this one column's. A `"card"`
@@ -110,15 +110,15 @@ export function LabelChips({
           // `title` is what a mouse reads when it does truncate — the
           // identifying-column pattern (UI.md §10.12).
           // In a narrow title cell the second one is read out and not drawn.
-          className={cn("min-w-0 shrink", surface === "row" && i > 0 && "@max-xs/title:sr-only")}
+          className={cn("min-w-0 shrink", surface === "row" && i > 0 && "@max-[22rem]/title:sr-only")}
           title={l.name}
         >
           <LabelDot color={l.color} />
           <span className="truncate">{l.name}</span>
         </Badge>
       ))}
-      {count(hidden, "label-chips-more", surface === "row" ? "hidden @xs/title:inline-flex" : undefined)}
-      {surface === "row" ? count(labels.slice(1), "label-chips-more-narrow", "@xs/title:hidden") : null}
+      {count(hidden, "label-chips-more", surface === "row" ? "hidden @min-[22rem]/title:inline-flex" : undefined)}
+      {surface === "row" ? count(labels.slice(1), "label-chips-more-narrow", "@min-[22rem]/title:hidden") : null}
     </span>
   );
 }

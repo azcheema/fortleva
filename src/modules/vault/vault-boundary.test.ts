@@ -163,7 +163,9 @@ describe("vault ciphertext boundary", () => {
     // and writes metadata and share links only, never a secret. The client's
     // ask and the wait (slice 93): `sealed-requests` reads and answers an ask
     // on `credential:unseal` and the anchor rule (an approval with a fresh
-    // factor, a denial with the factor set aside, C61 (b)), never a secret;
+    // factor, a denial with the factor set aside, C61 (b)), never a secret,
+    // and tells the client's first page which asks still want an answer, to
+    // the same readers (`sealedAsksToAnswer`, slice 158);
     // `sealed-portal-writes` is the portal's broker for it — the contact's
     // own proof first, then SYSTEM with the standing restated, the secret
     // one field per audited look while an ask has the layer open — and its
@@ -202,6 +204,10 @@ describe("vault ciphertext boundary", () => {
       // `ask-subjects` names a declined ask in the inbox (the client, never
       // what was asked) and `asks` is the team's side of asking a client for
       // a login (slice 98, C66): every verb through the door, metadata only.
+      // One count is read outside it (`openLoginAsks`, slice 158), for the
+      // first page of a project and of a client: two numbers and never a
+      // name, behind `credential:view` and the anchor rule, never under
+      // impersonation, as `expirations` counts them (C54).
       "modules/vault/ask-subjects",
       "modules/vault/asks",
       "modules/vault/asset-fields",

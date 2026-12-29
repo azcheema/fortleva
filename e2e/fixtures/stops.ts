@@ -122,6 +122,7 @@ export const emptyStops = (w: EmptyWorkspaces): Record<"empty" | "begun" | "port
     ["vault", "/vault"],
     ["expirations", "/expirations"],
     ["invoices", "/invoices"],
+    ["invoices-hours", "/invoices/ready"],
     ["invoices-bookkeeping", "/invoices/bookkeeping"],
     ["contracts", "/contracts"],
     ["reports", "/reports"],
@@ -370,12 +371,24 @@ export const stops = (seed: E2ESeed): Stop[] => {
         await expect(page.getByTestId("bulk-bar")).toBeVisible({ timeout: 20_000 });
       },
     },
-    // 2W-B: the item side-peek over the backlog (empty attachments +
-    // the anchored upload form on the seeded first task).
+    // 2W-B: the item side-peek over the backlog, on the seeded first task,
+    // which has no files and no subtasks.
     { name: "project-item-peek", path: `${project}/backlog?item=${seed.projectKey}-1` },
     // The same panel as a page (2W-P): the shot that shows the two
     // surfaces cannot drift apart.
     { name: "project-item-page", path: `${project}/items/1` },
+    {
+      // Slice 158: the same page with its folds open — the facts nobody has
+      // filled in, and the form that uploads a file. Nothing is filled in here.
+      name: "project-item-choices",
+      path: `${project}/items/1`,
+      drive: async (page) => {
+        const folds = page.locator('[data-slot="disclosure-trigger"]');
+        await expect(folds).toHaveCount(2, { timeout: 20_000 });
+        for (const fold of [folds.first(), folds.last()]) await fold.click();
+        await expect(page.locator('[data-slot="file-drop"]')).toBeVisible();
+      },
+    },
     {
       // Phase 3 slice 73: the Subtasks add row under the seeded SHARED task
       // (KEY-2) — the lower-only switch at "Client can see" and the sentence
@@ -478,6 +491,8 @@ export const stops = (seed: E2ESeed): Stop[] => {
     { name: "invoices-waiting", path: "/invoices?show=waiting" },
     { name: "client-invoices", path: `${client}/invoices` },
     { name: "invoice-draft", path: `/invoices/${seed.invoiceDraftId}` },
+    // Slice 158: the clients with hours on no invoice yet, a page of their own.
+    { name: "invoices-hours", path: "/invoices/ready" },
     // Phase 4 slice 110: one client's hours to invoice — the waiting hours
     // (`invoice-hours.spec.ts`'s, when it ran first; else the empty state),
     // the lines' preview, the Marked card.
@@ -496,7 +511,17 @@ export const stops = (seed: E2ESeed): Stop[] => {
     // post, the legend, Show finished and (with two clients) the filter.
     { name: "project-health", path: "/reports" },
     // 2T: My time (week grid, shift strip) and the team view.
-    { name: "time", path: "/time" },
+    {
+      // The page as it is worked with: before the staff notice has been read there is only that
+      // (`begun-time` and `empty-time` show it).
+      name: "time",
+      path: "/time",
+      drive: async (page) => {
+        const answer = page.getByTestId("notice-acknowledge");
+        if ((await answer.count()) > 0) await answer.click();
+        await page.locator("#quick-start").waitFor({ state: "visible" });
+      },
+    },
     { name: "time-team", path: "/time/team" },
     // 2T D1: the member's own monthly working-time statement — the page IS the print layout.
     { name: "time-statement", path: "/time/statement" },

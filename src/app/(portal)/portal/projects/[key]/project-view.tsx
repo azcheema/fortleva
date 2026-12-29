@@ -14,7 +14,7 @@ import { PortalFileList } from "../../files/file-list";
 import type { PortalFileError } from "../../files/files-view";
 import { PortalFrame } from "../../portal-frame";
 
-import { AgencyReplyItem, hasFacts, LatestUpdate, PortalTasksEmpty, ProjectFacts, ProjectTasks, TaskRow } from "../../task-list";
+import { AgencyReplyItem, hasFacts, LatestUpdate, PortalTasksEmpty, ProjectFacts, ProjectTasks, TaskRow, WaitingRow } from "../../task-list";
 import { ProjectHours } from "./project-hours";
 import { PortalTimeline } from "./project-timeline";
 
@@ -265,44 +265,44 @@ export async function PortalProjectView({
                 >
                   <ul data-slot="portal-action-items" className="flex flex-col gap-3">
                     {pendingVersions.map((v) => (
-                      <li
+                      <WaitingRow
                         key={`version-${v.id}`}
-                        data-slot="portal-action-item"
-                        data-kind="version"
-                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+                        kind="version"
+                        action={
+                          <Button asChild variant="outline" size="sm">
+                            <a href={`#${versionAnchor(v.id)}`}>{t("actionItems.review")}</a>
+                          </Button>
+                        }
                       >
                         <span className="text-sm text-foreground">
                           {t("actionItems.signoffVersion", { version: v.title ? `${v.version} · ${v.title}` : v.version })}
                         </span>
-                        <Button asChild variant="outline" size="sm">
-                          <a href={`#${versionAnchor(v.id)}`}>{t("actionItems.review")}</a>
-                        </Button>
-                      </li>
+                      </WaitingRow>
                     ))}
                     {pendingDeliverables.map((d) => (
-                      <li
+                      <WaitingRow
                         key={`deliverable-${d.id}`}
-                        data-slot="portal-action-item"
-                        data-kind="deliverable"
-                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+                        kind="deliverable"
+                        action={
+                          <Button asChild variant="outline" size="sm">
+                            {showFiles ? (
+                              <a href={`#${fileAnchor(d.id)}`}>{t("actionItems.review")}</a>
+                            ) : (
+                              // Files hidden: this page draws no row to jump
+                              // to, so the ask leads to the Files page's row,
+                              // which carries the same control. No prefetch:
+                              // rendered on the member plane too (View-as).
+                              <Link href={`/portal/files#${fileAnchor(d.id)}`} prefetch={false}>
+                                {t("actionItems.review")}
+                              </Link>
+                            )}
+                          </Button>
+                        }
                       >
                         <span className="text-sm text-foreground">
                           {t("actionItems.signoffDeliverable", { name: d.name, number: d.approval?.versionNumber ?? d.version.number })}
                         </span>
-                        <Button asChild variant="outline" size="sm">
-                          {showFiles ? (
-                            <a href={`#${fileAnchor(d.id)}`}>{t("actionItems.review")}</a>
-                          ) : (
-                            // Files hidden: this page draws no row to jump
-                            // to, so the ask leads to the Files page's row,
-                            // which carries the same control. No prefetch:
-                            // rendered on the member plane too (View-as).
-                            <Link href={`/portal/files#${fileAnchor(d.id)}`} prefetch={false}>
-                              {t("actionItems.review")}
-                            </Link>
-                          )}
-                        </Button>
-                      </li>
+                      </WaitingRow>
                     ))}
                     {waiting.map((task) => (
                       <TaskRow key={task.id} task={task} repliedAt={answeredAt.get(task.id)} />

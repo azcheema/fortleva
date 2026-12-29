@@ -42,6 +42,9 @@ export type PermissionDef = {
   /** Immutable-forever codes are deprecated, never renamed or removed
    * (AUTHZ.md §3.1 — first use: issue:* at TEMPLATE_VERSION 2). */
   readonly deprecated?: true;
+  /** Named before the thing it will guard is built (`enforcement.test.ts`
+   * says of each why). It guards nothing, so the roles page does not offer it. */
+  readonly ahead?: true;
 };
 
 const CMAE: readonly TemplateKey[] = ["owner", "manager", "admin", "employee"];
@@ -68,8 +71,8 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   p("client:delete", "core", "Delete/archive a client", C),
   p("client:manage_assignments", "core", "Assign/unassign members to clients", CMA),
   // The description widened with C48 (2026-09-29): the code alone gates the
-  // contact RECORDS too, portal on or off — the role editor shows this
-  // text as each code's hover title (English only).
+  // contact RECORDS too, portal on or off. (What a member reads of a code are
+  // the messages under `permissions`, in both languages, since slice 158.)
   p("client:manage_contacts", "portal", "Add, edit and delete a client's contacts; invite them to the portal, pause or end their access; set contact profile", CMA),
   p("project:view", "core", "View projects, timeline, versions", CMAE),
   p("project:create", "core", "Create projects", CM),
@@ -118,10 +121,10 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   p("report:view", "reports", "View performance reports / CrUX charts", CMAE),
   p("report:upload", "reports", "Upload report data files", CMA),
   p("report:delete", "reports", "Delete reports", CM),
-  p("continuity_box:view", "continuity_box", "See box status, reseal dates, open requests", CMA, true),
-  p("continuity_box:edit", "continuity_box", "Author, update, reseal box contents", C, true),
-  p("continuity_box:configure", "continuity_box", "Trigger conditions, veto window, trustee, fallback contact", C, true),
-  p("continuity_box:veto", "continuity_box", "Respond to a continuity open request (veto/approve)", CMA, true),
+  { ...p("continuity_box:view", "continuity_box", "See box status, reseal dates, open requests", CMA, true), ahead: true },
+  { ...p("continuity_box:edit", "continuity_box", "Author, update, reseal box contents", C, true), ahead: true },
+  { ...p("continuity_box:configure", "continuity_box", "Trigger conditions, veto window, trustee, fallback contact", C, true), ahead: true },
+  { ...p("continuity_box:veto", "continuity_box", "Respond to a continuity open request (veto/approve)", CMA, true), ahead: true },
   p("role:view", "core", "List roles and their permission sets", CMA),
   p("role:create", "core", "Clone a template / create a custom role", CA),
   p("role:edit", "core", "Grant/revoke permissions on non-system roles (subset-guarded)", CA, true),
@@ -130,12 +133,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   p("member:invite", "core", "Invite members", CA),
   p("member:remove", "core", "Remove/suspend members (last-owner-guarded)", CA),
   p("member:manage_roles", "core", "Assign/revoke roles (escalation-guarded)", CA, true),
-  p("billing:view", "core", "See plan, platform invoices, usage vs limits", CA),
-  p("billing:manage", "core", "Change plan, payment method, cancel", C, true),
+  { ...p("billing:view", "core", "See plan, platform invoices, usage vs limits", CA), ahead: true },
+  { ...p("billing:manage", "core", "Change plan, payment method, cancel", C, true), ahead: true },
   p("settings:view", "core", "View tenant settings", CMA),
   p("settings:edit", "core", "Edit tenant profile, branding, locale", CA),
   p("settings:manage_modules", "core", "Toggle tenant module switches", C, true),
-  p("audit:view", "core", "View the tenant's own audit log", CA),
+  { ...p("audit:view", "core", "View the tenant's own audit log", CA), ahead: true },
   p("tenant:export", "core", "Full tenant data export", C, true),
   // ── Phase 2W (module `work`, +17; catalog 63 → 80; TEMPLATE_VERSION
   // 2026-08-20 per AUTHZ.md §3.2.1) ─────────────────────────────────
@@ -164,7 +167,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   p("time:view_team", "time", "See other members' entries and totals within scope; per-member shift/worked/break day totals — closed rows only, never live presence", CM),
   p("time:edit_any", "time", "Edit other members' unlocked entries, shifts and breaks (audited edited_by_other)", CM),
   p("time:delete_any", "time", "Delete other members' unlocked entries and shifts", CM),
-  p("time:manage_locks", "time", "Set lock date; lock/unlock entries (app.time_lock_bypass, always audited)", CA),
+  { ...p("time:manage_locks", "time", "Set lock date; lock/unlock entries (app.time_lock_bypass, always audited)", CA), ahead: true },
   p("time:reprice", "time", "Run the reprice command (FROM_DATE or ALL_UNBILLED) on unlocked entries — audited", CA),
   p("time:export", "time", "CSV export of entries/rollups — cost columns never by default", CMA),
   p("rate:view_bill", "time", "See BILL rate cards, billRate snapshots and billable amounts", CM),
@@ -353,7 +356,10 @@ export const PERMISSIONS: readonly PermissionDef[] = [
 
 export type RoleTemplate = {
   readonly templateKey: TemplateKey;
-  /** Seeded display name; "CEO" is a name, the identity is templateKey. */
+  /** The seeded row's name: for the database, the audit log and the export.
+   * On a page these four go by `roles.builtIn` in the reader's language
+   * (`src/members/role-words.ts`), and the owner's is "Owner". The identity
+   * is templateKey. */
   readonly displayName: string;
   readonly description: string;
 };
@@ -459,6 +465,9 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
  *     run `prisma/seed.ts` — until it runs, nobody's role holds the code and
  *     the Reports rail entry stays hidden (nothing breaks). */
 export const TEMPLATE_VERSION = 18;
+
+/** The codes that open or close something today: what a role's page lists, and counts. */
+export const PERMISSIONS_IN_USE: readonly PermissionDef[] = PERMISSIONS.filter((perm) => !perm.deprecated && !perm.ahead);
 
 export const permissionsForTemplate = (key: TemplateKey): readonly PermissionDef[] =>
   PERMISSIONS.filter((perm) => perm.seeded.includes(key));

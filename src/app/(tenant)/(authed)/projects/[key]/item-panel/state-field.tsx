@@ -114,7 +114,7 @@ export function StateField({
   // Above the early return: a hook may not sit under a conditional. The
   // binding is DISABLED rather than absent when there is nothing to
   // choose, so `S` is swallowed here instead of falling through to the
-  // board's "Move to…" underneath.
+  // board's "Move on the board…" underneath.
   useScopeKeys("item", [
     {
       key: "s",

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import type { MemberActor } from "@/authz/authorize";
+import { JumpLink } from "@/components/jump-link";
 import { EmptyState, EntityTile, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
@@ -165,9 +166,11 @@ export async function ProjectsTimeline({
               // Projects that only need dates are listed below; with none, the
               // list is where a project is made.
               <Button asChild size="sm">
-                <Link href={undated.length > 0 ? "#lineup-undated" : projectsHref({ view: "list", archived: false, from: null })}>
-                  {undated.length > 0 ? t("empty.toUndated") : t("empty.toList")}
-                </Link>
+                {undated.length > 0 ? (
+                  <JumpLink to="lineup-undated">{t("empty.toUndated")}</JumpLink>
+                ) : (
+                  <Link href={projectsHref({ view: "list", archived: false, from: null })}>{t("empty.toList")}</Link>
+                )}
               </Button>
             }
           />

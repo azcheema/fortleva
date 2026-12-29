@@ -108,11 +108,18 @@ describe("createRole (role:create)", () => {
     const { roleId } = await createRole({ tenantId: f.tenantId, actor: f.seats.admin.actor, name: "Bookkeeper" });
     blankId = roleId;
     expect(await rowsOf(roleId)).toHaveLength(0);
-    await expectDenied(
-      createRole({ tenantId: f.tenantId, actor: f.seats.admin.actor, name: "Bookkeeper" }),
-      "FORBIDDEN",
-      /already exists/,
-    );
+    // Nor the name a built-in role goes by, on the pages (`role-name.test.ts`) or in its row: it says whose name it is.
+    const refused = async (name: string) =>
+      createRole({ tenantId: f.tenantId, actor: f.seats.admin.actor, name }).then(() => "made", (e: { code?: string }) => e.code);
+    for (const name of ["Bookkeeper", "  bookkeeper "]) expect(await refused(name), name).toBe("ROLE_NAME_TAKEN");
+    for (const name of ["Manager", "Owner", "CEO", "ceo", "Chef"]) expect(await refused(name), name).toBe("ROLE_NAME_KEPT");
+    // What nobody can see is no part of a name.
+    const unseen = String.fromCodePoint(0x2800);
+    for (const name of [`Emp${String.fromCodePoint(0x200b)}loyee`, "B", " ", unseen.repeat(3), `B${unseen}`]) {
+      expect(await refused(name), name).toBe("INVALID_INPUT");
+    }
+    expect(await refused(`Own${unseen}er`)).toBe("ROLE_NAME_KEPT");
+    expect(await f.platform.role.count({ where: { tenantId: f.tenantId, isSystem: false, name: { not: "Bookkeeper" } } })).toBe(1);
   });
 });
 
@@ -278,17 +285,15 @@ describe("role editing (role:edit ✦, §7.1 rule 2, §7.2)", () => {
 });
 
 describe("deleteRole (role:delete, §7.2)", () => {
-  it("system role → FORBIDDEN; assigned custom role → FORBIDDEN", async () => {
+  it("system role → FORBIDDEN; a custom role somebody has → ROLE_IN_USE", async () => {
     await expectDenied(
       deleteRole({ tenantId: f.tenantId, actor: f.seats.owner.actor, roleId: f.roleId("employee") }),
       "FORBIDDEN",
       /read-only/,
     );
-    await expectDenied(
+    await expect(
       deleteRole({ tenantId: f.tenantId, actor: f.seats.owner.actor, roleId: blankId }),
-      "FORBIDDEN",
-      /assigned to 1 member/,
-    );
+    ).rejects.toMatchObject({ code: "ROLE_IN_USE" });
   });
 
   it("an unassigned custom role is deleted with its permission rows; audited; version bumped", async () => {

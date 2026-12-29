@@ -10,29 +10,24 @@ import { NativeSelect } from "@/components/ui/native-select";
 export type TemplateChoiceView = { id: string; name: string; tasks: number };
 
 /**
- * The New project forms' Template field and, once one is chosen, its
+ * The New project form's Template field and, once one is chosen, its
  * Start date (slice 124, C100 (a)): the template's dates are counted from
  * that day, so it is required while a template is chosen, and it starts
  * at today in the workspace's zone (`today`, from the server).
  *
  * The select is UNCONTROLLED — it posts `templateId` like every other field
- * of these forms. They reset after a success, and a reset changes a select's
+ * of the form. It resets after a success, and a reset changes a select's
  * value without a change event; so the form's own `reset` event is what puts
  * the Start date away again, and the two can never disagree.
  */
 export function TemplatePicker({
   templates,
   today,
-  idPrefix,
   disabled,
-  classNames,
 }: {
   templates: TemplateChoiceView[];
   today: string;
-  idPrefix: string;
   disabled?: boolean;
-  /** Widths in a wrapping row (a client's Projects tab); the /projects grid sizes its own cells. */
-  classNames?: { template?: string; start?: string };
 }) {
   const t = useTranslations("projects.create");
   const [chosen, setChosen] = useState("");
@@ -53,10 +48,10 @@ export function TemplatePicker({
   if (!shown) return null;
   return (
     <>
-      <Field label={t("template")} htmlFor={`${idPrefix}-template`} className={classNames?.template}>
+      <Field label={t("template")} htmlFor="p-template">
         <NativeSelect
           ref={selectRef}
-          id={`${idPrefix}-template`}
+          id="p-template"
           name="templateId"
           defaultValue=""
           onChange={(e) => setChosen(e.target.value)}
@@ -74,13 +69,12 @@ export function TemplatePicker({
       {chosen !== "" ? (
         <Field
           label={t("startDate")}
-          htmlFor={`${idPrefix}-start`}
+          htmlFor="p-start"
           hint={t("startDateHint")}
           required
-          className={classNames?.start}
         >
           <Input
-            id={`${idPrefix}-start`}
+            id="p-start"
             name="startDate"
             type="date"
             defaultValue={today}

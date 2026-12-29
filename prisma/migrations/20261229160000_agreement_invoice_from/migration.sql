@@ -1,0 +1,29 @@
+-- ═══════════════════════════════════════════════════════════════════
+-- Slice 158: FROM WHICH DAY AN AGREEMENT IS INVOICED (DATA_MODEL.md §6.6,
+-- founder decision C88).
+--
+-- The renewal job drafts no period that has already begun (C88 (e)), as it
+-- cannot tell one that was written too late from one it came too late for. So
+-- an agreement written in the evening to renew that very day was never invoiced
+-- for its first period: the job's next run came after midnight, the date moved on
+-- to the next renewal, and nobody was told. The same went for one whose draft
+-- failed for the whole two weeks before its day.
+--
+-- `service.invoice_from date NULL` tells the two apart: the first renewal day there
+-- was as the date was written. That is the date itself while it was still to come,
+-- that very day included, or else the first renewal from the day it was written on.
+-- The period that begins on it is drafted however late the job comes. NULL for every
+-- agreement from before this column, until one of the two below writes it: then a period
+-- that has begun is drafted only where it goes on without a gap from what was drafted,
+-- as until now. Written by `src/services/service.ts` with the date, with the
+-- switch "Invoice each renewal" and as an agreement runs again, and by the job that
+-- moves the dates (`src/services/renewals.ts`), which moves it on to the next renewal
+-- where that day went by with nothing owed (invoicing switched off, no price, an
+-- archived client) and the date stays, its end coming first: else a period long begun
+-- would be drafted as soon as any of that changed. The job that drafts only reads it.
+--
+-- INTERNAL: on the portal tripwire's lists (`service` is class B). DDL only: no
+-- row, no policy and no grant is touched, and the column is empty.
+-- ═══════════════════════════════════════════════════════════════════
+
+ALTER TABLE service ADD COLUMN invoice_from DATE;

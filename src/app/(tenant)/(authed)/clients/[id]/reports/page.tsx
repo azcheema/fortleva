@@ -1,8 +1,8 @@
 import { FileChartColumnIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
@@ -79,10 +79,10 @@ export default async function ClientReportsPage({
               body={makeForm ? t("emptyBodyMake") : t("emptyBody")}
               action={
                 <Button asChild size="sm">
-                  <Link href={makeForm ? "#make-report" : "#new-report"}>
+                  <JumpLink to={makeForm ? "make-report" : "new-report"}>
                     <PlusIcon />
                     {makeForm ? t("make.title") : t("add.title")}
-                  </Link>
+                  </JumpLink>
                 </Button>
               }
             />

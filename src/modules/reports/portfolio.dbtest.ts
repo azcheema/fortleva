@@ -418,6 +418,35 @@ describe("the rows and their order (C92 (a), (c))", () => {
     expect(byName(p.rows, "Foxtrot").schedule).toBeNull();
   });
 
+  it("does not call it late while the next one is written and waits for its hour: the project's own page does not either (slices 135, 158)", async () => {
+    const author = f.seats.manager.memberId;
+    const { id } = await f.platform.projectUpdate.create({
+      data: {
+        tenantId: f.tenantId,
+        clientId: acme,
+        projectId: P["Kilo"]!,
+        health: "ON_TRACK",
+        body: { sections: [], metrics: {} },
+        bodyText: "planted",
+        authorMemberId: author,
+        // Before T, so in T's own round whatever weekday and hour it falls on; and still ahead of the real clock.
+        scheduledFor: new Date(T.getTime() - 3_600_000),
+        scheduledByMemberId: author,
+        scheduledVisibility: "CLIENT_VISIBLE",
+      } as Parameters<typeof f.platform.projectUpdate.create>[0]["data"],
+      select: { id: true },
+    });
+    const kilo = async () => byName((await readPortfolio(ctxOf("owner"), {}, T)).rows, "Kilo").schedule;
+    try {
+      expect(await kilo()).toBeNull();
+      // One for the team's own eyes is none of those the client was promised.
+      await f.platform.projectUpdate.update({ where: { id }, data: { scheduledVisibility: "INTERNAL" } });
+      expect((await kilo())?.state).toBe("late");
+    } finally {
+      await f.platform.projectUpdate.deleteMany({ where: { tenantId: f.tenantId, id } });
+    }
+  });
+
   it("appends the finished ones after every running one when asked", async () => {
     const p = await readPortfolio(ctxOf("owner"), { finished: true }, T);
     expect(names(p.rows)).toEqual(["Alpha", "Bravo", "Kilo", "Delta", "Foxtrot", "Echo", "Golf", "Hotel"]);

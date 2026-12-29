@@ -126,6 +126,25 @@ describe("create + key rules", () => {
     });
   });
 
+  it("without a key it is made from the name, and is the first that is free; one that was typed is never changed", async () => {
+    // A client of its own: the tests after this one count what Acme and Gamma have.
+    const delta = (await createClient(owner, { name: "Delta" })).id;
+    const made = async (name: string, key?: string | null) => (await createProject(owner, { clientId: delta, name, key })).key;
+    expect(await made("Åre skidskola")).toBe("ARE");
+    // ACME and ACME2 are taken by now, by another client's projects.
+    expect(await made("Acme kampanj", "")).toBe("ACME3");
+    expect(await made("Acme kampanj 2", null)).toBe("ACME4");
+    expect(await made("Webbplats")).toBe("WEBB");
+    expect(await made("Webbshop", "webb2")).toBe("WEBB2");
+    expect(await made("Webbkampanj")).toBe("WEBB3");
+    expect(await made("東京")).toBe("P");
+    await domain(made("Webbplats till", "WEBB"), "KEY_TAKEN");
+    await domain(made("  "), "NAME_REQUIRED");
+    expect((await t.audits("project.created")).map((e) => e.metadata)).toContainEqual({ key: "ACME3", name: "Acme kampanj", clientId: delta });
+    await getPlatformClient().project.deleteMany({ where: { tenantId, clientId: delta } });
+    await getPlatformClient().client.deleteMany({ where: { tenantId, id: delta } });
+  });
+
   it("changeKey: audited project.key_changed; the old key is gone (no redirect in v1)", async () => {
     await domain(changeProjectKey(owner, p2, "acme"), "KEY_TAKEN");
     await domain(changeProjectKey(owner, p2, "1x"), "KEY_INVALID");
@@ -335,6 +354,21 @@ describe("services (records)", () => {
     await deleteService(owner, seo.id);
     expect((await t.audits("service.ended")).map((e) => e.targetId)).toEqual([seo.id]);
     expect((await t.audits("service.deleted")).map((e) => e.targetId)).toEqual([seo.id]);
+
+    // The project's short name is for whoever may see projects (AUTHZ.md §4), as its name is on the client's page.
+    const role = { tenantId, roleId: t.seats.employee.roleId };
+    const { id: permissionId } = await t.platform.permission.findFirstOrThrow({ where: { code: "project:view" } });
+    const heard = () => t.platform.tenant.update({ where: { id: tenantId }, data: { permissionsVersion: { increment: 1 } } });
+    const theirs = async () => (await listServices(employee, { clientId: acme })).map((s) => [s.name, s.projectKey]);
+    expect(await theirs()).toEqual([["Hosting", "ACME"]]);
+    expect((await t.platform.rolePermission.deleteMany({ where: { ...role, permissionId } })).count).toBe(1);
+    await heard();
+    try {
+      expect(await theirs()).toEqual([["Hosting", null]]);
+    } finally {
+      await t.platform.rolePermission.create({ data: { ...role, permissionId } });
+      await heard();
+    }
   });
 });
 

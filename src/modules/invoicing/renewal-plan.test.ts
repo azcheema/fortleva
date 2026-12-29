@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   agreementHoldsDate,
   DRAFT_LEAD_DAYS,
+  nextInvoiced,
   renewalHoldsDate,
   renewalLineText,
   renewalsToDraft,
@@ -16,6 +17,7 @@ const base: RenewalDraftInput = {
   anchorDay: 1,
   endsOn: null,
   invoicedThrough: null,
+  invoiceFrom: null,
   today: "2026-10-18",
   price: 500_000n, // 5 000,00
 };
@@ -42,9 +44,19 @@ describe("renewalToDraft — when (C88 (a), (e))", () => {
     });
   });
 
+  it("drafts one already started from the day somebody wrote while it was to come, however late, and from no other day", () => {
+    // Written in the evening of 1 November, when the job's next run comes after midnight; or its draft failed for weeks.
+    for (const today of ["2026-11-02", "2026-11-20"]) {
+      expect(plan({ today, invoiceFrom: "2026-11-01" })).toEqual({ start: "2026-11-01", end: "2026-11-30", amount: 500_000n, prorated: false });
+    }
+    // Another day than the one that was written so.
+    for (const invoiceFrom of ["2026-10-01", "2026-10-31", "2026-11-02"]) expect(plan({ today: "2026-11-02", invoiceFrom })).toBeNull();
+  });
+
   it("drafts nothing twice", () => {
     expect(plan({ invoicedThrough: "2026-11-30" })).toBeNull();
     expect(plan({ invoicedThrough: "2026-12-15" })).toBeNull();
+    expect(plan({ invoicedThrough: "2026-11-30", invoiceFrom: "2026-11-01", today: "2026-11-02" })).toBeNull();
   });
 });
 
@@ -125,12 +137,36 @@ describe("renewalsToDraft — every period owed, walking forward", () => {
     ]);
   });
 
-  it("stops at a period not owed — never drafted and already started — and at the end", () => {
+  it("begins, where the stored day went by owed nothing, at the first renewal from today on", () => {
+    const days = (today: string, over: Partial<RenewalDraftInput> = {}) => renewalsToDraft({ ...base, ...over, today }).map((d) => [d.start, d.end]);
+    const december = ["2026-12-01", "2026-12-31"];
+    expect(days("2026-11-16")).toEqual([]); // 15 days before it
+    for (const today of ["2026-11-17", "2026-12-01"]) expect(days(today)).toEqual([december]);
+    expect(days("2026-12-02")).toEqual([]); // begun by then, and nobody wrote that it is invoiced from there
+    // Somebody did, while it was to come: late, and on from there.
+    expect(days("2026-12-02", { invoiceFrom: "2026-12-01" })).toEqual([december]);
+    expect(days("2026-12-20", { invoiceFrom: "2026-12-01" })).toEqual([december, ["2027-01-01", "2027-01-31"]]);
+    // Written while it renewed every quarter, and made monthly since: the first from today on, all the same.
+    expect(days("2026-11-20", { invoiceFrom: "2027-02-01" })).toEqual([december]);
+    // Never past its end.
+    expect(days("2026-11-18", { endsOn: "2026-11-20" })).toEqual([]);
+    expect(days("2026-12-02", { endsOn: "2026-12-10", invoiceFrom: "2026-12-01" })).toEqual([["2026-12-01", "2026-12-10"]]);
+  });
+
+  it("drafts nothing for a period never drafted and already begun, and stops at the end", () => {
     expect(renewalsToDraft({ ...base, renewsOn: "2026-10-01", invoicedThrough: null, today: "2026-11-15" })).toEqual([]);
     const ending = renewalsToDraft({ ...base, renewsOn: "2026-10-01", invoicedThrough: "2026-09-30", endsOn: "2026-11-10", today: "2026-11-15" });
     expect(ending.map((d) => [d.start, d.end, d.prorated])).toEqual([
       ["2026-10-01", "2026-10-31", false],
       ["2026-11-01", "2026-11-10", true],
+    ]);
+  });
+
+  it("goes on from the day somebody wrote to every period after it", () => {
+    const drafts = renewalsToDraft({ ...base, renewsOn: "2026-10-01", invoiceFrom: "2026-10-01", today: "2026-11-15" });
+    expect(drafts.map((d) => [d.start, d.end])).toEqual([
+      ["2026-10-01", "2026-10-31"],
+      ["2026-11-01", "2026-11-30"],
     ]);
   });
 
@@ -150,6 +186,33 @@ describe("renewalHoldsDate — the move waits only for a period already started 
     expect(renewalHoldsDate({ ...base, renewsOn: "2026-11-01", invoicedThrough: null, today: "2026-11-02" })).toBe(false);
     // The remainder of a started period, still owed: held.
     expect(renewalHoldsDate({ ...base, interval: "QUARTERLY", invoicedThrough: "2026-11-30", today: "2026-11-10" })).toBe(true);
+    // From the day somebody wrote while it was to come: owed, and held until it is drafted.
+    expect(renewalHoldsDate({ ...base, invoiceFrom: "2026-11-01", today: "2026-11-02" })).toBe(true);
+    expect(renewalHoldsDate({ ...base, invoiceFrom: "2026-11-01", invoicedThrough: "2026-11-30", today: "2026-11-02" })).toBe(false);
+    // The stored day went by owed nothing and the next one is today: the date, which would move past it, waits.
+    expect(renewalHoldsDate({ ...base, today: "2026-12-01" })).toBe(true);
+    expect(renewalHoldsDate({ ...base, today: "2026-12-02" })).toBe(false);
+    expect(renewalHoldsDate({ ...base, invoiceFrom: "2026-12-01", today: "2026-12-02" })).toBe(true);
+  });
+});
+
+describe("nextInvoiced — the renewal an agreement's own row speaks of", () => {
+  const next = (over: Partial<RenewalDraftInput>) => nextInvoiced({ ...base, ...over });
+
+  it("is the day it has while that is to come, today included, or is still owed a draft", () => {
+    for (const today of ["2026-10-01", "2026-11-01"]) expect(next({ today })).toBe("2026-11-01");
+    expect(next({ today: "2026-11-01", invoicedThrough: "2026-11-30" })).toBe("2026-11-01");
+    expect(next({ today: "2026-11-02", invoicedThrough: "2026-10-31" })).toBe("2026-11-01");
+    expect(next({ today: "2026-11-02", invoiceFrom: "2026-11-01" })).toBe("2026-11-01");
+  });
+
+  it("is the first one from today on once that day has passed and is owed nothing", () => {
+    for (const today of ["2026-11-02", "2026-12-01"]) expect(next({ today })).toBe("2026-12-01");
+    expect(next({ today: "2026-12-02" })).toBe("2027-01-01");
+    expect(next({ today: "2026-12-02", invoiceFrom: "2026-12-01" })).toBe("2026-12-01");
+    expect(next({ today: "2026-11-02", invoicedThrough: "2026-11-30", invoiceFrom: "2026-11-01" })).toBe("2026-12-01");
+    // Further behind than the move itself goes: none.
+    expect(next({ renewsOn: "1960-01-01", today: "2026-11-02" })).toBeNull();
   });
 });
 
@@ -172,6 +235,7 @@ describe("agreementHoldsDate — only an agreement the job would draft is ever h
     anchorDay: 1,
     endsOn: null,
     invoicedThrough: "2026-10-31",
+    invoiceFrom: null,
     invoiceRenewals: true,
     price: 500_000n,
     currency: "SEK",
@@ -181,6 +245,7 @@ describe("agreementHoldsDate — only an agreement the job would draft is ever h
   const today = "2026-11-02";
   it("holds a started period still owed", () => {
     expect(agreementHoldsDate(owedFacts, today, 2000)).toBe(true);
+    expect(agreementHoldsDate({ ...owedFacts, invoicedThrough: null, invoiceFrom: "2026-11-01" }, today, 2000)).toBe(true);
   });
   it("never holds one the job skips: switched off, unpriced, no currency, client archived, a name too long for a line", () => {
     expect(agreementHoldsDate({ ...owedFacts, invoiceRenewals: false }, today, 2000)).toBe(false);

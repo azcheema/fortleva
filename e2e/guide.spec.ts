@@ -32,7 +32,9 @@ test.describe("the agency's guide", () => {
     await expect(invoice.locator("ol")).toBeHidden();
     await invoice.locator("summary").click();
     await expect(invoice.locator("ol > li")).toHaveCount(4);
-    await expect(invoice.locator("ol > li").first()).toHaveText("Open Invoices, choose the client and press Create draft.");
+    await expect(invoice.locator("ol > li").first()).toHaveText(
+      "Open Invoices and press New invoice. Choose the client and press Create draft.",
+    );
 
     // What it says to press is on the page it opens.
     await invoice.getByRole("link", { name: "Open Invoices" }).click();

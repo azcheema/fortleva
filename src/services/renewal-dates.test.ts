@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_RENEWAL_STEPS, addIntervals, anchorOf, daysCovered, nextRenewal, periodOf } from "./renewal-dates";
+import { MAX_RENEWAL_STEPS, addIntervals, anchorOf, daysCovered, nextRenewal, periodOf, renewalFrom } from "./renewal-dates";
 
 describe("addIntervals — whole months from the date, on the anchor day", () => {
   it("steps by one, three and twelve months", () => {
@@ -76,6 +76,28 @@ describe("nextRenewal — a passed date moves on to the first renewal after toda
     expect(nextRenewal("2026-13-01", "2026-10-12", "MONTHLY", 1)).toBeNull();
     expect(nextRenewal("2026-01-01", "nope", "MONTHLY", 1)).toBeNull();
     expect(nextRenewal("2026-01-01", "2026-10-12", "MONTHLY", 40)).toBeNull();
+  });
+});
+
+describe("renewalFrom — the first renewal from a day on, that day included", () => {
+  it("is the date itself while that is not before the day", () => {
+    expect(renewalFrom("2026-11-01", "2026-11-01", "MONTHLY", 1)).toEqual({ next: "2026-11-01", steps: 0 });
+    expect(renewalFrom("2026-12-01", "2026-11-01", "MONTHLY", 1)).toEqual({ next: "2026-12-01", steps: 0 });
+  });
+
+  it("stops on the day itself, which a date that moves on goes past", () => {
+    expect(renewalFrom("2026-11-01", "2026-12-01", "MONTHLY", 1)).toEqual({ next: "2026-12-01", steps: 1 });
+    expect(nextRenewal("2026-11-01", "2026-12-01", "MONTHLY", 1)).toEqual({ next: "2027-01-01", steps: 2 });
+    expect(renewalFrom("2026-11-01", "2026-12-02", "MONTHLY", 1)).toEqual({ next: "2027-01-01", steps: 2 });
+    expect(renewalFrom("2027-01-31", "2027-02-28", "MONTHLY", 31)).toEqual({ next: "2027-02-28", steps: 1 });
+  });
+
+  it("refuses malformed input, and a date further behind than the step bound", () => {
+    expect(renewalFrom("2026-13-01", "2026-12-01", "MONTHLY", 1)).toBeNull();
+    expect(renewalFrom("2026-11-01", "nope", "MONTHLY", 1)).toBeNull();
+    expect(renewalFrom("2026-11-01", "2026-12-01", "MONTHLY", 40)).toBeNull();
+    expect(renewalFrom("1976-11-01", "2026-11-01", "MONTHLY", 1)).toEqual({ next: "2026-11-01", steps: 600 });
+    expect(renewalFrom("1976-10-01", "2026-11-01", "MONTHLY", 1)).toBeNull(); // 601 steps
   });
 });
 

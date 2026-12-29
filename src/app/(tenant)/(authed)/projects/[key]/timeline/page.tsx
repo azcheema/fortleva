@@ -1,7 +1,7 @@
 import { FlagIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, SectionCard, Timeline } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { requireTenantContext } from "@/members/tenant-context";
@@ -99,10 +99,10 @@ export default async function ProjectTimelinePage({ params }: { params: Promise<
               body={t("milestonesEmptyDescription")}
               action={
                 <Button asChild size="sm">
-                  <Link href="#new-milestone">
+                  <JumpLink to="new-milestone">
                     <PlusIcon />
                     {t("addMilestone")}
-                  </Link>
+                  </JumpLink>
                 </Button>
               }
             />

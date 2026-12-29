@@ -4,7 +4,7 @@ import { PlayIcon, SquareIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
-import { Field, SectionCard } from "@/components/semantic";
+import { Disclosure, Field, SectionCard } from "@/components/semantic";
 import { useServerNow } from "@/components/shell/use-server-now";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,8 +85,14 @@ export function QuickStart({
         description: description.trim() || null,
         billable: billable === "" ? null : billable === "yes",
       },
-      // What was sent, and not the next one's words typed since.
-      () => setDescription((now) => (now === description ? "" : now)),
+      // What was sent, and not the next one's words typed since. What stands behind "More
+      // choices" goes too: the next timer would take it along, and nobody would see it.
+      () => {
+        setDescription((now) => (now === description ? "" : now));
+        setServiceId((now) => (now === serviceId ? "" : now));
+        setWorkTypeId((now) => (now === workTypeId ? "" : now));
+        setBillable((now) => (now === billable ? "" : now));
+      },
     );
 
   const canStart = !pending && (projectId !== "" || description.trim() !== "") && !noticeRequired;
@@ -94,7 +100,7 @@ export function QuickStart({
   return (
     <SectionCard
       title={running ? t("runningTitle") : t("title")}
-      description={noticeRequired ? t("noticeFirst") : running ? running.label : t("description")}
+      description={running ? running.label : t("description")}
       actions={
         running ? (
           <Button type="button" size="sm" onClick={stop} disabled={pending} data-testid="quick-start-stop">
@@ -107,7 +113,7 @@ export function QuickStart({
       {running ? (
         <div className="mb-4 flex items-baseline gap-3">
           <RunningClock startedAt={running.startedAt} serverNow={serverNow} />
-          <span className="text-xs text-muted-foreground">{t("startAnotherHint")}</span>
+          <span className="text-xs text-muted-foreground">{t(noticeRequired ? "noticeFirst" : "startAnotherHint")}</span>
         </div>
       ) : null}
       <form
@@ -127,7 +133,7 @@ export function QuickStart({
             data-testid="quick-start-description"
           />
         </Field>
-        <Field htmlFor="qs-project" label={t("project")}>
+        <Field htmlFor="qs-project" label={t("project")} className="md:col-span-2">
           <NativeSelect id="qs-project" value={projectId} onChange={(e) => chooseProject(e.target.value)} data-testid="quick-start-project">
             <option value="">{t("noProject")}</option>
             {projects.map((p) => (
@@ -137,7 +143,7 @@ export function QuickStart({
             ))}
           </NativeSelect>
         </Field>
-        <Field htmlFor="qs-task" label={t("task")}>
+        <Field htmlFor="qs-task" label={t("task")} className="md:col-span-2">
           <NativeSelect id="qs-task" value={workItemId} onChange={(e) => setWorkItemId(e.target.value)} disabled={!projectId}>
             <option value="">{t("noTask")}</option>
             {options.items.map((i) => (
@@ -147,40 +153,42 @@ export function QuickStart({
             ))}
           </NativeSelect>
         </Field>
-        <Field htmlFor="qs-agreement" label={t("agreement")}>
-          <NativeSelect id="qs-agreement" value={serviceId} onChange={(e) => setServiceId(e.target.value)} disabled={!projectId}>
-            <option value="">{t("defaultAgreement")}</option>
-            {options.services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field htmlFor="qs-type" label={t("workType")}>
-          <NativeSelect id="qs-type" value={workTypeId} onChange={(e) => setWorkTypeId(e.target.value)}>
-            <option value="">{t("noWorkType")}</option>
-            {workTypes.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <div className="flex items-center gap-3 md:col-span-6">
-          <label className="flex items-center gap-2 text-sm">
-            <NativeCheckbox
-              checked={billable === "yes"}
-              ref={(el) => {
-                if (el) el.indeterminate = billable === "";
-              }}
-              onChange={(e) => setBillable(e.target.checked ? "yes" : "no")}
-              disabled={!projectId}
-              aria-label={t("billable")}
-            />
-            {projectId ? (billable === "" ? t("billableDefault") : t("billable")) : t("adhocNonBillable")}
-          </label>
-          <Button type="submit" size="sm" disabled={!canStart} className="ml-auto" data-testid="quick-start-start">
+        <div className="flex items-start gap-3 md:col-span-6">
+          <Disclosure label={t("more")} className="min-w-0 flex-1" contentClassName="grid grid-cols-1 items-end gap-3 md:grid-cols-3">
+            <Field htmlFor="qs-agreement" label={t("agreement")}>
+              <NativeSelect id="qs-agreement" value={serviceId} onChange={(e) => setServiceId(e.target.value)} disabled={!projectId}>
+                <option value="">{t("defaultAgreement")}</option>
+                {options.services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field htmlFor="qs-type" label={t("workType")}>
+              <NativeSelect id="qs-type" value={workTypeId} onChange={(e) => setWorkTypeId(e.target.value)}>
+                <option value="">{t("noWorkType")}</option>
+                {workTypes.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <label className="flex min-h-8 items-center gap-2 text-sm">
+              <NativeCheckbox
+                checked={billable === "yes"}
+                ref={(el) => {
+                  if (el) el.indeterminate = billable === "";
+                }}
+                onChange={(e) => setBillable(e.target.checked ? "yes" : "no")}
+                disabled={!projectId}
+                aria-label={t("billable")}
+              />
+              {projectId ? (billable === "" ? t("billableDefault") : t("billable")) : t("adhocNonBillable")}
+            </label>
+          </Disclosure>
+          <Button type="submit" size="sm" disabled={!canStart} data-testid="quick-start-start">
             <PlayIcon aria-hidden="true" />
             {running ? t("startAnother") : t("start")}
           </Button>

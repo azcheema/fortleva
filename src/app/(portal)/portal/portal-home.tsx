@@ -20,7 +20,7 @@ import { listPortalPendingVersions, listPortalProjectCards, listPortalProjects }
 
 import { contractsShown } from "./contracts-shown";
 import { PortalFrame } from "./portal-frame";
-import { AgencyReplyItem, PortalTasksEmpty, ProjectTasks, TaskToDoItem } from "./task-list";
+import { AgencyReplyItem, PortalTasksEmpty, ProjectTasks, TaskToDoItem, WaitingRow } from "./task-list";
 
 /**
  * THE PORTAL HOME, AS A COMPONENT — everything `/portal` is, minus the
@@ -253,38 +253,38 @@ export async function PortalHome({
               description={t("actionItems.description")}
               contentClassName="p-4"
             >
-              <ul data-slot="portal-action-items" className="flex flex-col gap-2">
+              <ul data-slot="portal-action-items" className="flex flex-col gap-3">
                 {contractsToSign > 0 ? (
-                  <li
-                    data-slot="portal-action-item"
-                    data-kind="contract"
-                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+                  <WaitingRow
+                    kind="contract"
+                    action={
+                      <Button asChild variant="outline" size="sm">
+                        {/* No prefetch: rendered on the member plane too (View-as). */}
+                        <Link href="/portal/contracts" prefetch={false}>
+                          {t("actionItems.contractsOpen")}
+                        </Link>
+                      </Button>
+                    }
                   >
                     <span className="text-sm text-foreground">
                       {t("actionItems.contracts", { count: contractsToSign })}
                     </span>
-                    <Button asChild variant="outline" size="sm">
-                      {/* No prefetch: rendered on the member plane too (View-as). */}
-                      <Link href="/portal/contracts" prefetch={false}>
-                        {t("actionItems.contractsOpen")}
-                      </Link>
-                    </Button>
-                  </li>
+                  </WaitingRow>
                 ) : null}
                 {loginAsks > 0 ? (
-                  <li
-                    data-slot="portal-action-item"
-                    data-kind="login-ask"
-                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+                  <WaitingRow
+                    kind="login-ask"
+                    action={
+                      <Button asChild variant="outline" size="sm">
+                        {/* No prefetch: rendered on the member plane too (View-as). */}
+                        <Link href="/portal/send-login" prefetch={false}>
+                          {t("actionItems.loginAsksOpen")}
+                        </Link>
+                      </Button>
+                    }
                   >
                     <span className="text-sm text-foreground">{t("actionItems.loginAsks", { count: loginAsks })}</span>
-                    <Button asChild variant="outline" size="sm">
-                      {/* No prefetch: rendered on the member plane too (View-as). */}
-                      <Link href="/portal/send-login" prefetch={false}>
-                        {t("actionItems.loginAsksOpen")}
-                      </Link>
-                    </Button>
-                  </li>
+                  </WaitingRow>
                 ) : null}
                 {asks.map((ask) => {
                   const href =
@@ -292,34 +292,30 @@ export async function PortalHome({
                       ? `/portal/projects/${ask.project.key}#${versionAnchor(ask.id)}`
                       : `/portal/files#${fileAnchor(ask.id)}`;
                   return (
-                    <li
+                    <WaitingRow
                       key={`${ask.kind}-${ask.id}`}
-                      data-slot="portal-action-item"
-                      data-kind={ask.kind}
-                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+                      kind={ask.kind}
+                      action={
+                        <Button asChild variant="outline" size="sm">
+                          {/* No prefetch: rendered on the member plane too (View-as). */}
+                          <Link href={href} prefetch={false}>
+                            {t("actionItems.review")}
+                          </Link>
+                        </Button>
+                      }
                     >
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        {/* ONE text node, not two: adjacent text children
-                            render with a `<!-- -->` marker on a document
-                            load and without one on a client navigation,
-                            which is exactly the byte the View-as
-                            comparison then sees (measured on this card). */}
-                        <span className="text-sm text-foreground">
-                          {ask.kind === "version"
-                            ? `${t("actionItems.signoffVersion", { version: ask.version })}${ask.title ? ` · ${ask.title}` : ""}`
-                            : t("actionItems.signoffDeliverable", { name: ask.name, number: ask.versionNumber })}
-                        </span>
-                        {ask.project ? (
-                          <span className="text-xs text-muted-foreground">{ask.project.name}</span>
-                        ) : null}
+                      {/* ONE text node, not two: adjacent text children
+                          render with a `<!-- -->` marker on a document
+                          load and without one on a client navigation,
+                          which is exactly the byte the View-as
+                          comparison then sees (measured on this card). */}
+                      <span className="text-sm text-foreground">
+                        {ask.kind === "version"
+                          ? `${t("actionItems.signoffVersion", { version: ask.version })}${ask.title ? ` · ${ask.title}` : ""}`
+                          : t("actionItems.signoffDeliverable", { name: ask.name, number: ask.versionNumber })}
                       </span>
-                      <Button asChild variant="outline" size="sm">
-                        {/* No prefetch: rendered on the member plane too (View-as). */}
-                        <Link href={href} prefetch={false}>
-                          {t("actionItems.review")}
-                        </Link>
-                      </Button>
-                    </li>
+                      {ask.project ? <span className="text-xs text-muted-foreground">{ask.project.name}</span> : null}
+                    </WaitingRow>
                   );
                 })}
                 {waiting.map(({ task, projectName }) => (

@@ -1,5 +1,4 @@
 import { KeyRoundIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
@@ -7,6 +6,7 @@ import { AddCredentialForm } from "@/app/(tenant)/(authed)/vault/add-credential"
 import { LoginAsksSection } from "@/app/(tenant)/(authed)/vault/login-asks";
 import { projectSurface, projectWhere } from "@/app/(tenant)/(authed)/vault/surface";
 import { NoRevealLine, openVaultPage, rowAbilitiesOf, VaultList } from "@/app/(tenant)/(authed)/vault/vault-page";
+import { JumpLink } from "@/components/jump-link";
 import { EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
@@ -74,10 +74,10 @@ export default async function ProjectVaultPage({ params }: { params: Promise<{ k
                   body={t("project.emptyDescription")}
                   action={
                     <Button asChild size="sm">
-                      <Link href="#new-credential">
+                      <JumpLink to="new-credential">
                         <PlusIcon />
                         {t("add.title")}
-                      </Link>
+                      </JumpLink>
                     </Button>
                   }
                 />

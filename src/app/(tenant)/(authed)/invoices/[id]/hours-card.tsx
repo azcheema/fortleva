@@ -152,7 +152,7 @@ export function InvoiceHoursCard({
           </Table>
         </DataTable>
         {more > 0 || canReturn ? (
-          <div className="flex flex-col gap-2 border-t border-border p-3">
+          <div className="flex flex-col gap-2 border-t border-border p-4">
             {more > 0 ? <p className="text-xs text-muted-foreground">{t("more", { count: more })}</p> : null}
             {canReturn ? (
               <>

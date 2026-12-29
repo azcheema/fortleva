@@ -1,10 +1,11 @@
 import { devices, expect, test, type Locator, type Page, type Request } from "./fixtures/test";
 
-import { isActionPost } from "./fixtures/actions";
+import { holdBack, isActionPost, isRedraw } from "./fixtures/actions";
 import {
   SLOW,
   createOwnTask,
   deleteOwnTasks,
+  openMore,
   openOwnTaskPeek,
   picker,
   pressUntil,
@@ -58,6 +59,8 @@ import {
  *    committing the FOCUSED day rather than the list's highlighted row;
  *  · the tallest picker on a short phone: the popover ends inside the
  *    screen and scrolls itself, so the calendar's last week is reachable;
+ *  · a row nobody has filled in lying in the rail's fold, "More choices", and its
+ *    key opening the fold with its picker (slice 158);
  *  · every value surviving a reload, which an optimistic slice cannot fake.
  *
  * "Today" is read from the grid's own `aria-current` day, never from
@@ -191,15 +194,83 @@ async function tabToDay(page: Page): Promise<void> {
   await expect(tabStop).toBeFocused();
 }
 
+test("what nobody has filled in waits behind More choices, its key works from there, and closed again only the empty ones stay in it", async ({
+  page,
+}) => {
+  await createOwnTask(page, seed, "Folded rail", created);
+  const names = rail(page).locator("dt:visible");
+  const more = rail(page).locator("summary");
+  const always = ["Stage", "Person", "Due date", "Who can see it"];
+  await expect(names).toHaveText(always);
+
+  // Its key opens the fold with the picker, and the keyboard comes back to a row that can be seen.
+  await pressUntil(page, "p", picker(page));
+  await picker(page).getByTestId("item-priority-HIGH").click();
+  await expect(said(page, "Priority changed to High")).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(rail(page).getByTestId("item-priority")).toBeFocused();
+  // Open, nothing in it has moved, though one of them has a value and the server has answered.
+  await expect(names).toHaveText([...always, "Priority", "Estimated time", "Repeat", "Milestone", "Labels"]);
+  await more.click();
+  await expect(names).toHaveText(["Stage", "Person", "Priority", "Due date", "Who can see it"]);
+  // Taken out again where it stands: it goes back to the others when the task is opened anew.
+  await page.keyboard.press("p");
+  await picker(page).getByTestId("item-priority-NONE").click();
+  await expect(said(page, "Priority changed to No priority")).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(names).toHaveText(["Stage", "Person", "Priority", "Due date", "Who can see it"]);
+  await page.reload();
+  await expect(names).toHaveText(always, { timeout: 20_000 * SLOW });
+
+  // Every one of them filled in: closing the fold takes it away, and the keyboard to the last row.
+  await openMore(page);
+  const fill = async (id: string, pick: () => Promise<void>, answer: string | RegExp) => {
+    await rail(page).getByTestId(id).click();
+    await expect(searchField(page)).toBeFocused();
+    await pick();
+    await expect(picker(page)).toHaveCount(0);
+    await expect(rail(page).locator('[role="status"]', { hasText: answer })).toHaveCount(1, { timeout: 20_000 * SLOW });
+  };
+  const type = (text: string) => async () => {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  };
+  await fill("item-priority", () => picker(page).getByTestId("item-priority-LOW").click(), "Priority changed to Low");
+  await fill("item-estimate", type("90m"), "Estimated time:");
+  await fill("item-repeat", () => picker(page).getByTestId("item-repeat-rhythm-WEEKLY").click(), /^Repeats every week/);
+  await fill("item-milestone", type(seed.datedMilestoneName), "Filed under");
+  // The last one is saved, and the page not drawn anew yet: the fold is closed, and goes only then.
+  const redraw = await holdBack(page, isRedraw);
+  await fill("item-labels", type(`Fold ${Date.now()}`), "created and added");
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(rail(page).locator("details[open]")).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await redraw();
+  await expect(more).toHaveCount(0);
+  await expect(rail(page).getByTestId("item-labels")).toBeFocused();
+  await expect(names).toHaveText([
+    "Stage",
+    "Person",
+    "Priority",
+    "Estimated time",
+    "Due date",
+    "Repeat",
+    "Next copy",
+    "Who can see it",
+    "Milestone",
+    "Labels",
+  ]);
+});
+
 test("P: two commits, then a no-op that posts nothing", async ({ page }) => {
   const priorityPosts = countPosts(page, "priority");
 
   await createOwnTask(page, seed, "Priority picker", created);
   const trigger = rail(page).getByTestId("item-priority");
   const shown = trigger.locator('[data-slot="priority-indicator"]');
-  await expect(trigger).toBeVisible();
+  await expect(trigger).toBeAttached();
 
   await pressUntil(page, "p", picker(page));
+  await expect(trigger).toBeVisible();
   // ONE check in the list, on the current row, drawn by the picker itself
   // beside its "(current)" words — never a second one, never none.
   await expect(picker(page).locator("svg.lucide-check")).toHaveCount(1);
@@ -326,7 +397,7 @@ test("M: file by typing, refile by steering, a bare Enter posts nothing, clear, 
   await createOwnTask(page, seed, "Milestone picker", created);
   const trigger = rail(page).getByTestId("item-milestone");
   const value = trigger.locator("[data-value]");
-  await expect(trigger).toBeVisible();
+  await expect(trigger).toBeAttached();
   await expect(value).toHaveAttribute("data-value", "");
 
   // Under no phase: the checked "No milestone" row is first and lit on
@@ -414,7 +485,7 @@ test("L: create from the typed row, toggle off and on by typing and steering, a 
   await createOwnTask(page, seed, "Labels picker", created);
   const trigger = rail(page).getByTestId("item-labels");
   const chips = trigger.locator("[data-label]");
-  await expect(trigger).toBeVisible();
+  await expect(trigger).toBeAttached();
   await expect(chips).toHaveCount(0);
 
   // Labels outlive a task (a failed attempt's stay until the tenant is
@@ -728,7 +799,7 @@ test("E: typed text is the option, and a bare Enter posts nothing", async ({ pag
   const trigger = rail(page).getByTestId("item-estimate");
   const value = trigger.locator("[data-value]");
   const derived = picker(page).getByTestId("item-estimate-derived");
-  await expect(trigger).toBeVisible();
+  await expect(trigger).toBeAttached();
 
   // The current state is the first row — "Not estimated", checked — and
   // it is lit on open, so a bare Enter closes the picker having
@@ -820,7 +891,7 @@ const POLL_WAIT = 30_000 * SLOW;
 async function setEstimateAsColleague(colleague: Page, typed: string, minutes: string): Promise<void> {
   await colleague.bringToFront();
   const trigger = rail(colleague).getByTestId("item-estimate");
-  await expect(trigger).toBeVisible({ timeout: 20_000 * SLOW });
+  await expect(trigger).toBeAttached({ timeout: 20_000 * SLOW });
   await pressUntil(colleague, "e", picker(colleague));
   await expect(searchField(colleague)).toBeFocused();
   await colleague.keyboard.type(typed);
@@ -846,7 +917,7 @@ test("E under a colleague's change: the new value is lit, a bare Enter posts not
   const current = picker(page).getByTestId("item-estimate-current");
   const clear = picker(page).getByTestId("item-estimate-clear");
   const derived = picker(page).getByTestId("item-estimate-derived");
-  await expect(trigger).toBeVisible({ timeout: 20_000 * SLOW });
+  await expect(trigger).toBeAttached({ timeout: 20_000 * SLOW });
 
   // Unset, so the lit row is "Not estimated". This is F04's setup: a
   // refresh under it once turned that highlight into "Remove estimated time",

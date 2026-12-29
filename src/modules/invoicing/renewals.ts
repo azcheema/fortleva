@@ -28,7 +28,8 @@ import { defaultRateFor, isVatProfile, suggestVatProfile } from "./vat";
  * price, a currency of its own and "Invoice each renewal" on (C88 (e)), every
  * renewal `renewal-plan.ts` says is owed — the COMING period from 14 days
  * before it (C88 (a), (b)); never a period already started unless drafted
- * without a gap, and then every such period up to the window (a job that was
+ * without a gap or begun on the first day it is invoiced from (`invoice_from`), and then
+ * every such period up to the window (a job that was
  * down drafts each day once); only what is left; to its end date (C88 (f),
  * (h)) — ONE line each on its client's renewal draft in that currency, or a
  * new one (C88 (c)). Nothing reaches a client: a member who may issue
@@ -122,6 +123,7 @@ type PlanRow = {
   renewalDay: number | null;
   endsAt: Date | null;
   invoicedThrough: Date | null;
+  invoiceFrom: Date | null;
 };
 
 /** The renewals owed for a row as it reads now, or none — the plan's filter and the group's re-check. */
@@ -136,6 +138,7 @@ function owed(row: Omit<PlanRow, "id" | "clientId" | "currency">, today: string)
     anchorDay,
     endsOn: row.endsAt === null ? null : utcDay(row.endsAt),
     invoicedThrough: row.invoicedThrough === null ? null : utcDay(row.invoicedThrough),
+    invoiceFrom: row.invoiceFrom === null ? null : utcDay(row.invoiceFrom),
     today,
     price: readFixed(row.priceExVat, 2),
   });
@@ -193,6 +196,7 @@ export async function draftRenewalInvoices(
           renewalDay: true,
           endsAt: true,
           invoicedThrough: true,
+          invoiceFrom: true,
         },
       }),
     );
@@ -302,6 +306,7 @@ type Locked = {
   renewal_day: number | null;
   ends_at: Date | null;
   invoiced_through: Date | null;
+  invoice_from: Date | null;
   name: string;
 };
 
@@ -336,7 +341,7 @@ async function draftGroup(
       agreements: for (const due of group) {
         const rows = await tx.$queryRaw<Locked[]>`
           SELECT client_id, status::text AS status, kind::text AS kind, billing_interval::text AS billing_interval,
-                 invoice_renewals, price_ex_vat, currency, renews_at, renewal_day, ends_at, invoiced_through, name
+                 invoice_renewals, price_ex_vat, currency, renews_at, renewal_day, ends_at, invoiced_through, invoice_from, name
             FROM service
            WHERE tenant_id = ${tenantId} AND id = ${due.id}
              FOR UPDATE`;
@@ -361,6 +366,7 @@ async function draftGroup(
             renewalDay: s.renewal_day,
             endsAt: s.ends_at,
             invoicedThrough: s.invoiced_through,
+            invoiceFrom: s.invoice_from,
           },
           today,
         );

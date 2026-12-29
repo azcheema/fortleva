@@ -368,7 +368,7 @@ export function ReadyHours({
           )}
           {/* Only when there is something to say or do — never an empty bordered strip. */}
           {leftOut > 0 || (draft ? can.add : can.create) || can.mark ? (
-            <div className="flex flex-col gap-3 border-t border-border p-3">
+            <div className="flex flex-col gap-3 border-t border-border p-4">
               {leftOut > 0 ? <p className="text-xs text-(--tone-caution-fg)">{t("leftOut", { count: leftOut })}</p> : null}
               <div className="flex flex-wrap items-center gap-2">
                 {draft ? (
@@ -474,7 +474,7 @@ export function ReadyHours({
                 </TableBody>
               </Table>
             </DataTable>
-            <div className="flex flex-wrap items-center gap-3 border-t border-border p-3">
+            <div className="flex flex-wrap items-center gap-3 border-t border-border p-4 empty:hidden">
               {can.mark ? (
                 <Button
                   variant="outline"

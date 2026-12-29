@@ -4,6 +4,8 @@ import type { MemberActor } from "@/authz/authorize";
 import { AuthzError, deny } from "@/authz/errors";
 import { requireAccess } from "@/entitlements/resolver";
 import { record } from "@/audit/record";
+import { fail } from "@/lib/domain-error";
+import { singleLineName } from "@/lib/single-line-name";
 
 import {
   assertActorHoldsAll,
@@ -11,6 +13,7 @@ import {
   roleEffectiveCodes,
   runGuarded,
 } from "./guards";
+import { asRead, isBuiltInName } from "./role-name";
 import { cloneCodesForTemplate } from "./templates";
 
 /**
@@ -103,8 +106,9 @@ export async function createRole(input: {
   description?: string;
   templateKey?: TemplateKey | null;
 }): Promise<{ roleId: string }> {
-  const name = input.name.trim();
-  if (name.length < 2 || name.length > 60) deny("FORBIDDEN", "role name must be 2-60 characters");
+  const named = singleLineName(input.name, 60);
+  if (!named.ok || asRead(named.name).length < 2) return fail("INVALID_INPUT", "role name must be 2-60 characters that can be seen");
+  const name = named.name;
   const templateKey = input.templateKey ?? null;
   if (templateKey !== null && !TEMPLATE_KEYS.has(templateKey)) deny("NOT_FOUND", "unknown template");
 
@@ -120,8 +124,10 @@ export async function createRole(input: {
       detail: `cannot clone "${templateKey}" - you do not hold`,
     });
 
-    const clash = await tx.role.findFirst({ where: { name }, select: { id: true } });
-    if (clash) deny("FORBIDDEN", "a role with that name already exists");
+    // Compared as they are read: Members and the invitations show a role by its name alone.
+    const same = (await tx.role.findMany({ select: { name: true, isSystem: true } })).filter((r) => asRead(r.name) === asRead(name));
+    if (isBuiltInName(name) || same.some((r) => r.isSystem)) fail("ROLE_NAME_KEPT");
+    if (same.length > 0) fail("ROLE_NAME_TAKEN");
 
     const role = await tx.role.create({
       data: {
@@ -307,7 +313,7 @@ export async function deleteRole(input: {
     await bumpPermissionsVersion(tx, input.tenantId);
     const role = await loadCustomRole(tx, input.roleId);
     const holders = await tx.memberRole.count({ where: { roleId: role.id } });
-    if (holders > 0) deny("FORBIDDEN", `role "${role.name}" is assigned to ${holders} member(s)`);
+    if (holders > 0) fail("ROLE_IN_USE", `"${role.name}" has ${holders}`);
     // RolePermission rows cascade on the composite FK.
     await tx.role.delete({ where: { id: role.id } });
     await record(tx, {

@@ -3,7 +3,7 @@ import { assertInScope, scopeWhere, type MemberActor } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { clean } from "@/clients/service";
 import { withTenant, type TenantDb } from "@/db";
-import { requireAccess } from "@/entitlements/resolver";
+import { hasAccess, requireAccess } from "@/entitlements/resolver";
 import type {
   BillingInterval,
   ServiceKind,
@@ -14,7 +14,11 @@ import { amountText } from "@/lib/amount";
 import { fail } from "@/lib/domain-error";
 import { dateColumn, localDateString } from "@/lib/duration";
 import { newId } from "@/lib/ids";
+import { addDays } from "@/lib/week";
+import { resolveZone } from "@/modules/time/ctx";
 import { readPreferences } from "@/preferences/service";
+
+import { anchorOf, renewalFrom } from "./renewal-dates";
 
 /**
  * Services — what the client buys, as a RECORD with renewal dates
@@ -48,11 +52,17 @@ export type ServiceRow = {
   status: ServiceStatus;
   startedAt: Date | null;
   renewsAt: Date | null;
+  /** The day of the month the job keeps it on (`renewal-dates.ts`), or null: the date's own. */
+  renewalDay: number | null;
   endsAt: Date | null;
   internalNotes: string | null;
   visibility: Visibility;
   /** Slice 113b (C88 (e)): "Invoice each renewal" — the renewal job drafts its invoices. */
   invoiceRenewals: boolean;
+  /** The last day its invoices have been drafted for, or null. */
+  invoicedThrough: Date | null;
+  /** The renewal day it is invoiced from however late the job comes, or null (`invoiceFromOf`, below). */
+  invoiceFrom: Date | null;
   updatedAt: Date;
 };
 
@@ -70,10 +80,13 @@ const toRow = (s: {
   status: ServiceStatus;
   startedAt: Date | null;
   renewsAt: Date | null;
+  renewalDay: number | null;
   endsAt: Date | null;
   internalNotes: string | null;
   visibility: Visibility;
   invoiceRenewals: boolean;
+  invoicedThrough: Date | null;
+  invoiceFrom: Date | null;
   updatedAt: Date;
 }): ServiceRow => ({
   id: s.id,
@@ -89,17 +102,21 @@ const toRow = (s: {
   status: s.status,
   startedAt: s.startedAt,
   renewsAt: s.renewsAt,
+  renewalDay: s.renewalDay,
   endsAt: s.endsAt,
   internalNotes: s.internalNotes,
   visibility: s.visibility,
   invoiceRenewals: s.invoiceRenewals,
+  invoicedThrough: s.invoicedThrough,
+  invoiceFrom: s.invoiceFrom,
   updatedAt: s.updatedAt,
 });
 
 /**
  * service:view. `clientId` lists the client's services (client-level ∪
  * its projects' — each under its own scope term); `projectId` lists one
- * project's. Neither ⇒ every service in scope.
+ * project's. Neither ⇒ every service in scope. The project's key is for
+ * whoever may read projects, as its name is on the client's page (AUTHZ.md §4).
  */
 export async function listServices(
   ctx: ServiceCtx,
@@ -107,6 +124,7 @@ export async function listServices(
 ): Promise<ServiceRow[]> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "service:view");
+    const seesProjects = await hasAccess(tx, ctx.tenantId, ctx.actor, "project:view");
     const clientScope = await scopeWhere(tx, ctx.actor, { clientField: "clientId" });
     const projectScope = await scopeWhere(tx, ctx.actor, {
       clientField: "clientId",
@@ -124,7 +142,7 @@ export async function listServices(
       orderBy: [{ status: "asc" }, { renewsAt: "asc" }, { name: "asc" }],
       include: { project: { select: { key: true } } },
     });
-    return rows.map(toRow);
+    return rows.map((row) => toRow(seesProjects ? row : { ...row, project: null }));
   });
 }
 
@@ -217,6 +235,39 @@ const VALUED_FIELDS: ReadonlySet<string> = new Set([
   "invoiceRenewals",
 ]);
 
+/**
+ * THE DAY AN AGREEMENT IS INVOICED FROM, HOWEVER LATE THE JOB COMES (slice 158; C88 (e)): the
+ * first renewal from today on, as a member writes its date: that very day while it is still to
+ * come, the next one where it has passed. The renewal job drafts no period that has already
+ * begun, as it cannot tell one that was written too late from one it came too late for itself.
+ * Written in the evening, after that day's last run, an agreement from today had begun by the
+ * next one: its date moved on to the next renewal, and the first month was never invoiced, nor
+ * was anything said. Written with the date, with the switch "Invoice each renewal", and as a
+ * paused one runs again: each of them says from when. The date's own move writes it too, and
+ * moves it on where that day went by with nothing owed (`renewals.ts`).
+ */
+function invoiceFromOf(renewsAt: Date | null, interval: BillingInterval | null, renewalDay: number | null, today: string): Date | null {
+  const day = dayText(renewsAt);
+  const anchorDay = day === null ? null : anchorOf(day, renewalDay);
+  if (day === null || anchorDay === null || interval === null) return null;
+  const first = renewalFrom(day, today, interval, anchorDay);
+  return first === null ? null : dateColumn(first.next);
+}
+
+/** The workspace's day, or the member's own while theirs is still the day before: they pick a date in their calendar. */
+async function earliestToday(tx: TenantDb, ctx: ServiceCtx): Promise<string> {
+  const { timezone, prefs } = await resolveZone(tx, ctx.tenantId, ctx.actor.memberId);
+  const now = new Date();
+  const [own, workspace] = [localDateString(now, timezone), localDateString(now, prefs.timezone)];
+  return own < workspace ? own : workspace;
+}
+
+/** The agreement as it stands, held to the end of the transaction: the renewal jobs and a colleague write it too. */
+async function heldService(tx: TenantDb, tenantId: string, serviceId: string) {
+  await tx.$queryRaw`SELECT 1 FROM service WHERE tenant_id = ${tenantId} AND id = ${serviceId} FOR UPDATE`;
+  return tx.service.findFirst({ where: { id: serviceId } });
+}
+
 /** service:create; scoped on the project (if any) else the client, directly. */
 export async function createService(ctx: ServiceCtx, input: ServiceInput): Promise<{ id: string }> {
   const name = checkName(input.name);
@@ -230,6 +281,8 @@ export async function createService(ctx: ServiceCtx, input: ServiceInput): Promi
   await withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "service:create");
     await assertTarget(tx, ctx.actor, input.clientId, input.projectId ?? null);
+    const interval = input.kind === "RECURRING" ? (input.billingInterval ?? "MONTHLY") : null;
+    const renews = input.kind === "RECURRING" ? renewsAt : null;
     await tx.service.create({
       data: {
         id,
@@ -239,15 +292,16 @@ export async function createService(ctx: ServiceCtx, input: ServiceInput): Promi
         name,
         description: clean(input.description),
         kind: input.kind,
-        billingInterval: input.kind === "RECURRING" ? (input.billingInterval ?? "MONTHLY") : null,
+        billingInterval: interval,
         priceExVat: price,
         currency,
         startedAt,
-        renewsAt: input.kind === "RECURRING" ? renewsAt : null,
+        renewsAt: renews,
         endsAt,
         internalNotes: clean(input.internalNotes),
         visibility: input.visibility ?? "INTERNAL",
         invoiceRenewals: input.invoiceRenewals ?? true,
+        invoiceFrom: invoiceFromOf(renews, interval, null, await earliestToday(tx, ctx)),
       },
     });
     await record(tx, {
@@ -270,7 +324,7 @@ export async function updateService(
 ): Promise<{ changed: string[] }> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "service:edit");
-    const s = await tx.service.findFirst({ where: { id: serviceId } });
+    const s = await heldService(tx, ctx.tenantId, serviceId);
     if (!s) deny("NOT_FOUND");
     await assertTarget(tx, ctx.actor, s!.clientId, s!.projectId);
     const data: Record<string, unknown> = {};
@@ -302,10 +356,6 @@ export async function updateService(
     set("renewsAt", renewsAt, s!.renewsAt);
     // A date a person sets is the new anchor: the day the job kept goes
     // (`renewal-dates.ts`). Not a field anyone reads, so not in `changed`.
-    // Unconditionally — never on what the unlocked read saw: a job moving the
-    // date at the same moment writes the anchor after that read, and this
-    // UPDATE, waiting on its lock, would keep the job's anchor with the
-    // person's date (the design review's low).
     if (changed.includes("renewsAt")) data.renewalDay = null;
     if ("priceExVat" in patch) {
       set("priceExVat", parsePrice(patch.priceExVat), s!.priceExVat === null ? null : s!.priceExVat.toString());
@@ -323,19 +373,19 @@ export async function updateService(
     if ("internalNotes" in patch) set("internalNotes", clean(patch.internalNotes), s!.internalNotes);
     if ("visibility" in patch && patch.visibility) set("visibility", patch.visibility, s!.visibility);
     // Slice 113b (C88 (e)): off, the renewal job drafts nothing for it; on
-    // again, from its next renewal — a period already started never.
+    // again, from its next renewal. A period that has begun only where it goes
+    // on without a gap from what was drafted (`invoiced_through` stays): the
+    // switch pressed off and on again by mistake loses nobody a month.
     if ("invoiceRenewals" in patch && typeof patch.invoiceRenewals === "boolean") {
       set("invoiceRenewals", patch.invoiceRenewals, s!.invoiceRenewals);
     }
     if (changed.length === 0) return { changed };
-    // The end date's write re-checks the status in the same statement: an
-    // End committed between the read above and this write would otherwise
-    // be written over (the re-check's low — the read is not locked).
-    const { count } = await tx.service.updateMany({
-      where: { id: serviceId, ...(changed.includes("endsAt") ? { status: { not: "ENDED" as const } } : {}) },
-      data,
-    });
-    if (count === 0) return changed.includes("endsAt") ? fail("AGREEMENT_ENDED") : deny("NOT_FOUND");
+    // Not in `changed` either: what the date and the hour it was written at say already.
+    if (changed.includes("renewsAt") || changed.includes("invoiceRenewals")) {
+      const renewalDay = changed.includes("renewsAt") ? null : s!.renewalDay;
+      data.invoiceFrom = invoiceFromOf(renewsAt, interval, renewalDay, await earliestToday(tx, ctx));
+    }
+    await tx.service.update({ where: { id: serviceId }, data, select: { id: true } });
     await record(tx, {
       action: "service.updated",
       targetType: "Service",
@@ -354,7 +404,7 @@ export async function setServiceStatus(
 ): Promise<{ changed: boolean }> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "service:edit");
-    const s = await tx.service.findFirst({ where: { id: serviceId } });
+    const s = await heldService(tx, ctx.tenantId, serviceId);
     if (!s) deny("NOT_FOUND");
     await assertTarget(tx, ctx.actor, s!.clientId, s!.projectId);
     if (s!.status === status) return { changed: false };
@@ -402,10 +452,7 @@ export const endService = (ctx: ServiceCtx, serviceId: string) =>
 export async function setAgreementRunning(ctx: ServiceCtx, serviceId: string, running: boolean): Promise<{ changed: boolean }> {
   return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
     await requireAccess(tx, ctx.tenantId, ctx.actor, "service:edit");
-    const s = await tx.service.findFirst({
-      where: { id: serviceId },
-      select: { clientId: true, projectId: true, status: true, invoicedThrough: true },
-    });
+    const s = await heldService(tx, ctx.tenantId, serviceId);
     if (!s) return deny("NOT_FOUND");
     await assertTarget(tx, ctx.actor, s.clientId, s.projectId);
     if (s.status === "ENDED") return fail("AGREEMENT_ENDED");
@@ -413,13 +460,22 @@ export async function setAgreementRunning(ctx: ServiceCtx, serviceId: string, ru
     if (s.status === status) return { changed: false };
     // Running again (slice 113b; the design review's #7): what was drafted up
     // to a day already past is forgotten, so the paused time is never billed —
-    // the renewal job drafts late only a period drafted WITHOUT a gap up to it.
+    // the renewal job drafts late only a period drafted WITHOUT a gap up to it, or the first one
+    // from today on (`invoiceFromOf`). Not what was drafted up to yesterday: nothing was
+    // paused since, and a colleague whose calendar still says yesterday could write that very
+    // day as the next renewal, a day that is on an invoice.
     let forget = false;
-    if (running && s.invoicedThrough !== null) {
-      const today = localDateString(new Date(), (await readPreferences(tx, ctx.tenantId)).timezone);
-      forget = s.invoicedThrough.toISOString().slice(0, 10) < today;
+    let from: { invoiceFrom?: Date | null } = {};
+    if (running) {
+      const today = await earliestToday(tx, ctx);
+      forget = s.invoicedThrough !== null && dayText(s.invoicedThrough)! < addDays(today, -1);
+      from = { invoiceFrom: invoiceFromOf(s.renewsAt, s.billingInterval, s.renewalDay, today) };
     }
-    await tx.service.update({ where: { id: serviceId }, data: { status, ...(forget ? { invoicedThrough: null } : {}) }, select: { id: true } });
+    await tx.service.update({
+      where: { id: serviceId },
+      data: { status, ...from, ...(forget ? { invoicedThrough: null } : {}) },
+      select: { id: true },
+    });
     await record(tx, {
       action: "service.updated",
       targetType: "Service",

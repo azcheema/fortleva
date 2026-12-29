@@ -1,8 +1,8 @@
-import { MaximizeIcon, PaperclipIcon, XIcon } from "lucide-react";
+import { MaximizeIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTimeZone, getTranslations } from "next-intl/server";
 
-import { Callout, EmptyState, SectionCard } from "@/components/semantic";
+import { Callout, Disclosure, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { DocumentListItem } from "@/documents/service";
@@ -37,6 +37,7 @@ import { EstimateField } from "./estimate-field";
 import { LabelsField } from "./labels-field";
 import { MilestoneField } from "./milestone-field";
 import { PriorityField } from "./priority-field";
+import { RailRows } from "./rail-rows";
 import { RepeatField } from "./repeat-field";
 import { RequestBand } from "./request-band";
 import { StateField } from "./state-field";
@@ -53,10 +54,12 @@ import { VisibilityField } from "./visibility-field";
  * Read-first: every property is its value as text until you edit it
  * (Mandate 1). State, Assignee, Priority, Estimate, Due date,
  * Visibility, Milestone and Labels each have a `<PropertyPicker>` island
- * behind them (§5.2 `S A P E D V M L`); the Subtasks section (slice 9) sits between the
- * description and the attachments; the Activity section (slice 8)
- * closes the panel; the rest of the rail and comments grow onto this
- * shell in the slices after it.
+ * behind them (§5.2 `S A P E D V M L`). Under them the description, the
+ * subtasks, the files, the comments and what has happened, in that order.
+ *
+ * A TASK SHOWS WHAT IT KNOWS (slice 158, founder decision C120): four facts
+ * always, the others once there is something in them, and a part with nothing in
+ * it is one sentence and its verb. An empty task used to fill three screens.
  */
 
 export type ItemPanelCaps = {
@@ -257,13 +260,11 @@ export async function ItemPanel({
   );
 
   // Read-first property list (UI.md §10.15 pattern 7). The eight pickers
-  // are siblings in rail order, each keyed by the ITEM: `PeekShell` never
-  // remounts between items, so without the key an optimistic value — or
-  // an open popover — would survive a navigation from one task to the
-  // next; and the `?` overlay lists a scope's keys in registration order,
-  // which is this DOM order (S A P E D V M L — the order §2 rule 3 spells
-  // the keys in). Six of the eight are UNCONDITIONAL; `M` and `L` are the
-  // two that are not, and each row says why.
+  // are each keyed by the ITEM: `PeekShell` never remounts between items,
+  // so without the key an optimistic value — or an open popover — would
+  // survive a navigation from one task to the next. The `?` overlay lists a
+  // scope's keys in registration order, which is the order they stand in
+  // here: the rows on top, then the folded ones.
   //
   // ONE row geometry for a trigger and for text: every label and every
   // value is at least the trigger's 32px (`restBoxClass`'s `h-8`), so a
@@ -293,10 +294,10 @@ export async function ItemPanel({
    * `work_item:triage_decline`, both of which `triageItem` demands —
    * UI.md §3.1, hidden and never disabled).
    *
-   * Built here rather than inline because the panel renders its rail at
-   * TWO stops — the peek's sheet and the full page's card — and a
-   * control that appeared on only one of them would be a door that
-   * exists depending on how you opened the task.
+   * Built here rather than inline because the panel renders it at TWO
+   * stops — the peek's sheet and the full page — and a control that
+   * appeared on only one of them would be a door that exists depending
+   * on how you opened the task.
    */
   const requestBand =
     canEndRequest && isEndableRequest(item) ? (
@@ -312,325 +313,384 @@ export async function ItemPanel({
       />
     ) : null;
 
-  const rail = (
-    // `data-slot="item-rail"` is a PRODUCT hook, not a test id: the request
-    // band hands focus to the rail's first control (State) when the request
-    // it offered to end has ended and the band goes (request-band.tsx).
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm" data-testid="item-properties" data-slot="item-rail">
-        <dt className={railLabel}>{t("properties.state")}</dt>
-        <dd className={railPicker}>
-          <StateField
+  // THE RAIL'S ROWS, in the one order of the keys that open them (S A P E D V M L,
+  // UI.md §2 rule 3): four that are always there, and the rest, which wait behind
+  // "More choices" for as long as nobody has filled them in (`RailRows`). A row that
+  // cannot be filled in here and says nothing is not drawn at all: a member who may
+  // not edit is not shown what is missing.
+  const rows = [
+    {
+      id: "state",
+      row: (
+        <>
+          <dt className={railLabel}>{t("properties.state")}</dt>
+          <dd className={railPicker}>
+            <StateField
+              key={item.id}
+              itemId={item.id}
+              itemNumber={item.number}
+              projectKey={projectKey}
+              surface={surface}
+              kind={item.kind}
+              stateId={item.stateId}
+              stateName={item.stateName}
+              stateCategory={item.stateCategory}
+              states={states}
+              canEdit={canEdit}
+              canApprove={canApprove}
+            />
+          </dd>
+        </>
+      ),
+    },
+    {
+      id: "assignee",
+      row: (
+        <>
+          <dt className={railLabel}>{t("properties.assignee")}</dt>
+          <dd className={railPicker}>
+            <AssigneeField
+              key={item.id}
+              itemId={item.id}
+              itemNumber={item.number}
+              projectKey={projectKey}
+              surface={surface}
+              assigneeMemberId={item.assigneeMemberId}
+              assigneeContactId={item.assigneeContactId}
+              assigneeName={item.assigneeName ?? item.assigneeContactName}
+              visibility={item.visibility}
+              portalEnabled={item.portalEnabled}
+              members={members}
+              contacts={contacts}
+              canEdit={canEdit}
+              canChangeVisibility={itemCaps.changeVisibility}
+            />
+          </dd>
+        </>
+      ),
+    },
+    // Most are plain tasks, and a subtask says so where it says what it is part of.
+    item.kind !== "TASK" || item.type === "EPIC"
+      ? {
+          id: "type",
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.type")}</dt>
+              <dd className={railText}>
+                {tStates(`workItemType.${item.type}`)}
+                {item.kind !== "TASK" ? ` · ${tStates(`workItemKind.${item.kind}`)}` : ""}
+              </dd>
+            </>
+          ),
+        }
+      : null,
+    canEdit || item.priority !== "NONE"
+      ? {
+          id: "priority",
+          empty: item.priority === "NONE",
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.priority")}</dt>
+              <dd className={railPicker}>
+                <PriorityField
+                  key={item.id}
+                  itemId={item.id}
+                  itemNumber={item.number}
+                  projectKey={projectKey}
+                  surface={surface}
+                  priority={item.priority}
+                  canEdit={canEdit}
+                />
+              </dd>
+            </>
+          ),
+        }
+      : null,
+    canEdit || item.estimateMinutes != null
+      ? {
+          id: "estimate",
+          empty: item.estimateMinutes == null,
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.estimate")}</dt>
+              <dd className={railPicker}>
+                <EstimateField
+                  key={item.id}
+                  itemId={item.id}
+                  itemNumber={item.number}
+                  projectKey={projectKey}
+                  surface={surface}
+                  estimateMinutes={item.estimateMinutes}
+                  // Formatted HERE with the helper the island formats with, so
+                  // the trigger's first paint and its adopted value agree.
+                  estimateLabel={
+                    item.estimateMinutes != null ? formatDuration(locale, item.estimateMinutes, durationStyle) : null
+                  }
+                  durationStyle={durationStyle}
+                  canEdit={canEdit}
+                />
+              </dd>
+            </>
+          ),
+        }
+      : null,
+    item.startDate
+      ? {
+          id: "startDate",
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.startDate")}</dt>
+              {/* @db.Date columns are UTC midnight: `formatDay` formats in UTC,
+                  or the day shifts west of UTC (the backlog's review finding). */}
+              <dd className={`${railText} num`}>{formatDay(locale, item.startDate)}</dd>
+            </>
+          ),
+        }
+      : null,
+    {
+      id: "dueDate",
+      row: (
+        <>
+          <dt className={railLabel}>{t("properties.dueDate")}</dt>
+          <dd className={railPicker}>
+            <DueDateField
+              key={item.id}
+              itemId={item.id}
+              itemNumber={item.number}
+              projectKey={projectKey}
+              surface={surface}
+              dueDate={item.targetDate ? isoDateOf(item.targetDate) : null}
+              // The server's label, the same one the action returns, so it
+              // never flickers between Node's and the browser's ICU.
+              dueLabel={item.targetDate ? formatDay(locale, item.targetDate) : null}
+              timeZone={timeZone}
+              weekStart={weekStart}
+              showIsoWeek={showIsoWeek}
+              canEdit={canEdit}
+            />
+          </dd>
+        </>
+      ),
+    },
+    // Repeat (slice 127): a row where there is something to show or to set —
+    // a task that repeats or is an older copy of one, or a member who may set
+    // it (never on a client's request, which `setItemRepeat` refuses). The
+    // island renders its own `<dt>`/`<dd>` pairs: Next copy exists only while
+    // the task repeats.
+    repeat !== null || canRepeat
+      ? {
+          id: "repeat",
+          empty: repeat === null,
+          row: (
+            <RepeatField
+              key={item.id}
+              itemId={item.id}
+              itemNumber={item.number}
+              projectKey={projectKey}
+              surface={surface}
+              repeat={repeat}
+              nextLabel={repeat?.role === "holder" ? formatDay(locale, dateColumn(repeat.nextOn)) : null}
+              holderHref={
+                repeat?.role === "copy" && !repeat.holderDeleted
+                  ? panelItemHref(surface, returnTo, projectKey, repeat.holderNumber)
+                  : null
+              }
+              timeZone={workspaceTimeZone}
+              weekStart={weekStart}
+              showIsoWeek={showIsoWeek}
+              canEdit={canRepeat}
+              labelClassName={railLabel}
+              valueClassName={railPicker}
+            />
+          ),
+        }
+      : null,
+    {
+      id: "visibility",
+      row: (
+        <>
+          <dt className={railLabel}>{t("properties.visibility")}</dt>
+          {/* The island renders its own `<dd>` — and, under it, full-width
+              rows of its own: the make-private question (slice 72, §5.9 in
+              place) and the "Follows ACME-12" line under a private parent. */}
+          <VisibilityField
             key={item.id}
             itemId={item.id}
             itemNumber={item.number}
             projectKey={projectKey}
             surface={surface}
-            kind={item.kind}
-            stateId={item.stateId}
-            stateName={item.stateName}
-            stateCategory={item.stateCategory}
-            states={states}
-            canEdit={canEdit}
-            canApprove={canApprove}
-          />
-        </dd>
-        <dt className={railLabel}>{t("properties.assignee")}</dt>
-        <dd className={railPicker}>
-          <AssigneeField
-            key={item.id}
-            itemId={item.id}
-            itemNumber={item.number}
-            projectKey={projectKey}
-            surface={surface}
-            assigneeMemberId={item.assigneeMemberId}
-            assigneeContactId={item.assigneeContactId}
-            assigneeName={item.assigneeName ?? item.assigneeContactName}
             visibility={item.visibility}
+            canChangeVisibility={canChangeVisibility}
             portalEnabled={item.portalEnabled}
-            members={members}
-            contacts={contacts}
-            canEdit={canEdit}
-            canChangeVisibility={itemCaps.changeVisibility}
-          />
-        </dd>
-        <dt className={railLabel}>{t("properties.type")}</dt>
-        <dd className={railText}>
-          {tStates(`workItemType.${item.type}`)}
-          {item.kind !== "TASK" ? ` · ${tStates(`workItemKind.${item.kind}`)}` : ""}
-        </dd>
-        <dt className={railLabel}>{t("properties.priority")}</dt>
-        <dd className={railPicker}>
-          <PriorityField
-            key={item.id}
-            itemId={item.id}
-            itemNumber={item.number}
-            projectKey={projectKey}
-            surface={surface}
-            priority={item.priority}
-            canEdit={canEdit}
-          />
-        </dd>
-        <dt className={railLabel}>{t("properties.estimate")}</dt>
-        <dd className={railPicker}>
-          <EstimateField
-            key={item.id}
-            itemId={item.id}
-            itemNumber={item.number}
-            projectKey={projectKey}
-            surface={surface}
-            estimateMinutes={item.estimateMinutes}
-            // Formatted HERE with the helper the island formats with, so
-            // the trigger's first paint and its adopted value agree.
-            estimateLabel={
-              item.estimateMinutes != null ? formatDuration(locale, item.estimateMinutes, durationStyle) : null
-            }
-            durationStyle={durationStyle}
-            canEdit={canEdit}
-          />
-        </dd>
-        <dt className={railLabel}>{t("properties.startDate")}</dt>
-        {/* @db.Date columns are UTC midnight: `formatDay` formats in UTC,
-            or the day shifts west of UTC (the backlog's review finding). */}
-        <dd className={`${railText} num`}>{item.startDate ? formatDay(locale, item.startDate) : "—"}</dd>
-        <dt className={railLabel}>{t("properties.dueDate")}</dt>
-        <dd className={railPicker}>
-          <DueDateField
-            key={item.id}
-            itemId={item.id}
-            itemNumber={item.number}
-            projectKey={projectKey}
-            surface={surface}
-            dueDate={item.targetDate ? isoDateOf(item.targetDate) : null}
-            // The server's label, the same one the action returns, so it
-            // never flickers between Node's and the browser's ICU.
-            dueLabel={item.targetDate ? formatDay(locale, item.targetDate) : null}
-            timeZone={timeZone}
-            weekStart={weekStart}
-            showIsoWeek={showIsoWeek}
-            canEdit={canEdit}
-          />
-        </dd>
-        {/* Repeat (slice 127): a row where there is something to show or
-            to set — a task that repeats or is an older copy of one, or a
-            member who may set it (never on a client's request, which
-            `setItemRepeat` refuses). The island renders its own `<dt>`/`<dd>`
-            pairs: Next copy exists only while the task repeats. */}
-        {repeat !== null || canRepeat ? (
-          <RepeatField
-            key={item.id}
-            itemId={item.id}
-            itemNumber={item.number}
-            projectKey={projectKey}
-            surface={surface}
-            repeat={repeat}
-            nextLabel={repeat?.role === "holder" ? formatDay(locale, dateColumn(repeat.nextOn)) : null}
-            holderHref={
-              repeat?.role === "copy" && !repeat.holderDeleted
-                ? panelItemHref(surface, returnTo, projectKey, repeat.holderNumber)
-                : null
-            }
-            timeZone={workspaceTimeZone}
-            weekStart={weekStart}
-            showIsoWeek={showIsoWeek}
-            canEdit={canRepeat}
-            labelClassName={railLabel}
+            parent={item.parent ? { number: item.parent.number, visibility: item.parent.visibility } : null}
+            assigneeContactName={item.assigneeContactId ? item.assigneeContactName : null}
             valueClassName={railPicker}
           />
-        ) : null}
-        <dt className={railLabel}>{t("properties.visibility")}</dt>
-        {/* The island renders its own `<dd>` — and, under it, full-width
-            rows of its own: the make-private question (slice 72, §5.9 in
-            place) and the "Follows ACME-12" line under a private parent. */}
-        <VisibilityField
-          key={item.id}
-          itemId={item.id}
-          itemNumber={item.number}
-          projectKey={projectKey}
-          surface={surface}
-          visibility={item.visibility}
-          canChangeVisibility={canChangeVisibility}
-          portalEnabled={item.portalEnabled}
-          parent={item.parent ? { number: item.parent.number, visibility: item.parent.visibility } : null}
-          assigneeContactName={item.assigneeContactId ? item.assigneeContactName : null}
-          valueClassName={railPicker}
-        />
-        {item.parent && parentHref ? (
-          <>
-            <dt className={railLabel}>{t("properties.parent")}</dt>
-            <dd className={railText}>
-              <Link href={parentHref} className="underline-offset-4 hover:underline" data-testid="item-parent-link">
-                <span className="num-id">{parentKey}</span> <span>{item.parent.title}</span>
-              </Link>
-            </dd>
-          </>
-        ) : null}
-        {/* A project that uses no phases gets no row: an always-present
-            "Milestone —" would be noise on every task of every project
-            that files nothing under one, and there would be nothing for
-            `M` to open. A row the member cannot edit still shows the
-            phase the item IS under, as text — `milestones` is empty for
-            them (the read is gated on `work_item:edit`). */}
-        {item.milestone || milestones.length > 0 ? (
-          <>
-            <dt className={railLabel}>{t("properties.milestone")}</dt>
-            <dd className={railPicker}>
-              <MilestoneField
-                key={item.id}
-                itemId={item.id}
-                itemNumber={item.number}
-                projectKey={projectKey}
-                surface={surface}
-                milestoneId={item.milestone?.id ?? null}
-                milestoneName={item.milestone?.name ?? null}
-                milestoneStatus={item.milestone?.status ?? null}
-                milestones={milestones}
-                canEdit={canEdit}
-              />
-            </dd>
-          </>
-        ) : null}
-        {/* Same shape as the milestone row: a row where there is a label
-            to show or a word to reach — the task's own, a vocabulary to
-            pick from (empty for a member who cannot edit), or the right
-            to coin one — with `canCreate` folded ONCE for the row and the
-            island alike. */}
-        {labels.applied.length > 0 || labels.offered.length > 0 || canCreateLabel ? (
-          <>
-            <dt className={railLabel}>{t("properties.labels")}</dt>
-            <dd className={railPicker}>
-              <LabelsField
-                key={item.id}
-                itemId={item.id}
-                itemNumber={item.number}
-                projectKey={projectKey}
-                surface={surface}
-                applied={labels.applied}
-                offered={labels.offered}
-                canEdit={canEdit}
-                canCreate={canCreateLabel}
-              />
-            </dd>
-          </>
-        ) : null}
-        {item.checklistTotal > 0 ? (
-          <>
-            <dt className={railLabel}>{t("properties.checklist")}</dt>
-            <dd className={`${railText} num`}>{t("properties.checklistValue", { done: item.checklistDone, total: item.checklistTotal })}</dd>
-          </>
-        ) : null}
-    </dl>
-  );
-
-  return (
-    <div className="flex flex-col">
-      {/* The sheet owns its own header slot; on the page the identity and
-          the rail sit in a card, as every other tab-level surface does. */}
-      {variant === "peek" ? (
-        <>
-          <SheetHeader>{header}</SheetHeader>
-          <div className="px-4 pb-4">
-            {requestBand}
-            {rail}
-          </div>
         </>
-      ) : (
-        <div className="pb-4">
-          <SectionCard>
-            <div className="flex flex-col gap-2 pb-4">{header}</div>
-            {requestBand}
-            {rail}
-          </SectionCard>
-        </div>
-      )}
+      ),
+    },
+    item.parent && parentHref
+      ? {
+          id: "parent",
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.parent")}</dt>
+              <dd className={railText}>
+                <Link href={parentHref} className="underline-offset-4 hover:underline" data-testid="item-parent-link">
+                  <span className="num-id">{parentKey}</span> <span>{item.parent.title}</span>
+                </Link>
+              </dd>
+            </>
+          ),
+        }
+      : null,
+    // A project that uses no phases gets no row: there would be nothing for `M`
+    // to open. A row the member cannot edit still shows the phase the item IS
+    // under, as text — `milestones` is empty for them (the read is gated on
+    // `work_item:edit`).
+    item.milestone || milestones.length > 0
+      ? {
+          id: "milestone",
+          empty: !item.milestone,
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.milestone")}</dt>
+              <dd className={railPicker}>
+                <MilestoneField
+                  key={item.id}
+                  itemId={item.id}
+                  itemNumber={item.number}
+                  projectKey={projectKey}
+                  surface={surface}
+                  milestoneId={item.milestone?.id ?? null}
+                  milestoneName={item.milestone?.name ?? null}
+                  milestoneStatus={item.milestone?.status ?? null}
+                  milestones={milestones}
+                  canEdit={canEdit}
+                />
+              </dd>
+            </>
+          ),
+        }
+      : null,
+    // Same shape as the milestone row: a row where there is a label to show or
+    // a word to reach — the task's own, a vocabulary to pick from (empty for a
+    // member who cannot edit), or the right to coin one — with `canCreate`
+    // folded ONCE for the row and the island alike.
+    labels.applied.length > 0 || labels.offered.length > 0 || canCreateLabel
+      ? {
+          id: "labels",
+          empty: labels.applied.length === 0,
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.labels")}</dt>
+              <dd className={railPicker}>
+                <LabelsField
+                  key={item.id}
+                  itemId={item.id}
+                  itemNumber={item.number}
+                  projectKey={projectKey}
+                  surface={surface}
+                  applied={labels.applied}
+                  offered={labels.offered}
+                  canEdit={canEdit}
+                  canCreate={canCreateLabel}
+                />
+              </dd>
+            </>
+          ),
+        }
+      : null,
+    item.checklistTotal > 0
+      ? {
+          id: "checklist",
+          row: (
+            <>
+              <dt className={railLabel}>{t("properties.checklist")}</dt>
+              <dd className={`${railText} num`}>
+                {t("properties.checklistValue", { done: item.checklistDone, total: item.checklistTotal })}
+              </dd>
+            </>
+          ),
+        }
+      : null,
+  ].filter((row) => row !== null);
+  const rail = <RailRows key={item.id} rows={rows} more={t("more")} />;
 
-      <div className={variant === "peek" ? "px-4 pb-4" : "pb-4"}>
-        <DescriptionField
-          // Keyed by the ITEM, so a panel reused for a different task
-          // remounts the editor instead of rebinding the save to the new
-          // task while the old task's text is still on screen.
-          key={item.id}
-          itemId={item.id}
-          itemNumber={item.number}
-          projectId={projectId}
-          projectKey={projectKey}
-          surface={panelSurfaceOf(surface)}
-          doc={item.description}
-          token={item.descriptionToken}
-          fromClient={item.fromClient}
-          visibility={item.visibility}
-          editable={canEdit}
-          // ⌘⇧O makes a CHILD, so it is offered on exactly the items the
-          // Subtasks section is rendered for, under the same cap.
-          childLevel={childTypeOf(item.type)}
-          canCreate={canCreate}
-        />
-      </div>
+  const sections = (
+    <>
+      <DescriptionField
+        // Keyed by the ITEM, so a panel reused for a different task
+        // remounts the editor instead of rebinding the save to the new
+        // task while the old task's text is still on screen.
+        key={item.id}
+        itemId={item.id}
+        itemNumber={item.number}
+        projectId={projectId}
+        projectKey={projectKey}
+        surface={panelSurfaceOf(surface)}
+        doc={item.description}
+        token={item.descriptionToken}
+        fromClient={item.fromClient}
+        visibility={item.visibility}
+        editable={canEdit}
+        // ⌘⇧O makes a CHILD, so it is offered on exactly the items the
+        // Subtasks section is rendered for, under the same cap.
+        childLevel={childTypeOf(item.type)}
+        canCreate={canCreate}
+      />
 
       {/* The lowest level has no children (`childTypeOf`): no section,
           rather than an empty one offering a verb the database would
           refuse. */}
       {childTypeOf(item.type) !== null ? (
-        <div className={variant === "peek" ? "px-4 pb-4" : "pb-4"}>
-          <SubtasksSection
-            item={item}
-            itemKey={itemKey}
-            projectId={projectId}
-            projectKey={projectKey}
-            surface={surface}
-            returnTo={returnTo}
-            subtasks={subtasks}
-            canCreate={canCreate}
-          />
-        </div>
+        <SubtasksSection
+          item={item}
+          itemKey={itemKey}
+          projectId={projectId}
+          projectKey={projectKey}
+          surface={surface}
+          returnTo={returnTo}
+          subtasks={subtasks}
+          canCreate={canCreate}
+        />
       ) : null}
 
-      <div className={variant === "peek" ? "px-4 pb-4" : ""}>
-        {error ? (
-          <Callout tone="danger" role="alert" className="mb-4">
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="min-w-0 flex-1">{error}</span>
-              <Button asChild variant="ghost" size="icon-sm">
-                <Link href={returnTo} aria-label={tCommon("close")}>
-                  <XIcon />
-                </Link>
-              </Button>
-            </span>
-          </Callout>
-        ) : null}
-        <SectionCard title={t("attachments.title")}>
-          {!caps.viewDocuments ? (
-            <EmptyState variant="forbidden" icon={PaperclipIcon} title={t("attachments.noAccess")} />
-          ) : (
-            <div className="flex flex-col gap-4">
-              {documents.length === 0 ? (
-                <EmptyState
-                  variant="empty"
-                  icon={PaperclipIcon}
-                  title={t("attachments.empty")}
-                  body={internal ? t("attachments.emptyDescription") : t("attachments.emptyDescriptionVisible")}
-                  action={
-                    caps.uploadDocuments ? (
-                      <Button asChild size="sm">
-                        <Link href="#upload-file">{tFiles("upload.title")}</Link>
-                      </Button>
-                    ) : null
-                  }
-                />
-              ) : (
-                <DocumentsTable
-                  documents={documents}
-                  returnTo={returnTo}
-                  showPlace={false}
-                  canAddVersion={caps.uploadDocuments}
-                  canDelete={caps.deleteDocuments}
-                  canChangeVisibility={caps.changeDocumentVisibility}
-                  // An attachment marked a deliverable is asked about from
-                  // the Files tab, where the row shows the ask's state
-                  // beside the project's switch; the panel offers no ask.
-                  canRequestSignoff={false}
-                />
-              )}
-              {caps.uploadDocuments ? (
+      {error ? (
+        <Callout tone="danger" role="alert">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 flex-1">{error}</span>
+            <Button asChild variant="ghost" size="icon-sm">
+              <Link href={returnTo} aria-label={tCommon("close")}>
+                <XIcon />
+              </Link>
+            </Button>
+          </span>
+        </Callout>
+      ) : null}
+      <SectionCard title={t("attachments.title")}>
+        {!caps.viewDocuments ? (
+          <p className="text-sm text-muted-foreground">{t("attachments.noAccess")}</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {documents.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("attachments.empty")}</p>
+            ) : (
+              <DocumentsTable
+                documents={documents}
+                returnTo={returnTo}
+                showPlace={false}
+                canAddVersion={caps.uploadDocuments}
+                canDelete={caps.deleteDocuments}
+                canChangeVisibility={caps.changeDocumentVisibility}
+                // An attachment marked a deliverable is asked about from
+                // the Files tab, where the row shows the ask's state
+                // beside the project's switch; the panel offers no ask.
+                canRequestSignoff={false}
+              />
+            )}
+            {caps.uploadDocuments ? (
+              <Disclosure key={item.id} label={tFiles("upload.title")} className="-ms-2.5" contentClassName="ms-2.5">
                 <UploadForm
                   // Re-mount when the item's visibility changes under the
                   // open panel (the 12 s poll): the safety-critical select
@@ -641,32 +701,53 @@ export async function ItemPanel({
                   defaultVisibility={item.visibility}
                   visibilityHint={internal ? t("attachments.followsItem", { key: itemKey }) : undefined}
                 />
-              ) : null}
-            </div>
-          )}
-        </SectionCard>
-      </div>
+              </Disclosure>
+            ) : null}
+          </div>
+        )}
+      </SectionCard>
 
-      <div className={variant === "peek" ? "px-4 pb-4" : "pt-4"}>
-        <CommentsSection
-          item={item}
-          itemKey={itemKey}
-          projectKey={projectKey}
-          surface={surface}
-          comments={comments}
-          canComment={canComment}
-          canMention={canMention}
-        />
-      </div>
+      <CommentsSection
+        item={item}
+        itemKey={itemKey}
+        projectKey={projectKey}
+        surface={surface}
+        comments={comments}
+        canComment={canComment}
+        canMention={canMention}
+      />
 
-      <div className={variant === "peek" ? "px-4 pb-4" : "pt-4"}>
-        <ActivitySection
-          activity={activity}
-          pageHref={fullPageHref}
-          projectKey={projectKey}
-          states={states}
-          durationStyle={durationStyle}
-        />
+      <ActivitySection
+        activity={activity}
+        pageHref={fullPageHref}
+        projectKey={projectKey}
+        states={states}
+        durationStyle={durationStyle}
+      />
+    </>
+  );
+
+  if (variant === "peek") {
+    return (
+      <div className="flex flex-col">
+        <SheetHeader>{header}</SheetHeader>
+        <div className="flex flex-col gap-4 px-4 pb-4">
+          {requestBand}
+          {rail}
+          {sections}
+        </div>
+      </div>
+    );
+  }
+  // On the page the facts come first, as in the peek, and stand beside the text
+  // where the window has room for both.
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">{header}</div>
+      {requestBand}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+        <SectionCard className="xl:col-start-3 xl:row-start-1">{rail}</SectionCard>
+        <div className="flex min-w-0 flex-col gap-4 xl:col-span-2 xl:row-start-1">{sections}</div>
       </div>
     </div>
   );

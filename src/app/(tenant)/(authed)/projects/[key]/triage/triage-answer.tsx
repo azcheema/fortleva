@@ -364,7 +364,7 @@ export function TriageAnswer({
         ) : null}
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
             {/* NOT "Cancel" beside "Cancel and reply": in Swedish the
                 dismiss would be the confirm's own first word ("Avbryt" /
                 "Avbryt och svara"), and dismissing throws the reply away.

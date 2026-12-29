@@ -167,7 +167,7 @@ export function useTaskTimer(initial: TimerPillState | null): {
           <DialogHeader>
             <DialogTitle>{notice.title}</DialogTitle>
             <DialogDescription>
-              {tNotice("description", { version: notice.version })}
+              {tNotice("description")}
               {notice.label ? <span className="mt-1 block text-foreground">{t("timer.noticeFor", { task: notice.label })}</span> : null}
             </DialogDescription>
           </DialogHeader>
@@ -180,11 +180,11 @@ export function useTaskTimer(initial: TimerPillState | null): {
             className="max-h-96 min-h-0 overflow-y-auto rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <NoticeBody body={notice.body} />
-            <p className="mt-4 text-xs text-muted-foreground">{tNotice("footnote")}</p>
+            <p className="mt-4 text-xs text-muted-foreground">{tNotice("footnote", { version: notice.version })}</p>
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">
+              <Button type="button" variant="ghost">
                 {tCommon("cancel")}
               </Button>
             </DialogClose>

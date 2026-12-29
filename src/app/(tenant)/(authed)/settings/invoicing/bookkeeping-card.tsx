@@ -67,7 +67,7 @@ export function BookkeepingCard({
     );
 
   return (
-    <div className="flex flex-col gap-4" data-testid="bookkeeping-settings">
+    <div className="-mx-2.5 flex flex-col gap-4" data-testid="bookkeeping-settings">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         {prop(
           t("method.label"),

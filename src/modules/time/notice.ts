@@ -57,7 +57,7 @@ Client billing, capacity planning, project profitability and working-time record
 - **You** see and can export all of your own entries and shifts at any time.
 - **Colleagues** see your work in what they can reach — tasks you add, change or finish, files, updates, comments — with your name and when it happened, in each task's activity and on the Activity page. Neither shows your hours, and the Activity page has no view or count by person.
 - **Managers** with the team permission see hours per person per project and day totals of closed shifts — never a live clock — and, with the export permission, each closed entry with its start, stop and note, and each closed shift; with their own permissions, also billing rates and budgets.
-- **Whoever invoices** (by default the CEO and Admin roles) sees your billable hours not yet invoiced — the day, how long and your note — to put them on invoices.
+- **Whoever invoices** (by default the Owner and Admin roles) sees your billable hours not yet invoiced — the day, how long and your note — to put them on invoices.
 - **Finance / management** may see internal cost rates and margins, behind two-factor authentication.
 - **Clients** never see your entries or your cost — only project-level totals (by month, and in progress updates) when the project shares hours, reports that were explicitly published, and the invoices sent to them, which — when whoever issues one chooses — can list hours per person by name and each day's hours per task, together showing your hours day by day.
 
@@ -88,7 +88,7 @@ Kundfakturering, kapacitetsplanering, projektlönsamhet och arbetstidsregistreri
 - **Du** ser och kan exportera alla dina egna poster och pass när som helst.
 - **Kollegor** ser ditt arbete i det de har tillgång till — uppgifter du lägger till, ändrar eller slutför, filer, uppdateringar, kommentarer — med ditt namn och när det hände, i varje uppgifts aktivitet och på sidan Aktivitet. Ingen av dem visar dina timmar, och sidan Aktivitet har ingen vy och ingen sammanräkning per person.
 - **Chefer** med teambehörighet ser timmar per person och projekt samt dagssummor för avslutade pass — aldrig en pågående klocka — och, med exportbehörighet, varje avslutad post med start, stopp och anteckning samt varje avslutat pass; med egen behörighet även timpriser och budgetar.
-- **Den som fakturerar** (som standard rollerna CEO och Admin) ser dina fakturerbara timmar som ännu inte fakturerats — dagen, hur länge och din anteckning — för att lägga dem på fakturor.
+- **Den som fakturerar** (som standard rollerna Ägare och Administratör) ser dina fakturerbara timmar som ännu inte fakturerats — dagen, hur länge och din anteckning — för att lägga dem på fakturor.
 - **Ekonomi / ledning** kan se interna kostnadssatser och marginaler, bakom tvåfaktorsautentisering.
 - **Kunder** ser aldrig dina poster eller vad du kostar — bara summor per projekt (per månad och i projektuppdateringar) när projektet delar timmar, rapporter som uttryckligen publicerats och de fakturor de får, som — när den som utfärdar fakturan väljer det — kan visa timmar per person med namn och varje dags timmar per uppgift, tillsammans dina timmar dag för dag.
 

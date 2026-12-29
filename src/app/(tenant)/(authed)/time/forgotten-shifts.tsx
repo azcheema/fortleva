@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useRun } from "@/components/use-run";
 
 import { confirmShiftAction } from "./actions";
+import { NOTICE_ID } from "./notice-id";
 import { SHIFTS_ID, ShiftDialog, type ShiftDialogContext } from "./shift-dialog";
 import type { ShiftView } from "./shift-view";
 
@@ -21,12 +22,22 @@ const WAITING_ID = "forgotten-shifts";
  * a question to be said yes to: the shift of whoever forgot to clock out was
  * closed at night, and by the morning there was nothing left to press.
  */
-export function ForgottenShifts({ shifts, total, ...context }: ShiftDialogContext & { shifts: ShiftView[]; total: number }) {
+export function ForgottenShifts({
+  shifts,
+  total,
+  shiftsDrawn,
+  ...context
+}: ShiftDialogContext & {
+  shifts: ShiftView[];
+  total: number;
+  /** The week's Shifts card is on the page. Without it the staff notice is still to be read, and stands there. */
+  shiftsDrawn: boolean;
+}) {
   const t = useTranslations("time.shifts.forgotten");
   const { pending, run } = useRun();
   const [changing, setChanging] = useState<ShiftView | null>(null);
-  /** The row goes with its answer, and the keyboard must not go with it: to the ones still waiting, or to the week's shifts. */
-  const focusAfter = total > 1 ? WAITING_ID : SHIFTS_ID;
+  /** The row goes with its answer, and the keyboard must not go with it: to the ones still waiting, or to what is there next. */
+  const focusAfter = total > 1 ? WAITING_ID : shiftsDrawn ? SHIFTS_ID : NOTICE_ID;
 
   return (
     <>

@@ -1,12 +1,12 @@
 "use client";
 
-import { ListTreeIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { CreateVisibilitySelect, EmptyState, VisibilityBadge } from "@/components/semantic";
+import { CreateVisibilitySelect, VisibilityBadge } from "@/components/semantic";
 import { ESCAPE_LOCAL_ATTR } from "@/components/ui/escape-local";
 import { Input } from "@/components/ui/input";
 import { useReach } from "@/components/use-reach";
@@ -49,11 +49,11 @@ import { useShownVisibility } from "./shown-visibility";
  * switch) — a member who moved on to a picker meanwhile is not pulled
  * back.
  *
- * With nothing listed and nothing pending, the island IS the section's
- * nothing-yet state (§5.8: one verb, and the button is it) — rendered
- * here rather than around the island, so the island keeps one position
- * in the tree and its state across the refresh that lands the first row
- * (subtasks-section.tsx).
+ * With nothing listed and nothing pending, a sentence over the button says
+ * what they are for (§5.8: a part of a task with nothing in it is one
+ * sentence and its verb) — said here rather than around the island, so the
+ * island keeps one position in the tree and its state across the refresh
+ * that lands the first row (subtasks-section.tsx).
  *
  * WHO CAN SEE THE NEW CHILD (Phase 3 slice 73; founder decision (8),
  * 2026-09-12): it is born with its parent's visibility, and under a
@@ -99,7 +99,7 @@ export function SubtaskAdd({
   surface: ItemSurface;
   /** What the children ARE — the copy's key. */
   level: "TASK" | "SUBTASK";
-  /** Whether the server lists any child — false is the island's nothing-yet state. */
+  /** Whether the server lists any child — while it lists none, the island says what they are for. */
   hasRows: boolean;
 }) {
   const t = useTranslations("projects.item.subtasks");
@@ -208,100 +208,89 @@ export function SubtaskAdd({
 
   return (
     <div className="flex flex-col gap-1">
-      {nothingYet ? (
-        <EmptyState
-          variant="empty"
-          icon={ListTreeIcon}
-          title={t(`empty.${level}.title`)}
-          body={t(`empty.${level}.body`)}
-          action={button}
-        />
-      ) : (
-        <>
-          {shownPending.length > 0 ? (
-            <ul className="flex flex-col" aria-hidden="true">
-              {shownPending.map((p) => (
-                <li
-                  key={p.id}
-                  data-testid="item-subtask-pending"
-                  className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground"
-                >
-                  <span className="wrap-anywhere">{p.title}</span>
-                  <span className="text-xs">{t("adding")}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {editing ? (
-            <div
-              ref={groupRef}
-              className="flex flex-col gap-1.5"
-              // The layer lets an Escape pressed ANYWHERE in the group through
-              // (escape-local.ts) — the title field and the switch alike — so
-              // it closes this field, never the peek with a typed title in it.
-              {...{ [ESCAPE_LOCAL_ATTR]: "" }}
-              onKeyDown={(e) => {
-                if (e.key !== "Escape") return;
-                // Nothing while a create is in flight: the title must still
-                // have a field to stay in if the server refuses.
-                e.preventDefault();
-                if (busy) return;
-                returnFocus.current = true;
-                setTitle("");
-                setEditing(false);
-              }}
-              onBlur={(e) =>
-                onCreateGroupBlur(e, () => {
-                  if (title.trim() === "" && !busy) setEditing(false);
-                })
-              }
+      {nothingYet ? <p className="text-sm text-muted-foreground">{t(`empty.${level}.body`)}</p> : null}
+      {shownPending.length > 0 ? (
+        <ul className="flex flex-col" aria-hidden="true">
+          {shownPending.map((p) => (
+            <li
+              key={p.id}
+              data-testid="item-subtask-pending"
+              className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  ref={inputRef}
-                  autoFocus
-                  value={title}
-                  maxLength={MAX_TITLE_LENGTH}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return;
-                    e.preventDefault();
-                    submit();
-                  }}
-                  placeholder={t(`placeholder.${level}`)}
-                  aria-label={label}
-                  aria-describedby={hinted ? hintId : undefined}
-                  data-testid="item-subtask-input"
-                  className="h-8 min-w-0 flex-1 basis-48"
-                />
-                {offered ? (
-                  <CreateVisibilitySelect
-                    value={send}
-                    onChange={(next) => setLowered(next === "INTERNAL")}
-                    testId="item-subtask-visibility"
-                    describedBy={hinted ? hintId : undefined}
-                    density="field"
-                  />
-                ) : (
-                  <span data-testid="item-subtask-visibility-fixed" className="shrink-0">
-                    <VisibilityBadge value="INTERNAL" size="sm" />
-                  </span>
-                )}
-              </div>
-              {hinted ? (
-                <p id={hintId} className="text-xs whitespace-normal text-muted-foreground">
-                  {!offered
-                    ? t(`privateHint.${level}`, { key: parentKey })
-                    : portalEnabled
-                      ? t(`visibleHint.${level}`, { key: parentKey })
-                      : t(`visibleHintPortalOff.${level}`, { key: parentKey })}
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            button
-          )}
-        </>
+              <span className="wrap-anywhere">{p.title}</span>
+              <span className="text-xs">{t("adding")}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {editing ? (
+        <div
+          ref={groupRef}
+          className="flex flex-col gap-1.5"
+          // The layer lets an Escape pressed ANYWHERE in the group through
+          // (escape-local.ts) — the title field and the switch alike — so
+          // it closes this field, never the peek with a typed title in it.
+          {...{ [ESCAPE_LOCAL_ATTR]: "" }}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            // Nothing while a create is in flight: the title must still
+            // have a field to stay in if the server refuses.
+            e.preventDefault();
+            if (busy) return;
+            returnFocus.current = true;
+            setTitle("");
+            setEditing(false);
+          }}
+          onBlur={(e) =>
+            onCreateGroupBlur(e, () => {
+              if (title.trim() === "" && !busy) setEditing(false);
+            })
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              ref={inputRef}
+              autoFocus
+              value={title}
+              maxLength={MAX_TITLE_LENGTH}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                submit();
+              }}
+              placeholder={t(`placeholder.${level}`)}
+              aria-label={label}
+              aria-describedby={hinted ? hintId : undefined}
+              data-testid="item-subtask-input"
+              className="h-8 min-w-0 flex-1 basis-48"
+            />
+            {offered ? (
+              <CreateVisibilitySelect
+                value={send}
+                onChange={(next) => setLowered(next === "INTERNAL")}
+                testId="item-subtask-visibility"
+                describedBy={hinted ? hintId : undefined}
+                density="field"
+              />
+            ) : (
+              <span data-testid="item-subtask-visibility-fixed" className="shrink-0">
+                <VisibilityBadge value="INTERNAL" size="sm" />
+              </span>
+            )}
+          </div>
+          {hinted ? (
+            <p id={hintId} className="text-xs whitespace-normal text-muted-foreground">
+              {!offered
+                ? t(`privateHint.${level}`, { key: parentKey })
+                : portalEnabled
+                  ? t(`visibleHint.${level}`, { key: parentKey })
+                  : t(`visibleHintPortalOff.${level}`, { key: parentKey })}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        button
       )}
       <span role="status" aria-live="polite" className="sr-only">
         {announced}

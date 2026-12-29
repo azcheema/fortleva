@@ -569,7 +569,7 @@ test.describe("the `?` overlay and the palette", () => {
     await expect(picker(page).locator('[data-slot="command-input"]')).toBeFocused();
   });
 
-  test("Escape from the palette over Move to… hands focus back to the picker, and no key lands behind it", async ({
+  test("Escape from the palette over Move on the board… hands focus back to the picker, and no key lands behind it", async ({
     page,
   }) => {
     // Neither dialog has a DialogTrigger, so Radix returned focus to

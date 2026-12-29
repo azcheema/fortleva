@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { DownloadIcon, FileArchiveIcon } from "lucide-react";
-import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 
 import { resolvePermissions } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { DownloadForm } from "@/components/download-form";
+import { JumpLink } from "@/components/jump-link";
 import {
   Callout,
   DataTable,
@@ -147,10 +147,10 @@ export default async function ExportPage({
               body={t("emptyDescription")}
               action={
                 <Button asChild size="sm">
-                  <Link href="#new-export">
+                  <JumpLink to="new-export">
                     <FileArchiveIcon />
                     {t("generate")}
-                  </Link>
+                  </JumpLink>
                 </Button>
               }
             />

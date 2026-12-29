@@ -16,6 +16,7 @@ import { resolvePortalModuleGates, withPortalRead, type PortalPrincipal } from "
 import { search } from "@/search/query";
 import { getStorage, LocalDiskTransport, setStorage } from "@/storage";
 
+import { readClientInvoices } from "./client-glance";
 import { createCreditDraft, creditInFull } from "./credit";
 import { addLine, createDraft, getInvoice, listInvoices, updateDraftDetails, updateLine } from "./drafts";
 import { INVOICE_SHOWS } from "./invoice-state";
@@ -748,13 +749,35 @@ describe("the list: where each invoice stands, and what is still owed", () => {
     }
   });
 
+  const never = randomUUID();
   it("names whom it can be narrowed to whichever tab is open, the client it is narrowed to among them", async () => {
-    const never = randomUUID();
     await f.platform.client.create({ data: { id: never, tenantId: f.tenantId, name: "Nought AB" } });
     const offered = async (filter: Parameters<typeof listInvoices>[1]) => (await listInvoices(admin(), filter, later)).clients.map((c) => c.name);
     expect(await offered({ show: "paid" })).toContain("Gamma AB");
     expect(await offered({ show: "paid" })).not.toContain("Nought AB");
     expect(await offered({ show: "paid", clientId: never })).toEqual(expect.arrayContaining(["Gamma AB", "Nought AB"]));
+  });
+
+  it("the client's first page says the same numbers, and names the late ones: theirs to pay, and one they never got (slice 158)", async () => {
+    const said = (clientId: string) =>
+      asMember(f.seats.admin.memberId, (tx) => readClientInvoices(tx, f.tenantId, clientId, later.toISOString().slice(0, 10)));
+    const { counts, owed } = await show(null);
+    const { late, ...rest } = await said(gamma);
+    expect(rest).toEqual({
+      any: true,
+      drafts: counts.drafts,
+      unsent: counts.unsent,
+      waiting: { count: counts.waiting, owed: owed.waiting },
+      overdue: { count: counts.overdue, owed: owed.overdue },
+      unpaid: [{ currency: "SEK", amount: 192_500n }],
+    });
+    const names = (them: typeof late.theirs) => [them.count, them.named.map((i) => i.id)];
+    expect([names(late.theirs), names(late.ours)]).toEqual([[1, [ids.overdue]], [1, [ids.overdueUnsent]]]);
+    expect(late.theirs.named[0]).toMatchObject({ number: (await row(ids.overdue!)).displayNumber, due: (await row(ids.overdue!)).dueDate!.toISOString().slice(0, 10) });
+    // A client who has never been billed.
+    const none = { count: 0, owed: [] };
+    const nobody = { count: 0, named: [] };
+    expect(await said(never)).toEqual({ any: false, drafts: 0, unsent: 0, waiting: none, overdue: none, unpaid: [], late: { theirs: nobody, ours: nobody } });
   });
 
   it("is late from the day AFTER the due date, in the workspace's own zone", async () => {

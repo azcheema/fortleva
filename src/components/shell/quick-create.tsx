@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -11,6 +11,7 @@ import {
   type QuickCreateProject,
 } from "@/app/(tenant)/(authed)/projects/actions";
 import { createTaskAction } from "@/app/(tenant)/(authed)/projects/[key]/backlog/actions";
+import { FormMessage } from "@/components/form-message";
 import { CreateVisibilitySelect, EntityChip, VisibilityBadge } from "@/components/semantic";
 import { KeyboardHint } from "@/components/semantic/keyboard-hint";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,12 @@ import { useScopeKeys } from "./use-hotkeys";
  * because which project is this surface's first property, and a member
  * who pressed `C` on the wrong page should not have to close and
  * navigate to fix it.
+ *
+ * WHAT IS TYPED THE MOMENT IT OPENS IS KEPT (slice 158). The route says at
+ * once which of the two it is, so the field stands there before the list of
+ * projects has come. It used to say "Loading…" with the keyboard on the Close
+ * button: the first letters were lost, the first space closed the dialog, and
+ * the rest of the title was shortcuts to the page behind it.
  *
  * WHO CAN SEE IT is the second property, where it is a choice at all
  * (Phase 3 slice 73; UI.md rule 10; founder decisions C38, C39): in a
@@ -219,7 +226,8 @@ export function isBoardRoute(pathname: string): boolean {
 /** The sentence under the field while the pick says "Client can see". */
 const HINT_ID = "quick-create-visibility-hint";
 
-type Stage = { kind: "loading" } | { kind: "picking" } | { kind: "titling"; project: QuickCreateProject };
+/** The project is null while the list that has it is still on its way. */
+type Stage = { kind: "picking" } | { kind: "titling"; project: QuickCreateProject | null };
 
 function QuickCreateBody({
   routeKey,
@@ -238,11 +246,12 @@ function QuickCreateBody({
   const reach = useReach();
   const reachOptions = useReach("loads");
   const focusReturn = useFocusReturn();
-  const [projects, setProjects] = useState<QuickCreateProject[]>([]);
+  /** Null until the list has come. */
+  const [projects, setProjects] = useState<QuickCreateProject[] | null>(null);
   // The fuller form's half (slice 129) — null for a member who may not set
   // the fields, and then the dialog is the title-only one it always was.
   const [form, setForm] = useState<QuickCreateForm | null>(null);
-  const [stage, setStage] = useState<Stage>({ kind: "loading" });
+  const [stage, setStage] = useState<Stage>(routeKey ? { kind: "titling", project: null } : { kind: "picking" });
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assignee, setAssignee] = useState<string | null>(null);
@@ -251,6 +260,12 @@ function QuickCreateBody({
   const [pending, setPending] = useState(false);
   const [query, setQuery] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  /** An Enter pressed before the list had come. */
+  const early = useRef<"again" | "keep" | "open" | null>(null);
+  /** Why the list did not come, while a title waits for it. */
+  const [problem, setProblem] = useState<string | null>(null);
+  const alive = useRef(false);
   const titling = stage.kind === "titling" ? stage.project : null;
   const { pick, setPick, afterCreate } = useRootCreatePick({
     open: titling !== null,
@@ -263,49 +278,73 @@ function QuickCreateBody({
     pick,
   });
 
-  // The list is fetched once per opening. `alive` guards the setState:
-  // a member who presses Escape while it is in flight has unmounted this.
-  useEffect(() => {
-    let alive = true;
+  // The list is fetched once per opening, and again when it did not come.
+  // `alive`: a member who presses Escape meanwhile has unmounted this.
+  const load = () => {
     void reachOptions(() => quickCreateOptionsAction())
       // All that `reach` throws is Next's redirect: the page is leaving.
       .catch(() => null)
       .then((r) => {
-        if (!alive || r === null) return;
+        if (!alive.current || r === null) return;
         if (!r.ok) {
+          // A title typed meanwhile stays, and the next Enter asks again.
+          early.current = null;
+          if (titleRef.current?.value.trim()) return setProblem(r.message);
           toast.error(r.message);
           onDone();
           return;
         }
         setProjects(r.value.projects);
         setForm(r.value.form);
-        const inRoute = routeKey ? r.value.projects.find((p) => p.key === routeKey) : undefined;
+        if (!routeKey) return;
+        const inRoute = r.value.projects.find((p) => p.key === routeKey);
+        // Not one this member can add to: it is asked after all, and what was typed is kept for it.
+        if (!inRoute) early.current = null;
         setStage(inRoute ? { kind: "titling", project: inRoute } : { kind: "picking" });
       });
+  };
+  // Once per opening: the body is keyed on the route, so a change of
+  // either input is a new body rather than a refetch into an old one.
+  const loadFirst = useEffectEvent(load);
+  useEffect(() => {
+    alive.current = true;
+    loadFirst();
     return () => {
-      alive = false;
+      alive.current = false;
     };
-    // Once per opening: the body is keyed on the route, so a change of
-    // either input is a new body rather than a refetch into an old one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The title field is focused when the project is settled, and never by
-  // `autoFocus` — Radix does not dispatch `onOpenAutoFocus` when a child
-  // carries one, which is how `useFocusReturn` loses the origin (the
-  // standing trap; `keymap.test.ts` scans for it).
+  // For the change from the picker to the title and back, and never for the
+  // opening: that is Radix's, which puts focus in the first field and says so
+  // (`onOpenAutoFocus`). It says nothing where focus is inside already, by
+  // `autoFocus` or by an effect that ran before its own, and then
+  // `useFocusReturn` does not know where the keyboard goes back to (the
+  // standing trap; `keymap.test.ts` scans for the attribute, and
+  // `copy-and-new-task.spec.ts` presses the button).
+  const drawn = useRef(stage.kind);
   useEffect(() => {
-    if (stage.kind === "titling") titleRef.current?.focus();
+    if (drawn.current === stage.kind) return;
+    drawn.current = stage.kind;
+    (stage.kind === "titling" ? titleRef : searchRef).current?.focus();
   }, [stage.kind]);
 
   // `close` is the Create task button's (slice 129): create, say so, and
   // close — focus goes back to whatever opened the dialog.
   const create = async (then: "again" | "keep" | "open" | "close") => {
-    if (stage.kind !== "titling" || pending) return;
+    if (pending) return;
     const trimmed = title.trim();
     if (!trimmed) {
       // The button pressed over an empty title: the field says what is missing.
       titleRef.current?.focus();
+      return;
+    }
+    if (titling === null) {
+      // Answered when the list has come. (The button is not there until then.)
+      if (then !== "close") early.current = then;
+      if (problem !== null) {
+        setProblem(null);
+        load();
+      }
       return;
     }
     setPending(true);
@@ -318,8 +357,8 @@ function QuickCreateBody({
     const sentPriority: Priority = form ? priority : "NONE";
     const r = await reach(() =>
       createTaskAction({
-        projectId: stage.project.id,
-        projectKey: stage.project.key,
+        projectId: titling.id,
+        projectKey: titling.key,
         title: trimmed,
         visibility: sent,
         description: sentDescription,
@@ -338,12 +377,12 @@ function QuickCreateBody({
       return;
     }
     if (then === "open") {
-      onOpenTask(`/projects/${stage.project.key}/items/${r.value.number}`);
+      onOpenTask(`/projects/${titling.key}/items/${r.value.number}`);
       return;
     }
     // Said from the ANSWER — what the row was born with, and whether its
     // project's portal is on — never from the pick.
-    const key = `${stage.project.key}-${r.value.number}`;
+    const key = `${titling.key}-${r.value.number}`;
     toast.success(
       r.value.visibility !== "CLIENT_VISIBLE"
         ? t("created", { key })
@@ -374,31 +413,39 @@ function QuickCreateBody({
     }
     titleRef.current?.focus();
   };
+  const answerEarly = useEffectEvent(() => {
+    const then = early.current;
+    early.current = null;
+    if (then) void create(then);
+  });
+  useEffect(() => {
+    if (titling) answerEarly();
+  }, [titling]);
   // Whether ⌘⇧Enter would keep anything the next task would otherwise lose.
   const picked = form !== null && (assignee !== null || due !== null || priority !== "NONE");
 
   const rows =
-    query.trim() === ""
-      ? projects
+    query.trim() === "" || projects === null
+      ? (projects ?? [])
       : projects.filter((p) => matchesQuery(`${p.key} ${p.name} ${p.clientName}`, query));
+  const loading = <p className="py-6 text-center text-sm text-muted-foreground">{tCommon("loading")}</p>;
 
   return (
     <DialogContent className="sm:max-w-lg" data-testid="quick-create" {...focusReturn}>
       <DialogHeader>
         <DialogTitle>{t("title")}</DialogTitle>
         <DialogDescription>
-          {stage.kind === "titling" ? t("inProject", { name: stage.project.name }) : t("pickProject")}
+          {titling
+            ? t("inProject", { name: titling.name })
+            : stage.kind === "picking"
+              ? t("pickProject")
+              : problem === null
+                ? tCommon("loading")
+                : null}
         </DialogDescription>
       </DialogHeader>
 
-      {stage.kind === "loading" ? (
-        // Its OWN branch. Falling through to the picker showed "Which
-        // project should it go in?" over an empty list saying there is
-        // no project to add a task to — a false answer, on every open,
-        // with focus in a search box where a typed title would be lost
-        // (review).
-        <p className="py-6 text-center text-sm text-muted-foreground">{tCommon("loading")}</p>
-      ) : stage.kind === "titling" ? (
+      {stage.kind === "titling" ? (
         <>
           <Input
             ref={titleRef}
@@ -408,7 +455,11 @@ function QuickCreateBody({
             aria-label={t("titleLabel")}
             aria-describedby={offered && pick === "CLIENT_VISIBLE" ? HINT_ID : undefined}
             data-testid="quick-create-title"
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              // Typed on after an early Enter: that was not the end of the title, and the task would be made in the middle of a word.
+              early.current = null;
+              setTitle(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               // cmdk is not in this branch, so nothing else claims Enter.
@@ -419,7 +470,8 @@ function QuickCreateBody({
               void create(e.metaKey || e.ctrlKey ? (e.shiftKey ? "keep" : "open") : "again");
             }}
           />
-          {form ? (
+          {problem === null ? null : <FormMessage state={{ ok: false, message: problem }} />}
+          {titling && form ? (
             <>
               {/* PLAIN TEXT, made a description on the server (slice 129):
                   Enter is a new line here, and ⌘Enter / ⌘⇧Enter are the
@@ -470,7 +522,7 @@ function QuickCreateBody({
                 </p>
               ) : null}
             </div>
-          ) : stage.project.portalEnabled ? (
+          ) : titling?.portalEnabled ? (
             // No choice for this member (C38) in a project the client can
             // look into: the state is still drawn — absence is not a
             // state (§10.4) — as what the task will be.
@@ -498,28 +550,25 @@ function QuickCreateBody({
               </span>
             ) : null}
           </span>
-          <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
-            {/* The project is a property, so it stays changeable here —
-                the picker is one click away, not a close-and-navigate. */}
-            {/* The visible chip IS the value; the sr-only clause says
-                what activating it does (SC 2.5.3), the same shape the
-                archived-filter chip uses. Without it the button's whole
-                accessible name was a project name, which reads as a
-                link to that project. */}
-            <Button variant="ghost" size="sm" className="min-w-0" onClick={() => setStage({ kind: "picking" })}>
-              <EntityChip
-                id={stage.project.id}
-                name={stage.project.name}
-                entityKey={stage.project.key}
-                kind="project"
-              />
-              <span className="sr-only">{t("changeProject")}</span>
-            </Button>
-            {/* The verb a pointer can see (slice 129): create and close. */}
-            <Button size="sm" className="shrink-0" data-testid="quick-create-submit" onClick={() => void create("close")}>
-              {t("submit")}
-            </Button>
-          </DialogFooter>
+          {titling ? (
+            <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
+              {/* The project is a property, so it stays changeable here —
+                  the picker is one click away, not a close-and-navigate. */}
+              {/* The visible chip IS the value; the sr-only clause says
+                  what activating it does (SC 2.5.3), the same shape the
+                  archived-filter chip uses. Without it the button's whole
+                  accessible name was a project name, which reads as a
+                  link to that project. */}
+              <Button variant="ghost" size="sm" className="min-w-0 shrink" onClick={() => setStage({ kind: "picking" })}>
+                <EntityChip id={titling.id} name={titling.name} entityKey={titling.key} kind="project" />
+                <span className="sr-only">{t("changeProject")}</span>
+              </Button>
+              {/* The verb a pointer can see (slice 129): create and close. */}
+              <Button size="sm" className="shrink-0" data-testid="quick-create-submit" onClick={() => void create("close")}>
+                {t("submit")}
+              </Button>
+            </DialogFooter>
+          ) : null}
         </>
       ) : (
         <Command
@@ -528,12 +577,14 @@ function QuickCreateBody({
           data-testid="quick-create-projects"
         >
           <CommandInput
+            ref={searchRef}
             value={query}
             onValueChange={setQuery}
             placeholder={t("searchProjects")}
           />
           <CommandList>
-            {rows.length === 0 ? <CommandEmptyState>{t("noProjects")}</CommandEmptyState> : null}
+            {/* Never "no project" while nobody knows yet: a false answer on every open (review). */}
+            {projects === null ? loading : rows.length === 0 ? <CommandEmptyState>{t("noProjects")}</CommandEmptyState> : null}
             <CommandGroup>
               {rows.map((p) => (
                 <CommandItem

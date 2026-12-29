@@ -10,8 +10,9 @@ import type { ContractListRow } from "@/modules/contracts";
  * The contracts table — `/contracts` (every client) and the client page's
  * Contracts tab (one client: `showClient` false). One table, so the two lists
  * cannot drift apart (UI.md §12). A contract signed elsewhere (slice 112c)
- * carries a "Signed elsewhere" mark beside its status, and one that nobody can
- * sign as it is says that it must be sent again (slice 144); one whose reminders
+ * carries a "Signed elsewhere" mark beside its status. One that is out and that
+ * nobody can sign says so INSTEAD of "Waiting for signature", as the client's own
+ * list does (slices 144, 158): it waits for the team. One whose reminders
  * were turned off (slice 112c3, C87 (a)) says so beside its end date — the
  * security review: a stop hides the deadline from everyone, so owners must be
  * able to find it.
@@ -59,13 +60,14 @@ export function ContractTable({ rows, showClient, label }: { rows: readonly Cont
               ) : null}
               <TableCell className="whitespace-nowrap">
                 <span className="inline-flex items-center gap-1.5">
-                  <Badge variant={r.status === "DRAFT" ? "neutral" : "brand"}>{tStatus(r.status)}</Badge>
-                  {r.origin === "UPLOADED" ? <Badge variant="neutral">{tUploaded("badge")}</Badge> : null}
-                  {r.mustBeSentAgain ? (
-                    <Badge variant="caution" data-testid="contract-row-send-again">
-                      {t("sendAgain")}
+                  {r.mustBeSentAgain || r.signerShutOut ? (
+                    <Badge variant="caution" data-testid="contract-row-stuck">
+                      {t(r.mustBeSentAgain ? "sendAgain" : "shutOut")}
                     </Badge>
-                  ) : null}
+                  ) : (
+                    <Badge variant={r.status === "DRAFT" ? "neutral" : "brand"}>{tStatus(r.status)}</Badge>
+                  )}
+                  {r.origin === "UPLOADED" ? <Badge variant="neutral">{tUploaded("badge")}</Badge> : null}
                 </span>
               </TableCell>
               <TableCell priority="low" className="num whitespace-nowrap text-muted-foreground">

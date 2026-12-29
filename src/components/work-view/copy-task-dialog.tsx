@@ -359,7 +359,7 @@ function CopyBody({
           <p className="text-xs text-muted-foreground">{t("note")}</p>
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">
+              <Button type="button" variant="ghost">
                 {tCommon("cancel")}
               </Button>
             </DialogClose>

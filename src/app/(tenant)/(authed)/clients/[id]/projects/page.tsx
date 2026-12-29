@@ -1,5 +1,5 @@
 import { FolderKanbanIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import {
@@ -10,6 +10,8 @@ import {
   SectionCard,
   StatusBadge,
 } from "@/components/semantic";
+import { JumpLink } from "@/components/jump-link";
+import { CreateProjectForm } from "@/app/(tenant)/(authed)/projects/create-project-form";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -23,8 +25,8 @@ import { requireTenantContext } from "@/members/tenant-context";
 // Off the barrel on purpose: the templates are one feature's service.
 import { listTemplateChoices } from "@/modules/work/templates/service";
 
+import { createClientProjectAction } from "../actions";
 import { loadClient } from "../data";
-import { CreateClientProjectForm } from "./create-project-form";
 
 /**
  * Projects tab: the client's projects in the actor's scope + inline
@@ -35,6 +37,7 @@ import { CreateClientProjectForm } from "./create-project-form";
 export default async function ClientProjectsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const client = await loadClient(id);
+  if (!client.caps.viewProjects) notFound();
   const t = await getTranslations("clients.projects");
   const tProjects = await getTranslations("projects");
   const format = await getFormatter();
@@ -57,10 +60,10 @@ export default async function ClientProjectsPage({ params }: { params: Promise<{
               body={t("emptyDescription")}
               action={
                 <Button asChild size="sm">
-                  <Link href="#new-project">
+                  <JumpLink to="new-project">
                     <PlusIcon />
                     {tProjects("create.title")}
-                  </Link>
+                  </JumpLink>
                 </Button>
               }
             />
@@ -154,8 +157,12 @@ export default async function ClientProjectsPage({ params }: { params: Promise<{
       )}
 
       {canCreate ? (
-        <SectionCard id="new-project" title={tProjects("create.title")}>
-          <CreateClientProjectForm clientId={client.id} templates={templates.choices} today={templates.today} />
+        <SectionCard
+          id="new-project"
+          title={tProjects("create.title")}
+          description={tProjects("create.descriptionForClient")}
+        >
+          <CreateProjectForm action={createClientProjectAction} forClient={client.id} templates={templates.choices} today={templates.today} />
         </SectionCard>
       ) : null}
     </div>

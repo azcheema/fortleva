@@ -1,27 +1,63 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
+import { readContactSignIns } from "@/clients/contact-sign-ins";
 import { listAssignableMembers } from "@/clients/service";
 import { AssignmentsPanel } from "@/components/assignments-panel";
 import { SectionCard, VisibilityBadge } from "@/components/semantic";
 import { withTenant } from "@/db";
+import { countryName } from "@/lib/countries";
 import { requireTenantContext } from "@/members/tenant-context";
+import { undeliverableAmong } from "@/notify/undeliverable";
 
+import { resolveWeekContext } from "../../time/week-context";
 import { assignClientMemberAction, unassignClientMemberAction } from "./actions";
-import { loadClient } from "./data";
+import { loadClient, loadGlance } from "./data";
+import { ClientFacts } from "./overview-facts";
 import { ArchiveClientControl, ClientCardForm, ClientNotesForm } from "./overview-forms";
+import { ClientWaiting } from "./overview-waiting";
 
 /**
- * Overview tab: company card · internal notes · team · archive. Services
- * moved to the Agreements tab with 2T (UI.md §3.1): one place where an
- * agreement, its rate cards and its consumption live together.
+ * THE CLIENT'S FIRST PAGE (slice 158): how it stands with them, then what is waiting and
+ * for whom, then who they are — where a form with eleven fields stood. It is built as a
+ * project's first page is (C120 (b)), so that who has learned one has learned both.
+ *
+ *  1. At most four facts across the page, each a link to its tab (`ClientFacts`).
+ *  2. What waits for the team and what waits for the client, over all their projects,
+ *     files, invoices and contracts (`ClientWaiting`). An archived client has no such card.
+ *  3. Beside it the company as it stands on an invoice, and who on the team has the client.
+ *
+ * The order on a phone is the order in the markup.
  */
 export default async function ClientOverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const client = await loadClient(id);
-  const { membership } = await requireTenantContext();
-  const t = await getTranslations("clients");
-  const tAssign = await getTranslations("assignments");
-  const tCommon = await getTranslations("common");
+  const { membership, actor } = await requireTenantContext();
+  const [t, tAssign, tCommon, locale, { today, timezone }] = await Promise.all([
+    getTranslations("clients"),
+    getTranslations("assignments"),
+    getTranslations("common"),
+    getLocale(),
+    resolveWeekContext(),
+  ]);
+  const archived = client.status === "ARCHIVED";
+  const glance = await loadGlance(client.id, today);
+  const invited = archived ? [] : client.contacts.filter((c) => c.portalStatus === "INVITED");
+  // Whether an invitation still works is for those who can send another (C46): others read
+  // that the person has not come in yet, and no more.
+  const signIns =
+    client.caps.manageContacts && invited.length > 0
+      ? await readContactSignIns({ tenantId: membership.tenantId, actor }, client.id)
+      : null;
+  // Whether mail reaches them at all is for every reader, as on the Contacts tab (C71 (d)).
+  const blocked =
+    invited.length > 0
+      ? await withTenant(membership.tenantId, { type: "member", id: membership.memberId }, (tx) =>
+          undeliverableAmong(
+            tx,
+            invited.map((c) => c.email),
+          ),
+        )
+      : new Set<string>();
 
   const members = client.caps.manageAssignments
     ? await withTenant(membership.tenantId, { type: "member", id: membership.memberId }, listAssignableMembers)
@@ -40,34 +76,53 @@ export default async function ClientOverviewPage({ params }: { params: Promise<{
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionCard title={t("overview.company")}>
-        <ClientCardForm client={client} editable={client.caps.edit} />
-      </SectionCard>
-
-      {client.internalNotes !== undefined ? (
-        <SectionCard
-          title={t("overview.notes")}
-          description={t("overview.notesHint")}
-          actions={<VisibilityBadge value="INTERNAL" />}
-        >
-          <ClientNotesForm client={client} />
-        </SectionCard>
-      ) : null}
-
-      {/* The "no presence, no activity" promise is a property of the
-          card, not a footnote under its list (UI.md rule 14). */}
-      <SectionCard title={tAssign("title")} description={tAssign("noPresence")}>
-        <AssignmentsPanel
-          assigned={client.assignments}
-          members={members}
-          canManage={client.caps.manageAssignments}
-          assign={assign}
-          unassign={unassign}
-          emptyTitle={tAssign("empty")}
-          emptyDescription={tAssign("emptyDescription")}
-          emptyForbidden={tAssign("emptyForbidden")}
-        />
-      </SectionCard>
+      <ClientFacts client={client} glance={glance} today={today} />
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-6 xl:col-span-2">
+          {archived ? null : (
+            <ClientWaiting
+              client={client}
+              glance={glance}
+              signIns={signIns}
+              blocked={blocked}
+              today={today}
+              timeZone={timezone}
+            />
+          )}
+          {client.internalNotes !== undefined ? (
+            <SectionCard
+              title={t("overview.notes")}
+              description={t("overview.notesHint")}
+              actions={<VisibilityBadge value="INTERNAL" />}
+            >
+              <ClientNotesForm client={client} />
+            </SectionCard>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <SectionCard id="company" title={t("overview.company")}>
+            <ClientCardForm
+              client={client}
+              country={client.countryCode ? countryName(client.countryCode, locale) : null}
+              editable={client.caps.edit}
+            />
+          </SectionCard>
+          {/* The "no presence, no activity" promise is a property of the
+              card, not a footnote under its list (UI.md rule 14). */}
+          <SectionCard title={tAssign("title")} description={tAssign("noPresence")}>
+            <AssignmentsPanel
+              assigned={client.assignments}
+              members={members}
+              canManage={client.caps.manageAssignments}
+              assign={assign}
+              unassign={unassign}
+              emptyTitle={tAssign("empty")}
+              emptyDescription={tAssign("emptyDescription")}
+              emptyForbidden={tAssign("emptyForbidden")}
+            />
+          </SectionCard>
+        </div>
+      </div>
 
       {client.caps.delete ? (
         // A page-level destructive is not a row action and not a button

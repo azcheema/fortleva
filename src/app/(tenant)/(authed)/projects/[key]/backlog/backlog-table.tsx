@@ -2469,7 +2469,8 @@ function CreateRow({
               placeholder={t("createPlaceholder")}
               aria-label={t("createLabel")}
               aria-describedby={hinted ? "new-task-visibility-hint" : undefined}
-              className="h-7 min-w-0 flex-1 border-none bg-transparent px-1 shadow-none"
+              // Its words begin where the titles above do, resting and open alike.
+              className="-ml-1 h-7 min-w-0 flex-1 border-none bg-transparent px-1 shadow-none"
             />
             {offered ? (
               <CreateVisibilitySelect
@@ -2501,8 +2502,9 @@ function CreateRow({
               }
             }}
             type="button"
+            data-opens-field=""
             onClick={() => setEditing(true)}
-            className="flex h-7 w-full items-center rounded-md px-1 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="-ml-1 flex h-7 w-full items-center rounded-md px-1 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {t("empty.action")}
           </button>

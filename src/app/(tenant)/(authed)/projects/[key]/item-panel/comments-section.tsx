@@ -9,7 +9,7 @@ import { CommentComposer } from "./comment-composer";
 
 /**
  * The item panel's Comments section (UI.md §5.4 / §5.6, slice 10),
- * between the attachments and the Activity section on both surfaces:
+ * between the files and the Activity section on both surfaces:
  * the task's live comments oldest first, each a `CommentCard` with its
  * own chip, cue and verbs, then the two-mode composer for a member who
  * holds `comment:create`. The rows are `getItemDetail`'s one scoped

@@ -297,7 +297,10 @@ export default async function TasksPage({
                         <span className="num shrink-0 text-xs text-muted-foreground">{group.rows.length}</span>
                       </h2>
                     ) : null}
-                    <ul>
+                    {/* The LIST is what is measured, never the window: the title keeps 10rem at every
+                        width, and what stands beside it comes when there is room for it too. With the
+                        menu open a window of 768px left the title nothing (slice 158). */}
+                    <ul className="@container">
                       {group.rows.map((row) => {
                         const state = STATUS_MAP.stateCategory[row.stateCategory as StatusValue<"stateCategory">];
                         const overdue = isOverdue(row.dueOn, today);
@@ -313,8 +316,8 @@ export default async function TasksPage({
                               className="flex min-h-10 min-w-0 scroll-mt-16 scroll-mb-4 items-center gap-3 px-4 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                             >
                               {state ? <StatusIcon name={state.icon} aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /> : null}
-                              {/* Below `sm` the title needs the room more than the key does — the peek names it. */}
-                              <span className="num-id hidden shrink-0 text-xs text-muted-foreground sm:inline sm:min-w-[10ch]">{row.key}</span>
+                              {/* On a phone the title needs the room more than the key does — the peek names it. */}
+                              <span className="num-id hidden shrink-0 text-xs text-muted-foreground @md:inline @md:min-w-[10ch]">{row.key}</span>
                               {listTimer ? <RowTimerGlyph itemId={row.id} /> : null}
                               <span className="min-w-0 flex-1 truncate text-sm font-medium" title={row.title} data-task-title="">
                                 {row.title}
@@ -322,15 +325,21 @@ export default async function TasksPage({
                               {listTimer ? <RowTimerWords itemId={row.id} /> : null}
                               {applied.group !== "project" ? (
                                 <>
-                                  <span className="hidden w-36 shrink-0 truncate text-xs text-muted-foreground sm:block" title={row.projectName}>
+                                  <span
+                                    className="hidden w-28 shrink-0 truncate text-xs text-muted-foreground @2xl:block @min-[60rem]:w-36"
+                                    title={row.projectName}
+                                  >
                                     {row.projectName}
                                   </span>
-                                  <span className="sr-only sm:hidden">{row.projectName}</span>
+                                  <span className="sr-only @2xl:hidden">{row.projectName}</span>
                                 </>
                               ) : null}
                               {applied.group !== "person" ? (
                                 <>
-                                  <span className="hidden w-36 shrink-0 items-center gap-1.5 md:flex" data-testid="tasks-row-person">
+                                  <span
+                                    className="hidden w-28 shrink-0 items-center gap-1.5 @min-[45rem]:flex @min-[60rem]:w-36"
+                                    data-testid="tasks-row-person"
+                                  >
                                     {row.assignee.kind !== "none" ? (
                                       <MemberAvatar id={row.assignee.id} name={row.assignee.name} size="sm" />
                                     ) : null}
@@ -341,14 +350,14 @@ export default async function TasksPage({
                                       {personName(row.assignee)}
                                     </span>
                                   </span>
-                                  <span className="sr-only md:hidden">{personName(row.assignee)}</span>
+                                  <span className="sr-only @min-[45rem]:hidden">{personName(row.assignee)}</span>
                                 </>
                               ) : null}
-                              <span className="hidden w-24 shrink-0 truncate text-xs text-muted-foreground lg:block" title={row.stateName}>
+                              <span className="hidden w-24 shrink-0 truncate text-xs text-muted-foreground @4xl:block" title={row.stateName}>
                                 {row.stateName}
                               </span>
-                              {/* Below `lg` the state is not drawn, and To do and In progress share an icon — so it is still said. */}
-                              <span className="sr-only lg:hidden">{row.stateName}</span>
+                              {/* Where the state is not drawn it is still said: To do and In progress share an icon. */}
+                              <span className="sr-only @4xl:hidden">{row.stateName}</span>
                               {/* A fixed slot, so the dates line up whether or not a row has a priority. */}
                               <span className="inline-flex w-4 shrink-0 items-end justify-center">
                                 {row.priority !== "NONE" ? (
@@ -360,7 +369,7 @@ export default async function TasksPage({
                               </span>
                               <span
                                 className={cn(
-                                  "shrink-0 text-right text-xs whitespace-nowrap tabular-nums sm:w-24",
+                                  "shrink-0 text-right text-xs whitespace-nowrap tabular-nums @md:w-24",
                                   overdue ? "text-(--tone-danger-fg)" : "text-muted-foreground",
                                 )}
                                 data-testid="tasks-row-due"

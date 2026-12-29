@@ -4,6 +4,7 @@ import {
   FileClockIcon,
   FlagIcon,
   InboxIcon,
+  KeyRoundIcon,
   MegaphoneIcon,
   PencilLineIcon,
   RocketIcon,
@@ -21,7 +22,8 @@ import { linesOf, namedUpTo } from "@/lib/named-or-counted";
 import { tasksHref } from "@/lib/task-list-plan";
 import { itemReturnTo } from "@/lib/work-view";
 import {
-  milestoneGlance,
+  nobodyLeads,
+  planGlance,
   seesAllThatWaits,
   versionGlance,
   type GlanceFile,
@@ -41,8 +43,8 @@ import type { ProjectDetail } from "@/projects/service";
  *
  * What the reader may not know is not here, by the permission of its own source
  * (`readProjectGlance`), and with something left out the card never says that nothing
- * waits. A project that is over, or not begun again, owes nobody a
- * launch or a milestone: those lines are for one that is planned or under way.
+ * waits. The client's own page says each of these kinds too (`clients/glance.ts`): a new
+ * one here is a new one there.
  */
 export async function OverviewWaiting({
   project,
@@ -59,14 +61,13 @@ export async function OverviewWaiting({
   const [t, locale] = await Promise.all([getTranslations("projects.overview.waiting"), getLocale()]);
   const base = `/projects/${project.key}`;
   const client = project.client.name;
-  const running = project.status === "PLANNED" || project.status === "ACTIVE";
   const since = (iso: string) => t("since", { date: formatShortDay(locale, iso, today) });
   const sinceMoment = (at: Date | null) => (at === null ? {} : { since: since(localDateString(at, timeZone)) });
 
   // Whether the client can open the project at all.
   const open = project.portalEnabled && glance.portalOpen;
   const versions = versionGlance(project.versions, open);
-  const lateMilestones = running ? milestoneGlance(project.milestones, today).late : [];
+  const owed = planGlance(project, today);
 
   const team: WaitingRow[] = [];
   if (glance.tasks && glance.tasks.late > 0) {
@@ -78,15 +79,14 @@ export async function OverviewWaiting({
       late: true,
     });
   }
-  const launch = project.launchDate ? isoDateOf(project.launchDate) : null;
-  if (running && launch !== null && launch < today) {
-    team.push({ key: "launch", icon: RocketIcon, text: t("launch"), href: "#about", since: since(launch), late: true });
+  if (owed.launch !== null) {
+    team.push({ key: "launch", icon: RocketIcon, text: t("launch"), href: "#about", since: since(owed.launch), late: true });
   }
   const plan = `${base}/timeline`;
   const files = `${base}/files`;
   team.push(
-    ...linesOf<(typeof lateMilestones)[number], WaitingRow>(
-      namedUpTo(lateMilestones),
+    ...linesOf<(typeof owed.milestones)[number], WaitingRow>(
+      namedUpTo(owed.milestones),
       (m) => ({
         key: `milestone-${m.id}`,
         icon: FlagIcon,
@@ -154,20 +154,25 @@ export async function OverviewWaiting({
       (count) => ({ key: "versions-back", icon: PencilLineIcon, text: t("sentBackVersions", { count }), href: plan }),
     ),
   );
+  const logins = `${base}/vault`;
+  if (glance.logins && glance.logins.stuck > 0) {
+    team.push({ key: "logins-stuck", icon: KeyRoundIcon, text: t("loginsStuck", { count: glance.logins.stuck }), href: logins });
+  }
   // Null for a reader who may not open the updates, and while it is ahead there is nothing to do.
-  // To the client only where they can read it: otherwise one for the team alone is what is asked for.
+  // To the client while the PROJECT is open to them, whatever the workspace's switch says: only one they
+  // can see counts for the schedule then (C70 (g)), and what is asked for here is what ends it.
   const update = project.updateSchedule;
   if (update && update.state !== "scheduled") {
     const late = update.state === "late";
     team.push({
       key: "update",
       icon: MegaphoneIcon,
-      text: open ? t(late ? "updateLate" : "updateDue") : t(late ? "teamUpdateLate" : "teamUpdateDue"),
+      text: project.portalEnabled ? t(late ? "updateLate" : "updateDue") : t(late ? "teamUpdateLate" : "teamUpdateDue"),
       href: `${base}/updates`,
       ...(late ? { since: since(update.dueOn), late: true } : {}),
     });
   }
-  if (running && project.leadMemberId === null && project.caps.edit) {
+  if (nobodyLeads(project) && project.caps.edit) {
     team.push({ key: "lead", icon: UserRoundXIcon, text: t("lead"), href: "#about" });
   }
 
@@ -208,6 +213,9 @@ export async function OverviewWaiting({
       (count) => ({ key: "versions-asked", icon: FileClockIcon, text: t("askedVersions", { count }), href: plan }),
     ),
   );
+  if (glance.logins && glance.logins.waiting > 0) {
+    theirs.push({ key: "logins", icon: KeyRoundIcon, text: t("logins", { count: glance.logins.waiting }), href: logins });
+  }
 
   return (
     <WaitingList
@@ -216,7 +224,7 @@ export async function OverviewWaiting({
         { key: "team", heading: t("team"), rows: team },
         { key: "client", heading: t("client", { client }), rows: theirs },
       ]}
-      nothing={seesAllThatWaits(project, glance, running) ? t("nothing", { client }) : t("nothingSeen")}
+      nothing={seesAllThatWaits(project, glance) ? t("nothing", { client }) : t("nothingSeen")}
       testId="project-waiting"
     >
       {/* The Activity page asks for the tasks' own code (`activity-feed.ts`). */}

@@ -9,8 +9,8 @@ import { createProjectFromTemplate } from "@/modules/work/templates/service";
 import { createProject } from "@/projects/service";
 
 /**
- * The two New project forms' one body (the /projects row and a client's
- * Projects tab): a project, or — when the form chose a template (slice 124,
+ * What the New project form makes, on /projects and on a client's Projects
+ * tab: a project, or — when the form chose a template (slice 124,
  * C100) — a project with that template's stages, milestones and tasks,
  * counted from the form's Start date. Runs inside `runForm`: a refusal is a
  * DomainError the caller turns into a sentence. Tenant and member come from
@@ -22,7 +22,8 @@ export async function createProjectFromForm(
   formData: FormData,
 ): Promise<string> {
   const t = await getTranslations("projects.create");
-  const key = field(formData, "key") ?? "";
+  // Only a short name somebody typed is sent (slice 158); without one the service makes it.
+  const key = field(formData, "key");
   const name = field(formData, "name") ?? "";
   const templateId = field(formData, "templateId") ?? "";
   if (templateId === "") {

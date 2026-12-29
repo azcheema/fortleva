@@ -71,6 +71,27 @@ export function addIntervals(day: string, interval: RenewalInterval, steps: numb
 }
 
 /**
+ * The first renewal from `day` on, reached from `current` in whole intervals:
+ * `current` itself when it is not before that day. Null for a malformed day or
+ * anchor, or when it would take more than `MAX_RENEWAL_STEPS`.
+ */
+export function renewalFrom(
+  current: string,
+  day: string,
+  interval: RenewalInterval,
+  anchorDay: number,
+): { readonly next: string; readonly steps: number } | null {
+  if (!partsOf(current) || !partsOf(day) || !isAnchorDay(anchorDay)) return null;
+  if (current >= day) return { next: current, steps: 0 };
+  for (let steps = 1; steps <= MAX_RENEWAL_STEPS; steps++) {
+    const next = addIntervals(current, interval, steps, anchorDay);
+    if (next === null) return null;
+    if (next >= day) return { next, steps };
+  }
+  return null;
+}
+
+/**
  * Where a renewal date that has PASSED moves on to: the first renewal
  * strictly after `today` reached from `current` in whole intervals. Null
  * when `current` is not before `today` (nothing to move — a date due today
@@ -83,14 +104,8 @@ export function nextRenewal(
   interval: RenewalInterval,
   anchorDay: number,
 ): { readonly next: string; readonly steps: number } | null {
-  if (!partsOf(current) || !partsOf(today) || !isAnchorDay(anchorDay)) return null;
-  if (!(current < today)) return null;
-  for (let steps = 1; steps <= MAX_RENEWAL_STEPS; steps++) {
-    const next = addIntervals(current, interval, steps, anchorDay);
-    if (next === null) return null;
-    if (next > today) return { next, steps };
-  }
-  return null;
+  if (!partsOf(today) || !(current < today)) return null;
+  return renewalFrom(current, shiftDays(today, 1), interval, anchorDay);
 }
 
 /** `day` moved by `days` whole days (UTC). */

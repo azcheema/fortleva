@@ -168,7 +168,9 @@ export default async function ProjectUpdatesPage({ params }: { params: Promise<{
                       aria-label={t("open", { name })}
                       className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                     >
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      {/* It asks for 18rem: with less beside the chips they go onto a line of their own.
+                          On a phone, in Swedish, they had left "#1" of the title and one letter of the text. */}
+                      <span className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
                         <span className="flex min-w-0 items-center gap-2">
                           {u.seq !== null ? (
                             <span className="num text-xs text-muted-foreground">{t("seq", { seq: u.seq })}</span>

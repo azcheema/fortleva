@@ -44,12 +44,14 @@ export const maskIds = (value: unknown): string =>
  * and keeps them; `then` starts meanwhile and must be SEEN WAITING for them
  * (`pg_blocking_pids`) before `first` commits. Left to the machine, the same side
  * wins such a race every time, and the other order is never tried. `meanwhile`
- * runs while the second waits: what it already holds can be asked there.
+ * runs while the second waits: what it already holds can be asked there, and a third
+ * can be started, `waiting(2)` telling when it waits too (a lock is given in the order
+ * it was asked for).
  */
 export async function whileHeld<T>(
   first: (tx: Prisma.TransactionClient) => Promise<unknown>,
   then: () => Promise<T>,
-  meanwhile?: () => Promise<unknown>,
+  meanwhile?: (waiting: (count: number) => Promise<void>) => Promise<unknown>,
 ): Promise<T> {
   const platform = getPlatformClient();
   let second: Promise<T> | undefined;
@@ -57,16 +59,20 @@ export async function whileHeld<T>(
     async (tx) => {
       await first(tx);
       const [me] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      const waiting = async (count: number): Promise<void> => {
+        const until = Date.now() + 10_000;
+        for (;;) {
+          const [row] = await platform.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND ${me!.pid}::int = ANY(pg_blocking_pids(pid))`;
+          if ((row?.n ?? 0) >= count) return;
+          if (Date.now() > until) throw new Error("nobody waited for the first: the race was not run");
+          await new Promise((r) => setTimeout(r, 25));
+        }
+      };
       second = then();
       second.catch(() => {});
-      const until = Date.now() + 10_000;
-      for (;;) {
-        const [row] = await platform.$queryRaw<{ n: number }[]>`
-          SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND ${me!.pid}::int = ANY(pg_blocking_pids(pid))`;
-        if ((row?.n ?? 0) > 0) return void (await meanwhile?.());
-        if (Date.now() > until) throw new Error("the second never waited for the first: the race was not run");
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      await waiting(1);
+      await meanwhile?.(waiting);
     },
     { timeout: 20_000 },
   );

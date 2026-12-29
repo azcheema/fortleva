@@ -27,8 +27,8 @@ import type { MoveFacts } from "@/modules/work";
 
 /**
  * MOVE A TASK TO ANOTHER PROJECT OF ITS CLIENT (slice 131, founder decision
- * C108) — "Move…" from the task panel's header, the backlog row's menu and
- * the board card's menu.
+ * C108) — "Move…" from the task panel's header, "Move to another project…"
+ * from the backlog row's menu and the board card's.
  *
  * The dialog reads the task (`moveFactsAction`: the client's other projects
  * the member reaches, what moves with it, and every reason the move would be
@@ -289,7 +289,7 @@ function MoveBody({
           ) : null}
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">
+              <Button type="button" variant="ghost">
                 {tCommon("cancel")}
               </Button>
             </DialogClose>

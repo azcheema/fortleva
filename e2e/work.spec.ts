@@ -18,8 +18,8 @@ import { createBigProject, dropProject, requireSeed, type E2ESeed } from "./fixt
  * The project board in a browser (PLAN.md 2W "Demo"; UI.md rule 5, §7.1,
  * §7.2): a title-only create in a column lands there and takes its key
  * on the refresh; a drag across columns is a state change that survives
- * a reload; the keyboard twin (`S` → "Move to…" → Top of Done) does the
- * same without a pointer; the backlog — the same list — agrees; group by
+ * a reload; the keyboard twin (`S` → "Move on the board…" → Top of
+ * Done) does the same without a pointer; the backlog — the same list — agrees; group by
  * assignee puts the card in the Unassigned lane; and the employee who is
  * not on the project gets the in-shell 404, not a board. Everything
  * happens inside the throwaway e2e tenant and is removed by teardown.
@@ -113,7 +113,7 @@ test.describe("project board (owner)", () => {
     await expect(cardIn(inProgress, title)).toBeVisible();
     await expect(cardIn(todo, title)).toHaveCount(0);
 
-    // Keyboard twin: focus the card, S opens "Move to…", pick Top of Done.
+    // Keyboard twin: focus the card, S opens "Move on the board…", pick Top of Done.
     const dialog = page.getByRole("dialog");
     await pressUntil(page, "s", dialog, { from: cardIn(inProgress, title) });
     const movedByKeyboard = actionAnswered(page, { contains: [cardId, '"stateId"'] });

@@ -3,6 +3,7 @@ import { resolveScope } from "@/authz/authorize";
 import { deny } from "@/authz/errors";
 import { withTenant, type TenantDb } from "@/db";
 import { hasAccess, moduleOpenForMember } from "@/entitlements/resolver";
+import type { Prisma } from "@/generated/prisma/client";
 import { dbErrorMapper } from "@/lib/db-error-map";
 import { fail } from "@/lib/domain-error";
 import { LOGIN_ASK_MAIL } from "@/notify/login-ask-mail-key";
@@ -198,6 +199,28 @@ async function asksOpen(tx: TenantDb, tenantId: string): Promise<boolean> {
   if (!prefs.vault.allowContactSubmission) return false;
   return moduleOpenForMember(tx, tenantId, "portal");
 }
+
+/** An ask nobody has answered, and nobody has taken back. */
+const OPEN_ASK = { sentAt: null, declinedAt: null, cancelledAt: null } satisfies Prisma.CredentialAskWhereInput;
+
+/** Can whoever was asked still send it? `open`: a client could answer at all (`asksOpen`). */
+const canStillAnswer = (
+  ask: {
+    readonly clientId: string;
+    readonly client: { readonly status: string };
+    readonly project: { readonly portalEnabled: boolean; readonly archivedAt: Date | null; readonly status: string } | null;
+  },
+  contact: Parameters<typeof contactCanAnswer>[0] | undefined,
+  open: boolean,
+): boolean =>
+  open &&
+  ask.client.status !== "ARCHIVED" &&
+  contact !== undefined &&
+  contactCanAnswer(contact, ask.clientId) &&
+  (ask.project === null || (ask.project.portalEnabled && ask.project.archivedAt === null && ask.project.status !== "ARCHIVED"));
+
+/** What `contactCanAnswer` reads of a person, and their name for the list. */
+const CONTACT_STANDING = { id: true, name: true, clientId: true, portalProfile: true, portalStatus: true, invitedAt: true } as const;
 
 /**
  * Where an ask may be placed: the member's own new-login anchor
@@ -441,7 +464,7 @@ export async function listLoginAsks(ctx: VaultCtx, filter: LoginAskFilter): Prom
     // say so); the per-person bound keeps this list finite. Then the
     // history, capped. Two reads, in sequence.
     const openRows = await tx.credentialAsk.findMany({
-      where: { AND: [mine, scope, { sentAt: null, declinedAt: null, cancelledAt: null }] },
+      where: { AND: [mine, scope, OPEN_ASK] },
       select: ASK_SELECT,
       orderBy,
     });
@@ -481,7 +504,7 @@ export async function listLoginAsks(ctx: VaultCtx, filter: LoginAskFilter): Prom
     const contacts = contactIds.length
       ? await tx.contact.findMany({
           where: { tenantId: ctx.tenantId, id: { in: contactIds } },
-          select: { id: true, name: true, clientId: true, portalProfile: true, portalStatus: true, invitedAt: true },
+          select: CONTACT_STANDING,
         })
       : [];
     const contactOf = new Map(contacts.map((c) => [c.id, c]));
@@ -506,11 +529,6 @@ export async function listLoginAsks(ctx: VaultCtx, filter: LoginAskFilter): Prom
             : r.cancelledAt
               ? { kind: "cancelled", at: r.cancelledAt, by: memberName.get(r.cancelledByMemberId ?? "") ?? null }
               : { kind: "open" };
-      const answerable =
-        open &&
-        r.client.status !== "ARCHIVED" &&
-        (c ? contactCanAnswer(c, r.clientId) : false) &&
-        (r.project === null || (r.project.portalEnabled && r.project.archivedAt === null && r.project.status !== "ARCHIVED"));
       return {
         id: r.id,
         clientId: r.clientId,
@@ -520,7 +538,7 @@ export async function listLoginAsks(ctx: VaultCtx, filter: LoginAskFilter): Prom
         name: r.name,
         note: r.note,
         contact: { name: c?.name ?? null },
-        stuck: state.kind === "open" && !answerable,
+        stuck: state.kind === "open" && !canStillAnswer(r, c, open),
         askedBy: memberName.get(r.requestedByMemberId) ?? null,
         askedAt: r.createdAt,
         state,
@@ -529,6 +547,50 @@ export async function listLoginAsks(ctx: VaultCtx, filter: LoginAskFilter): Prom
     // The open ones first (read first), each group newest first.
     return views;
   });
+}
+
+/** The logins a client has been asked for and has not answered about. */
+export type OpenLoginAsks = {
+  /** The person asked can send it, or say that they do not have it. */
+  readonly waiting: number;
+  /** They cannot any more: the team takes the ask back, and asks somebody else. */
+  readonly stuck: number;
+};
+
+/**
+ * HOW MANY LOGINS A CLIENT HAS BEEN ASKED FOR AND NOT SENT, for the first page of a
+ * project and of a client (slice 158): the open ones of the list above, by its own rules.
+ *
+ * NUMBERS AND NEVER A NAME, so it is read outside the door, as the logins that expire
+ * are counted on `/expirations` (C52 (a), C54), and like them never under impersonation.
+ * Null for a member who may not know: without `credential:view`, or with the vault
+ * closed. INSIDE THE CALLER'S MEMBER TRANSACTION; every read in sequence.
+ */
+export async function openLoginAsks(tx: TenantDb, ctx: VaultCtx, filter: LoginAskFilter): Promise<OpenLoginAsks | null> {
+  const anchorWhere =
+    "projectId" in filter
+      ? { projectId: idOf(filter.projectId, "projectId") }
+      : { clientId: idOf(filter.clientId, "clientId") };
+  if (ctx.actor.impersonated) return null;
+  if (!(await hasAccess(tx, ctx.tenantId, ctx.actor, "credential:view"))) return null;
+  const asks = await tx.credentialAsk.findMany({
+    where: { AND: [{ tenantId: ctx.tenantId, ...anchorWhere }, await scopeWhereOf(tx, ctx), OPEN_ASK] },
+    select: {
+      clientId: true,
+      contactId: true,
+      client: ASK_SELECT.client,
+      project: ASK_SELECT.project,
+    },
+  });
+  if (asks.length === 0) return { waiting: 0, stuck: 0 };
+  const open = await asksOpen(tx, ctx.tenantId);
+  const contacts = await tx.contact.findMany({
+    where: { tenantId: ctx.tenantId, id: { in: asks.map((a) => a.contactId) } },
+    select: CONTACT_STANDING,
+  });
+  const contactOf = new Map(contacts.map((c) => [c.id, c]));
+  const waiting = asks.filter((a) => canStillAnswer(a, contactOf.get(a.contactId), open)).length;
+  return { waiting, stuck: asks.length - waiting };
 }
 
 /** The member's reach as a `where` fragment (the vault's anchor rule). */

@@ -123,7 +123,8 @@ export function DraftDetails({
 
   return (
     <div className="flex flex-col gap-3" data-testid="draft-details">
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+      {/* Pulled out by the boxes' own inset, so that the words begin where the card's title does (UI.md §5.11). */}
+      <dl className="-mx-2.5 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         {prop(
           t("vat.label"),
           <div ref={vatRef} className="min-w-0">
@@ -154,7 +155,7 @@ export function DraftDetails({
           true,
         )}
         {askingFor ? (
-          <div ref={questionRef} className="sm:col-span-2" data-testid="vat-question">
+          <div ref={questionRef} className="px-2.5 sm:col-span-2" data-testid="vat-question">
             <InlineConfirm
               label={t("vat.change")}
               question={t("vat.question", { count: reducedRateLines, profile: vatLabel(askingFor) })}

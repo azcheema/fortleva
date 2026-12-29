@@ -105,11 +105,18 @@ export function AssignmentsPanel({
             key={a.memberId}
             className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-sm"
           >
-            <span className="flex min-w-0 items-center gap-2.5">
+            {/* It asks for 10rem and takes what is left: a long address is cut short beside the menu
+                and no longer pushes it onto a line of its own, while the question the menu asks
+                still gets one. */}
+            <span className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
               <MemberAvatar id={a.memberId} name={a.name} />
               <span className="flex min-w-0 flex-col">
-                <span className="truncate font-medium">{a.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{a.email}</span>
+                <span className="truncate font-medium" title={a.name}>
+                  {a.name}
+                </span>
+                <span className="truncate text-xs text-muted-foreground" title={a.email}>
+                  {a.email}
+                </span>
               </span>
             </span>
             {canManage ? (

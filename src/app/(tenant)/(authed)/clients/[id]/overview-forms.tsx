@@ -1,30 +1,19 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useLocale, useTranslations } from "next-intl";
 
-import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { Disclosure, Field, FormMessage, InlineEdit } from "@/components/semantic";
+import { FoldedRows, InlineEdit, Prop, PropList } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { useFormAction } from "@/components/use-reach";
 import { useRun } from "@/components/use-run";
 import type { ClientDetail } from "@/clients/service";
+import { countryOptions } from "@/lib/countries";
 import type { InlineEditOption } from "@/lib/inline-edit";
 
-import {
-  createServiceAction,
-  setClientArchivedAction,
-  updateClientCardAction,
-  updateClientNotesAction,
-} from "./actions";
-import { DAY_MAX, DAY_MIN } from "./agreements/agreement-shape";
+import { setClientArchivedAction, updateClientCardAction, updateClientNotesAction } from "./actions";
 
 const VAT_PROFILES = ["SE_DOMESTIC", "EU_REVERSE_CHARGE", "OUTSIDE_SCOPE"] as const;
 
@@ -46,7 +35,7 @@ type CardField = {
   label: string;
   kind: "text" | "select";
   /** Always shown, even when empty — the record cannot exist without it. */
-  always?: boolean;
+  always?: true;
   options?: InlineEditOption[];
   /** Identifiers read in the mono face with lining figures (§10.7). */
   mono?: boolean;
@@ -62,15 +51,29 @@ type CardField = {
  * only a click, Enter, Space or F2 turns one into that control.
  *
  * Two consequences of that, both deliberate:
- *  - the empty fields are behind ONE disclosure, so the card leads with
- *    what is known about the client instead of with what is not;
+ *  - the empty fields are behind ONE fold (`<FoldedRows>`), so the card leads
+ *    with what is known about the client instead of with what is not;
  *  - the org. number leads, not the name — the name is already the h1
  *    60px above, and stating it twice in the first two lines of a page
  *    is the duplication this pass removes everywhere else.
+ *
+ * Since slice 158 it stands beside what is waiting, in a side column, as
+ * the facts about a project do (`PropList`), and the country is chosen by
+ * its name.
  */
-export function ClientCardForm({ client, editable }: { client: ClientDetail; editable: boolean }) {
+export function ClientCardForm({
+  client,
+  country,
+  editable,
+}: {
+  client: ClientDetail;
+  /** The stored country, under the name the server gives it (`countryOptions`). */
+  country: string | null;
+  editable: boolean;
+}) {
   const t = useTranslations("clients.overview");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const ro = !editable || client.status === "ARCHIVED";
 
   const valueOf = (name: CardFieldName): string => (client[name] as string | null) ?? "";
@@ -108,15 +111,18 @@ export function ClientCardForm({ client, editable }: { client: ClientDetail; edi
     {
       name: "countryCode",
       label: t("countryCode"),
-      kind: "text",
-      inputProps: { maxLength: 2, className: "uppercase" },
+      kind: "select",
+      options: [
+        { value: "", label: tCommon("notSet") },
+        ...countryOptions(locale, client.countryCode ? { code: client.countryCode, name: country ?? client.countryCode } : null),
+      ],
     },
     {
       // Which language this client's invoices are printed in (C76 (e)).
       name: "invoiceLocale",
       label: t("invoiceLocale"),
       kind: "select",
-      placeholder: t("invoiceLocales.byCountry"),
+      placeholder: t("invoiceLocales.unset"),
       options: [
         { value: "", label: t("invoiceLocales.byCountry") },
         { value: "sv", label: t("invoiceLocales.sv") },
@@ -128,41 +134,37 @@ export function ClientCardForm({ client, editable }: { client: ClientDetail; edi
   const row = (f: CardField) => {
     const value = valueOf(f.name);
     return (
-      <div key={f.name} className="flex min-w-0 flex-col gap-0.5">
-        {/* The label carries the control's own horizontal inset, so the
-            resting text sits directly under it rather than 10px right. */}
-        <dt className="px-2.5 text-xs text-muted-foreground">{f.label}</dt>
-        <dd className="min-w-0">
-          <InlineEdit
-            kind={f.kind}
-            name={f.name}
-            value={value}
-            label={f.label}
-            placeholder={f.placeholder ?? tCommon("notSet")}
-            options={f.options}
-            display={f.mono ? <span className="num-id font-mono">{value}</span> : undefined}
-            readOnly={ro}
-            inputProps={f.inputProps}
-            controlClassName={f.mono ? "num-id font-mono" : undefined}
-            className={ro ? "px-2.5" : undefined}
-          />
-        </dd>
-      </div>
+      // What an invoice lacks is asked for by this name (`/clients/ID#client-addressLine1`).
+      <Prop id={`client-${f.name}`} label={f.label}>
+        <InlineEdit
+          kind={f.kind}
+          name={f.name}
+          value={value}
+          label={f.label}
+          placeholder={f.placeholder ?? tCommon("notSet")}
+          options={f.options}
+          display={f.mono ? <span className="num-id truncate font-mono">{value}</span> : undefined}
+          readOnly={ro}
+          inputProps={f.inputProps}
+          controlClassName={f.mono ? "num-id font-mono" : undefined}
+        />
+      </Prop>
     );
   };
 
-  const known = fields.filter((f) => f.always || valueOf(f.name) !== "");
-  const blank = fields.filter((f) => !f.always && valueOf(f.name) === "");
+  const isEmpty = (f: CardField) => !f.always && valueOf(f.name) === "";
+  // Somebody who may not change them sees what there is, and nothing about what there is not.
+  const shown = ro ? fields.filter((f) => !isEmpty(f)) : fields;
 
   return (
-    <AutoForm action={updateClientCardAction} className="flex flex-col gap-4">
+    <AutoForm action={updateClientCardAction}>
       <input type="hidden" name="clientId" value={client.id} />
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">{known.map(row)}</dl>
-      {blank.length > 0 && !ro ? (
-        <Disclosure label={tCommon("addDetails")}>
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">{blank.map(row)}</dl>
-        </Disclosure>
-      ) : null}
+      <FoldedRows
+        key={client.id}
+        more={tCommon("addDetails")}
+        list={PropList}
+        rows={shown.map((f) => ({ id: f.name, empty: f.always ? undefined : isEmpty(f), row: row(f) }))}
+      />
     </AutoForm>
   );
 }
@@ -220,113 +222,5 @@ export function ArchiveClientControl({ client }: { client: ClientDetail }) {
       pending={pending}
       onConfirm={flip}
     />
-  );
-}
-
-// -- Services (records) ---------------------------------------------
-// An agreement's row is `agreements/agreement-row.tsx` (slice 113, read-first).
-
-export function CreateServiceForm({
-  clientId,
-  projects,
-  defaultCurrency,
-}: {
-  clientId: string;
-  projects: { id: string; key: string; name: string }[];
-  /** The tenant's finance.currencyDefault seeds the currency field. */
-  defaultCurrency: string;
-}) {
-  const t = useTranslations("clients.services");
-  const [kind, setKind] = useState<"ONE_TIME" | "RECURRING">("RECURRING");
-  const [state, action, pending] = useFormAction(createServiceAction);
-  useEffect(() => {
-    if (state?.ok) toast.success(state.message);
-  }, [state]);
-  return (
-    <ActionForm
-      action={action}
-      answer={state}
-      saved="clear"
-      onReset={() => setKind("RECURRING")}
-      className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-    >
-      <input type="hidden" name="clientId" value={clientId} />
-      <Field label={t("name")} htmlFor="s-name" className="col-span-2">
-        <Input id="s-name" name="name" required disabled={pending} />
-      </Field>
-      <Field label={t("kind")} htmlFor="s-kind">
-        <NativeSelect
-          id="s-kind"
-          name="kind"
-          value={kind}
-          onChange={(e) => setKind(e.target.value === "ONE_TIME" ? "ONE_TIME" : "RECURRING")}
-          disabled={pending}
-        >
-          <option value="RECURRING">{t("kinds.RECURRING")}</option>
-          <option value="ONE_TIME">{t("kinds.ONE_TIME")}</option>
-        </NativeSelect>
-      </Field>
-      <Field label={t("interval")} htmlFor="s-interval">
-        <NativeSelect
-          id="s-interval"
-          name="billingInterval"
-          defaultValue="MONTHLY"
-          disabled={pending || kind !== "RECURRING"}
-        >
-          <option value="MONTHLY">{t("intervals.MONTHLY")}</option>
-          <option value="QUARTERLY">{t("intervals.QUARTERLY")}</option>
-          <option value="YEARLY">{t("intervals.YEARLY")}</option>
-        </NativeSelect>
-      </Field>
-      <Field label={t("price")} htmlFor="s-price">
-        <Input
-          id="s-price"
-          name="priceExVat"
-          inputMode="decimal"
-          className="num text-right"
-          disabled={pending}
-        />
-      </Field>
-      <Field label={t("currency")} htmlFor="s-currency">
-        <Input
-          id="s-currency"
-          name="currency"
-          maxLength={3}
-          defaultValue={defaultCurrency}
-          className="font-mono uppercase"
-          disabled={pending}
-        />
-      </Field>
-      <Field label={t("renewsAt")} htmlFor="s-renews">
-        <Input
-          id="s-renews"
-          name="renewsAt"
-          type="date"
-          className="num"
-          min={DAY_MIN}
-          max={DAY_MAX}
-          disabled={pending || kind !== "RECURRING"}
-        />
-      </Field>
-      <Field label={t("endsAt")} htmlFor="s-ends">
-        <Input id="s-ends" name="endsAt" type="date" className="num" min={DAY_MIN} max={DAY_MAX} disabled={pending} />
-      </Field>
-      <Field label={t("project")} htmlFor="s-project">
-        <NativeSelect id="s-project" name="projectId" defaultValue="" disabled={pending}>
-          <option value="">{t("clientLevel")}</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.key} — {p.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
-      <div className="col-span-2 flex items-center gap-3 sm:col-span-4">
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? t("adding") : t("add")}
-        </Button>
-        {state && !state.ok ? <FormMessage state={state} className="text-xs" /> : null}
-      </div>
-    </ActionForm>
   );
 }

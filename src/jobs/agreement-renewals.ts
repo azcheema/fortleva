@@ -4,7 +4,7 @@ import { readFixed } from "@/modules/invoicing/money";
 import { agreementHoldsDate } from "@/modules/invoicing/renewal-plan";
 import { draftRenewalInvoices } from "@/modules/invoicing/renewals";
 import { DIGEST_SENDING_TENANT_STATUSES } from "@/notify/digest";
-import { moveRenewalDatesOn, type MoveHold } from "@/services/renewals";
+import { ENDED_SLACK_DAYS, moveRenewalDatesOn, type MoveHold } from "@/services/renewals";
 
 /**
  * The agreements' renewals (Phase 4 slice 113; founder decision C88): once
@@ -43,8 +43,6 @@ import { moveRenewalDatesOn, type MoveHold } from "@/services/renewals";
 const DAY_MS = 86_400_000;
 /** Drafting's 14 days, plus a day either side for zones (slice 113b). */
 const LOOK_AHEAD_DAYS = 16;
-/** How long after an end its tenant is still opened — for a period owed late. */
-const ENDED_SLACK_DAYS = 62;
 /** The time one run may spend, across every workspace (slice 113's security review). */
 export const RENEWALS_BUDGET_MS = 60_000;
 

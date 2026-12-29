@@ -7,7 +7,7 @@
 
 /** At most this many tasks under the one moved — the copy's and the repeat's bound. */
 export const MOVE_MAX_SUBTASKS = 100;
-/** At most this many time entries on the moved tasks — `repriceRateCard`'s batch. */
+/** At most this many time entries on the moved tasks, written in one transaction. */
 export const MOVE_MAX_ENTRIES = 5000;
 
 export type StageRef = {

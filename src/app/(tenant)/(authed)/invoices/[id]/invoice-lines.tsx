@@ -185,7 +185,7 @@ export function InvoiceLines({
   };
 
   return (
-    <div className="flex flex-col gap-3" ref={tableRef}>
+    <div ref={tableRef}>
       {lines.length > 0 ? (
         <DataTable flush scrollLabel={t("title")}>
           <Table data-testid="invoice-lines">
@@ -323,12 +323,16 @@ export function InvoiceLines({
           </Table>
         </DataTable>
       ) : (
-        <p className="text-sm text-muted-foreground" data-testid="invoice-lines-empty">
+        <p className="p-4 text-sm text-muted-foreground" data-testid="invoice-lines-empty">
           {editable ? t("emptyEditable") : t("empty")}
         </p>
       )}
       {editable ? (
-        <form onSubmit={add} className="flex flex-col gap-2 sm:flex-row sm:items-end" data-testid="invoice-line-add">
+        <form
+          onSubmit={add}
+          className="flex flex-col gap-2 border-t border-border p-4 sm:flex-row sm:items-end"
+          data-testid="invoice-line-add"
+        >
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Label htmlFor="invoice-new-line">{t("newLabel")}</Label>
             <Input

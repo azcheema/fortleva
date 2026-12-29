@@ -1,7 +1,8 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { resolvePreferences, resolveTimeZone } from "@/i18n/resolve";
 import { localDateString } from "@/lib/duration";
+import { formatShortDay } from "@/lib/format";
 import { isIsoDate, weekContaining, type WeekRange } from "@/lib/week";
 import type { TenantPreferences } from "@/preferences/service";
 
@@ -13,7 +14,7 @@ export type WeekContext = {
   today: string;
   /** The grid week (tenant `ui.weekStart`) containing `anchor`, or today. */
   week: WeekRange;
-  /** "Week 34 · 2026-08-17 – 2026-08-23" — `time.weekLabel`, formatted once. */
+  /** "Week 34 · Aug 17 – Aug 23", the year beside a day that is not in this one — `time.weekLabel`, formatted once. */
   weekLabel: string;
 };
 
@@ -26,7 +27,7 @@ export type WeekContext = {
  * today). The preference and zone reads are the request-cached ones.
  */
 export async function resolveWeekContext(anchor?: string | null): Promise<WeekContext> {
-  const [prefs, timezone, t] = await Promise.all([resolvePreferences(), resolveTimeZone(), getTranslations("time")]);
+  const [prefs, timezone, locale, t] = await Promise.all([resolvePreferences(), resolveTimeZone(), getLocale(), getTranslations("time")]);
   const today = localDateString(new Date(), timezone);
   const week = weekContaining(isIsoDate(anchor) ? anchor : today, prefs!.weekStart);
   return {
@@ -34,6 +35,6 @@ export async function resolveWeekContext(anchor?: string | null): Promise<WeekCo
     timezone,
     today,
     week,
-    weekLabel: t("weekLabel", { week: week.isoWeek, from: week.from, to: week.to }),
+    weekLabel: t("weekLabel", { week: week.isoWeek, from: formatShortDay(locale, week.from, today), to: formatShortDay(locale, week.to, today) }),
   };
 }

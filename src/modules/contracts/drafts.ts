@@ -10,7 +10,7 @@ import { guarded } from "./db-errors";
 import { fillIn, remainingFillIns, type FillInKey } from "./fill-ins";
 import { fillInValuesFor, readLiveParties } from "./parties";
 import { isContractLocale, type ContractLocale } from "./print";
-import { sentToFormerAddress } from "./signer-address";
+import { sentToFormerAddress, signerShutOut } from "./signer-address";
 import { readSigners, type SignerOption } from "./signers";
 import { memberPrincipal, type ContractsCtx } from "./templates";
 
@@ -53,6 +53,8 @@ export type ContractListRow = {
   readonly remindersOff: boolean;
   /** Out for signature, but the signer's address has changed since: nobody can sign it (slice 144, `signer-address.ts`). */
   readonly mustBeSentAgain: boolean;
+  /** Out for signature, and its signer is no longer a main contact with access: nobody can sign it either. */
+  readonly signerShutOut: boolean;
   readonly updatedAt: Date;
 };
 
@@ -87,8 +89,9 @@ export type ContractDetail = {
   readonly withdrawnAt: Date | null;
   readonly contentSha256: string | null;
   readonly signatures: readonly ContractSignatureView[];
-  /** As the list's. */
+  /** As the list's, both of them. */
   readonly mustBeSentAgain: boolean;
+  readonly signerShutOut: boolean;
   readonly hasPdf: boolean;
   readonly hasSignedPdf: boolean;
   /** The contract this one replaces, and the one that replaced it. */
@@ -179,7 +182,9 @@ export async function listContracts(
       take: CONTRACT_LIST_LIMIT + 1,
     });
     const more = rows.length > CONTRACT_LIST_LIMIT;
-    const former = await sentToFormerAddress(tx, ctx.tenantId, rows.filter((r) => r.status === "SENT").map((r) => r.id));
+    const sent = rows.filter((r) => r.status === "SENT").map((r) => r.id);
+    const former = await sentToFormerAddress(tx, ctx.tenantId, sent);
+    const shutOut = await signerShutOut(tx, ctx.tenantId, sent);
     return {
       more,
       rows: rows.slice(0, CONTRACT_LIST_LIMIT).map(({ remindersStoppedAt, ...r }) => ({
@@ -187,6 +192,7 @@ export async function listContracts(
         endsOn: isoDay(r.endsOn),
         remindersOff: remindersStoppedAt !== null,
         mustBeSentAgain: former.has(r.id),
+        signerShutOut: shutOut.has(r.id),
       })),
     };
   });
@@ -286,6 +292,7 @@ export async function readContract(ctx: ContractsCtx, id: string): Promise<Contr
       }
     }
     const mustBeSentAgain = row.status === "SENT" && (await sentToFormerAddress(tx, ctx.tenantId, [row.id])).has(row.id);
+    const shutOut = row.status === "SENT" && (await signerShutOut(tx, ctx.tenantId, [row.id])).has(row.id);
     const template = row.templateId
       ? await tx.contractTemplate.findFirst({ where: { tenantId: ctx.tenantId, id: row.templateId }, select: { name: true } })
       : null;
@@ -314,6 +321,7 @@ export async function readContract(ctx: ContractsCtx, id: string): Promise<Contr
       contentSha256: row.contentSha256,
       signatures: row.signatures,
       mustBeSentAgain,
+      signerShutOut: shutOut,
       hasPdf: row.pdfFileId !== null,
       hasSignedPdf: row.signedPdfFileId !== null,
       supersedes: row.supersedes,

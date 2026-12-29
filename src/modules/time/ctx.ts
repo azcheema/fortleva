@@ -31,6 +31,16 @@ export async function lockMember(tx: TenantDb, tenantId: string, memberId: strin
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}:${memberId}`}))`;
 }
 
+/**
+ * One change of a workspace's rates at a time (slice 158): adding one, ending one, and
+ * giving one to the hours already logged. Each reads the rates once and goes on what it
+ * read, so of two at once the one that wrote last decided, closer or not. Taken before
+ * any hour's row, and by nothing that holds one.
+ */
+export async function lockRates(tx: TenantDb, tenantId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rates:${tenantId}`}))`;
+}
+
 /** The zone a row is written in: Member.timezone → tenant `ui.timezone`. */
 export async function resolveZone(
   tx: TenantDb,

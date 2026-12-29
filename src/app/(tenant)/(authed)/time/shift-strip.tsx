@@ -28,12 +28,13 @@ export type ShiftStripShift = {
 
 /**
  * The day reconciliation strip (D1; UI.md §3.1 /time): clock in/out and
- * breaks, and today's arithmetic — shift − breaks − tracked = unallocated.
- * Everything here is the member's OWN day (never a colleague's: the
- * never-list). A time that is wrong is put right in the Shifts card below
- * (`shifts-card.tsx`), and one the system closed is asked about above
- * (`forgotten-shifts.tsx`). Live values tick from the server instants with
- * the same skew correction the pill uses.
+ * breaks, and today's arithmetic — shift − breaks − tracked = unallocated —
+ * from the moment there is a shift to do it with: four noughts and how they are
+ * added up told a newcomer nothing (slice 158). Everything here is the member's
+ * OWN day (never a colleague's: the never-list). A time that is wrong is put
+ * right in the Shifts card below (`shifts-card.tsx`), and one the system closed
+ * is asked about above (`forgotten-shifts.tsx`). Live values tick from the
+ * server instants with the same skew correction the pill uses.
  */
 export function ShiftStrip({
   shiftsToday,
@@ -43,6 +44,7 @@ export function ShiftStrip({
   serverNow,
   durationStyle,
   noticeRequired,
+  shiftsDrawn,
 }: {
   /** Closed shifts that started today (own). */
   shiftsToday: ShiftStripShift[];
@@ -56,6 +58,8 @@ export function ShiftStrip({
   durationStyle: DurationStyle;
   /** Nobody clocks in before the staff notice has been read. */
   noticeRequired: boolean;
+  /** The Shifts card is on the page, where a time is changed. */
+  shiftsDrawn: boolean;
 }) {
   const t = useTranslations("time.shift");
   const locale = useLocale();
@@ -76,6 +80,7 @@ export function ShiftStrip({
   const onBreak = openShift?.breaks.some((b) => b.stoppedAt === null) ?? false;
   const runningSeconds = runningStartedAt ? secondsSince(runningStartedAt, nowSrv) : 0;
 
+  const begun = openShift !== null || shiftsToday.length > 0;
   const shiftSeconds = closedSpan + openSpan;
   const breakSeconds = closedBreaks + openBreaks;
   const trackedSeconds = trackedTodaySeconds + runningSeconds;
@@ -89,7 +94,7 @@ export function ShiftStrip({
   return (
     <SectionCard
       title={t("title")}
-      description={t("description")}
+      description={t(begun ? "description" : "descriptionBefore")}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {openShift ? (
@@ -146,27 +151,33 @@ export function ShiftStrip({
         </div>
       }
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="shift-strip">
-        <MetricTile label={t("metrics.shift")} value={fmt(shiftSeconds)} />
-        <MetricTile label={t("metrics.breaks")} value={fmt(breakSeconds)} />
-        <MetricTile label={t("metrics.tracked")} value={fmt(trackedSeconds)} />
-        <MetricTile
-          label={unallocated >= 0 ? t("metrics.unallocated") : t("metrics.over")}
-          value={fmt(Math.abs(unallocated))}
-        />
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {openShift ? (
+      {begun ? (
+        <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="shift-strip">
+          <MetricTile label={t("metrics.shift")} value={fmt(shiftSeconds)} />
+          <MetricTile label={t("metrics.breaks")} value={fmt(breakSeconds)} />
+          <MetricTile label={t("metrics.tracked")} value={fmt(trackedSeconds)} />
+          <MetricTile
+            label={unallocated >= 0 ? t("metrics.unallocated") : t("metrics.over")}
+            value={fmt(Math.abs(unallocated))}
+          />
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {!begun ? (
+          <span>{t("notYet")}</span>
+        ) : openShift ? (
           <Badge variant="outline">{onBreak ? t("status.onBreak") : t("status.clockedIn")}</Badge>
         ) : (
           <Badge variant="outline">{t("status.clockedOut")}</Badge>
         )}
-        <JumpLink
-          to={SHIFTS_ID}
-          className="rounded-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          {t("changeLink")}
-        </JumpLink>
+        {shiftsDrawn ? (
+          <JumpLink
+            to={SHIFTS_ID}
+            className="rounded-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {t("changeLink")}
+          </JumpLink>
+        ) : null}
       </div>
     </SectionCard>
   );

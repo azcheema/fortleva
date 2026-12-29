@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 
-import { picker, rail } from "./fixtures/keys";
+import { openMore, picker, rail } from "./fixtures/keys";
 import { importWorkspace, repeatDue, requireSeed, runRepeats, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -78,6 +78,7 @@ test("a task set to repeat gets its copy on its day; the older one links to the 
   // Set it: Every week. The Next copy row and its note appear.
   await peek(page, first);
   await expect(rail(page).getByTestId("item-repeat")).toContainText("Doesn't repeat");
+  await openMore(page);
   await expect(async () => {
     if (!(await picker(page).isVisible())) await rail(page).getByTestId("item-repeat").click({ timeout: 2_000 });
     await expect(picker(page).getByTestId("item-repeat-rhythm-WEEKLY")).toBeVisible({ timeout: 2_000 });

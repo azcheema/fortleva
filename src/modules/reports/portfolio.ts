@@ -4,7 +4,8 @@ import { accessibleCodes, requireAccess } from "@/entitlements/resolver";
 import type { ProjectHealth, ProjectStatus } from "@/generated/prisma/enums";
 import { localDateString } from "@/lib/duration";
 import { activeBudgetBurns } from "@/modules/time/budgets";
-import { scheduleInputOf, updateScheduleAt, type UpdateScheduleState } from "@/modules/work/update-schedule";
+import { readUpdateSchedules } from "@/modules/work/update-reminders";
+import type { UpdateScheduleState } from "@/modules/work/update-schedule";
 import { readPreferences } from "@/preferences/service";
 
 import { portfolioOrder, RUNNING_PROJECT_STATUSES } from "./portfolio-order";
@@ -50,7 +51,7 @@ export type PortfolioRow = {
   readonly health: ProjectHealth | null;
   /** Null without `project_update:view`, and until a post is published. */
   readonly lastUpdateAt: Date | null;
-  /** Null without `project_update:view`, and for a project with no schedule. */
+  /** Null without `project_update:view`, for a project with no schedule, and while its next post is in hand (`readUpdateSchedules`). */
   readonly schedule: { readonly state: UpdateScheduleState; readonly dueOn: string } | null;
   /** Null without `work_item:view`. */
   readonly tasks: { readonly done: number; readonly total: number } | null;
@@ -174,28 +175,7 @@ export async function readPortfolio(
        ORDER BY project_id, published_at DESC, seq DESC`;
     const newestBy = new Map(newest.map((r) => [r.project_id, r]));
 
-    // The post the SCHEDULE counts (`lastCountingPostAt`, C70 (g)): while a
-    // project's portal is on, only one the client can see.
-    const scheduled = show.updates
-      ? page.filter((p) => p.updateCadence !== "NONE" && p.status === "ACTIVE" && p.archivedAt === null)
-      : [];
-    const sharedIds = scheduled.filter((p) => p.portalEnabled).map((p) => p.id);
-    const shared =
-      sharedIds.length === 0
-        ? []
-        : await tx.$queryRaw<{ project_id: string; published_at: Date }[]>`
-            SELECT DISTINCT ON (project_id) project_id, published_at
-              FROM project_update
-             WHERE tenant_id = ${tenantId} AND project_id = ANY(${sharedIds}::text[])
-               AND status = 'PUBLISHED' AND visibility = 'CLIENT_VISIBLE'
-             ORDER BY project_id, published_at DESC, seq DESC`;
-    const sharedBy = new Map(shared.map((r) => [r.project_id, r.published_at]));
-    const scheduleBy = new Map(
-      scheduled.map((p) => {
-        const last = p.portalEnabled ? (sharedBy.get(p.id) ?? null) : (newestBy.get(p.id)?.published_at ?? null);
-        return [p.id, updateScheduleAt(scheduleInputOf(p, last, prefs.timezone), now)];
-      }),
-    );
+    const scheduleBy = await readUpdateSchedules(tx, tenantId, show.updates ? page : [], now);
 
     // % done (C92 (b)): tasks and subtasks — an epic is a container —
     // neither cancelled nor an unaccepted request (TRIAGE); an ARCHIVED task

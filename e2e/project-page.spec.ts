@@ -1,6 +1,8 @@
+import { holdBack, isRedraw } from "./fixtures/actions";
 import { SLOW } from "./fixtures/keys";
 import { createBigProject, dropProject, requireSeed } from "./fixtures/tenant";
 import { expect, test, type Locator, type Page } from "./fixtures/test";
+import { nextFrames } from "./fixtures/timer";
 
 /**
  * A PROJECT'S PAGE (slice 156; founder decision C120 (b)): eight tabs, the board, the
@@ -42,6 +44,25 @@ test.describe("a project's page (owner)", () => {
     await expect(views).toHaveCount(0);
   });
 
+  test("opened in half a window, the tab that is open is shown whole", async ({ page }) => {
+    // Beside the open menu the eight are wider than the page: the strip goes to the open one, and no further.
+    // The last first: that it is shown is the proof that the strip has been placed by now.
+    await page.setViewportSize({ width: 768, height: 900 });
+    const open = page.locator('nav[data-slot="tab-strip"] [aria-current="page"]');
+    const outside = () =>
+      open.evaluate((el) => {
+        const [tab, strip] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
+        return Math.max(0, strip.left - tab.left) + Math.max(0, tab.right - strip.right);
+      });
+    for (const [address, name] of [["/portal", "Client portal"], ["", "Overview"]] as const) {
+      await page.goto(`/projects/${seed.projectKey}${address}`);
+      await expect(open).toHaveText(name);
+      await nextFrames(page);
+      // Tabs are as wide as their words, and the strip goes by whole pixels.
+      await expect.poll(outside, name).toBeLessThan(1);
+    }
+  });
+
   test("the first page says how it is going, and each of its facts is the way to the rest", async ({ page }) => {
     const base = `/projects/${seed.projectKey}`;
     await page.goto(base);
@@ -63,6 +84,8 @@ test.describe("a project's page (owner)", () => {
     await page.goBack();
 
     // The team is here since its tab went, and the old address of that tab leads to it.
+    // (In a window so low that it is never there by itself, however little waits today.)
+    await page.setViewportSize({ width: 1280, height: 480 });
     const team = page.locator("#team").getByRole("heading", { name: "Team" });
     await expect(team).not.toBeInViewport();
     await page.goto(`${base}/team`);
@@ -70,8 +93,29 @@ test.describe("a project's page (owner)", () => {
     await expect(team).toBeInViewport({ timeout: 20_000 * SLOW });
   });
 
+  test("while a tab loads, what stands there has the shape of what is coming", async ({ page }) => {
+    const base = `/projects/${seed.projectKey}`;
+    // Next fetches the loading page ahead of the press, with the links it sees; the page itself is held back.
+    await page.goto(base, { waitUntil: "networkidle" });
+    const shape = page.getByTestId("tab-loading");
+    for (const [tab, expected, there] of [
+      ["Tasks", "board", page.getByTestId("board")],
+      ["Milestones", "rows", page.getByRole("heading", { name: "Milestones", exact: true })],
+      ["Overview", "overview", page.getByTestId("project-facts")],
+    ] as const) {
+      const letGo = await holdBack(page, (request) => isRedraw(request) && !request.headers()["next-router-prefetch"]);
+      await tabs(page).filter({ hasText: tab }).click();
+      await expect(shape, tab).toHaveAttribute("data-shape", expected, { timeout: 20_000 * SLOW });
+      await letGo();
+      await expect(there, tab).toBeVisible({ timeout: 20_000 * SLOW });
+      await expect(shape, tab).toHaveCount(0);
+    }
+  });
+
   test("an address that names a place on the page leads to it, however late the place comes", async ({ page }) => {
     // Opened by itself, as from an email or a bookmark: the frame comes first, and the place after it.
+    // In a window so low that neither place is there without being led to.
+    await page.setViewportSize({ width: 1280, height: 480 });
     const team = page.locator("#team").getByRole("heading", { name: "Team" });
     await page.goto(`/projects/${seed.projectKey}#team`);
     await expect(team).toBeInViewport({ timeout: 20_000 * SLOW });

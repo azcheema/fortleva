@@ -87,7 +87,7 @@ export function RequestBand({
 
   return (
     <>
-      <Callout tone="caution" title={t("requestBandTitle")} className="mb-4">
+      <Callout tone="caution" title={t("requestBandTitle")}>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="min-w-0 flex-1">{t("requestBandBody")}</span>
           {/* `aria-disabled`, never `disabled`, while an answer is in

@@ -137,7 +137,7 @@ describe("decide — scope precedence", () => {
 
   it("a DISABLED binding swallows the key instead of letting a lower scope have it", () => {
     // A member without work_item:edit must get NOTHING from `S` in the
-    // panel — never the board's "Move to…" underneath it.
+    // panel — never the board's "Move on the board…" underneath it.
     const both = scopes(
       { scope: "item", bindings: [binding({ key: "s", enabled: false })] },
       { scope: "board", bindings: [binding({ key: "s" })] },
@@ -236,7 +236,7 @@ describe("overlaySections", () => {
   it("lists the highest scope first and shadows a key a higher scope already claimed", () => {
     const both = scopes(
       { scope: "item", bindings: [binding({ key: "s", label: "Change state" })] },
-      { scope: "board", bindings: [binding({ key: "s", label: "Move to…" }), binding({ key: "c", label: "New task" })] },
+      { scope: "board", bindings: [binding({ key: "s", label: "Move on the board…" }), binding({ key: "c", label: "New task" })] },
     );
     expect(overlaySections(both)).toEqual([
       { scope: "item", bindings: [expect.objectContaining({ label: "Change state" })] },
@@ -519,7 +519,7 @@ describe("the rail's S A P E D V beside the board and the G sequence (slices 6 a
       {
         scope: "board",
         bindings: [
-          binding({ key: "s", label: "Move to…", run: null }),
+          binding({ key: "s", label: "Move on the board…", run: null }),
           binding({ key: "j", label: "Move between cards", run: null, hint: ["J", "or", "K"] }),
         ],
       },

@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "./fixtures/test";
 
 import { actionAnswered } from "./fixtures/actions";
-import { SLOW } from "./fixtures/keys";
+import { SLOW, openFold } from "./fixtures/keys";
 import { ageVaultFactor, requireSeed, type E2ESeed } from "./fixtures/tenant";
 import { signInVaultOwner, totpNow } from "./fixtures/vault-session";
 
@@ -30,16 +30,17 @@ test.describe.serial("a role's permissions", () => {
 
   const card = (p: Page): Locator =>
     p.locator('[data-slot="section-card"]', { has: p.getByRole("heading", { name: `${name} Your own`, exact: true }) });
-  const box = (p: Page, code: string): Locator => card(p).getByRole("checkbox", { name: code, exact: true });
+  /** By its code, which no page says any more: a name is a sentence, and may be written better one day. */
+  const box = (p: Page, code: string): Locator => card(p).locator(`[data-code="${code}"]`).getByRole("checkbox");
   /** The page as it is now, with the role's card open. */
   const open = async (p: Page) => {
     await p.goto("/settings/roles");
-    await card(p).getByText("Permissions", { exact: true }).click();
+    await openFold(card(p), "What it may do");
     await expect(box(p, "client:view")).toBeVisible({ timeout: 20_000 * SLOW });
   };
   const save = async (p: Page, changed: string, says: string) => {
     const answered = actionAnswered(p, { contains: changed });
-    await card(p).getByRole("button", { name: "Save permissions" }).click();
+    await card(p).getByRole("button", { name: "Save changes" }).click();
     await answered;
     await expect(card(p).getByText(says)).toBeVisible({ timeout: 20_000 * SLOW });
   };
@@ -83,6 +84,41 @@ test.describe.serial("a role's permissions", () => {
     for (const code of ["project:view", "work_item:view", "comment:create"]) await expect(box(page, code)).toBeChecked();
   });
 
+  test("the page says in words what a role is for and what it may do", async () => {
+    await page.goto("/settings/roles");
+    const cards = page.locator('[data-slot="section-card"]');
+    // The four that come with Fortleva stand first, the one who may do most before the others; the database calls it CEO.
+    for (const [i, says] of ["Owner", "Manager", "Admin", "Employee"].entries()) {
+      await expect(cards.nth(i).getByRole("heading", { name: `${says} Built in`, exact: true })).toBeVisible();
+    }
+    await expect(page.getByText("CEO", { exact: false })).toHaveCount(0);
+    await expect(cards.nth(3)).toContainText("Sees no invoices and no contracts.");
+    await openFold(cards.nth(3), "What it may do");
+    const invoices = cards.nth(3).locator('[data-code="invoice:view"]');
+    await expect(invoices).toContainText("See invoices");
+    await expect(invoices).toContainText("not allowed");
+    // No code is left to read, and nothing is offered that does nothing yet.
+    await expect(cards.nth(3).getByText(/[a-z]+:[a-z_]+/)).toHaveCount(0);
+    await expect(page.locator('[data-code^="continuity_box"], [data-code^="issue:"], [data-code="audit:view"]')).toHaveCount(0);
+    // What the pages call one of the four is not to be had, in either language, nor the word behind it.
+    const role = page.getByLabel("Role name");
+    const kept = page.getByText("That name belongs to one of the roles that come with Fortleva. Choose another one.");
+    const taken = page.getByText("There is already a role with that name. Choose another one.");
+    for (const [asked, refusal, other] of [
+      ["Owner", kept, taken],
+      [name, taken, kept],
+      ["CEO", kept, taken],
+      [name.toUpperCase(), taken, kept],
+      ["Ägare", kept, taken],
+    ] as const) {
+      await role.fill(asked);
+      await page.getByRole("button", { name: "Create role" }).click();
+      await expect(refusal, asked).toBeVisible({ timeout: 20_000 * SLOW });
+      await expect(other).toHaveCount(0);
+      await expect(role).toHaveValue(asked);
+    }
+  });
+
   test("a member's roles are added and taken away one by one", async () => {
     await page.goto("/members");
     const roles = page.getByRole("button", { name: "Edit roles for E2E Employee", exact: true });
@@ -110,7 +146,8 @@ test.describe.serial("a role's permissions", () => {
     const code = form.getByLabel("Authenticator code");
     const address = `invited-${Date.now()}@test.invalid`;
     await form.getByLabel("Email").fill(address);
-    // An ordinary role asks for nothing; one with protected powers asks at once.
+    // Each says what it is for. An ordinary role asks for nothing; one with protected powers asks at once.
+    await expect(form.getByRole("checkbox", { name: "Employee", exact: true })).toHaveAccessibleDescription(/their own hours/);
     await form.getByRole("checkbox", { name: "Employee", exact: true }).check();
     await expect(code).toHaveCount(0);
     await form.getByRole("checkbox", { name: "Manager", exact: true }).check();
@@ -151,7 +188,7 @@ test.describe.serial("a role's permissions", () => {
     await open(page);
     expect(await ageVaultFactor(seed.tenantId, seed.vaultOwnerEmail)).toBeGreaterThan(0);
     await box(page, "document:view").check();
-    await card(page).getByRole("button", { name: "Save permissions" }).click();
+    await card(page).getByRole("button", { name: "Save changes" }).click();
     await page.waitForURL(/\/account\/step-up\?/, { timeout: 20_000 * SLOW });
     await expect(page.getByText("What you just tried has not been done yet.")).toBeVisible();
     await page.locator("#step-up-code").fill(totpNow(seed.vaultOwnerTotpSecret));

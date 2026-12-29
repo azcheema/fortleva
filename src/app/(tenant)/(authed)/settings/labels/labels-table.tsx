@@ -1,12 +1,12 @@
 "use client";
 
 import { CombineIcon, PlusIcon, TagIcon, Trash2Icon } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
+import { JumpLink } from "@/components/jump-link";
 import { DataTable, EmptyState, Field, FormMessage, InlineEdit, RowActions, type RowAction } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,10 +62,10 @@ export function LabelsTable({ rows }: { rows: LabelRowView[] }) {
           body={t("emptyBody")}
           action={
             <Button asChild size="sm">
-              <Link href="#new-label">
+              <JumpLink to="new-label">
                 <PlusIcon />
                 {t("add.submit")}
-              </Link>
+              </JumpLink>
             </Button>
           }
         />

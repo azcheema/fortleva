@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
+import { unfold } from "@/components/jump-link";
+
 /** How long a page may take to draw the place its address names. */
 const PATIENCE_MS = 15_000;
 
@@ -21,7 +23,7 @@ const SIGNS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
  * This waits for the place and goes there once. Whoever has begun to scroll, press or type
  * by then is left alone. A page gone back to or loaded again is the browser's: it puts the
  * reader where they were, or at the place again. The keyboard goes along where the place can
- * hold it (`<Place>`).
+ * hold it (`<Place>`), and a closed fold it lies in is opened.
  */
 export function ReachPlace(): null {
   const pathname = usePathname();
@@ -68,7 +70,9 @@ function placeInAddress(): string | null {
 function goWhenItComes(id: string): () => void {
   const go = (): boolean => {
     const place = document.getElementById(id);
-    if (place === null || place.getClientRects().length === 0) return false;
+    if (place === null) return false;
+    unfold(place);
+    if (place.getClientRects().length === 0) return false;
     place.scrollIntoView();
     // Not from a field somebody is in.
     if (document.activeElement === null || document.activeElement === document.body) place.focus({ preventScroll: true });

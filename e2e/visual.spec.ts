@@ -6,6 +6,7 @@ import { expect, test, type BrowserContext, type Page } from "./fixtures/test";
 
 import {
   auditPage,
+  lostWords,
   offscreenRowActions,
   tableLines,
   tableOverflow,
@@ -193,6 +194,8 @@ type Finding = {
   tableOverflow: Record<string, string[]>;
   /** `tableLines` at the same widths: words out of their cell, values off their heading, uneven edges. */
   tableLines: Record<string, string[]>;
+  /** `lostWords` at the same widths: a title, a name or a page that lost its room. */
+  lostWords: Record<string, string[]>;
   trace: Trace;
 };
 
@@ -247,6 +250,7 @@ async function visit(
     offscreenRowActions: {},
     tableOverflow: {},
     tableLines: {},
+    lostWords: {},
     trace: JSON.parse(JSON.stringify(trace)) as Trace,
   };
   findings.push(finding);
@@ -370,6 +374,9 @@ async function visit(
   const ownLines = await page.evaluate(tableLines);
   finding.tableLines[String(ownWidth)] = ownLines;
   expect.soft(ownLines, `${at}: a table's words out of line`).toEqual([]);
+  const ownLost = await page.evaluate(lostWords);
+  finding.lostWords[String(ownWidth)] = ownLost;
+  expect.soft(ownLost, `${at}: words that lost their room`).toEqual([]);
   if (device === "desktop" && theme === "light") {
     try {
       for (const width of RUNG_WIDTHS) {
@@ -388,6 +395,9 @@ async function visit(
         const lines = await page.evaluate(tableLines);
         finding.tableLines[String(width)] = lines;
         expect.soft(lines, `${at} at ${width}px: a table's words out of line`).toEqual([]);
+        const lost = await page.evaluate(lostWords);
+        finding.lostWords[String(width)] = lost;
+        expect.soft(lost, `${at} at ${width}px: words that lost their room`).toEqual([]);
       }
     } finally {
       await page.setViewportSize(VIEWPORTS[device]);

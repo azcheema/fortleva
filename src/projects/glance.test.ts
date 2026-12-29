@@ -5,8 +5,9 @@ vi.mock("@/db", () => ({ withTenant: vi.fn() }));
 vi.mock("@/authz/authorize", () => ({ assertInScope: vi.fn() }));
 vi.mock("@/entitlements/resolver", () => ({ accessibleCodes: vi.fn(), moduleOpenForMember: vi.fn(), requireAccess: vi.fn() }));
 vi.mock("@/modules/time/budgets", () => ({ activeBudgetBurns: vi.fn() }));
+vi.mock("@/modules/vault", () => ({ openLoginAsks: vi.fn() }));
 
-import { milestoneGlance, seesAllThatWaits, versionGlance, type ProjectGlance } from "./glance";
+import { milestoneGlance, nobodyLeads, planGlance, seesAllThatWaits, versionGlance, type ProjectGlance } from "./glance";
 
 const TODAY = "2026-12-28";
 const milestone = (name: string, status: string, due: string | null) => ({
@@ -61,29 +62,52 @@ describe("milestoneGlance", () => {
   });
 });
 
+/** Paused, or over: such a project owes nobody anything by its own plan. */
+const AT_REST = ["PAUSED", "COMPLETED", "CANCELLED", "ARCHIVED"];
+
+describe("planGlance", () => {
+  const late = milestone("Texts", "PLANNED", "2026-12-27");
+  const plan = (status: string, launch: string | null) =>
+    planGlance({ status, launchDate: launch === null ? null : new Date(`${launch}T00:00:00Z`), milestones: [late] }, TODAY);
+
+  it("says that the launch day has passed, from the day after it on", () => {
+    expect(plan("ACTIVE", "2026-12-27").launch).toBe("2026-12-27");
+    expect(plan("PLANNED", "2026-12-27").launch).toBe("2026-12-27");
+    for (const launch of [TODAY, "2027-01-10", null]) expect([launch, plan("ACTIVE", launch).launch]).toEqual([launch, null]);
+  });
+
+  it("lists the milestones past their day, and says none of a project that is paused or over", () => {
+    expect(plan("ACTIVE", null).milestones).toEqual([late]);
+    for (const status of AT_REST) expect([status, plan(status, "2026-12-01")]).toEqual([status, { launch: null, milestones: [] }]);
+  });
+});
+
 describe("seesAllThatWaits", () => {
   const none = { count: 0, named: [] };
-  const seen: Pick<ProjectGlance, "tasks" | "files" | "updates"> = {
+  const seen: Pick<ProjectGlance, "tasks" | "files" | "logins" | "updates"> = {
     tasks: { open: 0, doing: 0, done: 0, late: 0, withClient: 0, handedBack: none, mayAdd: false },
     files: { asked: none, sentBack: none },
+    logins: { waiting: 0, stuck: 0 },
     updates: { mayWrite: false },
   };
-  const project = { waitingRequests: 0, leadMemberId: "somebody", caps: { edit: false } };
+  const project = { status: "ACTIVE", waitingRequests: 0, leadMemberId: "somebody", caps: { edit: false } };
 
   it("is so only for a reader from whom no kind is left out", () => {
-    expect(seesAllThatWaits(project, seen, true)).toBe(true);
-    for (const kind of ["tasks", "files", "updates"] as const) {
-      expect([kind, seesAllThatWaits(project, { ...seen, [kind]: null }, true)]).toEqual([kind, false]);
+    expect(seesAllThatWaits(project, seen)).toBe(true);
+    for (const kind of ["tasks", "files", "logins", "updates"] as const) {
+      expect([kind, seesAllThatWaits(project, { ...seen, [kind]: null })]).toEqual([kind, false]);
     }
-    expect(seesAllThatWaits({ ...project, waitingRequests: null }, seen, true)).toBe(false);
+    expect(seesAllThatWaits({ ...project, waitingRequests: null }, seen)).toBe(false);
   });
 
   it("is not so for somebody who is not told that nobody leads the project", () => {
     const nobody = { ...project, leadMemberId: null };
-    expect(seesAllThatWaits(nobody, seen, true)).toBe(false);
+    expect(seesAllThatWaits(nobody, seen)).toBe(false);
     // Whoever can choose a lead is told. Of a project that is paused or over nobody is.
-    expect(seesAllThatWaits({ ...nobody, caps: { edit: true } }, seen, true)).toBe(true);
-    expect(seesAllThatWaits(nobody, seen, false)).toBe(true);
+    expect(seesAllThatWaits({ ...nobody, caps: { edit: true } }, seen)).toBe(true);
+    for (const status of AT_REST) {
+      expect([status, nobodyLeads({ status, leadMemberId: null }), seesAllThatWaits({ ...nobody, status }, seen)]).toEqual([status, false, true]);
+    }
   });
 });
 

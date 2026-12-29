@@ -170,37 +170,71 @@ async function hasCountingSchedule(
 }
 
 /**
- * Where a project's schedule stands at `now` — the project page's header
- * badge and the Updates tab's line, from the same rule the job sends by.
- * The caller has already read the project in scope; `now` is a parameter so
- * a test can stand on a due or late day.
+ * Where these projects' schedules stand at `now`, by the rule the job sends
+ * by: ONE read for a project's header badge and its Updates tab, its client's
+ * first page and the project health table, so that no two of them say
+ * different things of one project (slice 158: the table called an update late
+ * that was written and waiting for its hour). A project is missing here when
+ * there is nothing to say of it: no cadence, not ACTIVE, or the next post is
+ * in hand.
+ *
+ * The caller has already read the projects in scope, and asked whether the
+ * reader may know (`project_update:view`); `now` is a parameter so a test can
+ * stand on a due or late day.
  */
+export async function readUpdateSchedules(
+  tx: TenantDb,
+  tenantId: string,
+  projects: readonly (ScheduledProject & { readonly id: string; readonly portalEnabled: boolean })[],
+  now: Date = new Date(),
+): Promise<ReadonlyMap<string, UpdateScheduleStatus>> {
+  const standing = new Map<string, UpdateScheduleStatus>();
+  const scheduled = projects.filter((p) => p.updateCadence !== "NONE" && p.status === "ACTIVE" && p.archivedAt === null);
+  if (scheduled.length === 0) return standing;
+  const { timezone } = await readPreferences(tx, tenantId);
+  // Which post counts depends on the project's own portal switch (C70 (g), `lastCountingPostAt`).
+  const own = { projectId: { in: scheduled.filter((p) => !p.portalEnabled).map((p) => p.id) } };
+  const shared = { projectId: { in: scheduled.filter((p) => p.portalEnabled).map((p) => p.id) } };
+  const published = await tx.projectUpdate.groupBy({
+    by: ["projectId"],
+    where: { tenantId, status: "PUBLISHED", OR: [own, { ...shared, visibility: "CLIENT_VISIBLE" }] },
+    _max: { publishedAt: true },
+  });
+  const planned = await tx.projectUpdate.groupBy({
+    by: ["projectId"],
+    where: { tenantId, status: "DRAFT", scheduledFor: { not: null }, OR: [own, { ...shared, scheduledVisibility: "CLIENT_VISIBLE" }] },
+    _min: { scheduledFor: true },
+  });
+  const lastOf = new Map(published.map((r) => [r.projectId, r._max.publishedAt]));
+  const goesOut = new Map(planned.map((r) => [r.projectId, r._min.scheduledFor]));
+  const today = localDateString(now, timezone);
+  for (const p of scheduled) {
+    const status = updateScheduleAt(scheduleInputOf(p, lastOf.get(p.id) ?? null, timezone), now);
+    if (status === null) continue;
+    // A post scheduled to go out within the CURRENT round (slice 135) is in
+    // hand: no "due" or "late" badge, as the job sends no reminder (`plan`) —
+    // and, before the due day, no "next update due" line either: the next
+    // update is written, and its page and the list say when it goes out.
+    // The round is today's reminder slot — not `dueOn`, which stays on the
+    // FIRST missed day for as long as nothing is posted (the re-check's M1).
+    const slot =
+      p.updateCadence !== "NONE" && isUpdateWeekday(p.updateWeekday)
+        ? (reminderSlotOn(p.updateCadence, p.updateWeekday, status.dueOn, today) ?? status.dueOn)
+        : status.dueOn;
+    const next = goesOut.get(p.id) ?? null;
+    if (next === null || next >= roundEndOf(p, slot, timezone)) standing.set(p.id, status);
+  }
+  return standing;
+}
+
+/** …and where one project's stands: null when there is nothing to say of it. */
 export async function readUpdateSchedule(
   tx: TenantDb,
   tenantId: string,
   project: ScheduledProject & { readonly id: string; readonly portalEnabled: boolean },
   now: Date = new Date(),
 ): Promise<UpdateScheduleStatus | null> {
-  // Nothing to read for a project with no schedule: no cadence, or not ACTIVE.
-  if (project.updateCadence === "NONE" || project.status !== "ACTIVE" || project.archivedAt !== null) return null;
-  const prefs = await readPreferences(tx, tenantId);
-  const last = await lastCountingPostAt(tx, tenantId, project.id, project.portalEnabled);
-  const status = updateScheduleAt(scheduleInputOf(project, last, prefs.timezone), now);
-  if (status === null) return null;
-  // A post scheduled to go out within the CURRENT round (slice 135) is in
-  // hand: no "due" or "late" badge, as the job sends no reminder (`plan`) —
-  // and, before the due day, no "next update due" line either: the next
-  // update is written, and its page and the list say when it goes out.
-  // The round is today's reminder slot — not `dueOn`, which stays on the
-  // FIRST missed day for as long as nothing is posted (the re-check's M1).
-  const slot = isUpdateWeekday(project.updateWeekday)
-    ? (reminderSlotOn(project.updateCadence, project.updateWeekday, status.dueOn, localDateString(now, prefs.timezone)) ??
-      status.dueOn)
-    : status.dueOn;
-  if (await hasCountingSchedule(tx, tenantId, project.id, project.portalEnabled, roundEndOf(project, slot, prefs.timezone))) {
-    return null;
-  }
-  return status;
+  return (await readUpdateSchedules(tx, tenantId, [project], now)).get(project.id) ?? null;
 }
 
 /** The reminder a project is owed at `now`, or null — the plan's and the send's one answer. */

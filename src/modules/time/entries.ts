@@ -270,7 +270,17 @@ export async function updateEntry(ctx: TimeCtx, entryId: string, patch: EntryPat
       const readRow = () =>
         tx.timeEntry.findFirst({
           where: { tenantId: ctx.tenantId, id: entryId, deletedAt: null },
-          select: { ...entrySelect, memberId: true, lockedReason: true, entryMode: true },
+          select: {
+            ...entrySelect,
+            memberId: true,
+            lockedReason: true,
+            entryMode: true,
+            rateSource: true,
+            costRateCardId: true,
+            invoiceLineId: true,
+            billedExternallyAt: true,
+            writtenOffAt: true,
+          },
         });
       let existing = await readRow();
       if (!existing) fail("INVALID_INPUT", "unknown entry");
@@ -290,7 +300,11 @@ export async function updateEntry(ctx: TimeCtx, entryId: string, patch: EntryPat
       // had moved the row into another month that month's summary keeps
       // the seconds, counted twice (review, slice 20 — the end anchor is
       // the first edit that can move `localDate` from an action).
+      // AND UNDER THE HOUR'S OWN LOCK (slice 158): a rate given to logged hours, a task
+      // moved with its hours and an invoice's marks write it without the member lock, and
+      // what was read before them was written back over them.
       const sourceProjectId = existing!.projectId;
+      await tx.$queryRaw`SELECT 1 FROM time_entry WHERE tenant_id = ${ctx.tenantId} AND id = ${entryId} FOR UPDATE`;
       existing = await readRow();
       if (!existing) fail("INVALID_INPUT", "unknown entry");
       if (existing!.lockedReason) fail("ENTRY_LOCKED");
@@ -360,8 +374,27 @@ export async function updateEntry(ctx: TimeCtx, entryId: string, patch: EntryPat
         await assertNoBlockedOverlap(tx, ctx.tenantId, existing!.memberId, entryMode, startedAt, stoppedAt, existing!.id, prefs.time.allowOverlap);
       }
 
-      const localDate = localDateColumn(startedAt, timezone);
-      const snap = await snapshotFor(tx, ctx.tenantId, existing!.memberId, target, localDate);
+      // THE DAY IS THE ONE IT WAS WORKED ON while its start is the same: worked out again in the
+      // zone the member has NOW, an hour from before they moved could change day, and with it
+      // the month and the price, when its note was put right (slice 158). A start that moves
+      // is read in the present zone, and the row says so (`splitEntry` and the export go by it).
+      const moved = startedAt.getTime() !== existing!.startedAt.getTime();
+      const localDate = moved ? localDateColumn(startedAt, timezone) : existing!.localDate;
+      // AN HOUR KEEPS THE RATE IT WAS LOGGED AT (plan §3.3) until what it is
+      // for, or the day it was worked, is another. A note put right gave it the
+      // rate of today's cards, so a price somebody had backdated reached old
+      // hours one correction at a time. One that has none yet is looked up,
+      // unless it is billed or marked: it was billed without one.
+      const sameDay = localDate.getTime() === existing!.localDate.getTime();
+      const sameWork =
+        target.projectId === existing!.projectId &&
+        target.serviceId === existing!.serviceId &&
+        target.billable === existing!.billable;
+      const billed = existing!.invoiceLineId !== null || existing!.billedExternallyAt !== null || existing!.writtenOffAt !== null;
+      const keepsPrice = sameDay && sameWork && (existing!.rateSource !== "NONE" || billed);
+      const keepsCost = sameDay && existing!.costRateCardId !== null;
+      const snap =
+        keepsPrice && keepsCost ? null : await snapshotFor(tx, ctx.tenantId, existing!.memberId, target, localDate);
       const updated = await tx.timeEntry.update({
         where: { id: existing!.id },
         data: {
@@ -375,13 +408,18 @@ export async function updateEntry(ctx: TimeCtx, entryId: string, patch: EntryPat
           stoppedAt,
           durationSeconds: stoppedAt ? secondsBetween(startedAt, stoppedAt) : null,
           entryMode,
+          ...(moved ? { timezone } : {}),
           localDate,
           billable: target.billable,
-          billRate: snap.billRate,
-          currency: snap.billRate !== null ? snap.currency : null,
-          rateSource: snap.rateSource,
-          billRateCardId: snap.billRateCardId,
-          costRateCardId: snap.costRateCardId,
+          ...(snap && !keepsPrice
+            ? {
+                billRate: snap.billRate,
+                currency: snap.billRate !== null ? snap.currency : null,
+                rateSource: snap.rateSource,
+                billRateCardId: snap.billRateCardId,
+              }
+            : {}),
+          ...(snap && !keepsCost ? { costRateCardId: snap.costRateCardId } : {}),
           // An auto-stop whose INTERVAL the member edited is no longer
           // provisional; a note or billable edit is not a confirmation of
           // the time (a tenant's long auto-stop would otherwise turn a 30 h
@@ -407,6 +445,7 @@ export async function updateEntry(ctx: TimeCtx, entryId: string, patch: EntryPat
       });
       return updated;
     }),
+    LOCKED_TX,
   );
 }
 
@@ -926,7 +965,8 @@ export async function copyWeek(
   //
   // NOT the only one: `repriceRateCard` is a second multi-row
   // `time_entry` writer that `rank-lock.ts` never listed, and it takes
-  // the same retry (review, 2026-09-20).
+  // the same retry (review, 2026-09-20), as `createRateCard` does since it
+  // may write the same rows (slice 158).
   //
   // `guarded` does not swallow it: `mapDbError` rethrows anything no
   // token matches, and none of the time module's tokens appears in a

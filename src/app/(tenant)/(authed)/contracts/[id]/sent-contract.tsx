@@ -65,6 +65,7 @@ export function SentContract({
   canCreate,
   replaced,
   mustBeSentAgain,
+  signerShutOut,
 }: {
   contractId: string;
   status: ContractStatus;
@@ -78,6 +79,8 @@ export function SentContract({
   replaced: boolean;
   /** The signer's address changed after it was sent: nobody can sign this one (slice 144). */
   mustBeSentAgain: boolean;
+  /** The signer is no longer a main contact with access: nobody can sign it until they are (slice 158). */
+  signerShutOut: boolean;
 }) {
   const t = useTranslations("contracts.sent");
   const format = useFormatter();
@@ -181,6 +184,10 @@ export function SentContract({
         <Callout tone="caution" title={t("sendAgainTitle")}>
           {t(canSend && canCreate ? "sendAgainBody" : "sendAgainAsk", { name: client?.signerName ?? "" })}
         </Callout>
+      ) : signerShutOut ? (
+        <Callout tone="caution" title={t("shutOutTitle")}>
+          {t(canSend && canCreate ? "shutOutBody" : "shutOutAsk", { name: client?.signerName ?? "" })}
+        </Callout>
       ) : null}
       {status === "WITHDRAWN" ? <Callout tone="caution" title={t("withdrawnTitle")}>{t("withdrawnBody")}</Callout> : null}
       {status === "DECLINED" ? (
@@ -211,7 +218,7 @@ export function SentContract({
                 ? client.typedName
                 : client?.status === "DECLINED"
                   ? t("declined")
-                  : status === "SENT" && !mustBeSentAgain
+                  : status === "SENT" && !mustBeSentAgain && !signerShutOut
                     ? t("waiting")
                     : t("notSigned")}
             </dd>

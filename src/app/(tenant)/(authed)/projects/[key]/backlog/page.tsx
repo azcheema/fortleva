@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
@@ -130,7 +131,7 @@ export default async function ProjectBacklogPage({
                 action={
                   <div className="flex flex-wrap gap-2">
                     <Button asChild size="sm">
-                      <Link href="#new-task">{t("empty.action")}</Link>
+                      <JumpLink to="new-task">{t("empty.action")}</JumpLink>
                     </Button>
                     {/* An empty project is where an agency arrives with its
                         tasks somewhere else (Phase 6 slice 121, C97). */}

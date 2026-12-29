@@ -2,10 +2,9 @@
 
 import { ExternalLinkIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Fragment } from "react";
 
 import { AutoForm } from "@/components/auto-form";
-import { Disclosure, InlineEdit, MemberAvatar, StatusBadge } from "@/components/semantic";
+import { FoldedRows, InlineEdit, MemberAvatar, PrivateLabel, Prop, PropList, StatusBadge } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { useRun } from "@/components/use-run";
 import { withCurrentOption } from "@/lib/inline-edit";
@@ -13,7 +12,6 @@ import { isoDate } from "@/lib/server-actions";
 import type { ProjectDetail } from "@/projects/service";
 
 import { changeProjectStatusAction, updateProjectAction } from "./actions";
-import { PrivateLabel, Prop, PropList } from "./prop";
 
 const STATUSES = ["PLANNED", "ACTIVE", "PAUSED", "COMPLETED", "CANCELLED"] as const;
 
@@ -97,7 +95,6 @@ export function ProjectAbout({
               ) : undefined
             }
             readOnly={ro}
-            className="-ml-2.5"
           />
         </Prop>
       ),
@@ -116,7 +113,6 @@ export function ProjectAbout({
             placeholder={t("setDate")}
             display={<span className="num">{date(project[name])}</span>}
             readOnly={ro}
-            className="-ml-2.5"
           />
         </Prop>
       ),
@@ -140,15 +136,13 @@ export function ProjectAbout({
               placeholder={tCommon("notSet")}
               readOnly={ro}
               inputProps={{ inputMode: "url" }}
-              className="-ml-2.5"
             />
           </Opens>
         </Prop>
       ),
     })),
   ];
-  const shown = lines.filter((line) => line.filled || (line.always && !ro));
-  const rest = ro ? [] : lines.filter((line) => !line.filled && !line.always);
+  const shown = ro ? lines.filter((line) => line.filled) : lines;
 
   return (
     <div className="flex flex-col">
@@ -169,27 +163,18 @@ export function ProjectAbout({
             ]}
             readOnly={ro || pending}
             onCommit={(next) => run(() => changeProjectStatusAction(project.id, project.key, next))}
-            className="-ml-2.5"
           />
         </Prop>
       </PropList>
-      <AutoForm action={updateProjectAction} className="flex flex-col gap-2">
+      <AutoForm action={updateProjectAction}>
         <input type="hidden" name="projectId" value={project.id} />
         <input type="hidden" name="projectKey" value={project.key} />
-        <PropList>
-          {shown.map((line) => (
-            <Fragment key={line.key}>{line.node}</Fragment>
-          ))}
-        </PropList>
-        {rest.length > 0 ? (
-          <Disclosure label={tCommon("addDetails")} className="-ml-2.5" contentClassName="ml-2.5">
-            <PropList>
-              {rest.map((line) => (
-                <Fragment key={line.key}>{line.node}</Fragment>
-              ))}
-            </PropList>
-          </Disclosure>
-        ) : null}
+        <FoldedRows
+          key={project.id}
+          more={tCommon("addDetails")}
+          list={PropList}
+          rows={shown.map((line) => ({ id: line.key, empty: line.always ? undefined : !line.filled, row: line.node }))}
+        />
       </AutoForm>
     </div>
   );

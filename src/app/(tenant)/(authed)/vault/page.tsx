@@ -3,6 +3,7 @@ import { KeyRoundIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { VaultLockTimer, WhileVaultOpen } from "@/components/vault/vault-lock-timer";
@@ -149,10 +150,10 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
 
   const addOwnLink = (
     <Button asChild size="sm">
-      <Link href="#new-credential">
+      <JumpLink to="new-credential">
         <PlusIcon />
         {t("tenant.addAgency")}
-      </Link>
+      </JumpLink>
     </Button>
   );
 

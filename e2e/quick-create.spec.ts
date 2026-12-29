@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
 
+import { holdBack } from "./fixtures/actions";
 import { SLOW, deleteOwnTasks, pressUntil } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
@@ -107,6 +108,87 @@ test("`C` away from a project asks which one, and ⌘Enter opens what it created
   });
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText(title)).toBeVisible();
+});
+
+test("what is typed the moment it opens is kept, spaces and an early Enter too, while its projects are on their way or do not come", async ({
+  page,
+}) => {
+  // On a project's page it is the title that is typed, and Enter is answered when the project is known.
+  await page.goto(`/projects/${seed.projectKey}/backlog`);
+  let go = await holdBack(page);
+  await pressUntil(page, "c", dialog(page));
+  const title = own("at once");
+  await page.keyboard.type(title);
+  await expect(titleField(page)).toHaveValue(title);
+  await expect(dialog(page)).toContainText("Loading…");
+  await expect(page.getByTestId("quick-create-submit")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(titleField(page)).toHaveValue(title);
+  await go();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: `${seed.projectKey}-` }).first()).toContainText("created", {
+    timeout: 20_000 * SLOW,
+  });
+  await expect(titleField(page)).toHaveValue("", { timeout: 20_000 * SLOW });
+  await expect(titleField(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+
+  // Typed on after that Enter, the title had not come to its end: no task is made of half a word.
+  go = await holdBack(page);
+  await pressUntil(page, "c", dialog(page));
+  const half = own("half a wo");
+  await page.keyboard.type(half);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("r");
+  await go();
+  await expect(page.getByTestId("quick-create-submit")).toBeEnabled({ timeout: 20_000 * SLOW });
+  await page.keyboard.type("d");
+  await expect(titleField(page)).toHaveValue(`${half}rd`);
+  await page.keyboard.press("Enter");
+  await expect(titleField(page)).toHaveValue("", { timeout: 20_000 * SLOW });
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await page.reload();
+  const made = page.locator('[data-slot="table-row"]', { hasText: half });
+  await expect(made).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(made).toContainText(`${half}rd`);
+
+  // Anywhere else it is the search for the project.
+  await page.goto("/home");
+  go = await holdBack(page);
+  await pressUntil(page, "c", dialog(page));
+  await page.keyboard.type(seed.projectKey);
+  const picker = page.getByTestId("quick-create-projects");
+  await expect(picker.getByRole("combobox")).toHaveValue(seed.projectKey);
+  await expect(picker).toContainText("Loading…");
+  await expect(picker).not.toContainText("No project you can add a task to.");
+  await go();
+  // (Letters in their order are enough for the search: it may find more than this one.)
+  const found = picker.getByRole("option", { name: new RegExp(seed.projectKey) }).first();
+  await expect(found).toBeVisible({ timeout: 20_000 * SLOW });
+  // Changed one's mind: back from the title, the search has the keyboard again.
+  await found.click();
+  await expect(titleField(page)).toBeFocused();
+  await dialog(page).getByRole("button", { name: /Change project/ }).click();
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+
+  // They do not come: the title stays, the dialog says why, and the next Enter asks again.
+  await page.goto(`/projects/${seed.projectKey}/backlog`);
+  go = await holdBack(page);
+  await pressUntil(page, "c", dialog(page));
+  const again = own("asked twice");
+  await page.keyboard.type(again);
+  await go(true);
+  await expect(dialog(page).getByRole("alert")).toBeVisible({ timeout: 20_000 * SLOW });
+  await expect(titleField(page)).toHaveValue(again);
+  await expect(titleField(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(titleField(page)).toHaveValue("", { timeout: 20_000 * SLOW });
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("quick-create-submit")).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("a click beside the dialog closes it while it is empty, and not once something is typed", async ({ page }) => {

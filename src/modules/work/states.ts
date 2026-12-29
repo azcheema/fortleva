@@ -161,7 +161,7 @@ export type TriageWrite = {
 
 /**
  * The state machine (§6.14), as ONE transaction step so every entry
- * point — inline select, board drop, "Move to…", palette, bulk, triage,
+ * point — inline select, board drop, "Move on the board…", palette, bulk, triage,
  * import — runs the same code: syncs stateCategory (belt: the trigger
  * does too), stamps startedAt on the first IN_PROGRESS, completedAt on
  * DONE, clears both on regression, writes the portal-safe activity row

@@ -1,7 +1,5 @@
 "use client";
 
-import { MODULES } from "@/authz/catalog";
-
 import { CheckIcon, MinusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -10,7 +8,6 @@ import { ActionForm } from "@/components/action-form";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { useKeepUnsaved, useKeptText } from "@/components/kept-text";
 import { Callout, Field, FormMessage } from "@/components/semantic";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -30,28 +27,11 @@ import { cn } from "@/lib/utils";
 
 import { changeRolePermissionsAction, createRoleAction, deleteRoleAction } from "./actions";
 
+/** One part of the product and what a role may do in it, in the reader's language. */
 export type PermissionGroup = {
-  module: string;
-  permissions: { code: string; description: string; requiresMfa: boolean }[];
+  title: string;
+  permissions: { code: string; name: string; requiresMfa: boolean }[];
 };
-
-/** Every catalog module has a heading key in both locales (roles.modules.*); derived, never re-listed. */
-type ModuleKey = (typeof MODULES)[number];
-const isModuleKey = (m: string): m is ModuleKey => (MODULES as readonly string[]).includes(m);
-
-/** `client:view` reads faster as a quiet namespace plus a loud verb. */
-function PermissionCode({ code, granted }: { code: string; granted: boolean }) {
-  const [resource, verb] = code.split(":");
-  return (
-    <code className={cn("font-mono text-xs", granted ? "text-foreground" : "text-muted-foreground")}>
-      <span className="text-muted-foreground">
-        {resource}
-        {":"}
-      </span>
-      {verb}
-    </code>
-  );
-}
 
 /** A role's card is closed when the page is drawn, and changes nobody sees are as good as lost. */
 const openItsCard = (el: HTMLElement | null) => {
@@ -60,18 +40,24 @@ const openItsCard = (el: HTMLElement | null) => {
 };
 
 /**
- * One role's permission matrix.
+ * What one role may do.
  *
- * Sixty-three codes is too many to read as a wall, so the matrix is a
- * single scrolling column with a STICKY module header: whatever row
- * the eye is on, the module it belongs to is still on screen. The
- * scroll container is what makes the stickiness real — an
- * overflow-hidden card would make position:sticky inert.
+ * A hundred lines are too many to read as a wall, so the list is a
+ * single scrolling column with a STICKY heading: whatever row the eye
+ * is on, the part of the product it is about is still on screen, with
+ * how many of its rows are allowed. The scroll container is what makes
+ * the stickiness real — an overflow-hidden card would make
+ * position:sticky inert.
  *
  * System roles render as a read-only ledger (tick / dash) rather than
- * 63 disabled checkboxes: they cannot be edited, so a checkbox would
- * be a control that lies. Custom roles get real checkboxes when the
- * viewer holds role:edit.
+ * as so many disabled checkboxes: they cannot be edited, so a checkbox
+ * would be a control that lies. Custom roles get real checkboxes when
+ * the viewer holds role:edit.
+ *
+ * A copied role from which something was taken away said, of just that:
+ * "no longer in the role it was copied from. It keeps working until you
+ * take it away" — and it had been taken away. Nothing is said of it now:
+ * the box is empty, which is what is true (slice 158).
  *
  * WHAT WAS CHANGED AND NOT SAVED IS KEPT: a save with an old code goes to the
  * page that asks for a fresh one, and the ticks were gone on the way back with
@@ -81,20 +67,17 @@ export function RolePermissionsForm({
   role,
   groups,
   canEdit,
+  canCopy,
 }: {
-  role: {
-    id: string;
-    isSystem: boolean;
-    codes: string[];
-    revokedCodes: string[];
-  };
+  role: { id: string; isSystem: boolean; codes: string[] };
   groups: PermissionGroup[];
   canEdit: boolean;
+  /** The form below offers this reader a copy of it. */
+  canCopy: boolean;
 }) {
   const t = useTranslations("roles");
   const [state, action, pending] = useFormAction(changeRolePermissionsAction);
   const held = new Set(role.codes);
-  const revoked = new Set(role.revokedCodes);
   const editable = canEdit && !role.isSystem;
   const kept = useKeptText<readonly (readonly [code: string, on: boolean])[]>(`role/${role.id}`, null, (changed) =>
     changed.every(([code, on]) => held.has(code) === on),
@@ -121,29 +104,28 @@ export function RolePermissionsForm({
           </Callout>
         </div>
       ) : null}
-      {role.isSystem ? <Callout tone="info">{t("systemReadOnly")}</Callout> : null}
-      {revoked.size > 0 ? (
-        <Callout tone="caution" title={t("tombstoneTitle")}>
-          {t("tombstoneBody", { count: revoked.size })}
-        </Callout>
-      ) : null}
+      {role.isSystem ? <Callout tone="info">{t(canCopy ? "systemCopy" : "systemReadOnly")}</Callout> : null}
+      <p className="text-xs text-muted-foreground">{t("factorNote")}</p>
 
       <fieldset
         disabled={!editable || pending}
         className="max-h-96 overflow-y-auto rounded-md border border-border"
       >
         {groups.map((g) => (
-          <div key={g.module}>
-            <h4 className="hairline-b sticky top-0 z-1 bg-card px-3 py-1.5 eyebrow text-muted-foreground">
-              {isModuleKey(g.module) ? t(`modules.${g.module}`) : g.module}
+          <div key={g.title}>
+            <h4 className="hairline-b sticky top-0 z-1 flex items-baseline justify-between gap-3 bg-card px-3 py-1.5 eyebrow text-muted-foreground">
+              {g.title}
+              <span className="num shrink-0">
+                {t("ofThem", { on: g.permissions.filter((p) => ticks.isOn(p.code)).length, all: g.permissions.length })}
+              </span>
             </h4>
             <ul className="flex flex-col">
               {g.permissions.map((p) => {
                 const granted = held.has(p.code);
-                const rowClass = "flex min-h-8 items-center gap-2.5 px-3 py-1 font-normal";
+                const rowClass = "flex items-start gap-2.5 px-3 py-1.5 text-sm leading-5 font-normal";
                 const body = (
                   <>
-                    <PermissionCode code={p.code} granted={granted} />
+                    <span className="min-w-0">{p.name}</span>
                     {p.requiresMfa ? (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -158,18 +140,14 @@ export function RolePermissionsForm({
                         <TooltipContent>{t("requiresMfa")}</TooltipContent>
                       </Tooltip>
                     ) : null}
-                    {revoked.has(p.code) ? (
-                      <Badge variant="caution" className="ml-auto">
-                        {t("tombstone")}
-                      </Badge>
-                    ) : null}
                   </>
                 );
                 return (
-                  <li key={p.code} className="scroll-mt-8 border-b border-border last:border-0">
+                  <li key={p.code} data-code={p.code} className="scroll-mt-8 border-b border-border last:border-0">
                     {editable ? (
-                      <Label className={rowClass} title={p.description}>
+                      <Label className={rowClass}>
                         <Checkbox
+                          className="mt-0.5"
                           checked={ticks.isOn(p.code)}
                           onCheckedChange={(on) => ticks.set(p.code, on === true)}
                           disabled={pending}
@@ -179,10 +157,10 @@ export function RolePermissionsForm({
                     ) : (
                       // No control to label: a system role is a ledger, so the
                       // grant state is an icon plus a word for screen readers.
-                      <div className={rowClass} title={p.description}>
+                      <div className={cn(rowClass, !granted && "text-muted-foreground")}>
                         <span
                           className={cn(
-                            "inline-flex size-4 shrink-0 items-center justify-center",
+                            "mt-0.5 inline-flex size-4 shrink-0 items-center justify-center",
                             granted ? "text-(--tone-success-line)" : "text-muted-foreground",
                           )}
                         >
@@ -245,11 +223,8 @@ export function DeleteRoleForm({ roleId, name }: { roleId: string; name: string 
   );
 }
 
-export function CreateRoleForm({
-  templates,
-}: {
-  templates: { templateKey: string; displayName: string }[];
-}) {
+/** `copies`: the built-in roles a copy may be made of, each by its name here. */
+export function CreateRoleForm({ copies }: { copies: { key: string; name: string }[] }) {
   const t = useTranslations("roles.create");
   const [state, action, pending] = useFormAction(createRoleAction);
   const [templateKey, setTemplateKey] = useState("blank");
@@ -276,9 +251,9 @@ export function CreateRoleForm({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="blank">{t("blank")}</SelectItem>
-            {templates.map((tpl) => (
-              <SelectItem key={tpl.templateKey} value={tpl.templateKey}>
-                {t("clone", { name: tpl.displayName })}
+            {copies.map((copy) => (
+              <SelectItem key={copy.key} value={copy.key}>
+                {t("clone", { name: copy.name })}
               </SelectItem>
             ))}
           </SelectContent>

@@ -4,6 +4,7 @@ import { ExternalLinkIcon, KeyRoundIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { fieldLabelKey, isMultilineSecret } from "@/app/(tenant)/(authed)/vault/vault-shape";
+import { PropColumns } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { SecretField, type SecretFieldCall } from "@/components/vault/secret-field";
 import { actionFailure } from "@/lib/action-failure";
@@ -71,7 +72,7 @@ function PortalLogin({ login, kind }: { login: PortalLoginRow; kind: "shown" | "
         <KeyRoundIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate font-medium text-foreground">{login.name}</span>
       </div>
-      <dl className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-2">
+      <PropColumns>
         <div className="flex min-w-0 items-center gap-2">
           <dt className="w-28 shrink-0 text-xs text-muted-foreground">{t("username")}</dt>
           <dd className="min-w-0 flex-1 truncate pl-2.5 font-mono text-sm text-foreground">
@@ -91,7 +92,7 @@ function PortalLogin({ login, kind }: { login: PortalLoginRow; kind: "shown" | "
             </dd>
           </div>
         ) : null}
-      </dl>
+      </PropColumns>
       <div className="flex min-w-0 flex-col gap-1">
         {login.fields.map((key) => (
           <SecretField

@@ -159,8 +159,8 @@ test("the Projects page's Timeline draws a dated project's bar and milestone, an
   await page.goto("/projects?view=timeline");
   const lineupRow = page.locator(`[data-testid="lineup-row"][data-project-key="${ws.projectKey}"]`);
   await expect(lineupRow).toBeVisible(WAIT);
-  await expect(page.locator("#p-key")).toHaveCount(1);
-  await expect(page.locator("#p-key")).not.toBeFocused();
+  await expect(page.locator("#p-name")).toHaveCount(1);
+  await expect(page.locator("#p-name")).not.toBeFocused();
 
   // The switch, from the list.
   await page.goto("/projects");

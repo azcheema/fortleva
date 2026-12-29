@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, test, type BrowserContext, type Page } from "./fixtures/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "./fixtures/test";
 
+import { isActionPost } from "./fixtures/actions";
 import { readReplyAddressMailLink, requireSeed, type E2ESeed } from "./fixtures/tenant";
 import { signInVaultOwner, totpNow } from "./fixtures/vault-session";
 
@@ -66,6 +67,27 @@ test.describe.serial("the vault's owner-only verbs, as an owner with an authenti
     return page.getByRole("menu");
   };
 
+  /**
+   * The owner's code typed in a window and sent, again for as long as the answer is that
+   * there were too many. One person may type six in ten minutes, and `portal-agency`,
+   * `portal-logins` and `roles` type them for this owner too: where the suite runs fast they
+   * are spent by now (two of seven runs on CI, and the export then waited five minutes for a
+   * file that could not come). A refused try is not counted, so asking again does no harm.
+   */
+  const sendCode = async (dialog: Locator, button: string) => {
+    for (let first = true; ; first = false) {
+      await dialog.getByLabel("Your authenticator code").fill(totpNow(seed.vaultOwnerTotpSecret));
+      const answered = page.waitForResponse((r) => isActionPost(r.request()));
+      await dialog.getByRole("button", { name: button, exact: true }).click();
+      const answer = await answered;
+      // As the answer's own message: a page drawn anew brings the whole catalogue, this sentence in it.
+      if (!(await answer.text()).includes('"message":"Too many attempts.')) return answer;
+      // Time to wait only once it was refused, and once: any other hang keeps the test's own limit.
+      if (first) test.setTimeout(test.info().timeout + 10 * 60_000);
+      await page.waitForTimeout(10_000);
+    }
+  };
+
   test("Show to client… asks the authenticator code every time; Hide from client is one click (C59)", async () => {
     const { name, row } = await addLogin("show");
     await expect(row.getByTestId("client-can-see")).toHaveCount(0);
@@ -80,8 +102,7 @@ test.describe.serial("the vault's owner-only verbs, as an owner with an authenti
     await dialog.getByRole("button", { name: "Show to client" }).click();
     await expect(dialog.getByRole("alert")).toBeVisible();
     await expect(row.getByTestId("client-can-see")).toHaveCount(0);
-    await dialog.getByLabel("Your authenticator code").fill(totpNow(seed.vaultOwnerTotpSecret));
-    await dialog.getByRole("button", { name: "Show to client" }).click();
+    await sendCode(dialog, "Show to client");
     await expect(page.getByText("The client can now see this login.")).toBeVisible();
     await expect(dialog).toBeHidden();
     await expect(row.getByTestId("client-can-see")).toHaveText("Client can see");
@@ -137,14 +158,15 @@ test.describe.serial("the vault's owner-only verbs, as an owner with an authenti
     await expect(dialog).toContainText("The passwords are in plain text");
     await dialog.getByLabel("What to export").selectOption(seed.clientId);
     // No wrong-code round here: the show test above proves the same step-up
-    // door refuses one, and this owner's codes share one budget (six in ten
-    // minutes) with that test, `portal-logins.spec.ts`'s approval and
-    // `roles.spec.ts`'s step-up.
-    await dialog.getByLabel("Your authenticator code").fill(totpNow(seed.vaultOwnerTotpSecret));
-    const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined);
-    const saved = page.waitForEvent("download");
-    await dialog.getByRole("button", { name: "Export", exact: true }).click();
-    const [file, response] = await Promise.all([saved, answered]);
+    // door refuses one, and this owner's codes are few (`sendCode`).
+    const [file, response] = await Promise.all([
+      page.waitForEvent("download"),
+      sendCode(dialog, "Export").then(async (answer) => {
+        // Refused for any other reason the window stays and says why, and no file comes.
+        await expect(dialog).toBeHidden();
+        return answer;
+      }),
+    ]);
     // The file travels in the action's answer: never kept by a browser or a proxy.
     expect(response.headers()["cache-control"]).toContain("no-store");
     expect(file.suggestedFilename()).toMatch(/^fortleva-logins-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -155,7 +177,6 @@ test.describe.serial("the vault's owner-only verbs, as an owner with an authenti
     expect(text.includes(name)).toBe(true);
     expect(text.includes(seed.clientName)).toBe(true);
     await expect(page.getByText(/exported\. Import the file, then delete it\./)).toBeVisible();
-    await expect(dialog).toBeHidden();
 
     // Where every holder's notice lands: who exported what, and when.
     await page.goto("/vault/exports");

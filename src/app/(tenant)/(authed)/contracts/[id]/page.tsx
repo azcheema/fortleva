@@ -87,9 +87,16 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={draft ? "neutral" : "brand"} data-testid="contract-status">
-              {draft ? t("draftBadge") : tStatus(contract.status)}
-            </Badge>
+            {/* One that nobody can sign waits for the team, as the list says it does. */}
+            {contract.mustBeSentAgain || contract.signerShutOut ? (
+              <Badge variant="caution" data-testid="contract-status">
+                {tList(contract.mustBeSentAgain ? "sendAgain" : "shutOut")}
+              </Badge>
+            ) : (
+              <Badge variant={draft ? "neutral" : "brand"} data-testid="contract-status">
+                {draft ? t("draftBadge") : tStatus(contract.status)}
+              </Badge>
+            )}
             {uploaded ? (
               <Badge variant="neutral" data-testid="contract-signed-elsewhere">
                 {t("signedElsewhere")}
@@ -142,6 +149,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
             canCreate={verbs.create}
             replaced={contract.supersededBy !== null}
             mustBeSentAgain={contract.mustBeSentAgain}
+            signerShutOut={contract.signerShutOut}
           />
         ) : null}
         {/* A signed contract with an end: "Remind before it ends" (slice 112c3, C87 (a)). */}

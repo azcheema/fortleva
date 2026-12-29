@@ -16,6 +16,8 @@
  *    "1 234,50 kr", en is forced to the ISO code, "SEK 1,234.50".
  */
 
+import { isIsoDate } from "./week";
+
 const cache = new Map<string, unknown>();
 
 function memo<T>(key: string, build: () => T): T {
@@ -210,3 +212,7 @@ export const formatShortDay = (locale: string, iso: string, today: string): stri
 /** A @db.Date (UTC midnight) as a day — always UTC, or the day shifts west of UTC. */
 export const formatDay = (locale: string, value: Date): string =>
   formatDate(locale, value, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+
+/** A day as it is stored or stands in an address (`YYYY-MM-DD`), as a person reads it; what is no day stays as it is. */
+export const dayText = (locale: string, iso: string): string =>
+  isIsoDate(iso) ? formatDay(locale, new Date(`${iso}T00:00:00Z`)) : iso;

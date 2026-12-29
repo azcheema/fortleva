@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
 import { localDateString } from "@/lib/duration";
-import { formatAmounts, formatDurationSeconds, formatMoney, formatPercent } from "@/lib/format";
+import { dayText, formatAmounts, formatDurationSeconds, formatMoney, formatPercent } from "@/lib/format";
 import { isIsoDate, monthContaining } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
 import { getProjectBudget, projectMoney, type Amounts, type MoneyLine } from "@/modules/time";
@@ -216,7 +216,7 @@ export default async function ProjectMoneyPage({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{tTime("range", { from: range.from, to: range.to })}</p>
+        <p className="text-sm text-muted-foreground">{tTime("range", { from: dayText(locale, range.from), to: dayText(locale, range.to) })}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="icon-sm" aria-label={tTime("prevMonth")}>
             <Link href={urlFor(prevMonth, revealed)}>
@@ -327,6 +327,7 @@ export default async function ProjectMoneyPage({
         amounts={money.totals.value}
         billingCurrency={money.billingCurrency}
         clientSeesAmounts={project.hoursSharingMode === "BILLABLE_AMOUNT"}
+        archived={project.status === "ARCHIVED"}
       />
       {revealed ? (
         <Callout tone="info" role="status">

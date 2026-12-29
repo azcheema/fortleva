@@ -213,7 +213,9 @@ export function QueueRows({
               {t(`queueGroups.${group}`)}
               <span className="num">{rows.length}</span>
             </h3>
-            <ul>
+            {/* The LIST is what is measured, never the window, as on Tasks: the title keeps its room
+                at every width, and what stands beside it comes when there is room for it too. */}
+            <ul className="@container">
               {rows.map((row) => {
                 const state = STATUS_MAP.stateCategory[row.stateCategory as StatusValue<"stateCategory">];
                 const runningHere = taskTimer.runningItemId === row.id;
@@ -237,9 +239,9 @@ export function QueueRows({
                       {state ? (
                         <StatusIcon name={state.icon} aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                       ) : null}
-                      {/* Below `sm` the title needs the room more than the key does — the
+                      {/* On a phone the title needs the room more than the key does — the
                           row still links by it, and the peek names it. */}
-                      <span className="num-id hidden shrink-0 text-xs text-muted-foreground sm:inline sm:min-w-[10ch]">{row.key}</span>
+                      <span className="num-id hidden shrink-0 text-xs text-muted-foreground @lg:inline @lg:min-w-[10ch]">{row.key}</span>
                       {/* The member's OWN running timer (UI rule 14 — never a
                           colleague's): a glyph before the title, the backlog row's.
                           Its words come AFTER the title: this glyph is inside the
@@ -262,15 +264,19 @@ export function QueueRows({
                         {row.title}
                       </span>
                       {runningHere ? <span className="sr-only">{t("queueTimer.running")}</span> : null}
-                      <span className="hidden w-36 shrink-0 truncate text-xs text-muted-foreground sm:block" title={row.projectName}>
+                      <span
+                        className="hidden w-28 shrink-0 truncate text-xs text-muted-foreground @2xl:block @min-[60rem]:w-36"
+                        title={row.projectName}
+                      >
                         {row.projectName}
                       </span>
-                      <span className="hidden w-24 shrink-0 truncate text-xs text-muted-foreground md:block" title={row.stateName}>
+                      <span className="sr-only @2xl:hidden">{row.projectName}</span>
+                      <span className="hidden w-24 shrink-0 truncate text-xs text-muted-foreground @min-[45rem]:block" title={row.stateName}>
                         {row.stateName}
                       </span>
-                      {/* Below `md` the state is not drawn, and To do and In progress
-                          share an icon — so it is still said. */}
-                      <span className="sr-only md:hidden">{row.stateName}</span>
+                      {/* Where the state is not drawn it is still said: To do and In
+                          progress share an icon. */}
+                      <span className="sr-only @min-[45rem]:hidden">{row.stateName}</span>
                       {/* A fixed slot, so the dates below line up whether or not a row has a priority. */}
                       <span className="inline-flex w-4 shrink-0 items-end justify-center">
                         {row.priority !== "NONE" ? (
@@ -283,10 +289,10 @@ export function QueueRows({
                         ) : null}
                       </span>
                       {/* Today's group names its day in the heading; a date there would say it twice.
-                          A fixed column from `sm` so dates align; on a phone it takes only what it holds. */}
+                          A fixed column where there is room, so dates align; on a phone it takes only what it holds. */}
                       <span
                         className={cn(
-                          "shrink-0 text-right text-xs whitespace-nowrap tabular-nums sm:w-20",
+                          "shrink-0 text-right text-xs whitespace-nowrap tabular-nums @md:w-20",
                           group === "overdue" ? "text-(--tone-danger-fg)" : "text-muted-foreground",
                         )}
                       >

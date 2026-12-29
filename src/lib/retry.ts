@@ -35,11 +35,13 @@ async function retryWhile<T>(
  * between them: three more chances at the same race is not a proof that
  * the race cannot happen. Where a deterministic lock ORDER is available
  * and cheap, take it instead — `src/projects/milestones.ts` and
- * `src/modules/work/rank-lock.ts` both do, with an advisory queue lock.
+ * `src/modules/work/rank-lock.ts` both do, with an advisory queue lock
+ * (and the rates since slice 158, `lockRates`, which keep the retry as well).
  * Where it is not — a fan-out across ten tables, or a control that must
  * not wait — this is the honest answer.
  *
- * TWELVE CALLERS: `copyWeek` and `repriceRateCard` in the time module
+ * THIRTEEN CALLERS: `copyWeek`, `repriceRateCard` and, since slice 158,
+ * `createRateCard` in the time module
  * (since slice 43 moved `setPortalEnabled` to `retryOnContention` below),
  * `triageItem` (`src/modules/work/triage.ts`), and — since Phase 3 slice
  * 72 — `documents.changeVisibility`, `setContactPortalAccess` and, since slice

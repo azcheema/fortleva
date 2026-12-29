@@ -158,23 +158,29 @@ export default async function ProjectPortalPage({ params }: { params: Promise<{ 
             on a member request. One attribute, inherited by every
             descendant, and no change to what is drawn — the panel's whole
             claim is that it renders the portal's own components, so
-            nothing here may fork them. */}
-        <div inert>
-          {/* The client's home has a card for every project the projection
-              finds there (slice 151), so the card alone decides. */}
-          {preview.card ? (
-            <ProjectTasks
-              project={
-                preview.tasks ?? { projectId: project.id, projectKey: project.key, projectName: project.name, tasks: [] }
-              }
-              update={preview.update}
-              summary={preview.card.summary}
-              more={preview.waitedOn}
-            />
-          ) : (
-            <PortalTasksEmpty />
-          )}
-        </div>
+            nothing here may fork them.
+
+            Not while nobody there can sign in (slice 158): the line above says
+            that there is no page of theirs to show, and an empty one stood
+            under it, in the words a client would read. */}
+        {preview.contact ? (
+          <div inert>
+            {/* The client's home has a card for every project the projection
+                finds there (slice 151), so the card alone decides. */}
+            {preview.card ? (
+              <ProjectTasks
+                project={
+                  preview.tasks ?? { projectId: project.id, projectKey: project.key, projectName: project.name, tasks: [] }
+                }
+                update={preview.update}
+                summary={preview.card.summary}
+                more={preview.waitedOn}
+              />
+            ) : (
+              <PortalTasksEmpty />
+            )}
+          </div>
+        ) : null}
       </section>
 
       <div className="flex flex-col gap-6">

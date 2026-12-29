@@ -275,7 +275,7 @@ export function ContactRowForm({
   }
 
   const trailing = (
-    <span className="flex min-w-0 items-center justify-between gap-2">
+    <span className="flex min-w-0 items-center justify-between gap-2 @max-[59rem]:order-2">
       {status}
       {items.length > 0 ? (
         <RowActions label={tCommon("actionsFor", { name: contact.name })} items={items} />
@@ -315,6 +315,17 @@ export function ContactRowForm({
   // `min-h-7` gives it the editable resting box's height.
   const readOnlyClass = "min-h-7 px-2.5";
 
+  // IN A CARD THAT IS NOT WIDE ENOUGH FOR SIX COLUMNS (`grid.ts`; a phone, and half a
+  // window) the row is two or three columns and has no headings over it: the name with
+  // the person's standing beside it, then the whole address (half a card cut it off),
+  // then the rest, each under its own word. The order on the screen only; the order
+  // it is read in stays the headings'.
+  const ownWord = (words: string) => (
+    <span aria-hidden="true" className="px-2.5 pt-1 text-2xs text-muted-foreground @min-[59rem]:hidden">
+      {words}
+    </span>
+  );
+
   const values = (readOnly: boolean) => (
     <>
       <InlineEdit
@@ -328,7 +339,7 @@ export function ContactRowForm({
         inputProps={{ required: true }}
         controlClassName="font-medium"
         display={<span className="font-medium">{contact.name}</span>}
-        className={readOnly ? readOnlyClass : undefined}
+        className={cn("@max-[59rem]:order-1 @min-[30rem]:@max-[59rem]:col-span-2", readOnly && readOnlyClass)}
       />
       {/*
         UNDER THE ADDRESS, NOT A SEVENTH COLUMN. The card is capped near
@@ -341,7 +352,7 @@ export function ContactRowForm({
         for which the header row is `aria-hidden`. The undelivered note
         (slice 103) is a fact about the ADDRESS, so it hangs there too.
       */}
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col @max-[59rem]:order-3 @max-[59rem]:col-span-full">
         {emailField(readOnly)}
         {signIn !== null ? (
           <span
@@ -355,29 +366,36 @@ export function ContactRowForm({
           <UndeliverableNote slot="contact-undeliverable" text={t("undeliverable")} className="px-2.5" />
         ) : null}
       </div>
-      <InlineEdit
-        kind="text"
-        name="title"
-        value={contact.title ?? ""}
-        label={t("jobTitle")}
-        placeholder={tCommon("notSet")}
-        readOnly={readOnly}
-        density="table"
-        className={readOnly ? readOnlyClass : undefined}
-      />
-      <InlineEdit
-        kind="text"
-        name="phone"
-        value={contact.phone ?? ""}
-        label={t("phone")}
-        placeholder={tCommon("notSet")}
-        readOnly={readOnly}
-        density="table"
-        controlClassName="num"
-        display={<span className="num">{contact.phone}</span>}
-        className={readOnly ? readOnlyClass : undefined}
-      />
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col @max-[59rem]:order-4">
+        {ownWord(t("jobTitle"))}
+        <InlineEdit
+          kind="text"
+          name="title"
+          value={contact.title ?? ""}
+          label={t("jobTitle")}
+          placeholder={tCommon("notSet")}
+          readOnly={readOnly}
+          density="table"
+          className={readOnly ? readOnlyClass : undefined}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col @max-[59rem]:order-5">
+        {ownWord(t("phone"))}
+        <InlineEdit
+          kind="text"
+          name="phone"
+          value={contact.phone ?? ""}
+          label={t("phone")}
+          placeholder={tCommon("notSet")}
+          readOnly={readOnly}
+          density="table"
+          controlClassName="num"
+          display={<span className="num">{contact.phone}</span>}
+          className={readOnly ? readOnlyClass : undefined}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col @max-[59rem]:order-6 @max-[30rem]:col-span-full">
+        {ownWord(t("profile"))}
         <InlineEdit
           kind="select"
           name="portalProfile"
@@ -406,7 +424,7 @@ export function ContactRowForm({
 
   if (!can.edit) {
     return (
-      <li className={`grid ${CONTACT_GRID} items-start px-3 py-1.5 text-sm`}>
+      <li className={`grid ${CONTACT_GRID} items-start py-1.5 pr-3 pl-1.5 text-sm`}>
         {values(true)}
         {trailing}
       </li>
@@ -414,7 +432,7 @@ export function ContactRowForm({
   }
 
   return (
-    <li className="px-3 py-1.5">
+    <li className="py-1.5 pr-3 pl-1.5">
       <AutoForm action={updateContactAction} className={`grid ${CONTACT_GRID} items-start`}>
         <input type="hidden" name="clientId" value={clientId} />
         <input type="hidden" name="contactId" value={contact.id} />

@@ -1497,10 +1497,17 @@ model Service {
   // it as it moves the date on (`src/services/renewal-dates.ts`). INTERNAL.
   renewalDay      Int?             @map("renewal_day") @db.SmallInt
   // Slice 113b (C88 (e)): "Invoice each renewal" — ON by default; and the last
-  // day of the last period the renewal job drafted (written by the job only,
-  // never moved back: a deleted draft or line is not drafted again). INTERNAL.
+  // day of the last period the renewal job drafted (written by the job, never
+  // moved back: a deleted draft or line is not drafted again). INTERNAL.
   invoiceRenewals Boolean          @default(true) @map("invoice_renewals")
   invoicedThrough DateTime?        @map("invoiced_through") @db.Date
+  // Slice 158 (C88 (e)): the first renewal day there was as the date was written,
+  // by a member or by its own move (the date itself while it was to come, that very
+  // day included, else the first renewal from that day on): the period that begins
+  // on it is drafted however late the job comes. A last period that went by with nothing
+  // owed moves it on to the renewal after. NULL = one that has begun is drafted only
+  // where it goes on without a gap from invoicedThrough. INTERNAL.
+  invoiceFrom     DateTime?        @map("invoice_from") @db.Date
   endsAt          DateTime?        @map("ends_at") @db.Timestamptz(6)
   internalNotes   String?          @map("internal_notes") // INTERNAL-ONLY
   visibility      Visibility       @default(INTERNAL)
@@ -3748,7 +3755,7 @@ model TimeEntry {
   @@map("time_entry")
 }
 
-/// IMMUTABLE ROWS (trigger: only effectiveTo may change, NULL → date):
+/// IMMUTABLE ROWS (trigger: only effectiveTo may change, set or moved earlier):
 /// a change = close the old row + insert a new one, so a card id is a
 /// stable snapshot TimeEntry rows point at forever. amount (BILL) is
 /// plaintext; amountCiphertext (COST) is v2-encrypted with AAD
@@ -3768,7 +3775,7 @@ model RateCard {
   amountCiphertext  String?   @map("amount_ciphertext") // COST only — v2 ENCRYPTED, AAD-bound, omitted
   currency          String    @db.Char(3)
   effectiveFrom     DateTime  @map("effective_from") @db.Date
-  effectiveTo       DateTime? @map("effective_to") @db.Date // NULL = open; the ONLY mutable column
+  effectiveTo       DateTime? @map("effective_to") @db.Date // the first day it does not apply; NULL = no end. The ONLY mutable column, and only to an earlier day
   createdByMemberId String?   @map("created_by_member_id")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 

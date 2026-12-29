@@ -31,6 +31,8 @@ import type { DeliveryOutcome } from "@/mailer";
 import { requireTenantContext } from "@/members/tenant-context";
 import { createService, deleteService, endService, setAgreementRunning, updateService, type ServicePatch } from "@/services/service";
 
+import { HOW_OFTEN } from "./agreements/agreement-shape";
+
 /**
  * Server actions for /clients/[id]/*. Every one derives tenant + actor
  * from the session and lets the service authorize + scope + audit in
@@ -450,10 +452,8 @@ export async function createClientProjectAction(
 
 // ── Services (records) ──────────────────────────────────────────────
 
-const KINDS = ["ONE_TIME", "RECURRING"] as const;
 const INTERVALS = ["MONTHLY", "QUARTERLY", "YEARLY"] as const;
 
-const kindOf = (raw: string | null) => KINDS.find((k) => k === raw) ?? null;
 const intervalOf = (raw: string | null) => INTERVALS.find((i) => i === raw) ?? null;
 
 export async function createServiceAction(
@@ -467,13 +467,11 @@ export async function createServiceAction(
   if (!clientId.success || renewsAt === undefined || endsAt === undefined) return invalid();
   const ctx = await ctxOf();
   const t = await getTranslations("clients.services");
-  const kind = kindOf(field(formData, "kind")) ?? "ONE_TIME";
-  const billingInterval = intervalOf(field(formData, "billingInterval"));
-  // The form asks the interval and the renewal date for a recurring agreement
-  // only. A post where the two disagree is one whose kind select had fallen
-  // back to its first option: a ONE-TIME agreement was saved as a monthly one,
-  // and would have been invoiced every month.
-  if (kind === "RECURRING" ? billingInterval === null : billingInterval !== null || renewsAt !== null) return invalid();
+  const howOften = HOW_OFTEN.find((h) => h === field(formData, "howOften"));
+  const billingInterval = howOften === "ONCE" ? null : howOften;
+  // What is bought once is not asked for a renewal date. A post that has both is
+  // one whose list says something else than the form showed: never guess which.
+  if (billingInterval === undefined || (billingInterval === null && renewsAt !== null)) return invalid();
   const projectRaw = field(formData, "projectId");
   const projectId = projectRaw && uuid.safeParse(projectRaw).success ? projectRaw : null;
   const name = field(formData, "name") ?? "";
@@ -482,7 +480,7 @@ export async function createServiceAction(
       clientId: clientId.data,
       projectId,
       name,
-      kind,
+      kind: billingInterval === null ? "ONE_TIME" : "RECURRING",
       billingInterval,
       priceExVat: field(formData, "priceExVat"),
       currency: field(formData, "currency"),

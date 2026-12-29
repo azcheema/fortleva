@@ -22,6 +22,7 @@ export {
   type DraftPatch,
   type StartInput,
 } from "./drafts";
+export { readClientContracts, type ClientContracts, type SentContract } from "./client-glance";
 export { FILL_IN_KEYS, fillInToken, type FillInKey } from "./fill-ins";
 export { contractPreviewPdf } from "./preview";
 // `ensureContractPdfAsSystem` is deliberately NOT here (slice 112b's security

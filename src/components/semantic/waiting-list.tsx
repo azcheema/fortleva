@@ -37,11 +37,11 @@ function RowLink({ row, children }: { row: WaitingRow; children: React.ReactNode
 }
 
 /**
- * WHAT IS WAITING, AND FOR WHOM (slice 156). First what waits for the agency's own
- * team, then what waits for the client. Only what is true is a line, each line is one
- * link to the place where it is dealt with, and with nothing at all the card says so in
- * one sentence (`nothing`). No counts of what is in order: the facts above say how it
- * goes, this says what to do.
+ * WHAT IS WAITING, AND FOR WHOM: a project's card (slice 156) and a client's (slice
+ * 158). First what waits for the agency's own team, then what waits for the client. Only
+ * what is true is a line, each line is one link to the place where it is dealt with, and
+ * with nothing at all the card says so in one sentence (`nothing`). No counts of what is
+ * in order: the facts above say how it goes, this says what to do.
  */
 export function WaitingList({
   title,

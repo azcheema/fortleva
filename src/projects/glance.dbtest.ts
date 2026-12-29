@@ -8,6 +8,7 @@ import { dateColumn } from "@/lib/duration";
 import { addDays, monthContaining } from "@/lib/week";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
 import { projectRollup } from "@/modules/time";
+import { askForLogin, listLoginAsks } from "@/modules/vault";
 import { listAllTasks } from "@/modules/work";
 
 import { readProjectGlance } from "./glance";
@@ -193,13 +194,26 @@ beforeAll(async () => {
   }
   const person = (clientId: string, name: string, portalStatus: "ACTIVE" | "INVITED" | "SUSPENDED") =>
     db.contact.create({
-      data: { tenantId: f.tenantId, clientId, name, email: `glan-${name.toLowerCase()}-${run}@test.invalid`, portalStatus, portalProfile: "CONTACT_PRIMARY" } as Parameters<typeof db.contact.create>[0]["data"],
+      data: { tenantId: f.tenantId, clientId, name, email: `glan-${name.toLowerCase()}-${run}@test.invalid`, portalStatus, portalProfile: "CONTACT_PRIMARY", invitedAt: new Date("2026-09-01T09:00:00Z") } as Parameters<typeof db.contact.create>[0]["data"],
       select: { id: true },
     });
   carol = (await person(acme, "Carol", "ACTIVE")).id;
   await person(acme, "Ivar", "INVITED");
-  await person(acme, "Sven", "SUSPENDED");
+  const sven = (await person(acme, "Sven", "ACTIVE")).id;
   await person(beta, "Bo", "ACTIVE");
+
+  // ── Logins they were asked for: two for the site, one of them of somebody whose access is paused since ─
+  const askFor = (contactId: string, projectId: string | null) =>
+    askForLogin(
+      { tenantId: f.tenantId, actor: f.seats.owner.actor },
+      { clientId: acme, projectId, contactId, type: "LOGIN", name: `Login ${randomUUID().slice(0, 6)}`, note: null },
+    );
+  await askFor(carol, SITE);
+  await askFor(sven, SITE);
+  // The client's own, and another project's.
+  await askFor(carol, null);
+  await askFor(carol, FULL);
+  await db.contact.update({ where: { id: sven }, data: { portalStatus: "SUSPENDED" } });
 
   // ── The site's tasks ─────────────────────────────────────────────
   await task(SITE, "BACKLOG");
@@ -290,6 +304,8 @@ afterAll(async () => {
   await db.workItemActivity.deleteMany(where);
   await db.workItem.deleteMany(where);
   await db.workflowState.deleteMany(where);
+  await db.emailOutbox.deleteMany(where);
+  await db.credentialAsk.deleteMany(where);
   await db.contact.deleteMany(where);
   await db.memberProject.deleteMany(where);
   for (const e of extras) {
@@ -381,6 +397,15 @@ describe("what the first page says", () => {
     expect((await read(f.seats.owner.actor)).signIns).toBe(1);
   });
 
+  it("counts the logins the client was asked for here and has not sent, as the Logins tab lists them", async () => {
+    const ctx = { tenantId: f.tenantId, actor: f.seats.owner.actor };
+    const { logins } = await read(ctx.actor);
+    expect(logins).toEqual({ waiting: 1, stuck: 1 });
+    const open = (await listLoginAsks(ctx, { projectId: SITE })).filter((a) => a.state.kind === "open");
+    expect(open.map((a) => a.stuck).sort()).toEqual([false, true]);
+    expect((await read(ctx.actor, SHUT)).logins).toEqual({ waiting: 0, stuck: 0 });
+  });
+
   it("carries the requests nobody has answered on the project's shared read, by the lane's rule", async () => {
     const site = await getProjectByKey({ tenantId: f.tenantId, actor: f.seats.owner.actor }, "GLA");
     expect(site.waitingRequests).toBe(2);
@@ -392,7 +417,7 @@ describe("what the first page says", () => {
 describe("who is told what", () => {
   it("leaves every part out for a member without its code, rather than saying none", async () => {
     expect(await read(bare)).toEqual({
-      portalOpen: true, tasks: null, files: null, monthSeconds: null, budget: null, signIns: null, updates: null,
+      portalOpen: true, tasks: null, files: null, logins: null, monthSeconds: null, budget: null, signIns: null, updates: null,
     });
     const project = await getProjectByKey({ tenantId: f.tenantId, actor: bare }, "GLA");
     expect(project.waitingRequests).toBeNull();
@@ -440,6 +465,7 @@ describe("who is told what", () => {
     for (const [module, gone] of [
       ["work", ["tasks", "updates"]],
       ["documentation", ["files"]],
+      ["vault", ["logins"]],
       ["time", ["monthSeconds", "budget"]],
       ["portal", ["signIns"]],
     ] as const) {

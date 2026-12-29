@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import { EyeOffIcon, PlusIcon, ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
-import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 
 import { effectivePermissions } from "@/authz/authorize";
 import { AuthzError } from "@/authz/errors";
 import { handleAuthzRedirect, mfaRedirectTarget } from "@/authz/redirects";
 import { listClients } from "@/clients/service";
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
 import { localDateString } from "@/lib/duration";
-import { formatMoney } from "@/lib/format";
 import { requireTenantContext } from "@/members/tenant-context";
 import { listBillRateCards, listCostRateCards, revealCostRates, type RateCardView } from "@/modules/time";
 import { CURRENCIES, readPreferences } from "@/preferences/service";
@@ -20,6 +20,8 @@ import { listProjects } from "@/projects/service";
 import { listServices } from "@/services/service";
 
 import { CostLayerSwitch, CreateRateCardForm, RateCardTable, type RateCardRow, type ScopeOptions } from "./rate-cards";
+import { daysOf, type RateDays } from "./rate-for";
+import { rateRows } from "./rate-rows";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("nav");
@@ -31,8 +33,8 @@ const PATH = "/settings/rates";
 /**
  * /settings/rates (PLAN.md 2T screens; UI.md §3.1, rule 12, rule 14):
  * BILL cards — by workspace, member, project, member-on-project or
- * agreement — for rate:view_bill, managed with rate:manage_bill; the
- * pinned rate-change wording on the form and in the toast; Reprice as
+ * agreement — for rate:view_bill, managed with rate:manage_bill; what a
+ * new one takes over from, on the form and in its answer; Reprice as
  * the audited correction (time:reprice). COST cards are the ✦ half:
  * listed (metadata) only behind a fresh factor, amounts revealed only
  * with `?cost=1` through the audited revealCostRates, and the tenant's
@@ -43,8 +45,6 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
   const ctx = { tenantId: membership.tenantId, actor };
   const t = await getTranslations("settings.rates");
   const tCommon = await getTranslations("common");
-  const locale = await getLocale();
-  const format = await getFormatter();
   const timezone = await resolveTimeZone();
   const sp = await searchParams;
 
@@ -121,30 +121,16 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
         return serviceLabel.get(c.serviceId ?? "") ?? t("unknownService");
     }
   };
-  const dateLabel = (iso: string) => format.dateTime(new Date(`${iso}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
-  const rateLabel = (amount: string | null, currency: string) =>
-    amount === null ? null : `${formatMoney(locale, Number(amount), currency)}${t("perHour")}`;
-  const toRow = (c: RateCardView, amount: string | null): RateCardRow => ({
-    id: c.id,
-    kind: c.kind,
-    scope: c.scope,
-    appliesTo: appliesTo(c),
-    rateLabel: rateLabel(amount, c.currency),
-    fromLabel: dateLabel(c.effectiveFrom),
-    toLabel: c.effectiveTo ? dateLabel(c.effectiveTo) : null,
-    effectiveFrom: c.effectiveFrom,
-    open: c.effectiveTo === null,
-  });
-  // Open cards first (the ones that apply), then history — each group as the service ordered it.
-  const byOpen = (rows: RateCardRow[]) => [...rows.filter((r) => r.open), ...rows.filter((r) => !r.open)];
-  const billRows = byOpen(bill.map((c) => toRow(c, c.amount)));
+  const billRows = await rateRows(bill, today, appliesTo);
 
   // ── the ✦ half ──────────────────────────────────────────────────────
   // Listing COST cards is itself ✦ (a fresh factor): a stale or missing
   // one is offered as a step-up link, never forced on page load. Only
   // the explicit `?cost=1` reveal redirects (then comes straight back).
   let costRows: RateCardRow[] | null = null;
+  let costDays: RateDays[] = [];
   let costMfaHref: string | null = null;
+  let costNeedsApp = false;
   let costRevealed = false;
   if (canViewCost) {
     try {
@@ -159,10 +145,12 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           if (!(e instanceof AuthzError)) throw e;
         }
       }
-      costRows = byOpen(cost.map((c) => toRow(c, amounts[c.id] ?? null)));
+      costRows = await rateRows(cost, today, appliesTo, (c) => amounts[c.id] ?? null);
+      costDays = daysOf(cost);
     } catch (e) {
       if (!(e instanceof AuthzError)) throw e;
       costMfaHref = mfaRedirectTarget(e, PATH);
+      costNeedsApp = e.mfaRemedy === "enrol";
     }
   }
 
@@ -182,10 +170,10 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
         actions={
           canManageBill ? (
             <Button asChild size="sm">
-              <Link href="#new-rate">
+              <JumpLink to="new-rate">
                 <PlusIcon />
                 {t("bill.add")}
-              </Link>
+              </JumpLink>
             </Button>
           ) : null
         }
@@ -202,8 +190,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
             scrollLabel={t("bill.title")}
             emptyTitle={t("bill.empty")}
             emptyBody={t("bill.emptyBody")}
-            addHref={canManageBill ? "#new-rate" : undefined}
-            addLabel={canManageBill ? t("bill.add") : undefined}
+            add={canManageBill ? { to: "new-rate", label: t("bill.add") } : undefined}
           />
         </SectionCard>
 
@@ -211,11 +198,13 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           <SectionCard id="new-rate" title={t("form.title")}>
             <CreateRateCardForm
               kind="BILL"
+              rates={daysOf(bill)}
               options={options}
               currencies={CURRENCIES}
               defaultCurrency={prefs.currencyDefault}
               today={today}
               returnTo={PATH}
+              canReprice={canReprice}
             />
           </SectionCard>
         ) : null}
@@ -236,12 +225,12 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
               <div className="p-4">
                 <Callout tone="info" role="status">
                   <span className="flex flex-wrap items-center justify-between gap-3">
-                    <span>{t("cost.mfaRequired")}</span>
+                    <span>{t(costNeedsApp ? "cost.appRequired" : "cost.mfaRequired")}</span>
                     {costMfaHref ? (
                       <Button asChild size="sm" variant="outline" data-testid="cost-mfa-link">
                         <Link href={costMfaHref}>
                           <ShieldCheckIcon aria-hidden="true" />
-                          {t("cost.confirm")}
+                          {t(costNeedsApp ? "cost.setUpApp" : "cost.confirm")}
                         </Link>
                       </Button>
                     ) : null}
@@ -283,25 +272,26 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
                 <RateCardTable
                   rows={costRows}
                   canClose={canManageCost}
-                  canReprice={canReprice}
+                  canReprice={canManageCost && canReprice}
                   today={today}
                   returnTo={PATH}
                   scrollLabel={t("cost.title")}
                   emptyTitle={t("cost.empty")}
                   emptyBody={t("cost.emptyBody")}
-                  addHref={canManageCost ? "#new-cost-rate" : undefined}
-                  addLabel={canManageCost ? t("cost.add") : undefined}
+                  add={canManageCost ? { to: "new-cost-rate", label: t("cost.add") } : undefined}
                 />
                 {canManageCost ? (
                   <div id="new-cost-rate" className="scroll-mt-16 border-t border-border p-4">
                     <h3 className="mb-3 text-sm font-semibold">{t("form.costTitle")}</h3>
                     <CreateRateCardForm
                       kind="COST"
+                      rates={costDays}
                       options={options}
                       currencies={CURRENCIES}
                       defaultCurrency={prefs.currencyDefault}
                       today={today}
                       returnTo={PATH}
+                      canReprice={canReprice}
                     />
                   </div>
                 ) : null}

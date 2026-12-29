@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "./fixtures/test";
 
-import { auditPage, offscreenRowActions, tableLines, tableOverflow, type TableOverflow } from "./audit";
+import { auditPage, lostWords, offscreenRowActions, tableLines, tableOverflow, type TableOverflow } from "./audit";
 import { SLOW } from "./fixtures/keys";
 import { driftFor, VOLATILE_STOPS } from "./fixtures/overflow";
 import { settle } from "./fixtures/settle";
 import { RUNG_WIDTHS, stops, VIEWPORTS } from "./fixtures/stops";
 import { requireSeed } from "./fixtures/tenant";
+import { acknowledgeNoticeIfShown, pill, stopIfRunning } from "./fixtures/timer";
 
 /**
  * THE SWEDISH WIDTH WALK — PLAN §0's owed (c), and slice 17's owed (d)
@@ -38,7 +39,8 @@ import { requireSeed } from "./fixtures/tenant";
  * it in Swedish, and `/time/team`'s ran 16 px off the screen from August to
  * December. A chip or a control that a card cuts off is seen at 390 and 1440
  * (`cutOff`); other words that a card hides are not: the Time and Money tabs'
- * tiles and the budget form are held, in English, by `money.spec.ts`.
+ * tiles and the budget form are held, in English, by `money.spec.ts`. Words that
+ * shorten themselves to nothing are seen on every page, at `LIST_WIDTHS` (`lostWords`).
  * No screenshots, and nothing asserted of the craft audit that comes with
  * the page's probe — those are language-blind (a contrast ratio and a
  * row's height do not read Swedish), and doubling them would buy nothing
@@ -111,6 +113,14 @@ const KNOWN_OVERFLOW_SV: Record<string, number> = {
 
 /** Asserted from the first run: the pin is language-blind, so it must hold everywhere. */
 const SV_WIDTHS = [VIEWPORTS.mobile.width, ...RUNG_WIDTHS] as const;
+
+/**
+ * What EVERY page is asked at for words that lost their room, with a table or without: a phone,
+ * then the widths between it and a whole window. At 768 the menu has just taken its 224px; the
+ * others are half a large screen and a small laptop's. A list has fewer steps than a table's
+ * columns, so it needs fewer widths.
+ */
+const LIST_WIDTHS = [VIEWPORTS.mobile.width, 640, 768, 900, 1024, 1280] as const;
 
 /**
  * Switch the shared member's UI language and WAIT FOR THE SERVER to
@@ -187,12 +197,15 @@ test.describe("swedish · widths", () => {
     // 8.9 to 8.4 min with it added, which is inside the run-to-run noise
     // — because that job's Postgres is a container on the runner. The
     // same walk takes 4.3 min locally against Neon, where every query
-    // crosses a network. So 240 s is an 8x hang guard on CI and 600 s is
-    // barely 2.3x locally; the first local run took 5.1 min and a 300 s
+    // crosses a network. The first local run took 5.1 min and a 300 s
     // budget killed it mid-walk, which then ran the restore against a
     // page Playwright had already closed and turned one timeout into two
     // failures.
-    test.setTimeout(process.env["CI"] ? 240_000 : 600_000);
+    //
+    // ONE BUDGET FOR BOTH since slice 158, which asks every stop at six more
+    // widths: 2.7 min beside a Postgres on the same machine, too near to the
+    // 240 s CI had for a hang guard.
+    test.setTimeout(600_000);
     const seed = requireSeed();
     // Signed-out stops have no member whose language could be switched,
     // so they are not this walk's business.
@@ -248,7 +261,11 @@ test.describe("swedish · widths", () => {
           (await page.locator("[data-slot=data-table]").count()) > 0;
         const tableOnDesktop = await hasTable();
         // On a wide screen first: most of a table's columns are only there.
-        const wide = [...(await measure(page, auditPage)).craft.cutOff, ...(await measure(page, tableLines))];
+        const wide = [
+          ...(await measure(page, auditPage)).craft.cutOff,
+          ...(await measure(page, tableLines)),
+          ...(await measure(page, lostWords)),
+        ];
         for (const wrong of wide) findings.push(`${stop.name} at ${VIEWPORTS.desktop.width}px: ${wrong}`);
         await page.setViewportSize({ width: SV_WIDTHS[0], height: VIEWPORTS.desktop.height });
 
@@ -264,7 +281,13 @@ test.describe("swedish · widths", () => {
         // A chip or a control cut off by its box: "Privat för teamet" is the longest chip there is.
         for (const cut of craft.cutOff) findings.push(`${stop.name} at ${SV_WIDTHS[0]}px: ${cut}`);
 
-        if (!tableOnDesktop && !(await hasTable())) continue;
+        const tables = tableOnDesktop || (await hasTable());
+        for (const width of LIST_WIDTHS) {
+          await page.setViewportSize({ width, height: VIEWPORTS.desktop.height });
+          for (const lost of await measure(page, lostWords)) findings.push(`${stop.name} at ${width}px: ${lost}`);
+        }
+
+        if (!tables) continue;
 
         for (const width of SV_WIDTHS) {
           await page.setViewportSize({ width, height: VIEWPORTS.desktop.height });
@@ -299,6 +322,29 @@ test.describe("swedish · widths", () => {
           }
         }
       }
+
+      // THE TOP BAR WITH A TIMER RUNNING, as somebody at work has it all day. No stop has one, and for
+      // as long as one ran the page was 132px wider than a window of 768px, and up to 1100px its own
+      // name and the workspace's were gone (slice 158). Once on a page of the menu, and once behind
+      // Settings on the page with the longest name. A retry finds the timer its first try left running.
+      await page.setViewportSize(VIEWPORTS.desktop);
+      await page.goto("/time");
+      await acknowledgeNoticeIfShown(page);
+      await stopIfRunning(page);
+      await page.goto("/home");
+      await settle(page);
+      await page.getByTestId("home-queue-row-start").first().click();
+      await expect(pill(page)).toBeVisible({ timeout: 30_000 * SLOW });
+      for (const path of ["/home", "/settings/updates"]) {
+        await page.setViewportSize(VIEWPORTS.desktop);
+        await page.goto(path, { waitUntil: "domcontentloaded" });
+        await expect(pill(page)).toBeVisible({ timeout: 30_000 * SLOW });
+        await settle(page);
+        for (const width of [...LIST_WIDTHS, VIEWPORTS.desktop.width]) {
+          await page.setViewportSize({ width, height: VIEWPORTS.desktop.height });
+          for (const lost of await measure(page, lostWords)) findings.push(`${path} at ${width}px while a timer runs: ${lost}`);
+        }
+      }
     } finally {
       // Belt and braces — this file sorts last and the throwaway tenant
       // is torn down after every run, so nothing downstream can actually
@@ -314,6 +360,7 @@ test.describe("swedish · widths", () => {
       if (!page.isClosed()) {
         try {
           await page.setViewportSize(VIEWPORTS.desktop);
+          await stopIfRunning(page);
           await setLanguage(page, "English", "en");
         } catch {
           /* the real failure is the one worth reporting */

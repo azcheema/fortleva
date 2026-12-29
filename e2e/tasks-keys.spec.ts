@@ -164,8 +164,8 @@ test.describe("a refusal in the address is a code, never a sentence", () => {
   test("the task panel beside the list draws a code's message and nothing for a sentence", async ({ page }) => {
     const base = `/tasks?item=${seed.sharedTaskKey}`;
     await page.goto(`${base}&error=${encodeURIComponent(sentence)}`);
-    // The panel is drawn — its Attachments card, under which the callout sits — and says nothing.
-    await expect(page.getByRole("dialog").getByRole("heading", { name: "Attachments" })).toBeVisible(WAIT);
+    // The panel is drawn — its Files card, above which the callout stands — and says nothing.
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "Files" })).toBeVisible(WAIT);
     await expect(page.getByText(sentence)).toHaveCount(0);
     await expect(page.getByRole("dialog").locator('[data-slot="callout"][data-tone="danger"]')).toHaveCount(0);
 

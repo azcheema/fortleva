@@ -95,7 +95,7 @@ export type KeyBinding = {
    * project leaves the key to the global `T`).
    *
    * Swallowing is the point: a member without `work_item:edit` pressing
-   * `S` in the item scope must get nothing, not the board's "Move to…".
+   * `S` in the item scope must get nothing, not the board's "Move on the board…".
    * It is also the mechanism that will let 2T's item-scope `T` shadow
    * the global timer `T` with no second guard.
    */

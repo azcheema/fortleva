@@ -1,11 +1,11 @@
 "use client";
 
 import { PlusIcon, TagIcon } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
+import { JumpLink } from "@/components/jump-link";
 import { DataTable, Disclosure, EmptyState, Field, FormMessage, InlineEdit, RowActions, type RowAction } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,7 +85,7 @@ export function WorkTypesTable({ rows, canManage }: { rows: WorkTypeRowView[]; c
                         kind="text"
                         name="name"
                         value={row.name}
-                        label={t("editName")}
+                        label={t("columns.name")}
                         placeholder={t("add.name")}
                         density="table"
                         inputProps={{ required: true, maxLength: 80 }}
@@ -104,7 +104,7 @@ export function WorkTypesTable({ rows, canManage }: { rows: WorkTypeRowView[]; c
                         name="defaultBillable"
                         value={choiceOf(row.defaultBillable)}
                         options={billableOptions}
-                        label={t("editBillable")}
+                        label={t("columns.defaultBillable")}
                         placeholder={t("billable.inherit")}
                         density="table"
                       />
@@ -136,10 +136,10 @@ export function WorkTypesTable({ rows, canManage }: { rows: WorkTypeRowView[]; c
               body={t("emptyBody")}
               action={
                 <Button asChild size="sm">
-                  <Link href="#new-work-type">
+                  <JumpLink to="new-work-type">
                     <PlusIcon />
                     {t("add.submit")}
-                  </Link>
+                  </JumpLink>
                 </Button>
               }
             />

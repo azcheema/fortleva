@@ -181,6 +181,12 @@ describe("permission enforcement", () => {
     );
   });
 
+  it("the catalogue marks the same codes, so that the roles page offers none of them", () => {
+    const marked = PERMISSIONS.filter((p) => p.deprecated || p.ahead).map((p) => p.code);
+    expect(marked.sort(), "`deprecated` or `ahead` in the catalogue, and DECLARED_AHEAD here").toEqual([...declared].sort());
+    expect(PERMISSIONS.filter((p) => p.deprecated && p.ahead)).toEqual([]);
+  });
+
   it("DECLARED_AHEAD names only real codes, once each", () => {
     // A rename or a typo here would silently excuse nothing and hide a
     // real code forever, since the equality above would then fail on a

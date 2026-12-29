@@ -38,6 +38,7 @@ export function NameForm({ current }: { current: string }) {
         label={t("label")}
         placeholder={t("placeholder")}
         inputProps={{ id: "displayName", required: true, maxLength: 80, autoComplete: "name" }}
+        className="-ml-2.5"
         onCommit={(next) => {
           const fd = new FormData();
           fd.set("name", next);

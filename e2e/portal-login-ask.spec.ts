@@ -59,6 +59,12 @@ test.describe.serial("the agency asks a client for a login (C66)", () => {
           timeout: 30_000,
         });
       }
+      // The client's own page says that they are asked, by number and never by name, and leads to the list.
+      await page.goto(`/clients/${seed.clientId}`);
+      const waits = page.getByTestId("client-waiting-client").locator('[data-waiting="logins"]');
+      await expect(waits).toContainText("2 logins you have asked them for", { timeout: 30_000 });
+      await expect(waits).toHaveAttribute("href", `/clients/${seed.clientId}/vault`);
+      for (const name of [wanted, missing]) await expect(page.locator("main")).not.toContainText(name);
     } finally {
       await context.close();
     }

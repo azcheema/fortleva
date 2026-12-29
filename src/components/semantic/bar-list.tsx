@@ -53,13 +53,13 @@ export function BarList({
 }) {
   const max = Math.max(1, ...rows.map((r) => r.values.reduce((a, b) => a + b, 0)));
   return (
-    <div data-slot="bar-list" className={cn("flex flex-col gap-3", className)}>
+    <div data-slot="bar-list" className={cn("@container flex flex-col gap-3", className)}>
       <ul aria-label={label} className="flex flex-col">
         {rows.map((row) => {
           const last = row.values.reduce((at, v, i) => (v > 0 ? i : at), -1);
           return (
             <li key={row.key} data-testid="bar-row" className="flex h-8 min-w-0 items-center gap-3">
-              <span className="flex w-28 min-w-0 shrink-0 items-center text-sm sm:w-40">{row.label}</span>
+              <span className="flex w-32 min-w-0 shrink-0 items-center text-sm @sm:w-40 @lg:w-52">{row.label}</span>
               <span aria-hidden="true" className="flex h-3 min-w-0 flex-1 gap-0.5">
                 {row.values.map((v, i) =>
                   v > 0 ? (

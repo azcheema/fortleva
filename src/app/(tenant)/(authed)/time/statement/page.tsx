@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { resolveLocale, resolvePreferences, resolveTimeZone } from "@/i18n/resolve";
 import { dateColumn, localDateString } from "@/lib/duration";
-import { dateFormat, formatDurationSeconds, formatNumber } from "@/lib/format";
+import { dateFormat, dayText, formatDurationSeconds, formatNumber } from "@/lib/format";
 import { shiftMonth } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
 import { isMonth, workingTimeStatement, type WorkingTimeStatement } from "@/modules/time";
@@ -74,7 +74,7 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
   const nextMonth = shiftMonth(month, 1);
   const delta = s.expectedSeconds !== null ? s.totals.workedSeconds - s.expectedSeconds : null;
   const statement = s;
-  const period = `${statement.from} – ${statement.to}`;
+  const period = `${dayText(locale, statement.from)} – ${dayText(locale, statement.to)}`;
   const spanLabel = (r: { startedAt: Date; stoppedAt: Date; timezone: string }) =>
     `${clockIn(r.startedAt, r.timezone)}–${clockIn(r.stoppedAt, r.timezone)}`;
   // Unallocated is signed: negative = more task time tracked than the shift holds ("over"); the formatter clamps at 0, so the sign is ours.

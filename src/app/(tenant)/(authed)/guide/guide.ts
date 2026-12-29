@@ -114,7 +114,12 @@ export const QUESTIONS: readonly GuideQuestion[] = [
     group: "clients",
     needs: ["client:create"],
     steps: 2,
-    says: { clients: "nav.clients", add: "clients.create.submit", overview: "clients.tabs.overview" },
+    says: {
+      clients: "nav.clients",
+      add: "clients.create.submit",
+      overview: "clients.tabs.overview",
+      details: "common.addDetails",
+    },
     go: { page: "clients", at: "new-client" },
   },
   {
@@ -269,7 +274,11 @@ export const QUESTIONS: readonly GuideQuestion[] = [
     group: "work",
     needs: ["work_item:edit", "work_item:create"],
     steps: 2,
-    says: { repeat: "projects.item.properties.repeat", monthly: "projects.item.repeat.rhythm.MONTHLY" },
+    says: {
+      more: "projects.item.more",
+      repeat: "projects.item.properties.repeat",
+      monthly: "projects.item.repeat.rhythm.MONTHLY",
+    },
     go: { page: "tasks" },
   },
   {
@@ -361,6 +370,7 @@ export const QUESTIONS: readonly GuideQuestion[] = [
     steps: 4,
     says: {
       invoices: "nav.invoices",
+      begin: "invoices.list.newTitle",
       create: "invoices.new.create",
       hours: "invoices.draft.addHours",
       line: "invoices.lines.add",

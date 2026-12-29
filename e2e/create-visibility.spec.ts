@@ -59,7 +59,7 @@ async function portalSays(browser: Browser, title: string, present: boolean): Pr
   try {
     const page = await contact.newPage();
     await page.goto("/portal");
-    await expect(page.getByRole("heading", { name: "Shared with you" })).toBeVisible({ timeout: 30_000 * SLOW });
+    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible({ timeout: 30_000 * SLOW });
     if (present) await expect(page.getByText(title)).toBeVisible({ timeout: 30_000 * SLOW });
     else await expect(page.getByText(title)).toHaveCount(0);
   } finally {

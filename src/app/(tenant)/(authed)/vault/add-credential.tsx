@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { ActionForm } from "@/components/action-form";
 import { Field, FormMessage } from "@/components/semantic";
@@ -11,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useFormAction } from "@/components/use-reach";
-import { NAMES_A_LOGIN } from "@/components/vault/vault-lock-timer";
+import { sayOfLogin } from "@/components/vault/login-toast";
 import type { CredentialType } from "@/modules/vault";
 
 import { createCredentialAction } from "./actions";
@@ -63,7 +62,7 @@ export function AddCredentialForm({
 
   useEffect(() => {
     if (state?.ok) {
-      toast.success(state.message, { id: NAMES_A_LOGIN });
+      sayOfLogin("success", state.message);
       nameRef.current?.focus();
     }
   }, [state]);

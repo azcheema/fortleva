@@ -1,4 +1,4 @@
-import type { Page, Request } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 
 import { SLOW } from "./keys";
 
@@ -28,6 +28,34 @@ import { SLOW } from "./keys";
  */
 export const isActionPost = (request: Request): boolean =>
   request.method() === "POST" && Boolean(request.headers()["next-action"]);
+
+/** Next drawing the page anew after a save (`router.refresh()`): it asks for the page's data, not for the page. */
+export const isRedraw = (request: Request): boolean => request.method() === "GET" && request.headers()["rsc"] === "1";
+
+/**
+ * HOLDS BACK what the page asks of the server until it is let go, or is lost then
+ * (`letGo(true)`). What somebody does in that moment is a case of its own, and a machine
+ * that answers at once never shows it.
+ *
+ * Letting go takes EVERY route of the page away, and waits until each request held has
+ * its answer first: `unroute` does not wait, and answers it itself ("Route is already
+ * handled!", once in a few runs).
+ */
+export async function holdBack(
+  page: Page,
+  which: (request: Request) => boolean = isActionPost,
+): Promise<(lost?: boolean) => Promise<void>> {
+  let settle!: (lost: boolean) => void;
+  const held = new Promise<boolean>((done) => (settle = done));
+  await page.route("**/*", async (route: Route) => {
+    if (which(route.request()) && (await held)) return route.abort("failed");
+    await route.continue();
+  });
+  return async (lost = false) => {
+    settle(lost);
+    await page.unrouteAll({ behavior: "wait" });
+  };
+}
 
 /**
  * The next server action's response, as a promise to await after the

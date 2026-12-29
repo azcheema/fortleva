@@ -1,8 +1,8 @@
 import { FileIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { listDocuments } from "@/documents/service";
@@ -69,10 +69,10 @@ export default async function ClientFilesPage({
               body={t("emptyDescription")}
               action={
                 <Button asChild size="sm">
-                  <Link href="#new-file">
+                  <JumpLink to="new-file">
                     <PlusIcon />
                     {tFiles("upload.title")}
-                  </Link>
+                  </JumpLink>
                 </Button>
               }
             />

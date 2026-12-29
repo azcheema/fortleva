@@ -333,7 +333,7 @@ const lineView = (l: StoredLine): InvoiceLineView => ({
 });
 
 /** How many invoices these are, and what they still ask for: their totals, less what their issued credit notes took off. */
-async function readOwed(tx: TenantDb, these: Prisma.InvoiceWhereInput): Promise<{ readonly count: number; readonly owed: readonly Owed[] }> {
+export async function readOwed(tx: TenantDb, these: Prisma.InvoiceWhereInput): Promise<{ readonly count: number; readonly owed: readonly Owed[] }> {
   const billed = await tx.invoice.groupBy({ by: ["currency"], where: these, _sum: { total: true }, _count: { _all: true } });
   if (billed.length === 0) return { count: 0, owed: [] };
   const credited = await tx.invoice.groupBy({

@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
+import type { TenantDb } from "@/db";
 import { DomainError } from "@/lib/domain-error";
 import { dateColumn } from "@/lib/duration";
-import { setupTenant } from "@/members/dbtest-fixture";
+import { setupTenant, whileHeld } from "@/members/dbtest-fixture";
 
+import { lockMember } from "./ctx";
 import { acknowledgeNotice, createEntry, createRateCard, getNoticeStatus, listMyEntries, resetTimeDefaultsMemo, splitEntry, startTimer } from "./index";
 
 /**
@@ -63,8 +65,8 @@ beforeAll(async () => {
     await acknowledgeNotice(ctx, s.notice!.id);
   }
   // 900 SEK/h through February, 1100 from 1 March (the cross-midnight/cross-month split below).
-  await createRateCard(ownerCtx(), { kind: "BILL", scope: "PROJECT", projectId: acmeProject, amount: "900", currency: "SEK", effectiveFrom: "2026-01-01", closeOpen: true });
-  await createRateCard(ownerCtx(), { kind: "BILL", scope: "PROJECT", projectId: acmeProject, amount: "1100", currency: "SEK", effectiveFrom: "2026-03-01", closeOpen: true });
+  await createRateCard(ownerCtx(), { kind: "BILL", scope: "PROJECT", projectId: acmeProject, amount: "900", currency: "SEK", effectiveFrom: "2026-01-01" });
+  await createRateCard(ownerCtx(), { kind: "BILL", scope: "PROJECT", projectId: acmeProject, amount: "1100", currency: "SEK", effectiveFrom: "2026-03-01" });
 }, 60_000);
 
 afterAll(async () => {
@@ -166,12 +168,19 @@ describe("splitEntry", () => {
 
   it("two splits of the same row at once: exactly one wins, the member's seconds are conserved (the re-read under the lock)", async () => {
     const row = await createEntry(ownerCtx(), { projectId: acmeProject, description: "Raced", durationText: "1h", localDate: "2026-02-12" });
-    const outcomes = await Promise.all([
-      domainCode(splitEntry(ownerCtx(), row.id, { first: "20m" })),
-      domainCode(splitEntry(ownerCtx(), row.id, { first: "30m" })),
-    ]);
-    expect(outcomes.filter((o) => o === "resolved")).toHaveLength(1);
-    expect(outcomes.filter((o) => o === "INVALID_INPUT")).toHaveLength(1);
+    // Both have read the hour as it was and wait for the member's lock. Left to the machine, one was done before the
+    // other had begun, and there was no race to lose.
+    const split = (first: string) => domainCode(splitEntry(ownerCtx(), row.id, { first }));
+    let later: Promise<string> | undefined;
+    const sooner = await whileHeld(
+      (tx) => lockMember(tx as unknown as TenantDb, f.tenantId, f.seats.owner.memberId),
+      () => split("20m"),
+      (waiting) => {
+        later = split("30m");
+        return waiting(2);
+      },
+    );
+    expect([sooner, await later]).toEqual(["resolved", "INVALID_INPUT"]);
     const rows = (await listMyEntries(ownerCtx(), { from: "2026-02-12", to: "2026-02-12" })).filter((r) => r.description === "Raced");
     expect(rows).toHaveLength(2);
     expect(rows.reduce((s, r) => s + (r.durationSeconds ?? 0), 0)).toBe(3600);

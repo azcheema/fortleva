@@ -90,7 +90,8 @@ const cleanLocale = (v: string | null | undefined, what: string): "sv" | "en" | 
  */
 const cleanInvoiceLocale = (v: string | null | undefined) => cleanLocale(v, "invoice language");
 
-const inScope = async (tx: TenantDb, actor: MemberActor, clientId: string): Promise<boolean> => {
+/** Whether the client is the actor's own to work with: assigned to it, or to every client, not only to one of its projects. */
+export const inScope = async (tx: TenantDb, actor: MemberActor, clientId: string): Promise<boolean> => {
   try {
     await assertInScope(tx, actor, { clientId });
     return true;
@@ -472,15 +473,19 @@ export async function getClient(ctx: ClientCtx, clientId: string): Promise<Clien
         locale: k.locale === "sv" || k.locale === "en" ? k.locale : null,
         createdAt: k.createdAt,
       })),
-      projects: c.projects.map((p) => ({
-        id: p.id,
-        key: p.key,
-        name: p.name,
-        status: p.status,
-        milestoneTotal: p.milestones.filter((m) => m.status !== "CANCELLED").length,
-        milestoneDone: p.milestones.filter((m) => m.status === "DONE").length,
-        updatedAt: p.updatedAt,
-      })),
+      // Their names are a project's, for whoever may see projects: the scope alone let a role
+      // without the code read them on the tab, by its address, and in every picker (slice 158).
+      projects: !can("project:view")
+        ? []
+        : c.projects.map((p) => ({
+            id: p.id,
+            key: p.key,
+            name: p.name,
+            status: p.status,
+            milestoneTotal: p.milestones.filter((m) => m.status !== "CANCELLED").length,
+            milestoneDone: p.milestones.filter((m) => m.status === "DONE").length,
+            updatedAt: p.updatedAt,
+          })),
       assignments: c.memberClients.map((mc) => ({
         memberId: mc.memberId,
         name: mc.member.user.name,

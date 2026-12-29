@@ -217,7 +217,7 @@ export async function TeamChartsSection({ charts, period }: { charts: TeamCharts
             {charts.budgets.length === 0 ? (
               empty(t("budget.empty"))
             ) : (
-              <ul aria-label={t("budget.title")} className="flex flex-col" data-testid="chart-budgets">
+              <ul aria-label={t("budget.title")} className="@container flex flex-col" data-testid="chart-budgets">
                 {charts.budgets.map((b) => {
                   // The meter form: the fill carries severity — brand, caution
                   // from 80 %, danger with an icon and its words from 100 %.
@@ -226,7 +226,7 @@ export async function TeamChartsSection({ charts, period }: { charts: TeamCharts
                   const label = `${b.key} · ${b.name}`;
                   return (
                     <li key={b.id} className="flex h-8 min-w-0 items-center gap-3">
-                      <span className="w-28 min-w-0 shrink-0 truncate text-sm sm:w-40" title={label}>
+                      <span className="w-32 min-w-0 shrink-0 truncate text-sm @sm:w-40 @lg:w-52" title={label}>
                         {label}
                       </span>
                       <span aria-hidden="true" className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">

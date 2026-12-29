@@ -148,8 +148,7 @@ test.describe("portal company", () => {
     const agreements = page.locator('[data-slot="portal-agreement"]');
     await expect(agreements).toHaveCount(1);
     await expect(agreements.first()).toContainText(seed.serviceName);
-    await expect(agreements.first()).toContainText("Recurring");
-    await expect(agreements.first()).toContainText("monthly");
+    await expect(agreements.first()).toContainText("Every month");
     await expect(agreements.first()).toContainText("ex. VAT");
     await expect(agreements.first().locator('[data-slot="status-badge"]')).toHaveAttribute("data-value", "ACTIVE");
     await expect(surface).not.toContainText("Migrering");

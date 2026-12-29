@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { AuthzError } from "@/authz/errors";
+import { JumpLink } from "@/components/jump-link";
 import { EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { requireTenantContext } from "@/members/tenant-context";
@@ -107,7 +108,7 @@ export default async function ContractsPage() {
                 body={t("emptyBody")}
                 action={
                   <Button asChild variant="outline">
-                    <a href="#new-contract">{t("newTitle")}</a>
+                    <JumpLink to="new-contract">{t("newTitle")}</JumpLink>
                   </Button>
                 }
               />

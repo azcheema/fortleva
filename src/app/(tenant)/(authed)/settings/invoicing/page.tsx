@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { AuthzError } from "@/authz/errors";
 import { enrolUrl } from "@/authz/redirects";
 import { Callout, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
+import { countryName } from "@/lib/countries";
 import { requireTenantContext } from "@/members/tenant-context";
 import { readBookkeepingSettingsPage, readFortnoxCard, readInvoiceSettings, type BookkeepingSettingsPage, type InvoiceSettings } from "@/modules/invoicing";
 
@@ -40,6 +41,7 @@ export default async function InvoicingSettingsPage({ searchParams }: { searchPa
   const { attempt, fortnox: fortnoxFlag } = await searchParams;
   const t = await getTranslations("settings.invoicing");
   const tCommon = await getTranslations("common");
+  const locale = await getLocale();
 
   let settings: InvoiceSettings | null = null;
   try {
@@ -82,7 +84,14 @@ export default async function InvoicingSettingsPage({ searchParams }: { searchPa
           </div>
         ) : null}
         <SectionCard title={t("company.title")} description={t("company.description")}>
-          <CompanyCard values={company} editable={canEdit} hasFactor={hasFactor} changed={changedOf(settings.companyChanged)} enrolHref={enrolHref} />
+          <CompanyCard
+            values={company}
+            country={company.countryCode ? countryName(company.countryCode, locale) : null}
+            editable={canEdit}
+            hasFactor={hasFactor}
+            changed={changedOf(settings.companyChanged)}
+            enrolHref={enrolHref}
+          />
         </SectionCard>
         <SectionCard title={t("payment.title")} description={t("payment.description")}>
           <PaymentCard values={payment} editable={canEdit} hasFactor={hasFactor} changed={changedOf(settings.paymentChanged)} enrolHref={enrolHref} />

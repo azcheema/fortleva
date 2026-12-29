@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { authorizedCodes } from "@/authz/authorize";
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, Page, PageHeader, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
@@ -62,10 +63,10 @@ export default async function FilesPage({
 
   const uploadButton = (
     <Button asChild size="sm">
-      <Link href="#new-file">
+      <JumpLink to="new-file">
         <UploadIcon />
         {t("upload.title")}
-      </Link>
+      </JumpLink>
     </Button>
   );
 
@@ -87,7 +88,7 @@ export default async function FilesPage({
                 two ways out instead of living in the layout for ever. */}
             {caps.canUpload ? (
               <Button asChild variant="outline" size="sm">
-                <Link href="#new-file">{tCommon("retry")}</Link>
+                <JumpLink to="new-file">{tCommon("retry")}</JumpLink>
               </Button>
             ) : null}
             <Button asChild variant="ghost" size="icon-sm">

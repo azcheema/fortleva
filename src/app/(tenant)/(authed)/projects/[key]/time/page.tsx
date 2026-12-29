@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
 import { localDateString } from "@/lib/duration";
-import { formatAmounts, formatDurationSeconds, formatMoney } from "@/lib/format";
+import { dayText, formatAmounts, formatDurationSeconds, formatMoney } from "@/lib/format";
 import { isIsoDate, monthContaining } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
 import { getProjectBudget, projectRollup, type Amounts, type RollupLine } from "@/modules/time";
@@ -143,7 +143,7 @@ export default async function ProjectTimePage({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{t("range", { from: range.from, to: range.to })}</p>
+        <p className="text-sm text-muted-foreground">{t("range", { from: dayText(locale, range.from), to: dayText(locale, range.to) })}</p>
         {/* Six controls: they must wrap on a 390 px phone (the visual sweep's overflow audit caught the unwrapped row). */}
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="icon-sm" aria-label={t("prevMonth")}>
@@ -208,6 +208,7 @@ export default async function ProjectTimePage({
         amounts={rollup.totals.amounts}
         billingCurrency={rollup.billingCurrency}
         clientSeesAmounts={project.hoursSharingMode === "BILLABLE_AMOUNT"}
+        archived={project.status === "ARCHIVED"}
       />
 
       {budget ? (

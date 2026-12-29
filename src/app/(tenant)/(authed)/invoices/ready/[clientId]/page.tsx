@@ -120,7 +120,7 @@ export default async function ClientHoursPage({
   const currency = data.currency ?? data.currencies[0] ?? prefs.currencyDefault;
   const projectOptions = data.projects.map((p) => ({ id: p.id, label: `${p.key} ${p.name}` }));
   const draft = data.draft;
-  const back = draft ? `/invoices/${draft.id}` : "/invoices#ready-to-invoice";
+  const back = draft ? `/invoices/${draft.id}` : "/invoices/ready";
 
   return (
     <Page>

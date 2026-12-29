@@ -62,6 +62,7 @@ export type RowActionsProps = {
 
 export function RowActions({ label, primary, items, className }: RowActionsProps) {
   const [askingKey, setAskingKey] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const reach = useReach();
   const returnFocus = useRef(false);
@@ -97,9 +98,9 @@ export function RowActions({ label, primary, items, className }: RowActionsProps
         <InlineConfirm
           trigger="none"
           asking
-          onAskingChange={(open) => {
+          onAskingChange={(open, left) => {
             if (open) return;
-            returnFocus.current = true;
+            returnFocus.current = !left;
             setAskingKey(null);
           }}
           tone={asking.tone === "danger" ? "danger" : "neutral"}
@@ -122,7 +123,9 @@ export function RowActions({ label, primary, items, className }: RowActionsProps
       className={cn("flex items-center justify-end gap-1", className)}
     >
       {primary}
-      <DropdownMenu>
+      {/* While a verb is under way it opens nothing, but it keeps the
+          keyboard: `disabled` would take no focus (`<InlineConfirm>`). */}
+      <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !pending)}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -130,7 +133,8 @@ export function RowActions({ label, primary, items, className }: RowActionsProps
             variant="ghost"
             size="icon-sm"
             aria-label={label}
-            disabled={!hasEnabledAction(items) || pending}
+            disabled={!hasEnabledAction(items)}
+            aria-disabled={pending || undefined}
           >
             <MoreHorizontalIcon />
           </Button>

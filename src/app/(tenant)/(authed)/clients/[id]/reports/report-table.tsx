@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { HIDE_FROM, SHOW_FROM } from "@/components/ui/table-rungs";
+import { HIDE_FROM, SPOKEN_BELOW } from "@/components/ui/table-rungs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFocusReturn } from "@/components/ui/use-focus-return";
 import { useFormAction } from "@/components/use-reach";
@@ -219,7 +219,7 @@ function ReportRow({
         {monthLabel}
       </TableCell>
       <TableCell className="min-w-20">
-        <span className="flex w-full min-w-0 items-center gap-2 contain-inline-size">
+        <span className="relative flex w-full min-w-0 items-center gap-2 contain-inline-size">
           <FileChartColumnIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate" title={row.name}>
             {/* The month, short, while its own column (`medium`) is hidden. */}
@@ -229,10 +229,11 @@ function ReportRow({
           {row.made ? (
             // The team's marker (slice 119, R5): the client's copy says nothing of
             // Fortleva. "Drafted" when the job made it on the 1st (slice 120). It
-            // yields on a phone: it took the whole cell there, month and name with
-            // it, and ran into the badge that says who can see the report.
+            // yields to the report's name in every table that is not wide, and is
+            // only spoken there: it took the whole cell on a phone, and half the
+            // name on a small laptop.
             <span
-              className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", SHOW_FROM.medium)}
+              className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", SPOKEN_BELOW.lower)}
               data-testid="report-made"
             >
               {row.drafted ? t("drafted") : t("made")}

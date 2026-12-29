@@ -2,6 +2,7 @@ import { FileIcon, UploadIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
+import { JumpLink } from "@/components/jump-link";
 import { Callout, EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { listDocuments } from "@/documents/service";
@@ -51,10 +52,10 @@ export default async function ProjectFilesPage({
   const canUpload = project.caps.uploadDocuments && project.status !== "ARCHIVED";
   const uploadButton = (
     <Button asChild size="sm">
-      <Link href="#new-file">
+      <JumpLink to="new-file">
         <UploadIcon />
         {tFiles("upload.title")}
-      </Link>
+      </JumpLink>
     </Button>
   );
 
@@ -66,7 +67,7 @@ export default async function ProjectFilesPage({
             <span className="min-w-0 flex-1">{error}</span>
             {canUpload ? (
               <Button asChild variant="outline" size="sm">
-                <Link href="#new-file">{tCommon("retry")}</Link>
+                <JumpLink to="new-file">{tCommon("retry")}</JumpLink>
               </Button>
             ) : null}
             <Button asChild variant="ghost" size="icon-sm">

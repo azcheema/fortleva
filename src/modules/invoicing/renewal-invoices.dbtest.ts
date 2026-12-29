@@ -2,10 +2,13 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { withTenant, type TenantDb } from "@/db";
-import { actorFor, setupTenant } from "@/members/dbtest-fixture";
+import { localDateString } from "@/lib/duration";
+import { addDays } from "@/lib/week";
+import { actorFor, setupTenant, whileHeld } from "@/members/dbtest-fixture";
 import { setModuleEnabled } from "@/preferences/service";
+import { addIntervals, periodOf, renewalFrom } from "@/services/renewal-dates";
 import { moveRenewalDatesOn, type MoveFacts } from "@/services/renewals";
-import { setAgreementRunning, updateService } from "@/services/service";
+import { createService, setAgreementRunning, updateService } from "@/services/service";
 
 import { createDraft, LINE_TEXT_MAX, removeLine } from "./drafts";
 import { readFixed } from "./money";
@@ -109,6 +112,10 @@ const linesOf = (serviceId: string) =>
     orderBy: { servicePeriodStart: "asc" },
   });
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const datesOf = (id: string) =>
+  f.platform.service.findUniqueOrThrow({ where: { id }, select: { renewsAt: true, invoicedThrough: true, invoiceFrom: true } });
+const holdLikeTheJob = (facts: MoveFacts, today: string) =>
+  agreementHoldsDate({ ...facts, price: facts.price === null ? null : readFixed(facts.price, 2) }, today, LINE_TEXT_MAX.description);
 
 beforeAll(async () => {
   f = await setupTenant("rinv");
@@ -407,13 +414,285 @@ describe("the renewal job", () => {
     expect(await setAgreementRunning(manager(), id, false)).toEqual({ changed: true });
   });
 
+  it("running again remembers what was drafted up to yesterday, so no day is asked for a second time", async () => {
+    const today = localDateString(new Date(), "Europe/Stockholm");
+    const on = (n: number) => addDays(today, n);
+    const id = await agreement({ clientId: delta, name: "Paused a day", renews: on(-20), ends: on(-1) });
+    await draftRenewalInvoices(f.tenantId, at(on(-20)));
+    expect((await linesOf(id)).map((x) => [day(x.servicePeriodStart), day(x.servicePeriodEnd)])).toEqual([[on(-20), on(-1)]]);
+    await f.platform.service.update({ where: { id }, data: { endsAt: null, status: "PAUSED" } });
+    await setAgreementRunning(owner(), id, true);
+    expect(day((await datesOf(id)).invoicedThrough)).toBe(on(-1));
+    // A colleague whose calendar still says yesterday lets it renew "today": a day that is on the invoice above.
+    await f.platform.service.update({ where: { id }, data: { renewsAt: midnight(on(-1)), renewalDay: null, invoiceFrom: midnight(on(-1)) } });
+    expect(await draftRenewalInvoices(f.tenantId, at(today))).toMatchObject({ drafted: 1, failed: 0 });
+    expect((await linesOf(id)).map((x) => day(x.servicePeriodStart))).toEqual([on(-20), today]);
+    // The day before that is a day it did not run: forgotten, as any earlier one.
+    const longer = await agreement({ clientId: delta, name: "Paused two days", renews: on(40), status: "PAUSED" });
+    await f.platform.service.update({ where: { id: longer }, data: { invoicedThrough: midnight(on(-2)) } });
+    await setAgreementRunning(owner(), longer, true);
+    expect((await datesOf(longer)).invoicedThrough).toBeNull();
+  });
+
+  // The form says "to start now, write today's date". Written after the day's last run, its first period had begun
+  // when the job came next: nothing was drafted, the date moved on by a month, and nobody was told.
+  it("drafts from the first renewal day there was as the date was written, however late the job is, and from no day before it", async () => {
+    // By the real clock: what "today" is, is asked as the agreement is written.
+    const today = localDateString(new Date(), "Europe/Stockholm");
+    const on = (n: number) => addDays(today, n);
+    const add = async (name: string, renews: string, invoiceRenewals = true) =>
+      (
+        await createService(owner(), {
+          clientId: delta, name, kind: "RECURRING", billingInterval: "MONTHLY", priceExVat: "500", currency: "SEK", renewsAt: midnight(renews), invoiceRenewals,
+        })
+      ).id;
+    const drafted = async (id: string) => (await linesOf(id)).map((x) => [day(x.servicePeriodStart), x.unitPriceExVat.toString()]);
+
+    const owedOnes = {
+      evening: await add("Added in the evening", today),
+      changed: await add("Moved to today", on(60)),
+      switched: await add("Switched on that day", today, false),
+      resumed: await add("Run again that day", today),
+    };
+    await updateService(owner(), owedOnes.changed, { renewsAt: midnight(today) });
+    await setAgreementRunning(owner(), owedOnes.resumed, false);
+    // The switch and "Run again" write the day themselves: not only what writing the date had left there.
+    await f.platform.service.updateMany({ where: { id: { in: [owedOnes.switched, owedOnes.resumed] } }, data: { invoiceFrom: null } });
+    await updateService(owner(), owedOnes.switched, { invoiceRenewals: true });
+    await setAgreementRunning(owner(), owedOnes.resumed, true);
+    const passedOnes = {
+      passed: await add("Begun yesterday", on(-1)),
+      corrected: await add("Written for today, then put right", today),
+      switchedLate: await add("Switched on after its day", on(3), false),
+      resumedLate: await add("Paused over its day", on(3)),
+    };
+    await updateService(owner(), passedOnes.corrected, { renewsAt: midnight(on(-10)) });
+    // Theirs was to come as it was written, and passed while the one was switched off and the other paused.
+    const overslept = { renewsAt: midnight(on(-1)), invoiceFrom: midnight(on(-1)) };
+    await f.platform.service.update({ where: { id: passedOnes.switchedLate }, data: overslept });
+    await f.platform.service.update({ where: { id: passedOnes.resumedLate }, data: { ...overslept, status: "PAUSED" } });
+    await updateService(owner(), passedOnes.switchedLate, { invoiceRenewals: true });
+    await setAgreementRunning(owner(), passedOnes.resumedLate, true);
+
+    // The job as it runs the next day: the dates move after the drafting, and wait for what it still owes.
+    expect(await moveRenewalDatesOn(f.tenantId, at(on(1)), { hold: holdLikeTheJob })).toEqual({ moved: 4, failed: 0, held: 4 });
+    await draftRenewalInvoices(f.tenantId, at(on(1)));
+    for (const [what, id] of Object.entries(owedOnes)) expect([what, await drafted(id)]).toEqual([what, [[today, "500"]]]);
+    for (const [what, id] of Object.entries(passedOnes)) expect([what, await drafted(id)]).toEqual([what, []]);
+    expect(await moveRenewalDatesOn(f.tenantId, at(on(1)), { hold: holdLikeTheJob })).toEqual({ moved: 4, failed: 0, held: 0 });
+
+    // One written for a later day, whose draft failed for the whole two weeks before it: late, and not lost.
+    const later = await add("Failed until its day had passed", on(5));
+    expect(await moveRenewalDatesOn(f.tenantId, at(on(7)), { hold: holdLikeTheJob })).toEqual({ moved: 0, failed: 0, held: 1 });
+    await draftRenewalInvoices(f.tenantId, at(on(7)));
+    expect(await drafted(later)).toEqual([[on(5), "500"]]);
+
+    // What has been drafted stays drafted: a date moved back to today, or put right after that, takes nothing of
+    // it away and asks for no day a second time.
+    const ahead = await add("Drafted ahead", on(10));
+    await draftRenewalInvoices(f.tenantId, at(today));
+    const through = async () => day((await f.platform.service.findUniqueOrThrow({ where: { id: ahead }, select: { invoicedThrough: true } })).invoicedThrough);
+    const was = await through();
+    expect(was! > on(10)).toBe(true);
+    for (const renews of [today, on(-10)]) {
+      await updateService(owner(), ahead, { renewsAt: midnight(renews) });
+      expect(await through()).toBe(was);
+      expect(await draftRenewalInvoices(f.tenantId, at(on(1)))).toMatchObject({ drafted: 0, failed: 0 });
+    }
+    expect(await drafted(ahead)).toEqual([[on(10), "500"]]);
+  });
+
+  it("drafts one begun long ago, written with its old date, from its next renewal on, and that one however late too", async () => {
+    const today = localDateString(new Date(), "Europe/Stockholm");
+    const old = addDays(today, -40);
+    const { id } = await createService(owner(), {
+      clientId: delta, name: "Begun long ago", kind: "RECURRING", billingInterval: "MONTHLY", priceExVat: "500", currency: "SEK", renewsAt: midnight(old),
+    });
+    const next = renewalFrom(old, today, "MONTHLY", Number(old.slice(8)))!.next;
+    expect(day((await datesOf(id)).invoiceFrom)).toBe(next);
+    const late = addDays(next, 2);
+    expect(await moveRenewalDatesOn(f.tenantId, at(late), { hold: holdLikeTheJob })).toEqual({ moved: 0, failed: 0, held: 1 });
+    await draftRenewalInvoices(f.tenantId, at(late));
+    expect((await linesOf(id)).map((x) => day(x.servicePeriodStart))).toEqual([next]);
+    expect(await moveRenewalDatesOn(f.tenantId, at(late), { hold: holdLikeTheJob })).toEqual({ moved: 1, failed: 0, held: 0 });
+    expect(day((await datesOf(id)).renewsAt)! > late).toBe(true);
+  });
+
+  it("lets go of a last period that began with invoicing off, so that it is not drafted months later", async () => {
+    const today = localDateString(new Date(), "Europe/Stockholm");
+    const on = (n: number) => addDays(today, n);
+    /** The renewal after the one that goes by: what an agreement is invoiced from then. */
+    const anchor = Number(today.slice(8));
+    const next = renewalFrom(today, on(1), "YEARLY", anchor)!.next;
+    const add = async (name: string, ends = on(300)) =>
+      (
+        await createService(owner(), {
+          clientId: delta, name, kind: "RECURRING", billingInterval: "YEARLY", priceExVat: "500", currency: "SEK", renewsAt: midnight(today), endsAt: midnight(ends),
+        })
+      ).id;
+    const said = (id: string) =>
+      f.platform.auditEvent.findMany({
+        where: { tenantId: f.tenantId, action: "service.updated", targetId: id },
+        select: { actorType: true, metadata: true },
+      });
+    const [off, owed] = [await add("Its year went by"), await add("Its year is owed")];
+    // Invoiced up to the day before it, as one that comes to its end mostly has been; and one with a rest of it still to come.
+    const [before, rest] = [await add("Its last year went by"), await add("A rest is to come")];
+    // The last period of one is its first day, and of the other one day is left after what was drafted.
+    const [lastDay, lastRest] = [await add("Its last day is its first", today), await add("A day of it is to come", on(2))];
+    for (const [id, through] of [[before, on(-1)], [rest, on(20)], [lastRest, on(1)]] as const) {
+      await f.platform.service.update({ where: { id }, data: { invoicedThrough: midnight(through) } });
+    }
+
+    // Still owed, the job failing: the day stays, and so does the date, which has no next one to move to.
+    expect(await moveRenewalDatesOn(f.tenantId, at(on(1)), { hold: holdLikeTheJob })).toEqual({ moved: 0, failed: 0, held: 0 });
+    for (const id of [off, owed, before, rest, lastDay, lastRest]) expect([day((await datesOf(id)).invoiceFrom), await said(id)]).toEqual([today, []]);
+
+    // With invoicing off nothing is owed, and the job asks for no hold.
+    await f.platform.service.update({ where: { id: owed }, data: { status: "PAUSED" } });
+    await setModuleEnabled(owner(), "invoicing", false);
+    try {
+      // Not on the day itself, be it the renewal's or the one after what was drafted: with invoicing on again before
+      // it is over, its draft is made.
+      const lastMonth = addIntervals(on(-anchor), "MONTHLY", 0, anchor)!;
+      const itsDay = await agreement({ clientId: delta, name: "Its day is today", renews: lastMonth, ends: on(3) });
+      const itsRest = await agreement({ clientId: delta, name: "Its rest begins today", renews: on(-20), ends: on(300), interval: "YEARLY" });
+      await f.platform.service.update({ where: { id: itsDay }, data: { renewalDay: anchor, invoiceFrom: midnight(today) } });
+      await f.platform.service.update({ where: { id: itsRest }, data: { invoicedThrough: midnight(on(-1)) } });
+      await moveRenewalDatesOn(f.tenantId, at(today));
+      expect(day((await datesOf(itsDay)).invoiceFrom)).toBe(today);
+      expect(day((await datesOf(itsRest)).invoicedThrough)).toBe(on(-1));
+
+      for (let run = 0; run < 2; run++) {
+        expect(await moveRenewalDatesOn(f.tenantId, at(on(1)))).toEqual({ moved: 0, failed: 0, held: 0 });
+        for (const id of [off, lastDay]) {
+          expect(await datesOf(id)).toEqual({ renewsAt: midnight(today), invoicedThrough: null, invoiceFrom: midnight(next) });
+          expect(await said(id)).toEqual([
+            { actorType: "SYSTEM", metadata: { clientId: delta, fields: ["invoiceFrom"], values: { invoiceFrom: { from: today, to: next } } } },
+          ]);
+        }
+        expect(await datesOf(before)).toEqual({ renewsAt: midnight(today), invoicedThrough: null, invoiceFrom: midnight(next) });
+        const both = { invoicedThrough: { from: on(-1), to: null }, invoiceFrom: { from: today, to: next } };
+        expect(await said(before)).toEqual([{ actorType: "SYSTEM", metadata: { clientId: delta, fields: ["invoicedThrough", "invoiceFrom"], values: both } }]);
+        expect(await datesOf(rest)).toEqual({ renewsAt: midnight(today), invoicedThrough: midnight(on(20)), invoiceFrom: midnight(today) });
+      }
+      // Its last day over, the day that was left is let go of as well: the job looks at it once more after its end.
+      for (const [n, through, from] of [[2, on(1), today], [3, null, next]] as const) {
+        await moveRenewalDatesOn(f.tenantId, at(on(n)));
+        expect([n, day((await datesOf(lastRest)).invoicedThrough), day((await datesOf(lastRest)).invoiceFrom)]).toEqual([n, through, from]);
+      }
+    } finally {
+      await setModuleEnabled(owner(), "invoicing", true);
+    }
+
+    // On again months later: no year begun long before is drafted. The one the job had only failed at is.
+    await f.platform.service.update({ where: { id: owed }, data: { status: "ACTIVE" } });
+    await draftRenewalInvoices(f.tenantId, at(on(60)));
+    for (const id of [off, before, lastDay, lastRest]) expect(await linesOf(id)).toEqual([]);
+    for (const [id, from] of [[owed, today], [rest, on(21)]] as const) {
+      expect((await linesOf(id)).map((x) => [day(x.servicePeriodStart), day(x.servicePeriodEnd)])).toEqual([[from, on(300)]]);
+    }
+    // Drafted to its end, it is no period that went by.
+    await moveRenewalDatesOn(f.tenantId, at(on(61)));
+    for (const id of [owed, rest]) expect([day((await datesOf(id)).invoiceFrom), await said(id)]).toEqual([today, []]);
+
+    // Their end moved on after it had passed, both go on from the renewal there has been since: the one that was drafted
+    // to its end, and the one whose year went by, of which nothing is drafted.
+    for (const id of [off, owed]) await updateService(owner(), id, { endsAt: midnight(on(800)) });
+    await draftRenewalInvoices(f.tenantId, at(addDays(next, 5)));
+    const year = [next, periodOf(next, "YEARLY", anchor)!.end];
+    const lines = async (id: string) => (await linesOf(id)).map((x) => [day(x.servicePeriodStart), day(x.servicePeriodEnd)]);
+    expect(await lines(off)).toEqual([year]);
+    expect((await lines(owed)).at(-1)![1]).toBe(year[1]);
+  });
+
+  it("invoices from the day a date has moved on to as from one that was written, however late the job is then", async () => {
+    const id = await agreement({ clientId: delta, name: "Priced on its next day", renews: "2044-01-01", price: null });
+    expect(await moveRenewalDatesOn(f.tenantId, at("2044-01-02"), { hold: holdLikeTheJob })).toEqual({ moved: 1, failed: 0, held: 0 });
+    expect(await datesOf(id)).toEqual({ renewsAt: midnight("2044-02-01"), invoicedThrough: null, invoiceFrom: midnight("2044-02-01") });
+    // The price is given on 1 February, after that day's last run.
+    await updateService(owner(), id, { priceExVat: "500" });
+    expect(await moveRenewalDatesOn(f.tenantId, at("2044-02-02"), { hold: holdLikeTheJob })).toEqual({ moved: 0, failed: 0, held: 1 });
+    await draftRenewalInvoices(f.tenantId, at("2044-02-02"));
+    expect((await linesOf(id)).map((x) => day(x.servicePeriodStart))).toEqual(["2044-02-01"]);
+  });
+
+  it("keeps the renewal of today for one it has not looked at since the renewal before, though that is let go of", async () => {
+    // No price in March, the job down until 1 April, and an end before May: the date has nowhere to go on to.
+    const id = await agreement({ clientId: delta, name: "Priced on its last renewal", renews: "2045-03-01", ends: "2045-04-10", price: null });
+    await moveRenewalDatesOn(f.tenantId, at("2045-04-01"), { hold: holdLikeTheJob });
+    expect(await datesOf(id)).toEqual({ renewsAt: midnight("2045-03-01"), invoicedThrough: null, invoiceFrom: midnight("2045-04-01") });
+    await updateService(owner(), id, { priceExVat: "300" });
+    await draftRenewalInvoices(f.tenantId, at("2045-04-02"));
+    expect((await linesOf(id)).map((x) => [day(x.servicePeriodStart), day(x.servicePeriodEnd)])).toEqual([["2045-04-01", "2045-04-10"]]);
+  });
+
+  it("lets go of a last period however late it comes by, from the renewal after the end on, but not of one invoiced to its end", async () => {
+    // Nothing ran from before April until ten days after its end, and then not for another month.
+    const ends = { clientId: delta, renews: "2046-04-01", ends: "2046-04-30" };
+    const unpriced = await agreement({ ...ends, name: "Ended without a price", price: null });
+    const billed = await agreement({ ...ends, name: "Ended, all of it invoiced" });
+    const past = await agreement({ ...ends, name: "Ended before the day it is invoiced to", ends: "2046-04-20" });
+    const columns = (id: string, through: string) =>
+      f.platform.service.update({ where: { id }, data: { invoicedThrough: midnight(through), invoiceFrom: midnight("2046-04-01") } });
+    await columns(unpriced, "2046-03-31");
+    for (const id of [billed, past]) await columns(id, "2046-04-30");
+    for (const now of ["2046-05-10", "2046-06-12"]) {
+      await moveRenewalDatesOn(f.tenantId, at(now), { hold: holdLikeTheJob });
+      const dates = [];
+      for (const id of [unpriced, billed, past]) dates.push(await datesOf(id));
+      const kept = { renewsAt: midnight("2046-04-01"), invoicedThrough: midnight("2046-04-30"), invoiceFrom: midnight("2046-04-01") };
+      expect([now, dates]).toEqual([now, [{ renewsAt: midnight("2046-04-01"), invoicedThrough: null, invoiceFrom: midnight("2046-05-01") }, kept, kept]]);
+    }
+    // A price, and an end moved on: nothing for April, and every month since the end once.
+    await updateService(owner(), unpriced, { priceExVat: "300", endsAt: midnight("2046-12-31") });
+    await updateService(owner(), billed, { endsAt: midnight("2046-12-31") });
+    await draftRenewalInvoices(f.tenantId, at("2046-06-20"));
+    for (const id of [unpriced, billed]) {
+      expect((await linesOf(id)).map((x) => [day(x.servicePeriodStart), day(x.servicePeriodEnd)]).sort()).toEqual([["2046-05-01", "2046-05-31"], ["2046-06-01", "2046-06-30"], ["2046-07-01", "2046-07-31"]]);
+    }
+  });
+
+  it("goes by the date a colleague has just written, not by the one it had read", async () => {
+    const id = await agreement({ name: "Two at once", renews: "2043-01-01", invoiceRenewals: false });
+    await whileHeld(
+      (tx) => tx.service.update({ where: { id }, data: { renewsAt: midnight("2043-06-01") } }),
+      () => updateService(owner(), id, { invoiceRenewals: true }),
+    );
+    expect(await datesOf(id)).toEqual({ renewsAt: midnight("2043-06-01"), invoicedThrough: null, invoiceFrom: midnight("2043-06-01") });
+  });
+
+  it("takes for today the day a member picks in their own calendar while theirs is behind the workspace's, and the workspace's else", async () => {
+    // Theirs, and one that a workspace can be in: the one behind it by all but an hour or two of a day, the other ahead by one.
+    const pairs = [["Etc/GMT+12", "Australia/Sydney"], ["Pacific/Kiritimati", "Pacific/Honolulu"]] as const;
+    const now = new Date();
+    const zone = { tenantId_key: { tenantId: f.tenantId, key: "ui.timezone" } };
+    const before = await f.platform.tenantPreference.findUnique({ where: zone });
+    const add = async (name: string, renews: string) =>
+      (await createService(owner(), { clientId: delta, name, kind: "RECURRING", priceExVat: "500", currency: "SEK", renewsAt: midnight(renews) })).id;
+    try {
+      for (const [theirs, ours] of pairs) {
+        const earlier = [localDateString(now, theirs), localDateString(now, ours)].sort()[0]!;
+        await f.platform.tenantPreference.upsert({ where: zone, create: { tenantId: f.tenantId, key: "ui.timezone", value: ours }, update: { value: ours } });
+        await f.platform.member.update({ where: { id: f.seats.owner.memberId }, data: { timezone: theirs } });
+        const [begun, passed] = [await add(`Begun by ${theirs}`, earlier), await add(`Passed by ${theirs}`, addDays(earlier, -1))];
+        // The job of the next day, when it has begun wherever one is.
+        await draftRenewalInvoices(f.tenantId, new Date(now.getTime() + 24 * 3600 * 1000));
+        expect([theirs, (await linesOf(begun)).map((x) => day(x.servicePeriodStart))]).toEqual([theirs, [earlier]]);
+        expect([theirs, await linesOf(passed)]).toEqual([theirs, []]);
+      }
+    } finally {
+      await f.platform.member.update({ where: { id: f.seats.owner.memberId }, data: { timezone: null } });
+      if (before === null) await f.platform.tenantPreference.delete({ where: zone });
+      else await f.platform.tenantPreference.update({ where: zone, data: { value: before.value as string } });
+    }
+  });
+
   it("after an outage, drafts every period owed — each day once — and the date's move waits for what a failure left owed", async () => {
     // Drafted to 31 Jan, the date never moved from 1 Feb, the job down till 20 Mar.
     const id = await agreement({ name: "After an outage", renews: "2041-02-01", price: "1000.00" });
     await f.platform.service.update({ where: { id }, data: { invoicedThrough: midnight("2041-01-31") } });
     // The move first, as if the drafting had failed: February and March are owed and started — held.
-    const holdLikeTheJob = (facts: MoveFacts, today: string) =>
-      agreementHoldsDate({ ...facts, price: facts.price === null ? null : readFixed(facts.price, 2) }, today, LINE_TEXT_MAX.description);
     expect(await moveRenewalDatesOn(f.tenantId, at("2041-03-20"), { hold: holdLikeTheJob })).toMatchObject({ held: 1 });
     expect(day((await f.platform.service.findUniqueOrThrow({ where: { id }, select: { renewsAt: true } })).renewsAt)).toBe("2041-02-01");
     // The drafting catches up: February, March — and April, which starts within 14 days of the 20th.

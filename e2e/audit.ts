@@ -255,18 +255,20 @@ export function tableLines(): string[] {
     // A phone draws none: each value has its own words there.
     if (!visible(headings, 4)) continue;
     const heads = Array.from(headings.children).map(heading);
-    const compared = Array.from(headings.nextElementSibling?.children ?? [])
-      .slice(0, 30)
-      .filter((item) => {
-        // The row itself, or the form in it that saves it.
-        const row = [item, ...Array.from(item.children)].find((el) => getComputedStyle(el).display === "grid");
-        const cells = Array.from(row?.children ?? []).filter(
-          (el) => visible(el, 4) && getComputedStyle(el).position !== "absolute",
-        );
-        return offHeading("the list", heads, cells);
-      });
-    // Headings are drawn over rows only. A field more in each of them, or a box round them, and this looked at nothing.
-    if (compared.length === 0) out.add("the list: none of its rows has a value for every heading");
+    const items = Array.from(headings.nextElementSibling?.children ?? []).slice(0, 30);
+    const compared = items.filter((item) => {
+      // The row itself, or the form in it that saves it.
+      const row = [item, ...Array.from(item.children)].find((el) => getComputedStyle(el).display === "grid");
+      const cells = Array.from(row?.children ?? []).filter(
+        (el) => visible(el, 4) && getComputedStyle(el).position !== "absolute",
+      );
+      return offHeading("the list", heads, cells);
+    });
+    // Headings are drawn over rows only, and every row has a value for each of them. A field more in one,
+    // or a box round it, and nobody had looked at it.
+    if (items.length === 0 || compared.length < items.length) {
+      out.add(`the list: ${items.length - compared.length} of its ${items.length} rows have no value for every heading`);
+    }
   }
 
   for (const table of tables) {
@@ -313,6 +315,66 @@ export function tableLines(): string[] {
     const heads = Array.from(table.querySelectorAll("thead tr:last-child > *")).map(heading);
     for (const row of Array.from(table.querySelectorAll("tbody tr")).slice(0, 30)) offHeading(name, heads, Array.from(row.children));
   }
+  return Array.from(out);
+}
+
+/**
+ * WORDS THAT LOST THEIR ROOM (slice 158). A line that shortens its words keeps room for some
+ * five letters of them, and no page is wider than its window. In a window of 768px a task's
+ * title was gone altogether from Tasks and from Home, and with it the day and half the page: what
+ * stands beside a title came by the WINDOW's width, of which the menu takes 224px, and not
+ * by the list's. A client's people read "A…" there, and on a phone, in Swedish, the list of a
+ * project's updates had "#1" left of a title. None of them is a table, so the checks above were
+ * silent, and no picture is taken at those widths. What the mend looks like: `@container` on
+ * the list, and every part beside the words at a width of ITS (UI.md §10.12).
+ *
+ * Asked only of what shortens itself with an ellipsis. Of words cut off without one, those in
+ * a chip or a control are `cutOff`'s and those in a table `tableLines`'; nobody asks for the
+ * others. What is only read out (a pixel wide, clipped) has no room to lose.
+ *
+ * And a row's MENU that lost its place: alone under the line it ends, at the left edge. In a
+ * line that wraps the last thing falls first, and that was the menu of every private task with
+ * a priority on the board, in Swedish, at every width a desktop has (UI.md §5.12). A menu that
+ * asks its question is wide and may take a line. Serialised into the page: dependency free,
+ * and it only reads.
+ */
+export function lostWords(): string[] {
+  const LEAST = 40;
+  const out = new Set<string>();
+  const onlyHeard = (el: Element): boolean => {
+    for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
+      const box = node.getBoundingClientRect();
+      if (box.width <= 1 && box.height <= 1 && getComputedStyle(node).position === "absolute") return true;
+    }
+    return false;
+  };
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+    const style = getComputedStyle(el);
+    if (style.textOverflow !== "ellipsis" || style.visibility === "hidden" || el.getClientRects().length === 0) continue;
+    if (el.clientWidth >= LEAST || el.scrollWidth <= el.clientWidth + 1) continue;
+    const words = (el.textContent ?? "").trim().replace(/\s+/g, " ");
+    if (!words || onlyHeard(el)) continue;
+    out.add(`"${words.slice(0, 40)}" has ${el.clientWidth} of the ${el.scrollWidth}px it needs`);
+  }
+  const MENU = 44;
+  for (const menu of Array.from(document.querySelectorAll<HTMLElement>("[data-slot=row-actions]"))) {
+    const width = menu.getBoundingClientRect().width;
+    if (width === 0 || width > MENU) continue;
+    // As far up as there is nothing but the menu.
+    let own = menu;
+    while (own.parentElement && own.parentElement.getBoundingClientRect().width <= MENU) own = own.parentElement;
+    const line = own.parentElement;
+    if (!line || getComputedStyle(line).flexWrap !== "wrap") continue;
+    const me = own.getBoundingClientRect();
+    const others = Array.from(line.children).filter((el) => el !== own);
+    const boxes = others.map((el) => el.getBoundingClientRect()).filter((box) => box.width > 1);
+    const beside = boxes.some((box) => box.bottom > me.top + 1 && box.top < me.bottom - 1);
+    if (!beside && boxes.some((box) => box.bottom <= me.top + 1)) {
+      out.add(`the menu of "${(line.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}" stands alone under its line`);
+    }
+  }
+  const { scrollWidth, clientWidth } = document.documentElement;
+  if (scrollWidth > clientWidth + 1) out.add(`the page is ${scrollWidth - clientWidth}px wider than its window`);
   return Array.from(out);
 }
 

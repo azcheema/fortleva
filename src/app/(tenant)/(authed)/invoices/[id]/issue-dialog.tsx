@@ -74,7 +74,15 @@ export function focusWhenRendered(id: string, frames = 30): void {
   if (frames > 0) requestAnimationFrame(() => focusWhenRendered(id, frames - 1));
 }
 
-const CLIENT_BLOCKERS: ReadonlySet<IssueBlocker> = new Set(["clientAddress", "clientCountry", "clientVatNumber", "clientVatCountry", "clientInEu"]);
+/** What is put right on the client's page, and the field there (`overview-forms.tsx`), which may lie in its fold. */
+const ON_THE_CLIENT: Partial<Record<IssueBlocker, string>> = {
+  clientAddress: "client-addressLine1",
+  clientCountry: "client-countryCode",
+  clientVatNumber: "client-vatNumber",
+  clientVatCountry: "client-vatNumber",
+  // The draft has a VAT of its own, chosen when it was made; the sentence says to change it there.
+  clientInEu: "client-countryCode",
+};
 
 /**
  * ISSUE INVOICE… (Phase 4 slice 108; founder decision C76) — the one way a
@@ -136,6 +144,8 @@ export function IssueDialog({
   const [countPayment, setCountPayment] = useState(true);
   const codeId = `issue-code-${invoiceId}`;
   const needsCode = payLink !== null;
+  /** The first thing that is missing on the client's page. */
+  const onTheClient = check.blockers.map((b) => ON_THE_CLIENT[b]).find((field) => field !== undefined);
   // Issued: the trigger is gone from the re-rendered page, so focus goes to
   // Download PDF — never to <body> (the code review's low).
   const issuedRef = useRef(false);
@@ -255,9 +265,9 @@ export function IssueDialog({
                     {t("toSettings")}
                   </Link>
                 ) : null}
-                {check.blockers.some((b) => CLIENT_BLOCKERS.has(b)) ? (
+                {onTheClient !== undefined ? (
                   <Link
-                    href={`/clients/${clientId}`}
+                    href={`/clients/${clientId}#${onTheClient}`}
                     className="rounded-sm text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     {t("toClient")}

@@ -1,8 +1,8 @@
 /**
  * WHAT WAITS IS NAMED WHILE IT IS FEW, and one line with its number when it is more
- * (slice 156): "The client wants changes to “Menu”", or "7 files the client wants
- * changes to". Never the first few and nothing about the rest. The line with the number
- * leads to a page that shows which they are; a kind no page shows is named further
+ * (slices 156 and 158): "The client wants changes to “Menu”", or "7 files the client
+ * wants changes to". Never the first few and nothing about the rest. The line with the
+ * number leads to a page that shows which they are; a kind no page shows is named further
  * (`most`).
  */
 export const NAMED_AT_MOST = 3;

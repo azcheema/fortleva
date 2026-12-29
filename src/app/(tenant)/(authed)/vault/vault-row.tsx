@@ -17,7 +17,7 @@ import { toast } from "sonner";
 
 import { ActionForm } from "@/components/action-form";
 import { AutoForm } from "@/components/auto-form";
-import { Field, FormMessage, InlineEdit, RowActions, type RowAction } from "@/components/semantic";
+import { Field, FormMessage, InlineEdit, PropColumns, RowActions, type RowAction } from "@/components/semantic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -244,7 +244,7 @@ export function VaultRow({
         </div>
         {items.length > 0 ? <RowActions label={tCommon("actionsFor", { name: item.name })} items={items} /> : null}
       </div>
-      <dl className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-2">
+      <PropColumns>
         <div className="flex min-w-0 items-center gap-2">
           <dt className="w-28 shrink-0 text-xs text-muted-foreground">{t("username")}</dt>
           <dd className="min-w-0 flex-1">
@@ -283,7 +283,7 @@ export function VaultRow({
             ) : null}
           </dd>
         </div>
-      </dl>
+      </PropColumns>
       <div className="flex min-w-0 flex-col gap-1">
         {item.secretFieldKeys.map((key) => (
           <SecretField

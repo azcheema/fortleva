@@ -376,6 +376,28 @@ function Answered({ at }: { at: Date }) {
 }
 
 /**
+ * One row of "Waiting on you", on the front page and on a project's: what it is, and the
+ * button that leads there. THE BUTTON STANDS BESIDE THE WORDS AT EVERY WIDTH. Where a long
+ * line pushed it below on a phone, one card had its buttons now at the right, now at the left.
+ */
+export function WaitingRow({
+  kind,
+  action,
+  children,
+}: {
+  kind: "contract" | "login-ask" | "version" | "deliverable" | "task" | "reply";
+  action: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <li data-slot="portal-action-item" data-kind={kind} className="flex items-center justify-between gap-4">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">{children}</span>
+      {action}
+    </li>
+  );
+}
+
+/**
  * A TASK THE READER WAS ASKED TO DO — one row of the front page's "Waiting on
  * you" (slice 151). A link to the task's page and not the tick itself, like
  * every row of that card: ticked here, the row would leave with the press that
@@ -385,25 +407,23 @@ export function TaskToDoItem({ task, projectName, repliedAt }: { task: PortalTas
   const t = useTranslations("portal.actionItems");
   const locale = useLocale();
   return (
-    <li
-      data-slot="portal-action-item"
-      data-kind="task"
-      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+    <WaitingRow
+      kind="task"
+      action={
+        <Button asChild variant="outline" size="sm">
+          {/* No prefetch: rendered on the member plane too (View-as). */}
+          <Link href={`/portal/tasks/${task.id}`} prefetch={false} aria-label={t("taskOpenLabel", { title: task.title })}>
+            {t("taskOpen")}
+          </Link>
+        </Button>
+      }
     >
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm text-foreground">{t("task", { title: task.title })}</span>
-        <span className="text-xs text-muted-foreground">
-          {task.targetDate ? t("taskIn", { project: projectName, date: formatDay(locale, task.targetDate) }) : projectName}
-        </span>
-        {repliedAt ? <Answered at={repliedAt} /> : null}
+      <span className="text-sm text-foreground">{t("task", { title: task.title })}</span>
+      <span className="text-xs text-muted-foreground">
+        {task.targetDate ? t("taskIn", { project: projectName, date: formatDay(locale, task.targetDate) }) : projectName}
       </span>
-      <Button asChild variant="outline" size="sm">
-        {/* No prefetch: rendered on the member plane too (View-as). */}
-        <Link href={`/portal/tasks/${task.id}`} prefetch={false} aria-label={t("taskOpenLabel", { title: task.title })}>
-          {t("taskOpen")}
-        </Link>
-      </Button>
-    </li>
+      {repliedAt ? <Answered at={repliedAt} /> : null}
+    </WaitingRow>
   );
 }
 
@@ -425,28 +445,26 @@ export function AgencyReplyItem({ reply, showProject }: { reply: PortalAgencyRep
   const format = useFormatter();
   const date = format.dateTime(reply.repliedAt, { year: "numeric", month: "short", day: "numeric" });
   return (
-    <li
-      data-slot="portal-action-item"
-      data-kind="reply"
-      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+    <WaitingRow
+      kind="reply"
+      action={
+        <Button asChild variant="outline" size="sm">
+          {/* No prefetch: rendered on the member plane too (View-as). */}
+          {/* The accessible name carries the task — every row on the card
+              says "Read" or "Review", and a list of identical names tells a
+              screen reader nothing — and BEGINS with the visible word
+              (WCAG 2.5.3, label in name). */}
+          <Link href={`/portal/tasks/${reply.taskId}`} prefetch={false} aria-label={t("readLabel", { title: reply.title })}>
+            {t("read")}
+          </Link>
+        </Button>
+      }
     >
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm text-foreground">{t("replied", { title: reply.title })}</span>
-        <span className="text-xs text-muted-foreground">
-          {showProject ? t("repliedIn", { project: reply.project.name, date }) : t("repliedOn", { date })}
-        </span>
+      <span className="text-sm text-foreground">{t("replied", { title: reply.title })}</span>
+      <span className="text-xs text-muted-foreground">
+        {showProject ? t("repliedIn", { project: reply.project.name, date }) : t("repliedOn", { date })}
       </span>
-      <Button asChild variant="outline" size="sm">
-        {/* No prefetch: rendered on the member plane too (View-as). */}
-        {/* The accessible name carries the task — every row on the card
-            says "Read" or "Review", and a list of identical names tells a
-            screen reader nothing — and BEGINS with the visible word
-            (WCAG 2.5.3, label in name). */}
-        <Link href={`/portal/tasks/${reply.taskId}`} prefetch={false} aria-label={t("readLabel", { title: reply.title })}>
-          {t("read")}
-        </Link>
-      </Button>
-    </li>
+    </WaitingRow>
   );
 }
 

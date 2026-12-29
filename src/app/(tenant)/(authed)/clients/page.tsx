@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 
 import { isAuthorized } from "@/authz/authorize";
 import { listClients } from "@/clients/service";
+import { JumpLink } from "@/components/jump-link";
 import {
   DataTable,
   EmptyState,
@@ -80,10 +81,10 @@ export default async function ClientsPage({
             </Button>
             {canCreate ? (
               <Button asChild size="sm">
-                <Link href="#new-client">
+                <JumpLink to="new-client">
                   <PlusIcon />
                   {t("create.title")}
-                </Link>
+                </JumpLink>
               </Button>
             ) : null}
           </>
@@ -115,10 +116,10 @@ export default async function ClientsPage({
                 body={t("empty.description")}
                 action={
                   <Button asChild size="sm">
-                    <Link href="#new-client">
+                    <JumpLink to="new-client">
                       <PlusIcon />
                       {t("create.title")}
-                    </Link>
+                    </JumpLink>
                   </Button>
                 }
               />

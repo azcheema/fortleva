@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   Command,
@@ -179,6 +179,10 @@ import { cn } from "@/lib/utils";
  * layer, which is the picker, leaving the peek open; a second Escape
  * closes the peek. On close Radix returns focus to the trigger — which
  * is why the trigger must be a real `<button>` — so the key reopens it.
+ *
+ * IN A CLOSED FOLD (`Disclosure`: the item rail's empty rows, slice 158) it opens
+ * the fold with itself. Its key works wherever it stands, and a popover needs a
+ * trigger that has a place on the screen, to stand by and to hand the focus back to.
  */
 
 export type PickerOption<V extends string> = {
@@ -284,8 +288,14 @@ export function PropertyPicker<V extends string>({
    *  (`picker-rows.ts`), because a pick there is a toggle and would have gone the other way. */
   selected?: ReadonlySet<V>;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const fold = open ? triggerRef.current?.closest("details") : null;
+    if (fold) fold.open = true;
+  }, [open]);
   const trigger = (
     <button
+      ref={triggerRef}
       type="button"
       data-slot="property-picker"
       data-testid={testId}
@@ -314,7 +324,6 @@ export function PropertyPicker<V extends string>({
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align={align}
-        collisionPadding={16}
         className="max-h-(--radix-popover-content-available-height) w-64 max-w-[calc(100vw-2rem)] gap-0 overflow-x-hidden overflow-y-auto p-0"
       >
         {/* The list's own state lives in a child that exists only while

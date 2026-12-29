@@ -243,6 +243,8 @@ export function CommentCard({
     });
   }
 
+  const hasMenu = items.length > 0 && editing === "no";
+
   return (
     <li
       ref={cardRef}
@@ -252,14 +254,15 @@ export function CommentCard({
       data-visibility={comment.visibility}
       className={cn("-mx-2 flex flex-col gap-1 rounded-md px-2 py-2", visibilityRowCue(comment.visibility))}
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <span className="text-sm font-medium text-foreground">{who}</span>
-        <RelativeTime at={comment.createdAt} now={now} />
-        {comment.editedAt ? <span>{t("edited")}</span> : null}
-        <VisibilityBadge value={comment.visibility} size="sm" />
-        {items.length > 0 && editing === "no" ? (
-          <RowActions label={tCommon("actionsFor", { name: who })} items={items} className="ms-auto" />
-        ) : null}
+      {/* The menu keeps the first line's right end: what stands beside it wraps among itself (UI.md §5.12). */}
+      <div className="flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={cn("text-sm font-medium text-foreground", hasMenu && "flex min-h-7 items-center")}>{who}</span>
+          <RelativeTime at={comment.createdAt} now={now} />
+          {comment.editedAt ? <span>{t("edited")}</span> : null}
+          <VisibilityBadge value={comment.visibility} size="sm" />
+        </div>
+        {hasMenu ? <RowActions label={tCommon("actionsFor", { name: who })} items={items} className="ms-auto" /> : null}
       </div>
       {comment.canEdit ? kept.offer : null}
       {editing !== "no" ? (

@@ -1,15 +1,26 @@
-import { expect, test } from "./fixtures/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
-import { clearUnsentMail, plantUnsentMail, readReplyAddressMailLink, requireSeed, type E2ESeed } from "./fixtures/tenant";
+import { openFold } from "./fixtures/keys";
+import {
+  clearUnsentMail,
+  createBigProject,
+  dropProject,
+  plantHours,
+  plantUnsentMail,
+  readReplyAddressMailLink,
+  requireSeed,
+  type E2ESeed,
+} from "./fixtures/tenant";
 
 /**
  * The 2T settings surfaces in a browser (PLAN.md 2T screens; UI.md §3.1
  * "Settings", rule 12, rule 14): /settings/rates lists the seeded bill
- * cards, adds a member card with the pinned rate-change wording in the
- * toast and closes it again; the COST half is offered only behind a
- * two-factor confirmation (the owner has no factor enrolled, so the
- * section shows the confirm link and no amounts); /settings/time shows
+ * cards, and takes a rate from the day it is added to the day it is taken
+ * back, one that takes over from another, and one given to the hours logged
+ * before it; the COST half is offered only behind a two-factor
+ * confirmation (the owner has no factor enrolled, so the section shows the
+ * confirm link and no amounts); /settings/time shows
  * the acknowledgment table and manages work types (add, rename inline,
  * archive, restore); the client's Agreements tab shows the seeded
  * agreement with its rate and the agreement-rate cards. The employee
@@ -26,59 +37,163 @@ test.beforeAll(() => {
 });
 
 test.describe("rates (owner)", () => {
-  test("lists the seeded rates; adds one for a member and ends it, each in the agreed words; what hours cost is behind two-factor", async ({ page }) => {
+  const WAIT = { timeout: 15_000 * SLOW };
+  const rows = (page: Page) => page.getByTestId("rate-card-row");
+  const theForm = (page: Page) => page.getByTestId("rate-bill-form");
+  /** The rate stays on the row it is about: its menu, and one of the verbs in it. */
+  const choose = async (row: Locator, verb: string) => {
+    await row.getByRole("button", { name: /^Actions for/ }).click();
+    await row.page().getByRole("menuitem", { name: verb, exact: true }).click();
+  };
+
+  /** A project of the test's own: nobody else's hours get these rates, and a second attempt starts from none. */
+  let own: { projectId: string; key: string } | undefined;
+
+  test.afterEach(async () => {
+    if (own) await dropProject(own.projectId);
+    own = undefined;
+  });
+
+  test("lists the seeded rates, and keeps what hours cost behind two-factor", async ({ page }) => {
     await page.goto("/settings/rates");
     await expect(page.getByRole("heading", { name: "Hourly rates", level: 1 })).toBeVisible();
-    const rows = page.getByTestId("rate-card-row");
-    // The fixture seeds a workspace default (950 SEK) and an agreement card (1 200 SEK).
-    await expect(rows.filter({ hasText: "Everyone" }).first()).toBeVisible();
-    await expect(rows.filter({ hasText: "Förvaltning" }).first()).toBeVisible();
-    await expect(rows.filter({ hasText: "Everyone" }).first()).toContainText("950");
+    // The fixture seeds a rate for everyone (950 SEK) and one for an agreement (1 200 SEK).
+    const everyone = rows(page).filter({ hasText: "Everyone" }).first();
+    await expect(everyone).toContainText("950");
+    await expect(everyone).toHaveAttribute("data-standing", "now");
+    await expect(rows(page).filter({ hasText: "Förvaltning" }).first()).toBeVisible();
 
     // COST: the owner holds rate:view_cost but has no factor enrolled —
     // the section offers the confirmation, lists nothing, reveals nothing.
     await expect(page.getByRole("heading", { name: /What hours cost you/ })).toBeVisible();
     await expect(page.getByTestId("cost-mfa-link")).toBeVisible();
     await expect(page.getByTestId("cost-reveal")).toHaveCount(0);
-    await expect(page.getByTestId("rate-bill-form")).toBeVisible();
+    await expect(theForm(page)).toBeVisible();
     await expect(page.getByTestId("rate-cost-form")).toHaveCount(0);
+  });
 
-    // Add a member card (a dimension nothing else uses, so the fixture is untouched).
-    const form = page.getByTestId("rate-bill-form");
-    await form.locator("#rate-bill-scope").selectOption("MEMBER");
+  test("a rate is added, ended today and taken back, and each step says what it did", async ({ page }) => {
+    own = await createBigProject(seed.tenantId, 1);
+    await page.goto("/settings/rates");
+    const form = theForm(page);
+    // What a new one meets stands under its day: for everyone there is a rate, for these two there is none.
+    const ends = form.getByText("The rate that is there ends the day before.", { exact: true });
+    await expect(ends).toBeVisible();
+    await form.locator("#rate-bill-scope").selectOption("PROJECT_MEMBER");
     await form.locator("#rate-bill-member").selectOption({ label: "E2E Owner" });
-    await page.getByTestId("rate-bill-amount").fill("875");
-    await page.getByTestId("rate-bill-submit").click();
-    // The answer, not the hint under the date, which begins with the same words.
-    await expect(form.getByRole("status")).toContainText("Hours already logged keep the rate they have", { timeout: 15_000 * SLOW });
-    const memberRow = rows.filter({ hasText: "E2E Owner" }).first();
-    await expect(memberRow).toBeVisible({ timeout: 15_000 * SLOW });
-    await expect(memberRow).toContainText("875");
+    await form.locator("#rate-bill-project").selectOption(own.projectId);
+    await expect(ends).toHaveCount(0);
+    await form.getByTestId("rate-bill-amount").fill("875");
+    await form.getByTestId("rate-bill-submit").click();
+    await expect(form.getByRole("status")).toHaveText(
+      new RegExp(`^E2E Owner · ${own.key} · .+: rate added from .+\\. Hours already logged are left as they are\\.$`),
+      WAIT,
+    );
+    const row = rows(page).filter({ hasText: `E2E Owner · ${own.key}` });
+    await expect(row).toHaveCount(1, WAIT);
+    await expect(row).toContainText("875");
+    await expect(row).toHaveAttribute("data-standing", "now");
+    await expect(row).toHaveAttribute("data-open", "1");
     // THE FORM IS READY FOR THE NEXT ONE, AND SAYS WHAT IT WOULD POST. Its
     // person list used to go back to blank while the form still meant "one
     // person", and the next rate was saved for nobody — for everybody.
     await expect(form.locator("#rate-bill-scope")).toHaveValue("TENANT");
     await expect(form.locator("#rate-bill-member")).toHaveCount(0);
-    await expect(memberRow).toHaveAttribute("data-open", "1");
 
     // "Change logged hours" looks every one of them up again. It began on today's date, which
     // changed none of the hours logged before it, whatever the rate's new day was.
-    await memberRow.getByRole("button", { name: /Actions for/ }).click();
-    await page.getByRole("menuitem", { name: "Change logged hours…" }).click();
+    await choose(row, "Change logged hours…");
     const again = page.getByTestId("rate-card-reprice-form");
     await expect(again.locator("#reprice-mode")).toHaveValue("ALL_UNBILLED");
     await expect(again.locator("#row-form-date")).toHaveCount(0);
     await again.getByRole("button", { name: "Cancel" }).click();
     await expect(again).toHaveCount(0);
 
-    // Ended in place: the row menu → "End this rate…" → the date form below the table.
-    await memberRow.getByRole("button", { name: /Actions for/ }).click();
-    await page.getByRole("menuitem", { name: "End this rate…" }).click();
-    const closeForm = page.getByTestId("rate-card-close-form");
-    await expect(closeForm).toBeVisible();
-    await page.getByTestId("rate-card-row-form-submit").click();
-    await expect(page.getByText("The rate has an end now.")).toBeVisible({ timeout: 15_000 * SLOW });
-    await expect(rows.filter({ hasText: "E2E Owner" }).first()).toHaveAttribute("data-open", "0", { timeout: 15_000 * SLOW });
+    // The last day counts: ended today, it is still the one that applies today.
+    await choose(row, "End this rate…");
+    await page.getByTestId("rate-card-close-form").getByRole("button", { name: "Save the last day" }).click();
+    await expect(page.getByText("The last day is saved.")).toBeVisible(WAIT);
+    await expect(row).toHaveAttribute("data-open", "0", WAIT);
+    await expect(row).toHaveAttribute("data-standing", "now");
+
+    await choose(row, "Take it back…");
+    await page.getByTestId("rate-card-takeBack-form").getByRole("button", { name: "Take it back" }).click();
+    await expect(page.getByText("Taken back: it applies to no day.")).toBeVisible(WAIT);
+    await expect(row).toHaveAttribute("data-standing", "never", WAIT);
+    await expect(row).toContainText("Applies to no day");
+    // There is nothing left of it to end.
+    await row.getByRole("button", { name: /^Actions for/ }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Change logged hours…"]);
+  });
+
+  test("two rates follow each other, and hours logged before there was any get the one of their day", async ({ page }) => {
+    own = await createBigProject(seed.tenantId, 1);
+    const project = own;
+    await plantHours(seed.tenantId, project.projectId, seed.memberId, 2);
+    const fill = async (on: Page, amount: string, from?: string) => {
+      const form = theForm(on);
+      await form.locator("#rate-bill-scope").selectOption("PROJECT");
+      await form.locator("#rate-bill-project").selectOption(project.projectId);
+      await form.getByTestId("rate-bill-amount").fill(amount);
+      if (from !== undefined) await form.locator("#rate-bill-from").fill(from);
+      return form;
+    };
+    // Drawn before any of these rates was there.
+    const elsewhere = await page.context().newPage();
+    await elsewhere.goto("/settings/rates");
+    await page.goto("/settings/rates");
+
+    // THE FORM BEGINS ON TODAY, so whoever just fills it in has priced none of the hours before.
+    const form = await fill(page, "700");
+    const answer = form.getByRole("status");
+    await form.getByTestId("rate-bill-submit").click();
+    await expect(answer).toHaveText(/: rate added from .+\. Hours already logged are left as they are\.$/, WAIT);
+
+    // A page from before that rate cannot say what the next one meets. It takes over all the
+    // same, instead of being refused, and the answer says so.
+    const late = await fill(elsewhere, "650");
+    await late.getByTestId("rate-bill-submit").click();
+    await expect(late.getByRole("status")).toContainText("It takes over from the one that was there.", WAIT);
+    await elsewhere.close();
+
+    // For the time before: it lasts until the other begins, and the hours of those days get it.
+    await fill(page, "600", "2026-01-01");
+    await expect(form.getByText(/^It lasts until .+: the next one begins the day after\.$/)).toBeVisible();
+    const also = form.getByLabel("Also for hours already logged, for that day and later");
+    await expect(also).not.toBeChecked();
+    await also.check();
+    await form.getByTestId("rate-bill-submit").click();
+    await expect(answer).toHaveText(
+      new RegExp(`^${project.key} · .+: rate added from Jan 1, 2026 to .+\\. After that, the next one applies\\. 2 entries changed\\.$`),
+      WAIT,
+    );
+    await expect(also).not.toBeChecked();
+
+    // The one that applies comes first, whichever was added last; what was replaced applies to no day.
+    const theirs = rows(page).filter({ hasText: project.key });
+    await expect(theirs).toHaveCount(3, WAIT);
+    for (const [i, [amount, standing]] of ([["650", "now"], ["600", "past"], ["700", "never"]] as const).entries()) {
+      await expect(theirs.nth(i)).toContainText(amount);
+      await expect(theirs.nth(i)).toHaveAttribute("data-standing", standing);
+    }
+
+    // A last day chosen wrongly is put right, though only to an earlier one.
+    const past = theirs.nth(1);
+    await choose(past, "End it earlier…");
+    const close = page.getByTestId("rate-card-close-form");
+    await close.locator("#row-form-date").fill("2026-03-31");
+    await close.getByRole("button", { name: "Save the last day" }).click();
+    await expect(page.getByText("The last day is saved.")).toBeVisible(WAIT);
+    await expect(past).toContainText("Mar 31, 2026", WAIT);
+
+    // One that takes over from it goes on after that day, up to the next: said before it is added, and after.
+    await page.getByRole("link", { name: "Add rate", exact: true }).click();
+    await expect(form.locator("#rate-bill-scope")).toBeFocused();
+    await fill(page, "610", "2026-02-01");
+    const outlasts = "The old one was to end on Mar 31, 2026; the new one goes on after that day.";
+    await expect(form.getByText(new RegExp(`^The rate that is there ends the day before\\. ${outlasts} It lasts until .+: the next one begins the day after\\.$`))).toBeVisible();
+    await form.getByTestId("rate-bill-submit").click();
+    await expect(answer).toContainText(`It takes over from the one that was there. ${outlasts}`, WAIT);
   });
 });
 
@@ -113,10 +228,10 @@ test.describe("time tracking settings (owner)", () => {
     // Rename it through the inline edit (Enter opens, type, Enter commits — AutoForm posts on blur).
     // While editing, the value lives in the control, not in the row's text, so the open
     // control is found by its accessible name rather than through the row's hasText filter.
-    const trigger = row.getByRole("button", { name: /Edit name, currently E2E Review/ });
+    const trigger = row.getByRole("button", { name: "Edit Name, currently E2E Review" });
     await trigger.focus();
     await page.keyboard.press("Enter");
-    const input = page.getByRole("textbox", { name: "Edit name" });
+    const input = typeRows.getByRole("textbox", { name: "Name", exact: true });
     await expect(input).toBeVisible();
     await input.fill("E2E Review renamed");
     await page.keyboard.press("Enter");
@@ -157,9 +272,10 @@ test.describe("client agreements tab (owner)", () => {
     await expect(maintenance.getByTestId("agreement-rate")).toContainText("1,200.00");
     const cards = page.getByTestId("rate-card-row");
     await expect(cards.filter({ hasText: "Förvaltning" }).first()).toBeVisible();
+    await openFold(page.locator("main"), "Add an hourly rate");
     await expect(page.getByTestId("rate-bill-form")).toBeVisible();
-    // Pinned to SERVICE: the scope select is fixed and only this client's agreements are offered.
-    await expect(page.locator("#rate-bill-scope")).toBeDisabled();
+    // Pinned to SERVICE: what it applies to is no question here, and only this client's agreements are offered.
+    await expect(page.locator("#rate-bill-scope")).toHaveCount(0);
     await expect(page.locator("#rate-bill-service option")).toHaveCount(3); // placeholder + 2 agreements
   });
 });

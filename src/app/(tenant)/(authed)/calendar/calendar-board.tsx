@@ -25,11 +25,12 @@ import { moveCalendarTaskAction } from "./actions";
  * nothing here reformats a date before hydration (the ICU trap); the only
  * date this island formats is a typed one in "Move to…", after a keystroke.
  *
- * - Desktop (`md` and up): the period as a grid of day cells. A month cell
- *   draws three entries and "+N more" (a link to that day's week); a week
- *   cell draws them all.
- * - Phone: the same period as an AGENDA — the days with something on them,
- *   each under its heading. Both are rendered; CSS shows one.
+ * - A card of 42rem and more: the period as a grid of day cells. A month
+ *   cell draws three entries and "+N more" (a link to that day's week); a
+ *   week cell draws them all.
+ * - A narrower one (a phone, half a window): the same period as an AGENDA —
+ *   the days with something on them, each under its heading. Both are
+ *   rendered; CSS shows one.
  *
  * MOVING (C105 (d)): on a FINE pointer a task drags onto another day
  * (ARC-17: no touch drag); everywhere, its "Move…" button opens a day list.
@@ -212,14 +213,16 @@ export function CalendarBoard({
       role="region"
       aria-label={t("title")}
       data-testid="calendar-body"
-      className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="@container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <span role="status" aria-live="polite" className="sr-only">
         {announced}
       </span>
 
-      {/* The grid — desktop. */}
-      <div className="hidden md:block" data-testid="calendar-grid">
+      {/* The grid, where a day is wide enough to say what stands in it: from a card of 42rem, 6rem a
+          day. By the card and not the window: beside the menu a window of 768px gave a day 70px,
+          and every task in it read "EDCC…". */}
+      <div className="hidden @2xl:block" data-testid="calendar-grid">
         <div className="grid grid-cols-7 border-b border-border text-xs text-muted-foreground" aria-hidden="true">
           {weekdayLabels.map((w) => (
             <div key={w} className="px-2 py-1.5">
@@ -257,8 +260,8 @@ export function CalendarBoard({
         ))}
       </div>
 
-      {/* The agenda — phone. */}
-      <div className="md:hidden" data-testid="calendar-agenda">
+      {/* The agenda — a phone, and half a window. */}
+      <div className="@2xl:hidden" data-testid="calendar-agenda">
         {agendaDays.length === 0 ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">{t("empty")}</p>
         ) : (
@@ -364,9 +367,9 @@ function TaskChip({
   task: CalendarTask;
   overdue: boolean;
   canEdit: boolean;
-  /** In the phone's agenda: never draggable (ARC-17). */
+  /** In the agenda of a narrow card: never draggable (ARC-17). */
   agenda: boolean;
-  /** Two lines rather than one (the week view, the agenda): a column with room shows the title. */
+  /** More lines than one (the week view, the agenda): a column with room shows the title. */
   wrap: boolean;
   onMove: () => void;
 }) {
@@ -391,7 +394,7 @@ function TaskChip({
       data-testid={agenda ? "calendar-agenda-entry" : "calendar-entry"}
       data-item-id={task.id}
       className={cn(
-        "flex min-w-0 items-center gap-1 rounded-sm px-1 text-xs",
+        "relative flex min-w-0 items-center gap-1 rounded-sm px-1 text-xs",
         canEdit && !agenda && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-40",
         agenda && "text-sm",
@@ -405,19 +408,27 @@ function TaskChip({
         // dragged a URL that no day accepts. Off, the drag is the <li>'s.
         draggable={false}
         className={cn(
-          "min-w-0 flex-1 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          wrap ? "line-clamp-2 break-words" : "truncate",
+          // `relative`: what is only spoken in it stays inside it, and is cut off with it.
+          "relative min-w-0 flex-1 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          // A week's day is a tall box with room for whole titles.
+          wrap ? (agenda ? "line-clamp-2 break-words" : "line-clamp-4 break-words") : "truncate",
           task.done && "text-muted-foreground line-through",
           overdue && "text-(--tone-danger-fg)",
         )}
         title={task.title}
       >
-        <span className="num-id text-muted-foreground">{task.key}</span> {task.title}
+        {/* In a month's narrow cell the number would be all there is room for: spoken there, drawn from 72rem. */}
+        <span className={cn("num-id text-muted-foreground", !agenda && "@max-6xl:sr-only")}>{task.key}</span> {task.title}
         {task.done ? <span className="sr-only">{t("doneSuffix")}</span> : null}
         {overdue ? <span className="sr-only">{t("overdueSuffix")}</span> : null}
       </Link>
       {task.repeatWords ? (
-        <span role="img" aria-label={task.repeatWords} className="inline-flex shrink-0 text-muted-foreground">
+        // Spoken alone in a narrow day: with it and the button beside them, 35px were left for the words.
+        <span
+          role="img"
+          aria-label={task.repeatWords}
+          className={cn("inline-flex shrink-0 text-muted-foreground", !agenda && "@max-4xl:sr-only")}
+        >
           <RepeatIcon aria-hidden="true" className="size-3" />
         </span>
       ) : null}

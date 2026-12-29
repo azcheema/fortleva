@@ -1,8 +1,9 @@
 import { useLocale, useTranslations } from "next-intl";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { Page, PageHeader, SectionCard, StatusBadge } from "@/components/semantic";
 import { readPortalCompany } from "@/clients/portal";
+import { countryName } from "@/lib/countries";
 import { formatDate, formatMoney } from "@/lib/format";
 import { portalReadOrNull, type PortalPrincipal } from "@/portal";
 import { listPortalServices, type PortalService } from "@/services/portal";
@@ -37,6 +38,7 @@ import { PortalTasksEmpty } from "../task-list";
  */
 export async function PortalCompanyView({ principal, name }: { principal: PortalPrincipal; name: string }) {
   const t = await getTranslations("portal.company");
+  const locale = await getLocale();
   const company = await portalReadOrNull("readPortalCompany", () => readPortalCompany(principal));
   const services = company
     ? await portalReadOrNull("listPortalServices", () => listPortalServices(principal))
@@ -65,7 +67,7 @@ export async function PortalCompanyView({ principal, name }: { principal: Portal
                             company.address.line1,
                             company.address.line2,
                             [company.address.postalCode, company.address.city].filter(Boolean).join(" "),
-                            company.address.countryCode,
+                            company.address.countryCode && countryName(company.address.countryCode, locale),
                           ]
                             .filter((line): line is string => Boolean(line))
                             .map((line, i) => (
@@ -106,8 +108,8 @@ function Fact({ label, value, mono = false }: { label: string; value: React.Reac
 
 /**
  * One agreement: the name with its status beside it, the description
- * written for the client, then one line of facts — one-off or
- * recurring and at what interval, the fee ex. VAT, the renewal or end
+ * written for the client, then one line of facts — how often it comes
+ * back, or once, the fee ex. VAT, the renewal or end
  * date, and the project it is tied to. The fee is drawn only when the
  * projection carried one (an amount AND a currency — `listPortalServices`
  * says why a bare amount is not a fact).
@@ -134,10 +136,7 @@ function Agreement({ service }: { service: PortalService }) {
       </span>
       {service.description ? <p className="text-sm text-muted-foreground">{service.description}</p> : null}
       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-        <span>
-          {t(`kinds.${service.kind}`)}
-          {service.billingInterval ? ` · ${t(`intervals.${service.billingInterval}`)}` : null}
-        </span>
+        <span>{service.billingInterval ? t(`intervals.${service.billingInterval}`) : t(`kinds.${service.kind}`)}</span>
         {service.price ? (
           <span className="num">
             {t("priceExVat", {

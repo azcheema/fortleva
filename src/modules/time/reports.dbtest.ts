@@ -40,8 +40,8 @@ import {
  * audited tx and the 4-term gate shows a contact exactly the published
  * reports of its enabled project, published rows are immutable/archive-
  * only, budget thresholds alert once per (period, threshold) through
- * notify.emit, rollups reconcile with the rows, and reprice touches only
- * unlocked entries pointing at the card.
+ * notify.emit, rollups reconcile with the rows, and a change of price
+ * reaches the reported hours only when somebody says so.
  */
 
 let f: Awaited<ReturnType<typeof setupTenant>>;
@@ -403,26 +403,22 @@ describe("rollups", () => {
 });
 
 describe("reprice", () => {
-  it("re-resolves only unlocked entries pointing at the card in scope; locked ones are skipped and counted", async () => {
-    await createRateCard(ownerCtx(), { kind: "BILL", scope: "PROJECT", projectId: project, amount: "1500", currency: "SEK", effectiveFrom: "2026-08-04", closeOpen: true });
+  it("looks the logged hours up again from the day asked, each at its own day's rate, for whoever may", async () => {
+    await createRateCard(ownerCtx(), { kind: "BILL", scope: "PROJECT", projectId: project, amount: "1500", currency: "SEK", effectiveFrom: "2026-08-04" });
     const before = await f.platform.timeEntry.findMany({ where: { tenantId: f.tenantId, billRateCardId: projectCard }, select: { id: true, localDate: true } });
     expect(before).toHaveLength(4); // e1..e4 (e5 is non-billable, no bill card)
 
     const fromDate = await repriceRateCard(ownerCtx(), { rateCardId: projectCard, mode: "FROM_DATE", fromDate: "2026-08-04" });
-    expect(fromDate).toEqual({ repriced: 2, skippedLocked: 0 }); // e3, e4
+    expect(fromDate).toEqual({ repriced: 2, skippedLocked: 0, onInvoice: 0, limited: false }); // e3, e4
     const after = await f.platform.timeEntry.findMany({ where: { tenantId: f.tenantId, projectId: project, billable: true }, select: { localDate: true, billRate: true } });
     for (const e of after) {
       const day = e.localDate.toISOString().slice(0, 10);
       expect(Number(e.billRate), day).toBe(day >= "2026-08-04" ? 1500 : 1000);
     }
 
-    // Lock e1, then reprice ALL_UNBILLED on the old card: e2 repriced (stays 1000 —
-    // the 08-03 resolution is still the old card), e1 skipped and counted.
-    const e1 = before.find((e) => e.localDate.toISOString().startsWith("2026-08-03"))!;
-    await f.platform.timeEntry.update({ where: { id: e1.id }, data: { lockedReason: "INVOICED", lockedAt: new Date() } });
-    const all = await repriceRateCard(ownerCtx(), { rateCardId: projectCard, mode: "ALL_UNBILLED" });
-    expect(all.skippedLocked).toBe(1);
-    expect(all.repriced).toBe(1);
+    // e1 and e2 are of a day the old rate still applies to, so nothing is left to change
+    // (it used to count them as changed). The rest of it is `rates.dbtest.ts`'s.
+    expect(await repriceRateCard(ownerCtx(), { rateCardId: projectCard, mode: "ALL_UNBILLED" })).toEqual({ repriced: 0, skippedLocked: 0, onInvoice: 0, limited: false });
     const audit = await f.audits("time_entry.repriced");
     expect(audit).toHaveLength(2);
     expect(await authzReason(repriceRateCard(managerCtx(), { rateCardId: projectCard, mode: "ALL_UNBILLED" }))).toBe("FORBIDDEN"); // CA only

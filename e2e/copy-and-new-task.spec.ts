@@ -127,6 +127,21 @@ test("a project page's New task opens the dialog in that project, and the fuller
   await expect(page.getByTestId("description")).toContainText("send the brief");
 });
 
+test("on a phone the window keeps to the screen, however long the project's name", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects/${one.projectKey}`);
+  await page.getByTestId("project-new-task").click();
+  const dialog = page.getByTestId("quick-create");
+  const name = dialog.locator('[data-slot="entity-chip"] [title]');
+  await name.evaluate((el) => {
+    el.textContent = "Webbplats, webbutik och medlemssidor för föreningen";
+  });
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect(dialog.getByTestId("quick-create-submit")).toBeInViewport({ ratio: 1 });
+  // Shortened, and not gone.
+  expect(await name.evaluate((el) => el.clientWidth)).toBeGreaterThan(80);
+});
+
 test("Copy… from the panel: the dialog offers what the task has; a copy here opens in the peek, a copy elsewhere on its own page", async ({ page }) => {
   const title = `Copy source ${Date.now()}`;
   // A task with a description, made through the dialog.

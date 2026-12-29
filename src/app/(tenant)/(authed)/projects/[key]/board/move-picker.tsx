@@ -17,7 +17,7 @@ import { STATUS_MAP, type StatusValue } from "@/lib/enum-map";
 import type { WorkState } from "@/lib/work-view";
 
 /**
- * "Move to…" — the keyboard and mobile twin of the drag (UI.md §7.1,
+ * "Move on the board…" — the keyboard and mobile twin of the drag (UI.md §7.1,
  * §5.2 `S`): a type-ahead picker of state + position ("Top of To do",
  * "Bottom of Done"). Enter/click commits; Esc closes without change. It
  * is the same control from the card's menu, the `S` key on a focused

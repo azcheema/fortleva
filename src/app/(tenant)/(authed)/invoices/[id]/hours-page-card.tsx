@@ -33,7 +33,7 @@ export async function HoursPageCard({ page, draft }: { page: HoursPagePrint; dra
       <div data-testid="hours-page">
         {/* Past the rows a PDF can carry the issue is refused (the design review's M2). */}
         {draft && rows > HOURS_PAGE_ROWS_MAX ? (
-          <div className="p-3" data-testid="hours-page-too-long">
+          <div className="p-4" data-testid="hours-page-too-long">
             <Callout tone="caution">{t("tooLong", { max: HOURS_PAGE_ROWS_MAX })}</Callout>
           </div>
         ) : null}
@@ -66,7 +66,7 @@ export async function HoursPageCard({ page, draft }: { page: HoursPagePrint; dra
           </Table>
         </DataTable>
         {hidden > 0 || page.withSeconds ? (
-          <div className="flex flex-col gap-1 border-t border-border p-3 text-xs text-muted-foreground">
+          <div className="flex flex-col gap-1 border-t border-border p-4 text-xs text-muted-foreground">
             {hidden > 0 ? <p>{t("more", { count: hidden })}</p> : null}
             {/* A project that does not round bills raw seconds: the page prints them so it adds up (C81 (b)). */}
             {page.withSeconds ? <p data-testid="hours-page-seconds">{t("withSeconds")}</p> : null}

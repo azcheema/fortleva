@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuthzError } from "@/authz/errors";
 import { DomainError } from "@/lib/domain-error";
-import { actorFor, setupTenant } from "@/members/dbtest-fixture";
+import { actorFor, setupTenant, whileHeld } from "@/members/dbtest-fixture";
 
 import { moveRenewalDatesOn } from "./renewals";
 import { endService, setAgreementRunning, updateService } from "./service";
@@ -259,6 +259,18 @@ describe("editing an agreement", () => {
       // Today in the workspace's zone, as a date: UTC midnight within a day of now.
       expect(e.endsAt!.toISOString()).toMatch(/T00:00:00\.000Z$/);
       expect(Math.abs(e.endsAt!.getTime() - Date.now())).toBeLessThan(2 * 86_400_000);
+    }
+  });
+
+  it("an End pressed at the same moment stands: no later end is written over it, and it does not run again", async () => {
+    const today = midnight(new Date().toISOString().slice(0, 10));
+    const end = (id: string) => (tx: Parameters<Parameters<typeof whileHeld>[0]>[0]) => tx.service.update({ where: { id }, data: { status: "ENDED", endsAt: today } });
+    const dated = await agreement({ name: "Ended meanwhile", renews: "2036-09-01" });
+    expect(await outcome(whileHeld(end(dated), () => updateService(owner(), dated, { endsAt: midnight("2037-01-01") })))).toBe("AGREEMENT_ENDED");
+    const paused = await agreement({ name: "Ended while paused", status: "PAUSED", renews: "2036-09-01" });
+    expect(await outcome(whileHeld(end(paused), () => setAgreementRunning(owner(), paused, true)))).toBe("AGREEMENT_ENDED");
+    for (const id of [dated, paused]) {
+      expect(await f.platform.service.findUniqueOrThrow({ where: { id }, select: { status: true, endsAt: true } })).toEqual({ status: "ENDED", endsAt: today });
     }
   });
 

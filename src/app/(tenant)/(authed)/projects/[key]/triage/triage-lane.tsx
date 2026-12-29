@@ -42,8 +42,8 @@ export type TriageRow = {
  * been declared and empty since 2W so that the slice filling it would be
  * a registration rather than a redesign. It is a PEER of `board` and
  * `backlog` in `SCOPE_ORDER`, and peers never mount together — which is
- * exactly why the lane is its own route: `S` cannot mean both "Move
- * to…" and "Snooze" on one page.
+ * exactly why the lane is its own route: `S` cannot mean both "Move on
+ * the board…" and "Snooze" on one page.
  *
  * THE FOUR VERBS ARE REGISTERED `run: null` AND HANDLED HERE, on the
  * list, for the board's and the backlog's reason: only a handler on the

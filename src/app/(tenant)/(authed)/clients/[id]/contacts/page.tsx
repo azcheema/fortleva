@@ -1,9 +1,9 @@
 import { PlusIcon, UsersIcon } from "lucide-react";
-import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { readContactSignIns } from "@/clients/contact-sign-ins";
 import type { ContactRow } from "@/clients/service";
+import { JumpLink } from "@/components/jump-link";
 import { EmptyState, SectionCard } from "@/components/semantic";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
@@ -133,7 +133,7 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionCard title={t("title")} contentClassName="p-0">
+      <SectionCard title={t("title")} contentClassName="@container p-0">
         {client.contacts.length === 0 ? (
           <div className="px-4">
             {editable ? (
@@ -144,10 +144,10 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
                 body={t("emptyDescription")}
                 action={
                   <Button asChild size="sm">
-                    <Link href="#new-contact">
+                    <JumpLink to="new-contact">
                       <PlusIcon />
                       {t("add")}
-                    </Link>
+                    </JumpLink>
                   </Button>
                 }
               />
@@ -167,7 +167,7 @@ export default async function ClientContactsPage({ params }: { params: Promise<{
             <div
               aria-hidden="true"
               data-slot="list-headings"
-              className={`hairline-b hidden h-8 items-center px-3 eyebrow text-muted-foreground sm:grid ${CONTACT_GRID}`}
+              className={`hairline-b hidden h-8 items-center pr-3 pl-1.5 eyebrow text-muted-foreground @min-[59rem]:grid ${CONTACT_GRID}`}
             >
               {headers.map((label, i) => (
                 // The same 10px inset the resting value carries, so a label

@@ -852,7 +852,7 @@ export async function createItemInStateAction(
 }
 
 /**
- * Board drop / "Move to…" (UI.md §7.1): the client sends ids — a target
+ * Board drop / "Move on the board…" (UI.md §7.1): the client sends ids — a target
  * state and at most the neighbour it lands after/before — never a rank.
  * The service computes the rank under lock and runs the state machine
  * in the same transaction; the canonical row comes back so the

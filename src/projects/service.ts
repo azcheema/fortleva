@@ -21,6 +21,7 @@ import type {
 } from "@/generated/prisma/enums";
 import { fail, isDeadlock, isLockTimeout, isUniqueViolation } from "@/lib/domain-error";
 import { newId } from "@/lib/ids";
+import { freeKey, KEY_MAX, keyFromName } from "@/lib/project-key";
 import {
   isRoundingMode,
   isRoundingStep,
@@ -500,7 +501,8 @@ async function loadInScope(tx: TenantDb, actor: MemberActor, projectId: string) 
 
 export type ProjectCreateInput = {
   clientId: string;
-  key: string;
+  /** Left out, it is made from the name: ACME, or ACME2 where another project has that (slice 158). */
+  key?: string | null;
   name: string;
   type?: string | null;
   scopeSummary?: string | null;
@@ -550,8 +552,10 @@ export async function createProject(
  * project or not at all. The work module calls core, never the reverse
  * (ARC-16's direction).
  *
- * A key the unique index refuses aborts the caller's transaction (it is
- * mapped to KEY_TAKEN, never retried here).
+ * A key somebody typed is a key they meant: taken, it is refused. One that is
+ * made here is the first that is free. Either way, a key the unique index
+ * refuses (two in one moment) aborts the caller's transaction: it is mapped
+ * to KEY_TAKEN, never retried here.
  */
 export async function insertProject(
   tx: TenantDb,
@@ -560,7 +564,8 @@ export async function insertProject(
 ): Promise<{ id: string; key: string }> {
   const name = clean(input.name);
   if (!name) fail("NAME_REQUIRED");
-  const key = normalizeProjectKey(input.key);
+  const typed = clean(input.key);
+  const wanted = typed ? normalizeProjectKey(typed) : keyFromName(name!);
   const id = newId();
   await requireAccess(tx, ctx.tenantId, ctx.actor, "project:create");
   await assertInScope(tx, ctx.actor, { clientId: input.clientId });
@@ -570,8 +575,11 @@ export async function insertProject(
   });
   if (!client) deny("NOT_FOUND");
   if (client!.status === "ARCHIVED") fail("ARCHIVED");
-  const taken = await tx.project.findFirst({ where: { key }, select: { id: true } });
-  if (taken) fail("KEY_TAKEN", key);
+  // Everything that begins as the wanted one does, as far as a number at its end could shorten it.
+  const near = await tx.project.findMany({ where: { key: { startsWith: wanted.slice(0, KEY_MAX - 3) } }, select: { key: true } });
+  const taken = new Set(near.map((p) => p.key));
+  if (typed && taken.has(wanted)) fail("KEY_TAKEN", wanted);
+  const key = freeKey(wanted, taken);
   try {
     await tx.project.create({
       data: {

@@ -8,6 +8,7 @@ import { DomainError } from "@/lib/domain-error";
 import { dateColumn } from "@/lib/duration";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
 import { splitEntry, updateEntry } from "@/modules/time/entries";
+import { createRateCard } from "@/modules/time/rates";
 import { changeItemVisibility, createItem } from "@/modules/work/items";
 import { setProjectRounding, updateProject } from "@/projects/service";
 
@@ -208,6 +209,10 @@ afterAll(async () => {
   // Invoices first (their records RESTRICT the hours; the hours' marks are cleared there).
   await f.deleteInvoices();
   await f.platform.timeEntry.deleteMany({ where: { tenantId: f.tenantId } });
+  await f.platform.$transaction([
+    f.platform.$executeRaw`SELECT set_config('app.time_maintenance', 'on', true)`,
+    f.platform.rateCard.deleteMany({ where: { tenantId: f.tenantId } }),
+  ]);
   await f.platform.projectTimeSummary.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.emailOutbox.deleteMany({ where: { tenantId: f.tenantId } });
   await f.platform.notification.deleteMany({ where: { tenantId: f.tenantId } });
@@ -432,6 +437,32 @@ describe("an issued invoice keeps its hours — marked, never locked (C75 (a), C
       await refusal(asMember(f.seats.admin.memberId, (tx) => tx.$executeRaw`DELETE FROM invoice_line_time_entry WHERE invoice_id = ${id}`)),
     ).not.toBe("ok");
     await markHours(admin(), { clientId: acme, entryIds: [other], mark: "WONT_INVOICE" });
+  });
+
+  it("a new rate for hours already logged changes no price on an invoice or a draft, and says how many those are; what they cost it does", async () => {
+    const projectId = randomUUID();
+    await f.platform.project.create({
+      data: { id: projectId, tenantId: f.tenantId, clientId: acme, key: `RA${run.slice(0, 4).toUpperCase()}`, name: `Care ${run}`, billingCurrency: "SEK" },
+    });
+    const [billed, drafted, waiting] = [await hour(projectId), await hour(projectId), await hour(projectId)];
+    await issuedFromHours([billed]);
+    await createInvoiceFromHours(admin(), { clientId: acme, entryIds: [drafted], grouping: "PROJECT" });
+    const add = (kind: "BILL" | "COST", amount: string) =>
+      createRateCard(owner(), {
+        kind, amount, currency: "SEK", effectiveFrom: "2026-09-01", alsoLogged: true,
+        ...(kind === "BILL" ? { scope: "PROJECT" as const, projectId } : { scope: "TENANT" as const }),
+      });
+    const price = await add("BILL", "1200");
+    expect(price.logged).toEqual({ repriced: 1, skippedLocked: 0, onInvoice: 2, limited: false });
+    const cost = await add("COST", "500");
+    expect(cost.logged).toMatchObject({ skippedLocked: 0, onInvoice: 0 });
+    const now = [await entry(billed), await entry(drafted), await entry(waiting)];
+    expect(now.map((e) => [Number(e.billRate), e.billRateCardId, e.costRateCardId])).toEqual([
+      [1000, null, cost.id],
+      [1000, null, cost.id],
+      [1200, price.id, cost.id],
+    ]);
+    expect(now.map((e) => e.invoiceLineId === null)).toEqual([false, false, true]);
   });
 
   it("a split of an invoiced hour carries the mark; on a draft's line it is refused", async () => {

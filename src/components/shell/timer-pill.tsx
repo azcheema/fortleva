@@ -91,7 +91,7 @@ const publishRead = (state: TimerPillState) => {
   // A TIE is not news either, and goes to the store (`laterOf`'s rule): the
   // layout's read and a page's own are one cached read with one `serverNow`
   // but two objects. A board card that REMOUNTS minutes after the page loaded
-  // (a drag or Move to… puts it in another column) re-publishes the page's
+  // (a drag or Move on the board… puts it in another column) re-publishes the page's
   // copy from its clock, and re-measuring the skew against that stale server
   // instant pulled the pill's clock back.
   if (Date.parse(state.serverNow) <= serverTime(snapshot)) return;
@@ -327,7 +327,7 @@ export function TimerPill({
   if (!snap.state || show === (running ? "idle" : "running")) return null;
 
   return (
-    <div data-slot="timer-pill" className={className}>
+    <div data-slot="timer-pill" data-running={running ? "" : undefined} className={className}>
       {running ? (
         <div
           data-testid="timer-pill"

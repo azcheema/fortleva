@@ -38,7 +38,7 @@ export function ShiftsCard({
   shifts: ShiftView[];
   /** The day a new shift is most likely for: the first of an earlier week. Null is today. */
   day: string | null;
-  /** Not before the staff notice has been read: the same gate as clocking in. */
+  /** Not before the staff notice has been read: the same gate as clocking in, and an empty card is not drawn then. */
   canAdd: boolean;
 }) {
   const t = useTranslations("time.shifts");
@@ -70,7 +70,7 @@ export function ShiftsCard({
             variant="empty"
             icon={ClockIcon}
             title={t("empty")}
-            body={t(canAdd ? "emptyBody" : "emptyBodyNotice")}
+            body={t("emptyBody")}
             action={add}
             className="py-8"
           />

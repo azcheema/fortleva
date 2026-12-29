@@ -1,14 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 import { safeNextPath } from "@/authz/redirects";
-import { field, has, runAction, runForm, type ActionResult, type FormResult } from "@/lib/server-actions";
+import { dayText } from "@/lib/format";
+import { field, has, runForm, type FormResult } from "@/lib/server-actions";
 import { isIsoDate } from "@/lib/week";
 import { requireTenantContext } from "@/members/tenant-context";
-import { closeRateCard, createRateCard, repriceRateCard, type TimeCtx } from "@/modules/time";
+import { closeRateCard, createRateCard, repriceRateCard, type Repriced, type TimeCtx } from "@/modules/time";
 import { CURRENCIES, updatePreferences } from "@/preferences/service";
 
 /**
@@ -42,6 +43,23 @@ const revalidate = (returnTo: string) => {
   if (returnTo !== PATH) revalidatePath(returnTo);
 };
 
+/**
+ * What became of the hours already logged. Those on an invoice or a draft are told of whenever
+ * there are any: "none needed changing" stood over a draft that was then issued at the old
+ * price. (Nothing in the product locks an hour, so no word of `skippedLocked`.)
+ */
+const loggedText = (
+  t: Awaited<ReturnType<typeof getTranslations<"settings.rates">>>,
+  { repriced, onInvoice, limited }: Repriced,
+): string =>
+  [
+    repriced > 0 ? t("repriceForm.done", { repriced }) : onInvoice === 0 ? t("repriceForm.none") : null,
+    onInvoice > 0 ? t("repriceForm.onInvoice", { count: onInvoice }) : null,
+    limited ? t("repriceForm.limited") : null,
+  ]
+    .filter((s) => s !== null)
+    .join(" ");
+
 const createSchema = z.object({
   kind: z.enum(["BILL", "COST"]),
   scope: z.enum(["TENANT", "MEMBER", "PROJECT", "PROJECT_MEMBER", "SERVICE"]),
@@ -51,7 +69,7 @@ const createSchema = z.object({
   amount: z.string().trim().min(1).max(20),
   currency: z.enum(CURRENCIES),
   effectiveFrom: isoDate,
-  closeOpen: z.boolean(),
+  alsoLogged: z.boolean(),
 });
 
 export type RateFormState = { ok: boolean; message: string } | null;
@@ -61,11 +79,11 @@ const idOrNull = (fd: FormData, name: string): string | null => {
   return v && v.trim() !== "" ? v : null;
 };
 
-/** useActionState form: add a BILL or COST card (closeOpen = "change the rate" gesture). */
+/** useActionState form: add a BILL or COST card, which takes over from the one that is there. */
 export async function createRateCardAction(_prev: RateFormState, formData: FormData): Promise<RateFormState> {
   const t = await getTranslations("settings.rates");
   const tCommon = await getTranslations("common");
-  const format = await getFormatter();
+  const locale = await getLocale();
   const parsed = createSchema.safeParse({
     kind: field(formData, "kind"),
     scope: field(formData, "scope"),
@@ -75,7 +93,7 @@ export async function createRateCardAction(_prev: RateFormState, formData: FormD
     amount: field(formData, "amount"),
     currency: field(formData, "currency"),
     effectiveFrom: field(formData, "effectiveFrom"),
-    closeOpen: has(formData, "closeOpen"),
+    alsoLogged: has(formData, "alsoLogged"),
   });
   if (!parsed.success) return { ok: false, message: tCommon("invalidInput") };
   const input = parsed.data;
@@ -87,16 +105,29 @@ export async function createRateCardAction(_prev: RateFormState, formData: FormD
     // scope select fell back to its first option under a member already picked,
     // that person's rate was saved as the WORKSPACE's, and said "added".
     const card = await createRateCard(ctx, input);
-    const date = format.dateTime(new Date(`${input.effectiveFrom}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
-    return t("form.created", { appliesTo: card.appliesTo ?? t("workspaceDefault"), date });
+    const appliesTo = card.appliesTo ?? t("workspaceDefault");
+    const date = dayText(locale, card.effectiveFrom);
+    return [
+      card.lastDay === null
+        ? t("form.created", { appliesTo, date })
+        : t("form.createdUntil", { appliesTo, date, last: dayText(locale, card.lastDay) }),
+      // Said again, for a page from before somebody else's rate said nothing of it.
+      card.tookOver ? t("form.tookOver") : null,
+      card.outlasts === null ? null : t("form.outlasts", { last: dayText(locale, card.outlasts) }),
+      card.logged ? loggedText(t, card.logged) : t("form.pinned"),
+    ]
+      .filter((s) => s !== null)
+      .join(" ");
   });
   if (r.ok) revalidate(returnTo);
+  if (r.ok && input.alsoLogged) revalidatePath("/projects", "layout");
   return r;
 }
 
-const closeSchema = z.object({ id: uuid, effectiveTo: isoDate, returnTo: z.string().optional() });
+/** `lastDay` null takes the rate back: it then applies to no day. */
+const closeSchema = z.object({ id: uuid, lastDay: isoDate.nullable(), returnTo: z.string().optional() });
 
-export async function closeRateCardAction(raw: { id: string; effectiveTo: string; returnTo?: string }): Promise<FormResult> {
+export async function closeRateCardAction(raw: { id: string; lastDay: string | null; returnTo?: string }): Promise<FormResult> {
   const t = await getTranslations("settings.rates");
   const tCommon = await getTranslations("common");
   const parsed = closeSchema.safeParse(raw);
@@ -104,8 +135,8 @@ export async function closeRateCardAction(raw: { id: string; effectiveTo: string
   const ctx = await ctxOf();
   const returnTo = safeReturnTo(parsed.data.returnTo);
   const r = await runForm(returnTo, async () => {
-    await closeRateCard(ctx, parsed.data.id, parsed.data.effectiveTo);
-    return t("closeForm.closed");
+    await closeRateCard(ctx, parsed.data.id, parsed.data.lastDay);
+    return t(parsed.data.lastDay === null ? "takeBackForm.done" : "closeForm.closed");
   });
   if (r.ok) revalidate(returnTo);
   return r;
@@ -118,19 +149,23 @@ const repriceSchema = z.discriminatedUnion("mode", [
 
 export async function repriceRateCardAction(
   raw: { id: string; mode: "FROM_DATE" | "ALL_UNBILLED"; fromDate?: string; returnTo?: string },
-): Promise<ActionResult<{ repriced: number; skippedLocked: number }>> {
+): Promise<FormResult> {
+  const t = await getTranslations("settings.rates");
   const tCommon = await getTranslations("common");
   const parsed = repriceSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: tCommon("invalidInput") };
   const ctx = await ctxOf();
   const input = parsed.data;
   const returnTo = safeReturnTo(input.returnTo);
-  const r = await runAction(returnTo, () =>
-    repriceRateCard(ctx, {
-      rateCardId: input.id,
-      mode: input.mode,
-      ...(input.mode === "FROM_DATE" ? { fromDate: input.fromDate } : {}),
-    }),
+  const r = await runForm(returnTo, async () =>
+    loggedText(
+      t,
+      await repriceRateCard(ctx, {
+        rateCardId: input.id,
+        mode: input.mode,
+        ...(input.mode === "FROM_DATE" ? { fromDate: input.fromDate } : {}),
+      }),
+    ),
   );
   if (r.ok) {
     revalidate(returnTo);

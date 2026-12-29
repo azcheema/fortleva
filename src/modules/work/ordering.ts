@@ -76,7 +76,7 @@ export type MovedItem = {
 };
 
 /**
- * Board drop / "Move to…": state change (state machine) + rank change,
+ * Board drop / "Move on the board…": state change (state machine) + rank change,
  * one transaction, own or scoped `work_item:edit`. An anchor that is
  * not a live item of the same project is a stale client →
  * INVALID_INPUT (the UI refreshes). A pure reorder is routine (no

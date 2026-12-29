@@ -232,4 +232,29 @@ test.describe("a draft invoice", () => {
     await page.waitForURL(/\/invoices$/, { timeout: 15_000 });
     await expect(page.locator(`[data-testid="invoice-row"][data-invoice-id="${id}"]`)).toHaveCount(0);
   });
+
+  test("what the client's page still lacks is one press from the window that asks for it", async ({ page }) => {
+    await page.goto("/invoices");
+    const create = page.getByTestId("new-invoice");
+    // A client with a name and a country, and nothing else to put on an invoice.
+    await create.getByLabel("Client").selectOption({ label: seed.longClientName });
+    await create.getByRole("button", { name: "Create draft" }).click();
+    await page.waitForURL(/\/invoices\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+    const draft = page.url();
+    await page.getByTestId("issue-open").click();
+    const dialog = page.getByTestId("issue-dialog");
+    await expect(dialog.getByTestId("issue-blocker-clientAddress")).toBeVisible();
+    await dialog.getByRole("link", { name: "Open the client" }).click();
+    // The field itself, out of the fold it waits in, and not the top of a long page.
+    const address = page.locator("#client-addressLine1");
+    await expect(address.getByRole("button", { name: "Edit Address, currently empty" })).toBeVisible({ timeout: 15_000 });
+    await expect(address).toBeInViewport();
+    expect(page.url()).toContain(`/clients/${seed.longClientId}#client-addressLine1`);
+
+    await page.goto(draft);
+    await page.getByRole("button", { name: "Draft invoice actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete draft" }).click();
+    await page.getByRole("button", { name: "Yes" }).click();
+    await expect(toast(page, "Draft deleted.")).toBeVisible();
+  });
 });

@@ -27,6 +27,7 @@ import {
   readPortalLoginsDoor,
   readSealedPortalState,
   sealLogin,
+  sealedAsksToAnswer,
   sendSealedAskMail,
   startPortalLoginsDoor,
   withdrawSealedAsk,
@@ -367,6 +368,33 @@ describe("who may read and answer (C61 (b), (f))", () => {
     expect(await listLiveSealedAsks(manager())).toEqual([]);
     // Never under impersonation.
     expect(await outcome(getSealedAsk(withActor({ ...actorFor(f.seats.owner.memberId), impersonated: true }), id))).toBe("FORBIDDEN");
+  });
+
+  it("the client's first page is told of theirs, for whoever may answer, until it has an answer (slice 158)", async () => {
+    const s = await scene("page");
+    const other = await scene("page-other");
+    const toAnswer = (ctx: ReturnType<typeof owner>, clientId: string) =>
+      withTenant(f.tenantId, { type: "member", id: ctx.actor.memberId }, (tx) => sealedAsksToAnswer(tx, ctx, clientId));
+    expect(await toAnswer(owner(), s.clientId)).toEqual([]);
+
+    const id = await ask(s);
+    const { askedAt } = await f.platform.sealedOpenRequest.findUniqueOrThrow({ where: { id }, select: { askedAt: true } });
+    expect(await toAnswer(owner(), s.clientId)).toEqual([{ id, askedAt }]);
+    expect(await toAnswer(owner(), other.clientId)).toEqual([]);
+    // Reading needs no fresh factor, as on its own page.
+    expect(await toAnswer(withActor(noMfa(f.seats.owner.memberId)), s.clientId)).toEqual([{ id, askedAt }]);
+    // Whoever may not answer is not told, and is not told that there is none either.
+    for (const who of [admin(), manager(), employee()]) expect(await toAnswer(who, s.clientId)).toBeNull();
+    expect(await toAnswer(withActor({ ...actorFor(f.seats.owner.memberId), impersonated: true }), s.clientId)).toBeNull();
+
+    // Approved it is open, which the vault's own page goes on saying. Nobody has to answer it any more.
+    await approveSealedAsk(owner(), id);
+    expect(await toAnswer(owner(), s.clientId)).toEqual([]);
+    expect((await listLiveSealedAsks(owner())).some((a) => a.id === id)).toBe(true);
+    const denied = await ask(other);
+    expect(await toAnswer(owner(), other.clientId)).toMatchObject([{ id: denied }]);
+    await denySealedAsk(owner(), denied, "Not now.");
+    expect(await toAnswer(owner(), other.clientId)).toEqual([]);
   });
 
   it("a denial asks no code; the client sees it and its reason; a new ask waits 30 days — by the service and the database", async () => {

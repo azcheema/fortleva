@@ -1,7 +1,7 @@
-import { expect, test, type Page } from "./fixtures/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { actionAnswered, isActionPost } from "./fixtures/actions";
-import { typeDay } from "./fixtures/keys";
+import { openFold, typeDay } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
 /**
@@ -33,22 +33,30 @@ test.beforeAll(() => {
  */
 const tab = (clientId = seed.longClientId) => `/clients/${clientId}/agreements`;
 const rowOf = (page: Page, name: string) => page.locator(`[data-testid="agreement-item"][data-name="${name}"]`);
+/** The form is a fold: open while the client has no agreement, closed after that. */
+const openForm = (page: Page): Promise<void> => openFold(page.locator("#new-service"), "Add agreement");
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 test.describe("a client's Agreements tab (owner)", () => {
   test("add an agreement, edit its price and renewal date read-first, pause it, run it again, end it, delete it", async ({ page }) => {
     await page.goto(tab());
+    await openForm(page);
     const name = `E2E hosting ${Date.now()}`;
     await page.locator("#s-name").fill(name);
-    await page.locator("#s-kind").selectOption("RECURRING");
-    await page.locator("#s-interval").selectOption("MONTHLY");
+    await page.locator("#s-how-often").selectOption("MONTHLY");
     await page.locator("#s-price").fill("500");
     await page.locator("#s-renews").fill(inDays(40));
-    await page.getByRole("button", { name: "Add service" }).click();
+    await page.getByRole("button", { name: "Add agreement" }).click();
     await expect(page.getByText(`Added ${name}`)).toBeVisible();
     const row = rowOf(page, name);
     await expect(row).toBeVisible();
+    // The form stays open for the next one, whatever stands above it now.
+    await expect(page.locator("#s-name")).toHaveValue("");
+    await expect(page.locator("#s-name")).toBeVisible();
     await expect(row.getByRole("button", { name: /^Edit Price ex\. VAT, currently / })).toContainText("500");
+    // What becomes of its invoices is said on the row, and below what keeps one from being drafted.
+    const invoicing = row.getByTestId("agreement-invoicing-state");
+    await expect(invoicing).toHaveText("Fortleva drafts its invoice 14 days before each renewal.");
 
     // The price: a button until pressed; Enter saves.
     await row.getByRole("button", { name: /^Edit Price ex\. VAT, currently / }).click();
@@ -81,13 +89,31 @@ test.describe("a client's Agreements tab (owner)", () => {
     await rowOf(page, name).getByRole("button", { name: `Actions for ${name}` }).click();
     await page.getByRole("menuitem", { name: "Pause" }).click();
     await expect(rowOf(page, name).getByText("Paused", { exact: true })).toBeVisible();
+    await expect(invoicing).toHaveText("On, but the agreement is paused: no invoice is drafted until it runs again.");
     await rowOf(page, name).getByRole("button", { name: `Actions for ${name}` }).click();
     await page.getByRole("menuitem", { name: "Run again" }).click();
     await expect(rowOf(page, name).getByText("Paused", { exact: true })).toHaveCount(0);
 
     // Ending asks first — it used to act on one click — and can't be undone.
-    await rowOf(page, name).getByRole("button", { name: `Actions for ${name}` }).click();
-    await page.getByRole("menuitem", { name: "End agreement" }).click();
+    const yes = rowOf(page, name).getByRole("button", { name: "Yes" });
+    const question = rowOf(page, name).locator('[data-slot="inline-confirm"]');
+    const askToEnd = async () => {
+      await rowOf(page, name).getByRole("button", { name: `Actions for ${name}` }).click();
+      await page.getByRole("menuitem", { name: "End agreement" }).click();
+      await expect(yes).toBeFocused();
+      // Nothing has been invoiced for it yet, and nothing is said of invoices.
+      await expect(question).toHaveText(/^End .*\? It stops renewing, and an ended agreement can't be started again\.YesNo$/);
+    };
+    // Left for a field, the question closes and the keyboard stays in the field: the row's
+    // menu used to take it back, and what was typed next went nowhere.
+    await openForm(page);
+    await askToEnd();
+    await page.locator("#s-name").click();
+    await expect(yes).toHaveCount(0);
+    await page.keyboard.type("The next one");
+    await expect(page.locator("#s-name")).toHaveValue("The next one");
+
+    await askToEnd();
     await expect(rowOf(page, name).getByText("Ended", { exact: true })).toHaveCount(0);
     await rowOf(page, name).getByRole("button", { name: "Yes" }).click();
     await expect(rowOf(page, name).getByText("Ended", { exact: true })).toBeVisible();
@@ -97,40 +123,76 @@ test.describe("a client's Agreements tab (owner)", () => {
     await expect(page.getByRole("menuitem", { name: "Pause" })).toHaveCount(0);
     await expect(page.getByRole("menuitem", { name: "End agreement" })).toHaveCount(0);
 
-    // Delete asks first too.
+    // Delete asks first too. The form is a closed fold by then, as whoever opens the page finds it.
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(page.locator("#s-name")).toBeHidden();
+    await rowOf(page, name).getByRole("button", { name: `Actions for ${name}` }).click();
     await page.getByRole("menuitem", { name: "Delete agreement" }).click();
-    await rowOf(page, name).getByRole("button", { name: "Yes" }).click();
+    await yes.click();
     await expect(rowOf(page, name)).toHaveCount(0);
+    // With the last one gone the page says how to begin, and its button leads into the form,
+    // out of its fold. (An attempt that broke off half-way has left its own agreement here.)
+    if ((await page.getByTestId("agreement-item").count()) === 0) {
+      await page.getByRole("link", { name: "Add agreement" }).click();
+      await expect(page.locator("#s-name")).toBeFocused();
+      await expect(page.locator("#s-name")).toBeInViewport();
+    }
   });
 
-  // Posts a form whose kind says one thing and its interval another, which only
-  // a page whose kind list has slipped sends.
-  for (const { kind, sends, title } of [
+  test("the form asks for four things and keeps the rest behind More choices", async ({ page }) => {
+    await page.goto(tab(seed.clientId));
+    await openForm(page);
+    const form = page.getByTestId("new-agreement");
+    await expect(form.getByLabel("What they buy")).toBeVisible();
+    await expect(form.locator("#s-ends")).toBeHidden();
+    await openFold(form, "More choices");
+    await expect(form.locator("#s-ends")).toBeVisible();
+    // The price says what it is in, wherever that was chosen.
+    await expect(form.getByLabel("Price ex. VAT (SEK)")).toBeVisible();
+    await form.locator("#s-currency").selectOption("EUR");
+    await expect(form.getByLabel("Price ex. VAT (EUR)")).toBeVisible();
+    // What is bought once is not asked when it renews, and a day already typed is still there.
+    await form.locator("#s-renews").fill("2027-03-01");
+    await form.locator("#s-how-often").selectOption("ONCE");
+    await expect(form.locator("#s-renews")).toBeHidden();
+    await form.locator("#s-how-often").selectOption("YEARLY");
+    await expect(form.locator("#s-renews")).toHaveValue("2027-03-01");
+  });
+
+  // Posts a form that says two things at once, or leaves one out, which only a page
+  // whose list has slipped sends: never guess which is meant. A one-off job was once
+  // saved as a monthly agreement that way.
+  for (const { title, howOften, slip } of [
     {
-      kind: "RECURRING",
-      sends: false,
-      // A one-off job was saved as a monthly agreement that way: the list had
-      // fallen back to its first choice, the interval stayed switched off.
-      title: "a recurring agreement that comes without an interval is refused, not made monthly",
+      title: "an agreement that comes without how often is refused, not made monthly",
+      howOften: "MONTHLY",
+      slip: (form: Locator) => form.locator("#s-how-often").evaluate((el) => el.removeAttribute("name")),
     },
-    { kind: "ONE_TIME", sends: true, title: "a one-time agreement that comes with an interval is refused" },
+    {
+      title: "what is bought once and comes with a renewal date is refused",
+      howOften: "ONCE",
+      slip: (form: Locator) =>
+        form.locator("#s-renews").evaluate((el) => {
+          (el as HTMLInputElement).disabled = false;
+          (el as HTMLInputElement).value = "2027-03-01";
+        }),
+    },
   ]) {
     test(title, async ({ page }) => {
       await page.goto(tab());
-      const name = `E2E slipped ${kind} ${Date.now()}`;
-      const interval = page.locator("#s-interval");
-      await page.locator("#s-name").fill(name);
-      await page.locator("#s-kind").selectOption(kind);
-      await expect(interval).toBeEnabled({ enabled: !sends });
-      await interval.evaluate((el, on) => {
-        (el as HTMLSelectElement).disabled = !on;
-      }, sends);
+      await openForm(page);
+      const name = `E2E slipped ${howOften} ${Date.now()}`;
+      const form = page.getByTestId("new-agreement");
+      await form.locator("#s-name").fill(name);
+      await form.locator("#s-how-often").selectOption(howOften);
+      await slip(form);
       const answered = actionAnswered(page, { contains: name });
-      await page.getByRole("button", { name: "Add service" }).click();
+      await page.getByRole("button", { name: "Add agreement" }).click();
       await answered;
       await expect(page.getByText("Invalid input.").first()).toBeVisible();
       await page.reload();
-      await expect(page.locator("#s-name")).toBeVisible();
+      await expect(page.locator("#s-name")).toBeAttached();
       await expect(rowOf(page, name)).toHaveCount(0);
     });
   }
@@ -139,10 +201,15 @@ test.describe("a client's Agreements tab (owner)", () => {
     await page.goto(tab(seed.clientId));
     const migration = rowOf(page, "Migrering");
     await expect(migration).toBeVisible();
-    // Billing is text, never a control (one keystroke must not clear a date).
-    await expect(migration.getByText("One-time", { exact: true })).toBeVisible();
-    await expect(migration.getByRole("button", { name: /^Edit Billing/ })).toHaveCount(0);
-    await expect(migration.getByRole("button", { name: /^Edit Interval/ })).toHaveCount(0);
+    // "Once" is text, never a control (one keystroke must not clear a date).
+    await expect(migration.getByText("Once", { exact: true })).toBeVisible();
+    await expect(migration.getByRole("button", { name: /^Edit How often/ })).toHaveCount(0);
     await expect(migration.getByRole("button", { name: /^Edit Renews on/ })).toHaveCount(0);
+    // Nor does the question before it is ended speak of renewing.
+    await migration.getByRole("button", { name: "Actions for Migrering" }).click();
+    await page.getByRole("menuitem", { name: "End agreement" }).click();
+    await expect(migration.locator('[data-slot="inline-confirm"]')).toHaveText("End Migrering? An ended agreement can't be started again.YesNo");
+    await migration.getByRole("button", { name: "No", exact: true }).click();
+    await expect(migration.getByText("Ended", { exact: true })).toHaveCount(0);
   });
 });

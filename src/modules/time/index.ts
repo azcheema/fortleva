@@ -37,6 +37,7 @@ export {
   type RateScope,
   type RateSnapshot,
   type RateSource,
+  type Repriced,
 } from "./rates";
 export {
   UNDO_WINDOW_SECONDS,

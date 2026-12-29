@@ -276,9 +276,11 @@ export function MilestoneItem({
             inputProps={{ required: true }}
             className="-ml-2.5 pr-10"
           />
-          <div className="-ml-2.5 flex flex-wrap items-center gap-y-1 text-xs text-muted-foreground">
-            <StatusBadge domain="milestoneStatus" value={m.status} className="ml-2.5" />
-            <VisibilityInlineEdit value={m.visibility} fit className="ml-1" />
+          {/* The two that can be changed give back their boxes' own inset, so
+              that all of the line stands at one distance. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <StatusBadge domain="milestoneStatus" value={m.status} />
+            <VisibilityInlineEdit value={m.visibility} fit className="-mx-2.5" />
             {/* Never a native yyyy-mm-dd placeholder: an undated milestone
                 offers a quiet verb instead. */}
             <InlineEdit
@@ -290,8 +292,9 @@ export function MilestoneItem({
               display={<span className="num">{dueText}</span>}
               density="table"
               fit
+              className="-mx-2.5"
             />
-            {completed ? <span className="num ml-1.5">{completed}</span> : null}
+            {completed ? <span className="num">{completed}</span> : null}
           </div>
         </AutoForm>
         <span className="shrink-0">
@@ -384,11 +387,11 @@ export function CreateMilestoneForm({ projectId, projectKey }: { projectId: stri
       answer={state}
       saved="clear"
       onReset={() => setVisibility("INTERNAL")}
-      className="grid grid-cols-1 items-end gap-3 @2xl:grid-cols-[1fr_9rem_11rem_auto]"
+      className="grid grid-cols-1 items-end gap-3 @md:grid-cols-2 @2xl:grid-cols-[1fr_9rem_11rem_auto]"
     >
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="projectKey" value={projectKey} />
-      <Field label={t("milestoneName")} htmlFor="ms-name">
+      <Field label={t("milestoneName")} htmlFor="ms-name" className="@md:col-span-2 @2xl:col-span-1">
         <Input
           id="ms-name"
           ref={nameRef}
@@ -404,11 +407,11 @@ export function CreateMilestoneForm({ projectId, projectKey }: { projectId: stri
       <Field label={tVis("label")} htmlFor="ms-vis">
         <VisibilityNativeSelect id="ms-vis" value={visibility} onChange={setVisibility} disabled={pending} />
       </Field>
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending} className="@md:justify-self-start">
         <PlusIcon />
         {t("addMilestone")}
       </Button>
-      {state && !state.ok ? <FormMessage state={state} className="@2xl:col-span-4" /> : null}
+      {state && !state.ok ? <FormMessage state={state} className="@md:col-span-2 @2xl:col-span-4" /> : null}
     </ActionForm>
   );
 }

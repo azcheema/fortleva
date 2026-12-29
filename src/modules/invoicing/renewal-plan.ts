@@ -1,4 +1,4 @@
-import { daysCovered, MAX_RENEWAL_STEPS, periodOf, type RenewalInterval } from "@/services/renewal-dates";
+import { daysCovered, MAX_RENEWAL_STEPS, nextRenewal, periodOf, renewalFrom, type RenewalInterval } from "@/services/renewal-dates";
 
 import { divRoundHalfAway } from "./money";
 
@@ -15,11 +15,19 @@ import { divRoundHalfAway } from "./money";
  * been drafted without a gap up to it (`invoicedThrough` is the day before
  * what is drafted now): then a job that was down for the whole window, a
  * longer interval, or a renewal date a person moved EARLIER still bills every
- * day once (the design review's #5 and #7), and never a day twice. A renewal
- * date moved LATER than the day after `invoicedThrough` leaves the days
+ * day once (the design review's #5 and #7), and never a day twice. AND UNLESS
+ * it begins on the first renewal day there was as its date was written, by a
+ * person or by its own move (`invoiceFrom`, slice 158): an agreement begun in the
+ * evening, or one whose draft failed until its day had passed, lost its first
+ * period without a word.
+ * A renewal date moved LATER than the day after `invoicedThrough` leaves the days
  * between unbilled — as switching renewal invoices off and on, a closed module
  * or an archived client do, by intent: the job bills what the agreement says
  * from now on, never a gap behind it (the re-check's low; said to the founder).
+ * The date's move sees to that: it goes past such a period, and where the date has
+ * to stay, `invoiceFrom` goes past it alone (`src/services/renewals.ts`).
+ * An END moved on after it had passed leaves no gap: the agreement goes on from it,
+ * and what it renewed for since is drafted at once.
  *
  * WHAT IS LEFT (the design review's #5): a period part of which an earlier
  * draft covered — a monthly agreement drafted to 30 November, then made
@@ -47,6 +55,8 @@ export type RenewalDraftInput = {
   readonly endsOn: string | null;
   /** The last day already drafted, or null. */
   readonly invoicedThrough: string | null;
+  /** The first renewal day there was as the date was written, or null: drafted from, however late. */
+  readonly invoiceFrom: string | null;
   /** The workspace's today. */
   readonly today: string;
   /** The agreement's price, in hundredths (> 0). */
@@ -71,7 +81,7 @@ const shift = (day: string, days: number): string => {
 
 /** The renewal to draft now, or null when there is none. */
 export function renewalToDraft(input: RenewalDraftInput): RenewalDraft | null {
-  const { renewsOn, interval, anchorDay, endsOn, invoicedThrough, today, price } = input;
+  const { renewsOn, interval, anchorDay, endsOn, invoicedThrough, invoiceFrom, today, price } = input;
   if (price <= 0n) return null;
   // Not yet: more than 14 days before the renewal.
   if (renewsOn > shift(today, DRAFT_LEAD_DAYS)) return null;
@@ -80,9 +90,9 @@ export function renewalToDraft(input: RenewalDraftInput): RenewalDraft | null {
   // Everything up to the period's end is already drafted.
   if (invoicedThrough !== null && invoicedThrough >= period.end) return null;
   const start = invoicedThrough !== null && invoicedThrough >= renewsOn ? shift(invoicedThrough, 1) : renewsOn;
-  // A period already started is drafted only without a gap (see above).
+  // A period already started is drafted only without a gap, or from the first day it is invoiced from (see above).
   const continuous = invoicedThrough !== null && shift(invoicedThrough, 1) === start;
-  if (start < today && !continuous) return null;
+  if (start < today && !continuous && start !== invoiceFrom) return null;
   const end = endsOn !== null && endsOn < period.end ? endsOn : period.end;
   if (end < start) return null; // it ends before this renewal: nothing left to bill
   const whole = daysCovered(period.start, period.end);
@@ -96,6 +106,16 @@ export function renewalToDraft(input: RenewalDraftInput): RenewalDraft | null {
 /** A renewal to draft, and the renewal day of the period it belongs to. */
 export type RenewalDraftOf = RenewalDraft & { readonly renewsOn: string };
 
+/** The stored renewal day; or, once its period has begun and is owed nothing, the next one that can be. */
+function firstLookedAt(input: RenewalDraftInput): string {
+  const { renewsOn, interval, anchorDay, invoicedThrough, invoiceFrom, today } = input;
+  const period = periodOf(renewsOn, interval, anchorDay);
+  if (renewsOn >= today || period === null || (invoicedThrough !== null && invoicedThrough >= period.end)) return renewsOn;
+  if (renewalToDraft(input) !== null) return renewsOn;
+  const from = invoiceFrom !== null && invoiceFrom > renewsOn && invoiceFrom < today ? invoiceFrom : today;
+  return renewalFrom(renewsOn, from, interval, anchorDay)?.next ?? renewsOn;
+}
+
 /** The most periods one run drafts for one agreement — two years of months after an outage. */
 export const MAX_PERIODS_PER_RUN = 24;
 
@@ -106,12 +126,16 @@ export const MAX_PERIODS_PER_RUN = 24;
  * long as that one starts within the 14-day window and before the end. So a
  * job that was down for longer than one interval still drafts every day once
  * (each later period CONTINUES the one before it), and a date moved on past
- * them afterwards loses nothing. A period not fully drafted — ended inside it,
- * or never drafted and already started — stops the walk.
+ * them afterwards loses nothing. A period not fully drafted, ended inside it,
+ * stops the walk. One that had begun and is owed nothing is gone by: the walk begins
+ * at the renewal the agreement is invoiced from, or else at the first from today on
+ * (slice 158). It used to wait until the date itself had moved, and that goes strictly
+ * past today: with a passed date written in the last hour before a renewal, that very
+ * renewal was never invoiced.
  */
 export function renewalsToDraft(input: RenewalDraftInput, max: number = MAX_PERIODS_PER_RUN): RenewalDraftOf[] {
   const out: RenewalDraftOf[] = [];
-  let renewsOn = input.renewsOn;
+  let renewsOn = firstLookedAt(input);
   let invoicedThrough = input.invoicedThrough;
   const horizon = shift(input.today, DRAFT_LEAD_DAYS);
   // The bound is on DRAFTS, not on steps (the re-check's low): periods already
@@ -144,6 +168,18 @@ export function renewalHoldsDate(input: RenewalDraftInput): boolean {
   return renewalsToDraft(input).some((d) => d.renewsOn <= input.today);
 }
 
+/**
+ * THE RENEWAL DAY THE NEXT DRAFT IS FOR, as the agreement's own row tells it (slice
+ * 158): the stored one while it is to come, else the first that has begun and is still
+ * owed a draft, else the next one after today. Null when there is none.
+ */
+export function nextInvoiced(input: RenewalDraftInput): string | null {
+  const { renewsOn, today, interval, anchorDay } = input;
+  if (renewsOn >= today) return renewsOn;
+  const owed = renewalsToDraft(input).find((d) => d.renewsOn <= today);
+  return owed?.renewsOn ?? nextRenewal(renewsOn, today, interval, anchorDay)?.next ?? null;
+}
+
 /** An agreement as the renewal date's move reads it (its locked row, in plain values). */
 export type AgreementRenewalFacts = {
   readonly renewsOn: string;
@@ -151,6 +187,7 @@ export type AgreementRenewalFacts = {
   readonly anchorDay: number;
   readonly endsOn: string | null;
   readonly invoicedThrough: string | null;
+  readonly invoiceFrom: string | null;
   readonly invoiceRenewals: boolean;
   /** Hundredths, or null without a price. */
   readonly price: bigint | null;
@@ -174,6 +211,7 @@ export function agreementHoldsDate(facts: AgreementRenewalFacts, today: string, 
     anchorDay: facts.anchorDay,
     endsOn: facts.endsOn,
     invoicedThrough: facts.invoicedThrough,
+    invoiceFrom: facts.invoiceFrom,
     today,
     price: facts.price,
   };

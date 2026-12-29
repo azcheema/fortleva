@@ -40,6 +40,10 @@ test.describe.serial("hours onto invoices", () => {
 
   test("the ready list, the client's hours, lines by task, Create invoice", async ({ page }) => {
     await page.goto("/invoices");
+    // The way there says how many clients have hours waiting.
+    const way = page.getByTestId("open-ready");
+    await expect(way).toHaveText(/^Hours to invoice\d+$/);
+    await way.click();
     const row = page.getByTestId("ready-row").filter({ hasText: seed.clientName });
     await expect(row).toBeVisible();
     await row.getByRole("link", { name: seed.clientName }).click();

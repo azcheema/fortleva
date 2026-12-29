@@ -230,6 +230,8 @@ test.describe("inline edit", () => {
     await page.keyboard.press("Enter");
     await saved;
     await expect.poll(async () => (await readMilestone(seed.datedMilestoneId)).dueAt?.slice(0, 10)).toBe("2027-11-30");
+    // The day is said as it is read, not as it is stored.
+    await expect(row.getByRole("button", { name: "Edit Due, currently Nov 30, 2027", exact: true })).toBeVisible();
     const after = await readMilestone(seed.datedMilestoneId);
     expect(after.name).toBe(before.name);
     expect(after.visibility).toBe("CLIENT_VISIBLE");

@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useReach } from "@/components/use-reach";
-import { NAMES_A_LOGIN } from "@/components/vault/vault-lock-timer";
+import { sayOfLogin } from "@/components/vault/login-toast";
 import { saveTextFile } from "@/lib/save-file";
 
 import { exportLoginsAction } from "./export-actions";
@@ -116,7 +116,7 @@ function ExportForm({
           if (r.value.tooLong.length > 0) {
             // The first five by name; an ellipsis says there were more.
             const names = [...r.value.tooLong.slice(0, 5), ...(r.value.tooLong.length > 5 ? ["…"] : [])].join(", ");
-            toast.warning(t("tooLongWarning", { names }), { id: NAMES_A_LOGIN, duration: 20_000 });
+            sayOfLogin("warning", t("tooLongWarning", { names }), { duration: 20_000 });
           }
           onDone();
           // The exports page and anything else the server draws from the trail.

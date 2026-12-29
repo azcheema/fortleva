@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
+import { countryName } from "@/lib/countries";
 import { formatDurationSeconds, formatMoney } from "@/lib/format";
 import { requireTenantContext } from "@/members/tenant-context";
 import {
@@ -141,8 +142,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
       ? { ...invoice.creditsBuyer, billingEmail: null }
       : { ...invoice.client, name: invoice.client.name };
   const liveParty = draft && !credit;
-  const address = [party.addressLine1, party.addressLine2, [party.postalCode, party.city].filter(Boolean).join(" "), party.countryCode]
-    .filter((s): s is string => Boolean(s && s.trim()));
+  const address = [
+    party.addressLine1,
+    party.addressLine2,
+    [party.postalCode, party.city].filter(Boolean).join(" "),
+    party.countryCode && countryName(party.countryCode, locale),
+  ].filter((s): s is string => Boolean(s && s.trim()));
   const totals = issued ? issued.print.totals : invoice.totals;
   // Slice 140 (C116): the payment this corrected copy could be paid with — and
   // what the page says of it while the copy is a draft or unpaid. Where it
@@ -407,7 +412,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
         {credit ? (
           <SectionCard title={tIssued("creditPageTitle")}>
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2" data-testid="credit-note-of">
+            <dl className="-mx-2.5 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2" data-testid="credit-note-of">
               <div className="flex min-w-0 flex-col gap-0.5">
                 <dt className="px-2.5 text-xs text-muted-foreground">{tCredit("credits")}</dt>
                 <dd className="min-w-0 px-2.5 text-sm">
@@ -449,7 +454,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           title={issued ? tIssued("billedTo") : t("billTo.title")}
           actions={
             liveParty ? (
-              <Link href={`/clients/${invoice.client.id}`} className={LINK}>
+              <Link href={`/clients/${invoice.client.id}#client-addressLine1`} className={LINK}>
                 {t("billTo.edit")}
               </Link>
             ) : undefined
@@ -658,7 +663,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         <SectionCard
           title={t("lines.title")}
           description={credit && draft ? t("creditLines", { currency: invoice.currency }) : t("lines.description", { currency: invoice.currency })}
-          contentClassName="flex flex-col gap-3"
+          contentClassName="p-0"
           actions={
             // Slice 110 (C80 (a)): the client's waiting hours, onto this draft.
             invoice.can.addHours ? (

@@ -181,43 +181,64 @@ export async function getSealedAsk(ctx: VaultCtx, requestId: string): Promise<Se
 
 /**
  * The asks still in play for the clients this member may answer for —
- * newest first — for the banner over `/vault`. Quiet: a member who may not
- * answer (or is impersonated, or the vault is closed) gets an empty list,
- * never an error.
+ * newest first. Quiet: null for a member who may not answer (or is
+ * impersonated, or the vault is closed), never an error.
  */
-export async function listLiveSealedAsks(ctx: VaultCtx): Promise<readonly SealedAskSummary[]> {
+async function liveAsks(tx: TenantDb, ctx: VaultCtx, clientId: string | null) {
+  let scope: ScopeResolution;
   try {
-    return await withTenant(ctx.tenantId, principalOf(ctx), async (tx) => {
-      const scope = await answererGate(tx, ctx);
-      const now = await sealedClock(tx);
-      // LIVE in the query, not after it (both reviews' low): open or still to
-      // open, or unscheduled and not LONG lapsed (the horizon) — so closed and
-      // long-lapsed asks never push a live one out of the page; one lapsed
-      // within the horizon still counts toward the page, and the machine
-      // decides exactly below.
-      const rows = await tx.sealedOpenRequest.findMany({
-        where: {
-          tenantId: ctx.tenantId,
-          deniedAt: null,
-          withdrawnAt: null,
+    scope = await answererGate(tx, ctx);
+  } catch (e) {
+    if (e instanceof AuthzError) return null;
+    throw e;
+  }
+  const now = await sealedClock(tx);
+  // LIVE in the query, not after it (both reviews' low): open or still to
+  // open, or unscheduled and not LONG lapsed (the horizon) — so closed and
+  // long-lapsed asks never push a live one out of the page; one lapsed
+  // within the horizon still counts toward the page, and the machine
+  // decides exactly below.
+  const rows = await tx.sealedOpenRequest.findMany({
+    where: {
+      AND: [
+        { tenantId: ctx.tenantId, deniedAt: null, withdrawnAt: null },
+        {
           OR: [
             { openUntil: { gt: now } },
             { opensAt: null, askedAt: { gt: new Date(now.getTime() - SEALED_UNSCHEDULED_HORIZON_DAYS * 86_400_000) } },
           ],
-          ...(scope.all ? {} : { clientId: { in: [...scope.directClientIds] } }),
         },
-        orderBy: [{ askedAt: "desc" }, { id: "desc" }],
-        take: 50,
-        select: { ...STAMPS, client: { select: { id: true, name: true } } },
-      });
-      return rows
-        .map((r) => ({ id: r.id, client: r.client, state: askWaitState(r, SEALED_RULES, now) }))
-        .filter((r) => isLive(r.state.kind));
-    });
-  } catch (e) {
-    if (e instanceof AuthzError) return [];
-    throw e;
-  }
+        // The two client terms under an AND, never a spread: one would replace the other.
+        scope.all ? {} : { clientId: { in: [...scope.directClientIds] } },
+        clientId === null ? {} : { clientId },
+      ],
+    },
+    orderBy: [{ askedAt: "desc" }, { id: "desc" }],
+    take: 50,
+    select: { ...STAMPS, client: { select: { id: true, name: true } } },
+  });
+  return rows
+    .map((r) => ({ id: r.id, client: r.client, askedAt: r.askedAt, state: askWaitState(r, SEALED_RULES, now) }))
+    .filter((r) => isLive(r.state.kind));
+}
+
+/** …for the banner over `/vault`: an empty list for whoever may not answer. */
+export async function listLiveSealedAsks(ctx: VaultCtx): Promise<readonly SealedAskSummary[]> {
+  return withTenant(ctx.tenantId, principalOf(ctx), async (tx) => (await liveAsks(tx, ctx, null)) ?? []);
+}
+
+/**
+ * …and the ones of ONE client that somebody here can still answer, for that
+ * client's first page (slice 158); null for whoever may not answer. One that
+ * has opened has its answer. INSIDE THE CALLER'S MEMBER TRANSACTION.
+ */
+export async function sealedAsksToAnswer(
+  tx: TenantDb,
+  ctx: VaultCtx,
+  clientId: string,
+): Promise<readonly { readonly id: string; readonly askedAt: Date }[] | null> {
+  const live = await liveAsks(tx, ctx, idOf(clientId, "clientId"));
+  return live === null ? null : live.filter((r) => isAnswerable(r.state.kind)).map(({ id, askedAt }) => ({ id, askedAt }));
 }
 
 /**

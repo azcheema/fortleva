@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -16,6 +16,7 @@ import {
   type VisibilityValue,
 } from "@/components/visibility-badge";
 import { CELL_CONTROL, cellReach, REST_TRIGGER, restBoxClass } from "@/lib/control-classes";
+import { dayText } from "@/lib/format";
 import { isHalfDate } from "@/lib/half-date";
 import {
   inlineEditInitial,
@@ -134,6 +135,7 @@ function InlineEditControl({
 }: InlineEditProps) {
   const t = useTranslations("common.inlineEdit");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const [state, dispatch] = useReducer(inlineEditReducer, {
     ...inlineEditInitial,
     amount: inputProps?.inputMode === "decimal",
@@ -166,7 +168,9 @@ function InlineEditControl({
   const editing = state.mode === "editing";
   const shown = shownValue(state, value);
   const refused = isUnsaved(state, value);
-  const text = kind === "select" ? optionLabel(options, shown) : shown;
+  /** The value as a person reads it, on the screen, in its tooltip and aloud: a choice by its name, a day as a day. */
+  const inWords = (one: string) => (kind === "select" ? optionLabel(options, one) : kind === "date" ? dayText(locale, one) : one);
+  const text = inWords(shown);
   const filled = shown !== "";
   // Nothing chosen yet, and no choice that says so: a browser would open the
   // list on its first one, and picking that is then no change and saves nothing.
@@ -282,13 +286,17 @@ function InlineEditControl({
   // been taken and only waits to be drawn is the record already.
   if (readOnly) {
     const record = refused ? value : shown;
-    const words = kind === "select" ? optionLabel(options, record) : record;
+    const words = inWords(record);
     return (
       <span
         data-slot="inline-edit-readonly"
         className={cn("flex min-w-0 items-center", align === "end" && "justify-end text-right", className)}
       >
-        {record !== "" ? (display ?? words) : <span className="text-muted-foreground">{placeholder}</span>}
+        {record !== "" ? (
+          (display ?? <span className="min-w-0 wrap-anywhere">{words}</span>)
+        ) : (
+          <span className="text-muted-foreground">{placeholder}</span>
+        )}
       </span>
     );
   }
@@ -406,13 +414,13 @@ function InlineEditControl({
             dispatch({ type: "activate" });
           }}
           className={cn(
-            "group/inline-edit",
+            "group/inline-edit relative",
             REST_TRIGGER,
             refused && "border-destructive hover:border-destructive",
             box,
           )}
         >
-          <span className={cn("min-w-0 truncate", !filled && "text-muted-foreground")}>
+          <span data-slot="inline-edit-words" className={cn("min-w-0 truncate", !filled && "text-muted-foreground")}>
             {/* `display` is drawn from what is SAVED; refused words are not. */}
             {refused ? text : filled ? (display ?? text) : placeholder}
           </span>
@@ -428,10 +436,13 @@ function InlineEditControl({
               aria-hidden="true"
               // Its room is kept, so that a value does not move when the pointer reaches it: on the
               // left where the value ends under a right-aligned heading. On a phone there is no
-              // pointer and no room: in a narrow table it is not there at all.
+              // pointer and no room: in a narrow table it is not there at all. As wide as its value
+              // (`fit`) and outside a table it stands in the box's own padding and takes none: among
+              // chips in one line the room of an arrow nobody sees was a hole after each of them.
               className={cn(
                 "invisible size-3 shrink-0 text-muted-foreground group-hover/inline-edit:visible group-focus-visible/inline-edit:visible @max-[38rem]/data-table:hidden",
                 align === "end" ? "order-first" : "ml-auto",
+                fit && align !== "end" && "absolute top-1/2 right-0 size-2.5 -translate-y-1/2 in-[td]:static in-[td]:size-3 in-[td]:translate-y-0",
               )}
             />
           ) : null}

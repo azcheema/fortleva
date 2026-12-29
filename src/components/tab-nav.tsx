@@ -73,7 +73,10 @@ export function TabNav({ tabs, className, scroll }: { tabs: TabLink[]; className
       ref={stripRef}
       data-slot="tab-strip"
       aria-label={t("sections")}
-      className={cn("-mb-px flex gap-1 overflow-x-auto border-b border-border", className)}
+      // `relative`: `offsetLeft` counts from the nearest positioned ancestor, which
+      // was the page itself. Beside the menu every strip went too far by the menu's
+      // width, and a project opened in half a window cut its own open tab.
+      className={cn("relative -mb-px flex gap-1 overflow-x-auto border-b border-border", className)}
     >
       {tabs.map((tab) => {
         const active = isActive(tab);
