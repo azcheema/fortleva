@@ -18,7 +18,7 @@ import { hideFirstRunListAction } from "./actions";
  * list on Home, for the people who set the workspace up. Each step ticks
  * itself from the workspace's data (`src/onboarding/first-run.ts`) and
  * links to where it is done when the viewer may do it; Hide turns the list
- * off for the whole workspace (Settings → Preferences turns it on again).
+ * off for the whole workspace (Settings → Workspace turns it on again).
  * Skippable and dismissible for good — UI.md §5.8's rule for an onboarding
  * checklist.
  */

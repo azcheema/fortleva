@@ -123,7 +123,7 @@
     "members": "Medlemmar",
     "settings": "Inställningar",
     "roles": "Roller",
-    "preferences": "Preferenser",
+    "preferences": "Arbetsyta",
     "account": "Konto",
     "dashboard": "Arbetsytor",
     "more": "Mer",
@@ -136,7 +136,7 @@
     "clients": "Kunder",
     "projects": "Projekt",
     "tasks": "Uppgifter",
-    "export": "Export",
+    "export": "Ladda ner era data",
     "design": "Design",
     "time": "Tid",
     "rates": "Timpriser",
@@ -144,9 +144,9 @@
     "inbox": "Inkorg",
     "notifications": "Aviseringar",
     "search": "Sök",
-    "vault": "Valv",
+    "vault": "Inloggningar",
     "renewals": "Förnyelser",
-    "vaultSettings": "Valv",
+    "vaultSettings": "Inloggningar",
     "updateSettings": "Projektuppdateringar",
     "invoices": "Fakturor",
     "invoiceSettings": "Fakturering",
@@ -154,22 +154,26 @@
     "contractSettings": "Kontraktsmallar",
     "reports": "Rapporter",
     "stageSettings": "Steg",
+    "groupWork": "Arbete",
+    "groupClients": "Kunder",
+    "groupMoney": "Ekonomi",
     "labelSettings": "Etiketter",
     "templateSettings": "Projektmallar"
   },
   "shell": {
     "palette": {
-      "title": "Kommandopalett",
-      "description": "Sök efter en sida eller en åtgärd",
-      "placeholder": "Skriv ett kommando eller sök…",
+      "title": "Sök",
+      "box": "Sök…",
+      "description": "Hitta en sida, en kund, ett projekt, en uppgift eller en fil",
+      "placeholder": "Sök, eller skriv vart du vill…",
       "empty": "Inga träffar.",
       "searching": "Söker…",
       "navigate": "Gå till",
-      "actions": "Åtgärder",
+      "actions": "Det här kan du göra",
       "switchLanguage": "Byt språk",
       "shortcuts": "Kortkommandon",
       "signOut": "Logga ut",
-      "open": "Öppna kommandopaletten",
+      "open": "Sök i allt",
       "results": "Resultat",
       "allResults": "Visa alla träffar",
       "onThisPage": "På den här sidan",
@@ -178,20 +182,20 @@
     "accountMenu": "Kontomeny",
     "shortcuts": {
       "title": "Kortkommandon",
-      "description": "Tangenter som fungerar på den här sidan. Enkla tangenter är inaktiva när ett fält, en meny eller en väljare har fokus.",
+      "description": "Tangenter som fungerar på den här sidan. De vilar medan du skriver eller en meny är öppen.",
       "open": "Visa kortkommandon",
       "navigation": "Gå till",
-      "palette": "Kommandopalett",
-      "overlay": "Den här översikten",
-      "close": "Stäng palett / översikt",
+      "palette": "Sök",
+      "overlay": "Den här listan",
+      "close": "Stäng det som är öppet",
       "then": "sedan",
       "or": "eller",
       "scopes": {
-        "global": "Globalt",
+        "global": "Överallt",
         "board": "Tavla",
-        "backlog": "Backlogg",
+        "backlog": "Lista",
         "inbox": "Inkorg",
-        "triage": "Triage",
+        "triage": "Förfrågningar",
         "item": "Uppgift",
         "home": "Hem",
         "tasks": "Uppgifter"
@@ -199,7 +203,6 @@
       "always": "Alltid tillgängliga"
     },
     "timer": {
-      "slot": "Tidtagare",
       "start": "Starta timer",
       "startLabel": "Starta en timer",
       "stop": "Stoppa timer",
@@ -267,8 +270,8 @@
       "afternoon": "God eftermiddag, {name}",
       "evening": "God kväll, {name}"
     },
-    "queue": "Din kö",
-    "queueDescription": "Oavslutade uppgifter som är tilldelade dig, i alla projekt du har tillgång till — de som förfaller först överst.",
+    "queue": "Dina uppgifter",
+    "queueDescription": "Uppgifterna du har, i alla projekt. Det som är mest bråttom står först.",
     "queueGroups": {
       "overdue": "Försenade",
       "today": "Förfaller i dag",
@@ -278,8 +281,8 @@
     "queuePriority": "Prioritet: {priority}",
     "queueTruncated": "Visar de {count} uppgifter som förfaller först.",
     "queueEmpty": {
-      "title": "Inget är tilldelat dig",
-      "body": "Oavslutade uppgifter som tilldelas dig hamnar här, de som förfaller först överst.",
+      "title": "Du har inga uppgifter",
+      "body": "Uppgifter du får visas här, med det mest brådskande överst.",
       "action": "Gå till projekt"
     },
     "inbox": {
@@ -325,7 +328,7 @@
       "title": "Kom igång",
       "progress": "{done, number} av {total, number} klara",
       "hide": "Dölj",
-      "hidden": "Kom igång-listan är dold. Under Inställningar → Preferenser kan du visa den igen.",
+      "hidden": "Kom igång-listan är dold. Under Inställningar → Arbetsyta kan du visa den igen.",
       "doneSr": "Klar",
       "todoSr": "Inte klar än",
       "steps": {
@@ -346,7 +349,7 @@
         },
         "team": {
           "title": "Bjud in teamet",
-          "body": "Bjud in dem ni arbetar med, så att uppgifter kan fördelas.",
+          "body": "Bjud in dem ni arbetar med, så att ni kan dela upp uppgifterna.",
           "action": "Bjud in personer"
         },
         "tasks": {
@@ -359,7 +362,7 @@
   },
   "inbox": {
     "title": "Inkorg",
-    "description": "Vad som hänt i ditt arbete – tilldelningar, omnämnanden och budgetvarningar.",
+    "description": "Det som har hänt och som rör dig: nya uppgifter, omnämnanden, svar från kunder och budgetvarningar.",
     "markAllRead": "Markera allt som läst",
     "nextPage": "Nästa sida",
     "unreadLabel": "oläst",
@@ -372,10 +375,10 @@
       "archived": "Arkiverade"
     },
     "kind": {
-      "assigned": "En uppgift tilldelades dig",
+      "assigned": "Du fick en uppgift",
       "mentioned": "Du omnämndes",
       "commented": "Ny kommentar på en uppgift du följer",
-      "budgetThreshold": "En projektbudget har nått en tröskel",
+      "budgetThreshold": "Ett projekts budget börjar ta slut",
       "generic": "Något har hänt",
       "requestReceived": "En kund har skickat en förfrågan",
       "completedByContact": "En kund har markerat sin uppgift som klar",
@@ -427,7 +430,7 @@
       },
       "all": {
         "title": "Inga aviseringar än",
-        "body": "Här berättar Fortleva när en uppgift tilldelas dig eller när en budget passerar en tröskel.",
+        "body": "Här berättar Fortleva när du får en uppgift, när någon nämner dig eller när en budget börjar ta slut.",
         "action": "Till ditt arbete"
       },
       "snoozed": {
@@ -453,7 +456,7 @@
     },
     "reason": {
       "MENTIONED": "Nämnde dig",
-      "ASSIGNEE": "Tilldelad dig",
+      "ASSIGNEE": "Din uppgift",
       "REQUESTER": "Du bad om den",
       "PROJECT_LEAD": "Du leder projektet",
       "PROJECT_MEMBER": "Ditt projekt",
@@ -512,8 +515,8 @@
       "body": "Prova färre ord, eller bara början av ett."
     },
     "vaultLocked": {
-      "line": "Inloggningar söks inte medan valvet är låst.",
-      "open": "Öppna valvet"
+      "line": "Inloggningar söks inte medan de är låsta.",
+      "open": "Öppna inloggningarna"
     },
     "tooMany": {
       "title": "Det var många sökningar på kort tid",
@@ -655,7 +658,7 @@
       "loginTitle": "Fortleva Ops — logga in",
       "codePlaceholder": "6-siffrig kod",
       "title": "Fortleva Ops",
-      "signedInAs": "Inloggad som {email} (SUPERADMIN). Konsolens gränssnitt kommer i fas 7 — maskineriet (imitation, entitlement-överstyrningar, revision) finns bakom withPlatform().",
+      "signedInAs": "Inloggad som {email}. Här finns inget att göra ännu. Det här kontot får ett mejl när något av Fortlevas egna jobb går fel.",
       "eyebrow": "Plattform",
       "loginSubtitle": "Plattformsplanet är skilt från alla arbetsytor.",
       "session": "Session",
@@ -794,12 +797,12 @@
   "account": {
     "title": "Konto",
     "security": "Kontosäkerhet",
-    "mfaRequiredNotice": "Åtgärden du försökte utföra kräver tvåfaktorsautentisering. Registrera nedan och försök igen.",
+    "mfaRequiredNotice": "Det du försökte göra kräver tvåfaktorsautentisering. Slå på den nedan och försök igen.",
     "language": {
       "title": "Språk",
-      "description": "Gäller ditt konto på alla enheter. Om inget är valt används arbetsytans standard.",
+      "description": "För ditt konto, på alla enheter. Välj inget för att följa arbetsytan.",
       "label": "Språk",
-      "workspaceDefault": "Arbetsytans standard",
+      "workspaceDefault": "Samma som arbetsytan",
       "saved": "Språket har uppdaterats.",
       "failed": "Språket kunde inte sparas."
     },
@@ -816,25 +819,25 @@
     },
     "totp": {
       "title": "Tvåfaktorsautentisering",
-      "enabled": "Aktiverad. Koder från din autentiseringsapp krävs vid inloggning.",
-      "notEnrolled": "Inte registrerad. Din roll har känsliga behörigheter — TOTP krävs innan de kan användas.",
+      "enabled": "På. Du får ange en kod från din autentiseringsapp när du loggar in.",
+      "notEnrolled": "Inte på. Din roll får göra känsliga saker, och det går bara när det här är på.",
       "confirmPassword": "Bekräfta ditt lösenord",
-      "enrol": "Registrera TOTP",
+      "enrol": "Slå på",
       "starting": "Startar…",
-      "startFailed": "Registreringen kunde inte startas",
+      "startFailed": "Det gick inte att starta. Försök igen.",
       "wrongPassword": "Lösenordet stämmer inte. Kontrollera det och försök igen.",
       "signedOut": "Du har loggats ut, och tvåfaktorsautentiseringen kan redan vara på. Spara reservkoderna ovan och logga sedan in igen. Om du ombeds ange en kod är det de som gäller.",
-      "scan": "Skanna med din autentiseringsapp, eller lägg till hemligheten manuellt",
-      "qrAlt": "QR-kod för TOTP-registrering",
-      "cantScan": "Kan du inte skanna? Visa URI:n",
+      "scan": "Skanna med din autentiseringsapp, eller skriv in nyckeln för hand",
+      "qrAlt": "QR-kod till din autentiseringsapp",
+      "cantScan": "Går det inte att skanna? Visa nyckeln",
       "backupTitle": "Reservkoder — spara dem i din lösenordshanterare nu:",
       "codePlaceholder": "6-siffrig kod",
-      "activate": "Verifiera och aktivera",
-      "verifying": "Verifierar…",
+      "activate": "Kontrollera koden och slå på",
+      "verifying": "Kontrollerar…",
       "mismatch": "Koden stämde inte — prova nästa",
       "done": "Tvåfaktorsautentisering är aktiv. Du blir ombedd att ange en kod vid varje inloggning, och alla andra enheter har loggats ut.",
-      "badgeOn": "Aktiverad",
-      "badgeOff": "Inte registrerad",
+      "badgeOn": "På",
+      "badgeOff": "Inte på",
       "activeSummary": "En kod från din autentiseringsapp krävs vid varje inloggning.",
       "confirmPasswordHint": "Vi frågar en gång, för att styrka att kontot är ditt.",
       "backupKeep": "Spara dessa på ett säkert ställe. De visas inte igen.",
@@ -858,15 +861,15 @@
     },
     "timezone": {
       "title": "Tidszon",
-      "description": "Datum och tider visas i den här zonen. När inget är valt används arbetsytans standard.",
+      "description": "Datum och tider visas i den här zonen. Välj inget för att följa arbetsytan.",
       "label": "Tidszon",
-      "workspaceDefault": "Arbetsytans standard ({zone})",
+      "workspaceDefault": "Samma som arbetsytan ({zone})",
       "saved": "Tidszonen är uppdaterad.",
       "failed": "Tidszonen kunde inte sparas."
     },
     "regional": {
-      "title": "Regionalt",
-      "description": "Hur datum, tider och gränssnittet visas för dig. Båda följer arbetsytans standard när de inte är satta."
+      "title": "Språk och tid",
+      "description": "Hur ord, datum och tider visas för dig. Låt dem vara för att följa arbetsytan."
     },
     "profile": {
       "title": "Profil",
@@ -874,7 +877,7 @@
     },
     "name": {
       "label": "Visningsnamn",
-      "hint": "Visas i medlemslistan, på tilldelningar och i din avatar.",
+      "hint": "Visas för dina kollegor: i medlemslistan, på dina uppgifter och i din bild.",
       "placeholder": "Lägg till ditt namn",
       "saved": "Namnet uppdaterades.",
       "invalid": "Ange ett namn på 1 till 80 tecken."
@@ -977,19 +980,19 @@
       "reactivate": "Återaktivera",
       "cannotSuspendSelf": "Du kan inte stänga av dig själv",
       "suspended": "Medlemmen har stängts av",
-      "suspendedFlagged": "Medlemmen har stängts av. Inloggningarna som medlemmen kunde se är nu märkta ”Byt snart” i valvet.",
-      "suspendedLinks": "Medlemmen har stängts av. Inloggningarna som medlemmen kunde se är nu märkta ”Byt snart” i valvet, och delningslänkarna som medlemmen skapade har avbrutits.",
+      "suspendedFlagged": "Medlemmen har stängts av. Inloggningarna som medlemmen kunde se är nu märkta ”Byt snart” under Inloggningar.",
+      "suspendedLinks": "Medlemmen har stängts av. Inloggningarna som medlemmen kunde se är nu märkta ”Byt snart” under Inloggningar, och delningslänkarna som medlemmen skapade har avbrutits.",
       "reactivated": "Medlemmen har återaktiverats",
       "suspendConfirm": "Stäng av {name}?",
-      "invitesWithdrawn": "{count, plural, one {# inbjudan som medlemmen skickade är återkallad.} other {# inbjudningar som medlemmen skickade är återkallade.}}"
+      "invitesWithdrawn": "{count, plural, one {# inbjudan som medlemmen skickade är tillbakadragen.} other {# inbjudningar som medlemmen skickade är tillbakadragna.}}"
     },
     "pending": {
       "title": "Väntande inbjudningar",
-      "revoke": "Återkalla",
-      "revoked": "Inbjudan har återkallats",
+      "revoke": "Dra tillbaka inbjudan",
+      "revoked": "Inbjudan är tillbakadragen",
       "expires": "Går ut",
       "description": "Inbjudna, ännu inte anslutna. En inbjudan går ut av sig själv.",
-      "revokeConfirm": "Återkalla inbjudan till {email}?",
+      "revokeConfirm": "Dra tillbaka inbjudan till {email}?",
       "asRole": "{roles} · inbjuden av {name}",
       "dead": "Länken fungerar inte längre. Bjud in igen."
     },
@@ -1039,29 +1042,29 @@
   "roles": {
     "title": "{tenant} — roller",
     "shortTitle": "Roller",
-    "intro": "Systemroller följer plattformens mallar och är skrivskyddade. Anpassade roller kan redigeras inom de behörigheter du själv har; ✦ markerar behörigheter som kräver tvåfaktorsautentisering.",
+    "intro": "Rollerna som följer med Fortleva går inte att ändra. I en egen roll bestämmer du vad medlemmarna får se och göra, bland det du själv får göra. ✦ kräver en kod från en autentiseringsapp.",
     "noPermission": "Du har inte behörighet att visa roller.",
     "meta": {
-      "system": "system · mall {template}",
-      "cloned": "anpassad · klonad från {template}",
-      "custom": "anpassad",
-      "template": "mall {template}"
+      "system": "följer med Fortleva ({template})",
+      "cloned": "egen, kopierad från {template}",
+      "custom": "egen",
+      "template": "kopierad från {template}"
     },
     "permissions": "Behörigheter",
-    "tombstone": "(borttagen från mallen)",
-    "requiresMfa": "kräver tvåfaktorsautentisering",
+    "tombstone": "(finns inte längre i rollen den kopierades från)",
+    "requiresMfa": "kräver en kod från en autentiseringsapp",
     "modules": {
-      "core": "Kärna",
+      "core": "Kunder, projekt och medlemmar",
       "invoicing": "Fakturering",
       "contracts": "Kontrakt",
       "reports": "Rapporter",
       "issues": "Ärenden",
-      "documentation": "Dokumentation",
+      "documentation": "Filer",
       "continuity_box": "Kontinuitetsbox",
       "portal": "Portal",
-      "work": "Arbete",
+      "work": "Uppgifter",
       "time": "Tid",
-      "vault": "Valv"
+      "vault": "Inloggningar"
     },
     "save": "Spara behörigheter",
     "saving": "Sparar…",
@@ -1071,7 +1074,7 @@
       "drop": "Släng ändringarna"
     },
     "noChanges": "Inga ändringar",
-    "updated": "Behörigheter uppdaterade ({granted} tilldelade, {revoked} återkallade)",
+    "updated": "Sparat ({granted} tillagda, {revoked} borttagna)",
     "delete": "Ta bort \"{name}\"",
     "deleted": "Rollen har tagits bort",
     "create": {
@@ -1080,24 +1083,52 @@
       "description": "Beskrivning (valfritt)",
       "startFrom": "Utgå från",
       "blank": "Tom (inga behörigheter)",
-      "clone": "Klona {name} (utan ✦-behörigheter)",
+      "clone": "En kopia av {name} (utan ✦)",
       "submit": "Skapa roll",
       "submitting": "Skapar…",
       "created": "Rollen \"{name}\" har skapats",
-      "startFromHint": "En klon kopierar mallens behörigheter, utom ✦-behörigheterna."
+      "startFromHint": "En kopia får göra samma saker som rollen den görs från, utom det som är märkt ✦."
     },
     "badge": {
-      "system": "System",
-      "custom": "Anpassad"
+      "system": "Inbyggd",
+      "custom": "Egen"
     },
-    "systemReadOnly": "En systemroll följer plattformens mall och kan inte redigeras. Klona den för att göra en egen version.",
-    "tombstoneTitle": "Borttagen från mallen",
-    "tombstoneBody": "{count, plural, =1 {1 behörighet ingår inte längre i mallen den kom från. Den fortsätter fungera tills du tar bort den.} other {# behörigheter ingår inte längre i mallen de kom från. De fortsätter fungera tills du tar bort dem.}}",
-    "granted": "tilldelad",
-    "notGranted": "inte tilldelad",
+    "systemReadOnly": "Den här rollen följer med Fortleva och går inte att ändra. Kopiera den för att göra en egen.",
+    "tombstoneTitle": "Finns inte längre i rollen den kopierades från",
+    "tombstoneBody": "{count, plural, =1 {1 behörighet finns inte längre i rollen den här kopierades från. Den fortsätter fungera tills du tar bort den.} other {# behörigheter finns inte längre i rollen den här kopierades från. De fortsätter fungera tills du tar bort dem.}}",
+    "granted": "tillåtet",
+    "notGranted": "inte tillåtet",
     "deleteConfirm": "Ta bort rollen {name}?"
   },
   "settings": {
+    "index": {
+      "title": "Inställningar",
+      "description": "Det ni ställer in en gång, för dig själv och för företaget.",
+      "areas": {
+        "you": "Du",
+        "company": "Ert företag",
+        "work": "Projekt och uppgifter",
+        "clients": "Kunder och ekonomi"
+      },
+      "what": {
+        "account": "Ditt namn, lösenord, tvåfaktorsautentisering, enheter och språk.",
+        "notifications": "När Fortleva hör av sig till dig, via mejl eller i telefonen.",
+        "members": "Bjud in kollegor, och bestäm vad var och en får göra.",
+        "roles": "Vad varje slags medlem får se och göra.",
+        "preferences": "Företagets namn, språk och tidszon, och vilka delar av Fortleva ni använder.",
+        "export": "Ta med allt ni har här, när ni vill.",
+        "design": "Alla färger, storlekar och komponenter. Bara under utveckling.",
+        "stageSettings": "Stegen en uppgift går igenom, från senare till klar.",
+        "labelSettings": "Ord att märka uppgifter med. Kunder ser dem aldrig.",
+        "templateSettings": "Börja ett nytt projekt från ett ni har gjort förut.",
+        "updateSettings": "Rubrikerna som en uppdatering till kunden börjar med.",
+        "timeSettings": "Vad teamet läser innan de registrerar tid, och vilka slags arbete som finns.",
+        "vaultSettings": "Om inloggningar får delas med länk, och vad kunder ser och skickar.",
+        "rates": "Vad en timme kostar kunden, och vad den kostar er.",
+        "invoiceSettings": "Vad som står på era fakturor, hur ni får betalt, och bokföring.",
+        "contractSettings": "Texterna som era kontrakt börjar med."
+      }
+    },
     "protected": {
       "codeLabel": "Din kod från autentiseringsappen",
       "codeHint": "Från din autentiseringsapp, eller en reservkod – den behövs varje gång de här ändras.",
@@ -1111,8 +1142,8 @@
       "unchanged": "Inget ändrades."
     },
     "preferences": {
-      "title": "Preferenser",
-      "description": "Standardvärden för hela arbetsytan. Medlemmar kan själva välja språk och tidszon på sitt konto.",
+      "title": "Arbetsyta",
+      "description": "Det som gäller för alla här: företagets namn, språk och tidszon, och vilka delar av Fortleva ni använder. Varje medlem kan välja eget språk och egen tidszon på sitt konto.",
       "company": {
         "title": "Ert företag",
         "description": "Det era kunder läser högst upp i sin portal, och som avsändare på varje mejl de får.",
@@ -1125,8 +1156,8 @@
         "save": "Spara",
         "saved": "Sparat. Era kunder ser det nu, och ägarna får veta det via mejl."
       },
-      "noPermission": "Du har inte behörighet att se arbetsytans preferenser.",
-      "locale": "Standardspråk",
+      "noPermission": "Du har inte behörighet att se arbetsytans inställningar.",
+      "locale": "Språk",
       "localeHint": "Används för medlemmar, och i mejl till kunder, när inget språk är valt för personen.",
       "timezone": "Tidszon",
       "timezoneHint": "Används för medlemmar som inte satt en egen tidszon.",
@@ -1137,64 +1168,60 @@
         "SATURDAY": "Lördag"
       },
       "showIsoWeek": "Visa ISO-veckonummer",
-      "durationStyle": "Tidsformat",
-      "durationStyleHint": "Hur timmar skrivs i hela produkten.",
+      "durationStyle": "Så skrivs timmar",
+      "durationStyleHint": "Överallt i Fortleva.",
       "durationStyles": {
         "hm": "1h 30m",
         "clock": "1:30",
         "decimal": "1,5 h"
       },
-      "currency": "Standardvaluta",
-      "currencyHint": "Föreslås för nya projekt och tjänster; varje kan ändå välja sin egen.",
-      "modulesTitle": "Moduler",
-      "modulesDescription": "Stäng av moduler för den här arbetsytan. En modul som inte ingår i er plan förblir otillgänglig oavsett.",
+      "currency": "Valuta",
+      "currencyHint": "Föreslås för nya projekt och avtal. Var och en kan ha sin egen.",
+      "modulesTitle": "Delar av Fortleva",
+      "modulesDescription": "Stäng av det ni inte använder. Det försvinner ur menyn för alla här, och inget i det raderas. Det som inte ingår i er plan förblir avstängt.",
       "notInPlan": "Ingår inte i planen",
       "modules": {
         "invoicing": "Fakturering",
         "contracts": "Kontrakt",
         "reports": "Rapporter",
-        "issues": "Ärenden",
-        "documentation": "Dokumentation",
-        "continuity_box": "Kontinuitetsbox",
+        "documentation": "Filer",
         "portal": "Kundportal",
-        "work": "Arbete",
+        "work": "Uppgifter",
         "time": "Tid",
-        "vault": "Valv"
+        "vault": "Inloggningar, domäner och licenser"
       },
       "moduleHints": {
-        "invoicing": "Fakturor, kreditnotor och betalningsuppföljning (fas 4).",
-        "contracts": "Kontrakt och e-signering (fas 4).",
-        "reports": "Rapportdokument och projekthälsa i portföljvy (fas 6).",
-        "issues": "Ärendemottagning och uppföljning (går upp i Arbete).",
-        "documentation": "Dokumentationssidor riktade till kunden.",
-        "continuity_box": "Förseglad kontinuitetsbox per kund (fas 8).",
-        "portal": "Kundfönstret: delade milstolpar, filer, uppdateringar och förfrågningar (fas 3).",
-        "work": "Uppgifter, tavlor och backloggar för varje projekt (fas 2W).",
-        "time": "Arbetspass, tidtagning, avtal och tidrapporter (fas 2T).",
-        "vault": "Uppgiftsvalv och tillgångsregister per kund (fas 3V)."
+        "invoicing": "Fakturor, kreditfakturor och vilka som har betalat.",
+        "contracts": "Kontrakt som skickas och undertecknas på nätet.",
+        "reports": "Hur det går för varje projekt, och månadsrapporter till era kunder.",
+        "documentation": "Filer för era kunder och projekt, och det ni delar med kunden.",
+        "portal": "Era kunders egen sida: vad som är klart, vad som kommer, filer och deras förfrågningar till er.",
+        "work": "Varje projekts uppgifter, på en tavla och i en lista.",
+        "time": "Tidtagning, arbetsdagar, avtal och rapporter över timmar.",
+        "vault": "Lösenord och nycklar, inlåsta, och när domäner och licenser förnyas."
       },
       "regional": "Språk och region",
       "regionalDescription": "Hur datum, veckor och språk visas för alla här. Varje fält sparas så snart det ändras.",
       "formats": "Format",
-      "formatsDescription": "Hur timmar och belopp skrivs i hela produkten.",
+      "formatsDescription": "Hur timmar och belopp skrivs.",
       "weekStartHint": "Kalendrar, veckonummer och veckosummor börjar på den här dagen.",
       "timeTitle": "Tidsregistrering",
-      "timeDescription": "Hur timers, poster och arbetspass fungerar i den här arbetsytan.",
+      "timeDescription": "Hur det går till att registrera tid här.",
       "time": {
         "shiftsEnabled": "Arbetspass (stämpla in / ut)",
-        "shiftsEnabledHint": "Medlemmar kan stämpla ett pass med raster vid sidan av sina uppgiftstimers.",
-        "allowOverlap": "Tillåt överlappande poster",
-        "allowOverlapHint": "På: överlapp tillåts och flaggas. Av: en ny post som överlappar en annan avvisas.",
-        "allowAdhoc": "Poster utan projekt",
-        "allowAdhocHint": "Snabb tid med bara en beskrivning (aldrig fakturerbar förrän ett projekt kopplas).",
-        "allowEntriesWithoutItem": "Poster utan uppgift",
-        "allowEntriesWithoutItemHint": "Tid på ett projekt utan vald uppgift (en anteckning krävs).",
-        "autoStopHours": "Stoppa timers automatiskt efter (timmar)",
-        "autoStopHoursHint": "En bortglömd timer stoppas vid gränsen och flaggas för granskning.",
-        "nudgeHours": "Påminn efter (timmar)",
-        "nudgeHoursHint": "Timerpillret markerar en långkörande timer efter så här många timmar.",
-        "shiftAutoStopHours": "Avsluta pass automatiskt efter (timmar)",
-        "shiftAutoStopHoursHint": "Ett bortglömt pass stängs vid gränsen och är preliminärt tills det bekräftas."
+        "shiftsEnabledHint": "Medlemmar kan stämpla in och ut, med raster, vid sidan av tiden de registrerar på uppgifter.",
+        "allowOverlap": "Två poster på samma tid",
+        "allowOverlapHint": "På: tillåtet, och märks ut. Av: en ny post på en tid som är upptagen nekas.",
+        "allowAdhoc": "Tid utan projekt",
+        "allowAdhocHint": "Bara en rad om vad det var. Den kan inte faktureras förrän den läggs på ett projekt.",
+        "allowEntriesWithoutItem": "Tid utan uppgift",
+        "allowEntriesWithoutItemHint": "Tid på ett projekt utan att välja uppgift. Då behövs en anteckning.",
+        "autoStopHours": "Stoppa en bortglömd timer efter (timmar)",
+        "autoStopHoursHint": "Den märks ut, så att medlemmen kan kontrollera den.",
+        "nudgeHours": "Märk en lång timer efter (timmar)",
+        "nudgeHoursHint": "Timern högst upp på sidan byter färg.",
+        "shiftAutoStopHours": "Avsluta ett bortglömt pass efter (timmar)",
+        "shiftAutoStopHoursHint": "Det är obekräftat tills medlemmen bekräftar det."
       },
       "replies": {
         "title": "Svar på er e-post",
@@ -1258,19 +1285,19 @@
       }
     },
     "export": {
-      "title": "Export",
-      "commitment": "Er data är er: allt den här arbetsytan innehåller kan när som helst exporteras som ett öppet, dokumenterat arkiv — det är vårt kontinuitetslöfte.",
-      "newExport": "Ny export",
-      "contents": "En JSONL-fil per tabell (kunder, projekt, milstolpar, medlemmar, roller, dokument, granskningslogg …), en versionsmärkt manifest.json och filinnehåll när det ryms inom 200 MB — annars pekare till varje fil. Lösenord i valvet ingår inte — exportera dem från valvet.",
-      "generate": "Skapa export",
-      "generating": "Skapar…",
-      "generated": "Exporten {name} finns klar nedan.",
-      "mfaHint": "Kräver en nyligen bekräftad tvåfaktorsinloggning.",
-      "needsPermission": "Bara medlemmar med behörigheten för export av arbetsytan kan skapa en export.",
-      "noPermission": "Du har inte behörighet att se exporter.",
-      "previous": "Tidigare exporter",
-      "emptyTitle": "Inga exporter ännu",
-      "emptyDescription": "Skapa en ovan; varje export visas här, för den som kan skapa en.",
+      "title": "Ladda ner era data",
+      "commitment": "Era data är era: allt i den här arbetsytan kan laddas ner när som helst, i filer som andra program kan läsa. Det är vårt löfte till er.",
+      "newExport": "Ny kopia",
+      "contents": "Allt som finns i er arbetsyta: kunder, projekt, uppgifter, medlemmar, roller, filer och ändringshistorik, som en JSONL-fil för varje slag. Själva filerna följer med upp till 200 MB; över det säger listan var varje fil finns. Lösenord ingår inte: ladda ner dem under Inloggningar.",
+      "generate": "Gör en kopia",
+      "generating": "Gör kopian…",
+      "generated": "Kopian {name} finns klar nedan.",
+      "mfaHint": "Kräver en kod från din autentiseringsapp.",
+      "needsPermission": "Bara medlemmar som får ladda ner allt i arbetsytan kan göra en kopia.",
+      "noPermission": "Du har inte behörighet att se kopiorna.",
+      "previous": "Tidigare kopior",
+      "emptyTitle": "Inga kopior ännu",
+      "emptyDescription": "Gör en ovan. Varje kopia visas här, för dem som får göra en.",
       "columns": {
         "name": "Namn",
         "created": "Skapad",
@@ -1278,62 +1305,62 @@
       },
       "description": "Ta med dig hela arbetsytan, när du vill.",
       "commitmentTitle": "Er data är er",
-      "generatingHint": "Arkivet byggs. Det kan ta en minut på en stor arbetsyta — du kan lämna sidan.",
-      "commitmentBody": "Allt den här arbetsytan innehåller kan när som helst exporteras som ett öppet, dokumenterat arkiv — det är vårt kontinuitetslöfte.",
-      "previousNeedsPermission": "Bara den som kan skapa en export kan se de exporter som gjorts eller ladda ner dem: en export innehåller hela arbetsytans data.",
+      "generatingHint": "Det kan ta en minut för en stor arbetsyta. Du kan lämna sidan.",
+      "commitmentBody": "Allt i den här arbetsytan kan laddas ner när som helst, i filer som andra program kan läsa. Det är vårt löfte till er.",
+      "previousNeedsPermission": "Bara den som får göra en kopia kan se eller ladda ner dem som har gjorts: en kopia innehåller allt i arbetsytan.",
       "delete": "Ta bort",
       "deleteConfirm": "Ta bort {name}? Den försvinner från listan och kan inte längre laddas ner. Inget i arbetsytan ändras."
     },
     "rates": {
       "title": "Timpriser",
-      "description": "Timpriser per arbetsyta, medlem, projekt eller avtal — bestäms när tiden skrivs och sparas på posten. Interna kostnadssatser ligger bakom tvåfaktorsbekräftelse.",
-      "noPermission": "Du har inte behörighet att se priskort.",
+      "description": "Vad en timme kostar kunden: för alla, för en medlem, för ett projekt eller för ett avtal. En timme behåller priset den hade när den registrerades. Vad en timme kostar er kräver en kod från din autentiseringsapp.",
+      "noPermission": "Du har inte behörighet att se timpriserna.",
       "bill": {
-        "title": "Faktureringspriser",
-        "description": "Vad kunden betalar per timme. Det mest specifika öppna kortet vinner: avtal → medlem på projekt → projekt → medlem → arbetsyta.",
-        "empty": "Inga faktureringspriser ännu",
-        "emptyBody": "Lägg först till ett standardpris för arbetsytan; tid som skrivs därefter bär priset.",
+        "title": "Vad kunden betalar",
+        "description": "Det närmaste priset gäller: först avtalets, sedan medlemmens i det projektet, projektets, medlemmens och sist det som gäller för alla.",
+        "empty": "Inga priser ännu",
+        "emptyBody": "Börja med ett som gäller för alla. Timmar som registreras därefter får det.",
         "add": "Lägg till pris"
       },
       "cost": {
-        "title": "Interna kostnadssatser",
-        "description": "Härledda ur lön och krypterade: listas och visas bara efter en färsk tvåfaktorsbekräftelse, visas aldrig för kunder, aldrig i export som standard.",
-        "empty": "Inga kostnadssatser",
-        "emptyBody": "Lägg till ett kostnadskort för en medlem eller arbetsytan för att se marginal på projektens ekonomisidor.",
-        "layerOn": "Kostnadslager på",
-        "layerOff": "Kostnadslager av",
-        "layerHint": "Med kostnadslagret på kan medlemmar med kostnadsbehörigheten visa intern kostnad och marginal på projektens ekonomisidor — varje visning kräver en färsk andra faktor och loggas. Av betyder att kostnad inte syns någonstans.",
-        "mfaRequired": "Kostnadssatser listas bara efter en färsk tvåfaktorsbekräftelse.",
-        "confirm": "Bekräfta med tvåfaktor",
+        "title": "Vad timmarna kostar er",
+        "description": "De kommer från löner, så de är krypterade och visas bara efter en ny kod från din autentiseringsapp. Kunder ser dem aldrig, och nedladdningar tar inte med dem om du inte ber om det.",
+        "empty": "Inga kostnader ännu",
+        "emptyBody": "Lägg till vad en timme kostar er, för en medlem eller för alla, så ser ni marginalen på projektets ekonomisida.",
+        "layerOn": "Kostnader är på",
+        "layerOff": "Kostnader är av",
+        "layerHint": "När det här är på kan medlemmar som får se kostnader visa vad ett projekt har kostat er, och marginalen. Varje visning kräver en ny kod och loggas. När det är av visas kostnader ingenstans.",
+        "mfaRequired": "De visas efter en ny kod från din autentiseringsapp.",
+        "confirm": "Ange en kod",
         "reveal": "Visa belopp",
         "hide": "Dölj belopp",
         "hidden": "Dolt",
-        "revealed": "Beloppen visas för den här sidvisningen; visningen har loggats.",
-        "add": "Lägg till kostnadssats"
+        "revealed": "Beloppen visas tills du lämnar sidan. Visningen har loggats.",
+        "add": "Lägg till en kostnad"
       },
       "columns": {
         "appliesTo": "Gäller för",
-        "scope": "Nivå",
+        "scope": "Gäller",
         "rate": "Pris",
         "from": "Från",
         "to": "Till"
       },
       "scopes": {
-        "TENANT": "Arbetsyta",
-        "MEMBER": "Medlem",
-        "PROJECT": "Projekt",
-        "PROJECT_MEMBER": "Medlem på projekt",
-        "SERVICE": "Avtal"
+        "TENANT": "Alla",
+        "MEMBER": "En medlem",
+        "PROJECT": "Ett projekt",
+        "PROJECT_MEMBER": "En medlem i ett projekt",
+        "SERVICE": "Ett avtal"
       },
-      "workspaceDefault": "Arbetsytans standard",
+      "workspaceDefault": "Alla",
       "unknownMember": "Tidigare medlem",
-      "unknownProject": "Projekt utanför din behörighet",
-      "unknownService": "Avtal utanför din behörighet",
-      "open": "Öppet",
+      "unknownProject": "Ett projekt du inte kan se",
+      "unknownService": "Ett avtal du inte kan se",
+      "open": "Inget slut",
       "perHour": "/h",
       "form": {
-        "title": "Lägg till ett faktureringspris",
-        "costTitle": "Lägg till en kostnadssats",
+        "title": "Lägg till ett pris",
+        "costTitle": "Lägg till en kostnad",
         "scope": "Gäller för",
         "member": "Medlem",
         "project": "Projekt",
@@ -1342,79 +1369,79 @@
         "currency": "Valuta",
         "projectCurrency": "Projektet faktureras i {currency}.",
         "from": "Gäller från",
-        "replace": "Stäng det nuvarande kortet på samma nivå detta datum (en prisändring)",
-        "pinned": "Gäller från detta datum; tidigare poster påverkas inte — använd Omprissätt för att rätta historiken.",
-        "submit": "Lägg till priskort",
+        "replace": "Avsluta det nuvarande priset för samma sak detta datum (en prisändring)",
+        "pinned": "Timmar som registrerats före det här datumet behåller sitt pris. För att ändra även dem, använd ”Ändra registrerade timmar” i prisets meny.",
+        "submit": "Lägg till pris",
         "submitting": "Lägger till…",
-        "created": "{appliesTo}: priskort tillagt — gäller från {date}; tidigare poster oförändrade; använd Omprissätt för att rätta historiken."
+        "created": "{appliesTo}: priset gäller från {date}. Timmar som registrerats före dess behåller sitt; för att ändra även dem, använd ”Ändra registrerade timmar” i prisets meny."
       },
       "actions": {
-        "close": "Stäng kort…",
-        "reprice": "Omprissätt poster…"
+        "close": "Avsluta priset…",
+        "reprice": "Ändra registrerade timmar…"
       },
       "closeForm": {
-        "title": "Stäng det här kortet",
+        "title": "Avsluta priset",
         "date": "Sista dag",
-        "hint": "Kortet slutar gälla efter detta datum. Redan skrivna poster behåller sitt pris.",
-        "submit": "Stäng kort",
-        "closed": "Kortet är stängt."
+        "hint": "Priset slutar gälla efter det här datumet. Timmar som redan är registrerade behåller det.",
+        "submit": "Avsluta pris",
+        "closed": "Priset har fått ett slut."
       },
       "repriceForm": {
-        "title": "Omprissätt poster på det här kortet",
-        "hint": "Räknar om priset på ofakturerade poster som pekar på kortet. Låsta poster hoppas över och räknas.",
-        "mode": "Vilka poster",
+        "title": "Ändra timmar som redan är registrerade",
+        "hint": "Ger timmarna som använde det här priset, och inte är fakturerade ännu, priset som gäller nu. Låsta timmar lämnas som de är, och räknas.",
+        "mode": "Vilka timmar",
         "fromDate": "Från ett datum",
-        "allUnbilled": "Alla ofakturerade poster",
+        "allUnbilled": "Alla som inte är fakturerade ännu",
         "date": "Från",
-        "submit": "Omprissätt",
-        "done": "{repriced} poster omprissatta; {skipped} låsta poster hoppades över."
+        "submit": "Ändra timmarna",
+        "done": "{repriced, plural, one {# post har} other {# poster har}} fått ett nytt pris. Låsta och lämnade som de var: {skipped}."
       }
     },
     "time": {
       "title": "Tidsregistrering",
-      "description": "Personalinformationen medlemmar läser innan de registrerar tid, vem som har bekräftat den och arbetstyperna de väljer bland.",
+      "description": "Det teamet läser innan de registrerar tid, vilka som har läst det och vilka slags arbete de väljer mellan.",
       "noPermission": "Du har inte behörighet att se inställningarna för tidsregistrering.",
       "notice": {
         "title": "Personalinformation",
-        "description": "Version {version}, publicerad {date}. Timers och instämpling vägrar starta tills medlemmen har läst den aktuella versionen.",
+        "description": "Version {version}, publicerad {date}. Ingen kan starta en timer eller stämpla in innan de har läst den.",
         "none": "Ingen information har publicerats ännu.",
-        "purposes": "Ändamål",
+        "purposes": "Vad timmarna används till",
         "purpose": {
           "billing": "Fakturering",
           "planning": "Planering",
           "profitability": "Lönsamhet",
           "working_time": "Arbetstidsregistrering"
         },
-        "acks": "Bekräftelser",
+        "acks": "Vilka som har läst den",
         "acksSummary": "{acknowledged} av {total} medlemmar har läst version {version}.",
         "columns": {
           "member": "Medlem",
-          "acknowledged": "Bekräftad"
+          "acknowledged": "Läst"
         },
         "notYet": "Inte ännu",
         "showText": "Visa den aktuella texten",
         "publish": {
           "title": "Publicera en ny version",
-          "description": "Redigera båda språken och publicera. Varje medlem måste läsa den nya versionen före nästa timer eller instämpling.",
+          "description": "Skriv den på båda språken och publicera. Alla måste läsa den nya versionen före nästa timer eller instämpling.",
           "open": "Redigera texten och publicera en ny version",
           "titleField": "Rubrik",
           "bodyField": "Text",
           "bodyHint": "Rubriker med ##, punkter med -, **fetstil**.",
           "submit": "Publicera ny version",
-          "confirm": "Publicera version {version}? Varje medlem måste bekräfta den igen.",
+          "confirm": "Publicera version {version}? Alla måste läsa den igen.",
           "publishing": "Publicerar…",
           "published": "Version {version} publicerad. Medlemmarna ombeds läsa den."
         }
       },
       "workTypes": {
         "title": "Arbetstyper",
-        "description": "Kategorin en medlem väljer på en post — för analys, aldrig för pris. Arkiverade typer finns kvar i historiken men försvinner ur väljarna.",
+        "description": "Vilket slags arbete en timme var, väljs när den registreras. Det är till era rapporter och ändrar aldrig priset. En arkiverad finns kvar på gamla timmar men kan inte väljas längre.",
         "columns": {
           "name": "Namn",
-          "defaultBillable": "Fakturerbar som standard"
+          "defaultBillable": "Fakturerbar"
         },
         "billable": {
-          "inherit": "Projektets standard",
+          "inherit": "Som projektet säger",
           "yes": "Fakturerbar",
           "no": "Ej fakturerbar"
         },
@@ -1424,11 +1451,11 @@
           "restore": "Återställ"
         },
         "editName": "Redigera namn",
-        "editBillable": "Redigera standard för fakturerbar",
+        "editBillable": "Ändra om den är fakturerbar",
         "add": {
           "title": "Lägg till en arbetstyp",
           "name": "Namn",
-          "defaultBillable": "Fakturerbar som standard",
+          "defaultBillable": "Fakturerbar",
           "submit": "Lägg till arbetstyp",
           "adding": "Lägger till…",
           "added": "{name} tillagd."
@@ -1437,7 +1464,7 @@
         "archivedToast": "Arbetstypen är arkiverad.",
         "restored": "Arbetstypen är återställd.",
         "empty": "Inga arbetstyper",
-        "emptyBody": "Lägg till den första arbetstypen; medlemmar väljer den på poster."
+        "emptyBody": "Lägg till den första. Medlemmar väljer den när de registrerar tid."
       }
     },
     "notifications": {
@@ -1451,7 +1478,7 @@
         "inAppNote": "Oavsett vad du väljer visas allt i din inkorg i Fortleva. E-posten är påminnelsen, inkorgen är noteringen.",
         "levels": {
           "ALL": "Allt",
-          "PARTICIPATING": "Arbete som rör mig – tilldelningar och omnämnanden",
+          "PARTICIPATING": "Det som rör mig: uppgifter jag får, och omnämnanden",
           "MENTIONS": "Bara när någon nämner mig",
           "NONE": "Inget – ingen e-post alls"
         }
@@ -1463,7 +1490,7 @@
         "hint": "Separat från e-posten, så att det ena kan höras mer än det andra.",
         "levels": {
           "ALL": "Allt",
-          "PARTICIPATING": "Arbete som rör mig – tilldelningar och omnämnanden",
+          "PARTICIPATING": "Det som rör mig: uppgifter jag får, och omnämnanden",
           "MENTIONS": "Bara när någon nämner mig",
           "NONE": "Inget – inga aviseringar alls"
         },
@@ -1529,16 +1556,16 @@
       "weekly": {
         "title": "Veckopåminnelse om tid",
         "description": "En påminnelse till dig själv, som ingen annan får.",
-        "label": "Påminn mig en gång i veckan om att se över min tidrapportering",
+        "label": "Påminn mig en gång i veckan om att se över mina timmar",
         "hint": "Måndag morgon, i din egen tidszon. E-posten är en mening och en länk – den innehåller varken timmar eller uppgiftsnamn.",
         "emailOff": "E-post är avstängd ovan, så påminnelsen skickas inte. Välj någon annan e-postinställning för att få den."
       }
     },
     "vault": {
-      "title": "Valv",
-      "description": "Inställningar för hela arbetsytan om att dela inloggningar utanför byrån.",
-      "noPermission": "Du har inte behörighet att se valvets inställningar.",
-      "ownerOnly": "Bara den som får slå på och av moduler kan slå på det här.",
+      "title": "Inloggningar",
+      "description": "Vad som får delas utanför ert företag, och vad era kunder kan se och skicka.",
+      "noPermission": "Du har inte behörighet att se inställningarna för inloggningar.",
+      "ownerOnly": "Bara den som får slå på och av delar av Fortleva kan slå på det här.",
       "shareLinks": {
         "title": "Delningslänkar",
         "on": "Delningslänkar är på",
@@ -1574,12 +1601,12 @@
         "title": "Inloggningar som kunder skickar",
         "on": "Kunder kan skicka inloggningar till er",
         "off": "Kunder kan inte skicka inloggningar",
-        "hint": "När det här är på kan personerna hos era kunder lämna över en inloggning via sin kundportal. Den hamnar i kundens valv, synlig bara för ert team, och de som sköter kunden får veta det.",
+        "hint": "När det här är på kan personerna hos era kunder lämna över en inloggning via sin kundportal. Den hamnar bland kundens inloggningar, synlig bara för ert team, och de som sköter kunden får veta det.",
         "confirmTitle": "Sluta ta emot inloggningar från kunder?",
-        "confirmBody": "Kunder kan inte längre skicka inloggningar via sin kundportal. Det de redan har skickat finns kvar i valvet.",
+        "confirmBody": "Kunder kan inte längre skicka inloggningar via sin kundportal. Ni behåller det de redan har skickat.",
         "confirmSubmit": "Stäng av",
         "switchedOn": "Kunder kan nu skicka inloggningar till er.",
-        "switchedOff": "Kunder kan inte längre skicka inloggningar. Det de har skickat finns kvar i valvet."
+        "switchedOff": "Kunder kan inte längre skicka inloggningar. Ni behåller det de har skickat."
       }
     },
     "updates": {
@@ -1926,13 +1953,13 @@
       "title": "Steg",
       "description": "Kolumnerna som ett nytt projekts tavla börjar med. Varje projekt kan sedan ändra sina egna från sin tavla.",
       "noPermission": "Du behöver behörighet för att ändra steg.",
-      "listTitle": "Standardsteg",
+      "listTitle": "Steg som ett nytt projekt börjar med",
       "listCustom": "Arbetsytans egen uppsättning. Befintliga projekt behåller sina steg.",
       "listOriginal": "Fortlevas originalsteg. Ändra något av dem för att göra dem till era egna.",
       "addTitle": "Lägg till ett steg",
       "addDescription": "Det hamnar sist bland sitt slag; flytta det upp eller ned från dess meny.",
       "restore": {
-        "menu": "Mer för standardstegen",
+        "menu": "Mer för de här stegen",
         "action": "Återställ originalstegen",
         "confirm": "Gå tillbaka till Fortlevas originalsteg? Bara projekt som skapas härefter får dem; inget projekt ändras."
       }
@@ -2013,12 +2040,12 @@
       "size": "Storlek",
       "versions": "Versioner",
       "updated": "Uppdaterad",
-      "visibility": "Synlighet"
+      "visibility": "Vem kan se den"
     },
     "visibility": {
       "internal": "Privat för teamet",
       "clientVisible": "Kunden kan se",
-      "label": "Synlighet",
+      "label": "Vem kan se den",
       "hint": "Filer här är privata för teamet. Dela med en kund från kundens eller projektets Filer-flik."
     },
     "download": "Ladda ner",
@@ -2040,7 +2067,7 @@
       "progressLabel": "Uppladdningsförlopp",
       "choose": "Välj fil",
       "deliverable": "Det här är en leverans",
-      "deliverableHint": "Visas först på kundens filsida och på kundens tidslinje för varje version, när kunden kan se den."
+      "deliverableHint": "Visas först på kundens filsida, och varje version visas på projektets sida, när kunden kan se den."
     },
     "errors": {
       "notEntitled": "Ingår inte i din plan.",
@@ -2053,7 +2080,7 @@
       "notPending": "Den här uppladdningen är redan slutförd eller har gått ut.",
       "clientRequired": "En fil som kunden kan se behöver en kund.",
       "anchorInternal": "Uppgiften är intern, så dess filer kan inte visas för kunden.",
-      "visibilityFailed": "Det gick inte att ändra synligheten — inget ändrades. Försök igen.",
+      "visibilityFailed": "Det gick inte att ändra vem som kan se den. Inget ändrades. Försök igen.",
       "invalidRequest": "Ogiltig uppladdningsbegäran."
     },
     "legend": {
@@ -2089,7 +2116,7 @@
     "clientNote": "Kunden skrev:"
   },
   "visibility": {
-    "label": "Synlighet",
+    "label": "Vem kan se den",
     "internal": "Privat för teamet",
     "clientVisible": "Kunden kan se",
     "parts": {
@@ -2117,10 +2144,10 @@
     "EMAIL_TAKEN": "Det finns redan en kontakt med den e-postadressen.",
     "VERSION_TAKEN": "Den versionen finns redan i projektet.",
     "ALREADY_SHIPPED": "Den här versionen är redan lanserad.",
-    "ARCHIVED": "Posten är arkiverad — återställ den först.",
+    "ARCHIVED": "Det här är arkiverat. Återställ det först.",
     "CLIENT_MISMATCH": "Projektet tillhör inte den kunden.",
     "INVALID_INPUT": "Ogiltig inmatning.",
-    "APPROVAL_REQUIRED": "Endast en person med godkännanderätt kan flytta en uppgift till den här statusen.",
+    "APPROVAL_REQUIRED": "Bara den som får godkänna uppgifter kan flytta en till det här steget.",
     "PORTAL_SWITCH_BUSY": "En annan ändring kom emellan, så portalinställningen kunde inte genomföras. Ingenting ändrades — försök igen om en stund.",
     "HAS_VISIBLE_CHILDREN": "Uppgiften har fortfarande deluppgifter, kommentarer eller filer som kunden kan se. Gör dem privata först, sedan uppgiften.",
     "VISIBILITY_BUSY": "Någon annan ändrade i projektet i samma stund, så ingenting ändrades. Försök igen om en stund.",
@@ -2134,7 +2161,7 @@
     "NOT_ENTITLED": "Ingår inte i din plan.",
     "STORAGE_FULL": "Det här får inte plats i arbetsytans lagring. Planen avgör hur mycket som ryms.",
     "FEATURE_DISABLED": "Det här är tillfälligt otillgängligt. Försök igen senare.",
-    "DISABLED_BY_TENANT": "Det här är avstängt för den här arbetsytan. Den som får slå på och av moduler kan slå på det under Inställningar → Preferenser.",
+    "DISABLED_BY_TENANT": "Den här delen av Fortleva är avstängd i arbetsytan. Den som får slå på och av delar gör det under Inställningar → Arbetsyta.",
     "NOTICE_UNACKNOWLEDGED": "Läs och bekräfta informationen om tidsregistrering innan du registrerar tid eller stämplar in.",
     "TIMER_ALREADY_RUNNING": "En timer är redan igång — stoppa den först.",
     "TIMER_NOT_RUNNING": "Ingen timer är igång.",
@@ -2143,18 +2170,18 @@
     "BREAK_ALREADY_OPEN": "En rast pågår redan.",
     "BREAK_NOT_OPEN": "Ingen rast pågår.",
     "SHIFTS_DISABLED": "Arbetspass är avstängda för den här arbetsytan.",
-    "ADHOC_DISABLED": "Poster utan projekt är avstängda för den här arbetsytan.",
+    "ADHOC_DISABLED": "Tid utan projekt är avstängt i den här arbetsytan.",
     "DESCRIPTION_REQUIRED": "Lägg till en kort beskrivning för tid som inte hör till en uppgift.",
-    "ITEM_REQUIRED": "Välj en uppgift — den här arbetsytan kräver en på varje post.",
+    "ITEM_REQUIRED": "Välj en uppgift: i den här arbetsytan hör varje post till en.",
     "TARGET_MISMATCH": "Den uppgiften finns inte i det valda projektet.",
-    "OVERLAP_BLOCKED": "Det här överlappar en annan av dina poster, och överlappande poster är inte tillåtna här.",
+    "OVERLAP_BLOCKED": "Det här är samtidigt som en annan av dina poster, och det är inte tillåtet här.",
     "ENTRY_LOCKED": "Posten är låst (den ligger på en faktura eller i en stängd period) och kan inte ändras.",
     "INVALID_DURATION": "Ange en tid som 1h 30m, 90m eller 1,5 — högst 24 timmar, och slutet efter starten.",
-    "ENDS_IN_FUTURE": "En post kan inte sluta i framtiden — ange en kortare längd eller ett tidigare slut.",
+    "ENDS_IN_FUTURE": "Tid kan inte sluta i framtiden. Ange en kortare tid eller ett tidigare slut.",
     "SPLIT_TOO_SHORT": "Första delen måste vara kortare än helheten och lämna minst en minut till den andra.",
     "SERVICE_CLIENT_MISMATCH": "Det avtalet tillhör en annan kund eller ett annat projekt.",
-    "RATE_OVERLAP": "Ett priskort täcker redan den perioden — stäng det först eller välj ett senare startdatum.",
-    "RATE_CARD_IMMUTABLE": "Priskort kan inte redigeras — stäng det här och lägg till ett nytt.",
+    "RATE_OVERLAP": "Det finns redan ett pris för den tiden. Avsluta det först eller välj ett senare startdatum.",
+    "RATE_CARD_IMMUTABLE": "Ett pris går inte att ändra. Avsluta det här och lägg till ett nytt.",
     "REPORT_IMMUTABLE": "En publicerad tidrapport kan inte ändras eller tas bort — arkivera den och skapa en ny.",
     "REPORT_NAMES_PRIVATE_TASK": "Rapporten nämner en uppgift som nu är privat för teamet. Skapa en ny rapport innan du publicerar den.",
     "REPORT_MIXED_CURRENCY": "Timmarna är prissatta i mer än en valuta, så en rapport kan inte visa ett belopp. Ta inte med beloppen, eller omprissätt timmarna först.",
@@ -2174,7 +2201,7 @@
     "TOO_MANY_MENTIONS": "En kommentar kan nämna högst 20 personer.",
     "LABEL_TAKEN": "Det finns redan en etikett med det namnet.",
     "CONTACT_NOT_VIEWABLE": "Personen kan ännu inte logga in i portalen, så det finns ingen kundvy att öppna. Bjud in hen från kundens kontaktflik först.",
-    "CONTACT_NOT_INVITABLE": "Personen kan inte bjudas in i sitt nuvarande läge — ladda om sidan för att se hur åtkomsten ser ut.",
+    "CONTACT_NOT_INVITABLE": "Personen kan inte bjudas in just nu. Ladda om sidan för att se hur åtkomsten ser ut.",
     "INVITE_IN_FLIGHT": "En inbjudan till den här personen är redan på väg. Vänta ett ögonblick och försök igen.",
     "ACCESS_TRANSITION_INVALID": "Portalåtkomsten har hunnit ändras sedan sidan laddades. Ladda om den för att se hur det ser ut nu.",
     "CONTACT_HAS_ACCESS": "Personen har fortfarande portalåtkomst, så posten kan inte raderas. Att avsluta åtkomsten är permanent.",
@@ -2201,7 +2228,7 @@
     "VIEW_FILTERS_INVALID": "De här filtren kan inte sparas i en vy. Rensa dem och välj dem igen.",
     "DOWNLOAD_RATE_LIMITED": "Du har laddat ner många filer på kort tid. Vänta några minuter och försök igen.",
     "REVEAL_BUDGET_EXCEEDED": "Du har visat många hemligheter den senaste timmen. Vänta en stund och försök igen – varje visning loggas.",
-    "VAULT_BUSY": "Valvet är upptaget just nu. Försök igen om en stund.",
+    "VAULT_BUSY": "Inloggningarna är upptagna just nu. Försök igen om en stund.",
     "COMMENT_RATE_LIMITED": "Du har skickat flera kommentarer på kort tid. Vänta några minuter och försök igen.",
     "DOWNLOAD_BUSY": "Filen kunde inte hämtas just nu. Försök igen om en stund.",
     "SIGNOFF_NOT_SHAREABLE": "Kunden kan inte få frågan om det här än. Projektets portal måste vara på, och en fil måste vara en delad leverans med något uppladdat.",
@@ -2216,7 +2243,7 @@
     "SIGNOFF_CHANGED": "Det här har ändrats sedan du öppnade sidan, så ditt svar skickades inte. Kopiera det du eventuellt har skrivit och ladda sedan om sidan.",
     "FILE_CHANGED": "Sidan var inte uppdaterad. Nu visas filen som den är. Titta på den och försök sedan igen.",
     "ACCOUNT_IS_YOURS": "Det är ditt eget konto. Hantera din inloggning på sidan Konto.",
-    "ACCOUNT_IS_OPERATORS": "Den här personens inloggning hanteras av Fortlevas operatör, inte härifrån.",
+    "ACCOUNT_IS_OPERATORS": "Den här personens inloggning hanteras av Fortleva själva, inte härifrån.",
     "ACCOUNT_IN_OTHER_WORKSPACE": "Den här personen tillhör även en annan arbetsyta i Fortleva, så tvåfaktorsautentiseringen kan inte återställas härifrån. Fortlevas support kan göra det.",
     "TWO_FACTOR_NOT_ENROLLED": "Den här personen har ingen tvåfaktorsautentisering att återställa.",
     "SHARE_LINKS_OFF": "Delningslänkar är avstängda i den här arbetsytan.",
@@ -2224,7 +2251,7 @@
     "LOGIN_HAS_NO_CLIENT": "Inloggningen tillhör er byrå, så det finns ingen kund att visa den för eller försegla den åt.",
     "LOGIN_SEALED": "Inloggningen är förseglad för kunden, så den kan inte delas eller visas för kunden. En ägare kan häva förseglingen.",
     "SEALED_REQUEST_SETTLED": "Begäran kan inte längre besvaras – den har öppnats, avslutats eller redan besvarats. Ladda om sidan för att se läget.",
-    "SHARE_LINK_CLOSED": "Länken har redan öppnats eller återkallats.",
+    "SHARE_LINK_CLOSED": "Länken har redan öppnats eller stoppats.",
     "NOTHING_TO_EXPORT": "Det finns inga inloggningar att exportera där.",
     "EXPORT_TOO_LARGE": "Det är fler inloggningar än en fil rymmer. Exportera en kund i taget.",
     "QUIET_HOURS_SAME": "Tysta timmar behöver en start och ett slut som skiljer sig åt.",
@@ -2236,7 +2263,7 @@
     "FILE_SIZE_REFUSED": "En fil får vara högst 100 MB och inte tom.",
     "FILE_INCOMPLETE": "En fil kom inte fram i sin helhet. Tryck på Skicka igen.",
     "FILES_GONE": "Några av filerna väntade för länge eller har redan skickats med något annat. Försök igen, så skickas de från början.",
-    "LOGIN_ASKS_OFF": "Kunder kan inte skicka inloggningar just nu, så de kan inte heller bli ombedda om en. Slå på ”Inloggningar som kunder skickar” under Inställningar → Valv.",
+    "LOGIN_ASKS_OFF": "Kunder kan inte skicka inloggningar just nu, så de kan inte heller bli ombedda om en. Slå på ”Inloggningar som kunder skickar” under Inställningar → Inloggningar.",
     "LOGIN_ASK_CONTACT": "Den personen kan inte bli ombedd om en inloggning. Det kan bara någon hos kunden som har tillgång till portalen.",
     "LOGIN_ASK_LIMIT": "Den personen har redan många obesvarade förfrågningar. Avbryt några, eller vänta på svar, innan du ber om fler.",
     "LOGIN_ASK_ENDED": "Förfrågan har redan besvarats eller avbrutits. Ladda om sidan för att se läget.",
@@ -2347,7 +2374,7 @@
     "STAGE_LIMIT": "En tavla kan ha högst 20 steg.",
     "STAGE_LAST_OF_KIND": "Varje tavla behåller minst ett steg av varje slag.",
     "STAGE_NOT_EMPTY": "Flytta först stegets uppgifter någon annanstans – inget annat steg av samma slag finns kvar.",
-    "STAGE_DEFAULT_KIND": "Nya uppgifter kan bara börja i ett steg av slaget Backlogg eller Att göra.",
+    "STAGE_DEFAULT_KIND": "Nya uppgifter kan bara börja i ett steg av slaget Senare eller Att göra.",
     "STAGE_IS_DEFAULT": "Nya uppgifter börjar i det här steget. Välj ett annat steg för dem först.",
     "STAGE_TOO_FULL": "Fler än 2 000 uppgifter hör till steget, borttagna medräknade – för många för att flyttas på en gång. Uppgifter på tavlan kan flyttas till ett annat steg först, men inte de borttagna.",
     "STAGE_GONE": "Steget togs precis bort. Ladda om sidan och försök igen.",
@@ -2359,14 +2386,14 @@
     "TEMPLATE_INVALID": "Den här mallen går inte att använda. Spara den igen från ett projekt.",
     "STAGE_DEFAULT_GATED": "Nya uppgifter kan inte börja i ett steg som kräver godkännande.",
     "MOVE_TOO_BIG": "Uppgiften är för stor för att flyttas: högst 100 uppgifter under den och högst 5 000 tidsposter på dem.",
-    "MOVE_IN_TRIAGE": "En kundförfrågan i uppgiften väntar fortfarande i Triage. Ta emot eller avböj den först och flytta sedan uppgiften.",
+    "MOVE_IN_TRIAGE": "En kundförfrågan i uppgiften väntar fortfarande på svar. Ta emot eller avböj den först och flytta sedan uppgiften.",
     "MOVE_HOURS_BILLED": "En del av tiden på uppgiften finns redan på en faktura, är fakturerad på annat håll eller markerad att inte faktureras, så den kan inte flyttas: de tidsposterna stannar i sitt projekt. Kopiera uppgiften i stället.",
     "MOVE_SOURCE_TAKEN": "Det andra projektet har redan en uppgift som importerats från samma rad i samma fil, så den här kan inte flyttas dit.",
     "MOVE_BUSY": "Någon annan ändrade ett av projekten i samma stund, så inget flyttades. Försök igen om en liten stund.",
     "NOTIFICATION_SAME_UNREAD": "Det finns redan en annan oläst avisering om samma sak i din inkorg.",
     "CONTACT_ADDRESS_IS_SIGN_IN": "Personen har åtkomst till portalen nu, så adressen är också inloggningen. Ladda om sidan för att ändra den.",
     "INVITE_LIMITED": "För många inbjudningar har skickats just nu. Försök igen senare.",
-    "INVITE_NOT_PENDING": "Inbjudan har redan accepterats eller återkallats.",
+    "INVITE_NOT_PENDING": "Inbjudan har redan accepterats eller dragits tillbaka.",
     "INVITE_ROLE_BEYOND_YOURS": "En roll du valde får göra något som din inte får, så du kan inte bjuda in till den. Fråga en ägare.",
     "MEMBER_ALREADY_HERE": "Personen är redan medlem.",
     "MEMBER_SUSPENDED_HERE": "Personen är en avstängd medlem. Återaktivera i listan i stället.",
@@ -2380,17 +2407,17 @@
   },
   "assignments": {
     "title": "Team",
-    "empty": "Ingen tilldelad ännu",
-    "emptyForbidden": "En administratör avgör vem som tilldelas här.",
-    "emptyDescription": "Tilldela en medlem — tilldelningar avgör vem som ser detta.",
+    "empty": "Ingen här ännu",
+    "emptyForbidden": "En administratör avgör vilka som arbetar här.",
+    "emptyDescription": "Lägg till en medlem. Vilka som är här avgör vem som kan se detta.",
     "pick": "Välj medlem…",
-    "assign": "Tilldela",
+    "assign": "Lägg till",
     "unassign": "Ta bort",
-    "unassignConfirm": "Ta bort tilldelningen?",
-    "added": "Tilldelade {name}",
+    "unassignConfirm": "Ta bort härifrån?",
+    "added": "La till {name}",
     "removed": "Tog bort {name}",
-    "assignedOn": "tilldelad {date}",
-    "noPresence": "Vem som är tilldelad, inget mer — ingen tid eller aktivitet visas här."
+    "assignedOn": "sedan {date}",
+    "noPresence": "Vilka som arbetar här, inget mer: ingen tid och ingen aktivitet visas."
   },
   "clients": {
     "title": "Kunder",
@@ -2400,13 +2427,13 @@
       "status": "Status",
       "projects": "Projekt",
       "contacts": "Kontakter",
-      "members": "Tilldelade medlemmar"
+      "members": "Team"
     },
     "empty": {
       "title": "Lägg till den första kunden",
       "description": "Skriv ett företagsnamn nedan och tryck Enter — resten kan fyllas i senare.",
-      "scoped": "Inga kunder i ditt omfång",
-      "scopedDescription": "Be en chef tilldela dig en kund eller ett projekt."
+      "scoped": "Du har inga kunder ännu",
+      "scopedDescription": "Be en chef lägga till dig hos en kund eller i ett projekt."
     },
     "create": {
       "name": "Företagsnamn",
@@ -2416,7 +2443,7 @@
       "submitting": "Lägger till…",
       "created": "La till {name}",
       "title": "Ny kund",
-      "description": "Ett obligatoriskt fält. Enter skapar kunden och tömmer formuläret."
+      "description": "Bara namnet behövs. Tryck på Enter så kan du skriva nästa."
     },
     "showArchived": "Visa arkiverade",
     "hideArchived": "Dölj arkiverade",
@@ -2433,8 +2460,8 @@
       "agreements": "Avtal",
       "contracts": "Kontrakt",
       "invoices": "Fakturor",
-      "vault": "Valv",
-      "assets": "Tillgångar"
+      "vault": "Inloggningar",
+      "assets": "Domäner och licenser"
     },
     "overview": {
       "company": "Företag",
@@ -2462,13 +2489,13 @@
       },
       "notes": "Interna anteckningar",
       "notesHint": "Bara ditt team kan någonsin läsa detta — aldrig en kund, aldrig portalen.",
-      "notesPlaceholder": "Kontext för teamet: vem man ringer, egenheter, historik…",
-      "liftedNotice": "Du ser den här kunden via en projekttilldelning: bara kortet och kontakterna.",
+      "notesPlaceholder": "Bra att veta: vem man ringer, vad som har hänt…",
+      "liftedNotice": "Du ser den här kunden för att du arbetar i ett av kundens projekt: kortet och kontakterna, inget mer.",
       "archive": "Arkivera kund",
       "archiveConfirm": "Arkivera kunden?",
-      "dangerDescription": "Arkivering döljer kunden i listor och gör posterna skrivskyddade. Du kan återställa den när som helst.",
+      "dangerDescription": "Arkivering döljer kunden i listor, och inget om den kan ändras. Du kan återställa den när som helst.",
       "unarchive": "Återställ kund",
-      "archivedBanner": "Kunden är arkiverad. Posterna är skrivskyddade tills den återställs.",
+      "archivedBanner": "Kunden är arkiverad. Inget här kan ändras förrän den återställs.",
       "archivedToast": "Kunden arkiverad",
       "restoredToast": "Kunden återställd"
     },
@@ -2533,7 +2560,7 @@
         "INVITED": "Inbjuden",
         "ACTIVE": "Portal aktiv",
         "SUSPENDED": "Avstängd",
-        "REVOKED": "Återkallad"
+        "REVOKED": "Åtkomst avslutad"
       },
       "portalHint": "Kryssa i rutan för att skicka en inbjudan direkt när personen läggs till; du kan också bjuda in från radmenyn senare.",
       "columns": {
@@ -2577,15 +2604,15 @@
       "emptyDescription": "En nyckel (t.ex. ACME) och ett namn — milstolpar och filer hänger på det.",
       "emptyReadOnly": "Inga projekt ännu",
       "emptyReadOnlyDescription": "Den här kunden har inga projekt.",
-      "scopedEmpty": "Inga projekt i ditt omfång",
-      "scopedEmptyDescription": "Du ser den här kunden via en projekttilldelning; be en chef om mer."
+      "scopedEmpty": "Du har inga projekt här",
+      "scopedEmptyDescription": "Du ser de projekt du har lagts till i. Be en chef om fler."
     },
     "files": {
       "empty": "Ladda upp den första filen",
-      "emptyDescription": "Filer på kundnivå — avtal, briefer. Privata för teamet om du inte säger annat.",
+      "emptyDescription": "Filer som gäller hela kunden, till exempel underlag och texter. Bara ert team ser dem om du inte säger annat.",
       "emptyReadOnly": "Inga filer ännu",
       "emptyReadOnlyDescription": "Inget har laddats upp här.",
-      "noAccess": "Filer på kundnivå kräver en kundtilldelning",
+      "noAccess": "Filer för hela kunden är för dem som sköter kunden",
       "noAccessDescription": "Du når den här kunden via ett projekt; dess filer ligger under projektet."
     },
     "reports": {
@@ -2691,7 +2718,7 @@
     "services": {
       "title": "Tjänster",
       "empty": "Lägg till den första tjänsten",
-      "emptyDescription": "Vad kunden köper — hosting, retainers, engångsjobb — med förnyelsedatum som data.",
+      "emptyDescription": "Vad kunden köper av er: webbhotell, månadsavtal, engångsjobb, och när vart och ett förnyas.",
       "emptyReadOnly": "Inga tjänster ännu",
       "emptyReadOnlyDescription": "Inget har registrerats för den här kunden.",
       "name": "Tjänst",
@@ -2756,12 +2783,12 @@
     },
     "agreements": {
       "title": "Avtal",
-      "description": "Vad kunden köper. Ett avtal kan ha ett eget timpris som väljs när tiden skrivs; månadens timmar är en summa, aldrig en logg.",
+      "description": "Vad kunden köper. Ett avtal kan ha ett eget timpris, som används när tid registreras på det. Timmarna här är den här månadens.",
       "rates": {
         "title": "Avtalspriser",
-        "description": "Priskort knutna till kundens avtal. Ett avtals kort går före projekt-, medlems- och arbetsytepriser när tiden skrivs.",
+        "description": "Ett timpris för ett avtal. Det gäller före projektets, medlemmens och det som gäller för alla.",
         "empty": "Inga avtalspriser",
-        "emptyBody": "Lägg till ett priskort på ett avtal; tid på avtalet bär priset.",
+        "emptyBody": "Lägg till ett pris på ett avtal. Timmar som registreras på det får det.",
         "add": "Lägg till ett avtalspris"
       }
     },
@@ -2803,28 +2830,28 @@
       "status": "Status",
       "portal": "Portal",
       "client": "Kund",
-      "lead": "Ansvarig",
+      "lead": "Projektledare",
       "milestones": "Milstolpar",
       "updated": "Uppdaterad"
     },
     "empty": {
       "title": "Skapa det första projektet",
       "description": "Välj kund, en kort nyckel (t.ex. ACME) och ett namn — tryck Enter.",
-      "scoped": "Inga projekt i ditt omfång",
-      "scopedDescription": "Be en chef tilldela dig en kund eller ett projekt."
+      "scoped": "Du har inga projekt ännu",
+      "scopedDescription": "Be en chef lägga till dig hos en kund eller i ett projekt."
     },
     "create": {
       "title": "Nytt projekt",
       "client": "Kund",
-      "key": "Nyckel",
+      "key": "Kortnamn",
       "keyPlaceholder": "ACME",
-      "keyHint": "1–8 tecken, bokstäver och siffror — prefixet för varje uppgift (ACME-12).",
+      "keyHint": "1–8 bokstäver och siffror. Det står före varje uppgifts nummer: ACME-12.",
       "name": "Namn",
       "namePlaceholder": "Acme webbplats",
       "submit": "Skapa projekt",
       "submitting": "Skapar…",
       "created": "Skapade {key}",
-      "description": "Skapa ett projekt under en kund. Nyckeln är den korta beteckning du skriver överallt.",
+      "description": "Ett projekt hör till en kund. Kortnamnet står före varje uppgifts nummer.",
       "enterHint": "skapar det och börjar på nästa",
       "template": "Mall",
       "noTemplate": "Ingen mall",
@@ -2888,7 +2915,7 @@
       },
       "refuse": {
         "tooBig": "Uppgiften är för stor för att flyttas: högst 100 uppgifter under den och högst 5 000 tidsposter på dem.",
-        "inTriage": "En kundförfrågan i den väntar fortfarande i Triage. Ta emot eller avböj den först.",
+        "inTriage": "En kundförfrågan i den väntar fortfarande på svar. Ta emot eller avböj den först.",
         "hoursBilled": "En del av tiden finns redan på en faktura, är fakturerad på annat håll eller markerad att inte faktureras, så den stannar i det här projektet. Kopiera uppgiften i stället.",
         "shared": "Den är delad med kunden, och bara den som får dela uppgifter kan flytta delat arbete.",
         "othersHours": "Den har kollegors tid, och bara den som får ändra andras tid kan flytta den."
@@ -2910,24 +2937,24 @@
     "tabs": {
       "overview": "Översikt",
       "board": "Tavla",
-      "backlog": "Backlogg",
-      "timeline": "Tidslinje",
+      "backlog": "Lista",
+      "timeline": "Milstolpar",
       "files": "Filer",
-      "vault": "Valv",
+      "vault": "Inloggningar",
       "team": "Team",
       "time": "Tid",
       "portal": "Portal",
-      "triage": "Triage",
+      "triage": "Förfrågningar",
       "updates": "Uppdateringar"
     },
     "portal": {
       "title": "Kundportal",
       "controls": "Åtkomst",
       "calloutTitle": "Den här brytaren avgör vad kunden når",
-      "hint": "Av betyder att kunden inte ser något från projektet, inte ens det som är märkt ”Kunden kan se”. Brytaren slår igenom på varje rad inom några sekunder; är den upptagen är det bara att försöka igen.",
-      "enabled": "Portalen aktiverad för projektet",
-      "on": "Portalen aktiverad",
-      "off": "Portalen avaktiverad",
+      "hint": "Av betyder att kunden inte ser något av projektet, inte ens det som är märkt ”Kunden kan se”. Det slår igenom inom några sekunder; om det är upptaget, försök igen.",
+      "enabled": "Kunden kan öppna projektet",
+      "on": "Kunden kan nu öppna projektet",
+      "off": "Kunden kan inte längre öppna projektet",
       "hoursSharing": "Timmar som visas för kunden",
       "hoursSharingHint": "Bara en sammanställning — aldrig per medlem, aldrig vem som gjort vad.",
       "hoursSharingWarning": "Kunden kan se projektets timmar i portalen.",
@@ -2944,11 +2971,11 @@
       },
       "blocked": {
         "title": "Det här står i vägen just nu",
-        "MODULE_OFF": "En modul som portalen behöver är avstängd för er arbetsyta.",
+        "MODULE_OFF": "En del av Fortleva som portalen behöver är avstängd i er arbetsyta.",
         "PORTAL_OFF": "Portalen är av för projektet — brytaren bredvid den här panelen.",
         "PROJECT_ARCHIVED": "Projektet är arkiverat, så de delade uppgifterna förblir dolda tills det återställs.",
         "NO_AUDIENCE": "Ingen kontakt hos kunden har portalåtkomst ännu.",
-        "NOTHING_SHARED": "Ingen uppgift, uppdatering eller milstolpe i projektet är delad med kunden ännu. Dela en uppgift genom att märka den ”Kunden kan se” i backloggen.",
+        "NOTHING_SHARED": "Ingen uppgift, uppdatering eller milstolpe i projektet är delad med kunden ännu. Dela en uppgift genom att märka den ”Kunden kan se” i listan över uppgifter.",
         "SECTIONS_HIDDEN": "Det du delar i projektet ligger i ett avsnitt som du har dolt, så kortet på kundens första sida är tomt. Länkar och ”Väntar på dig” leder fortfarande dit."
       },
       "sections": {
@@ -2960,15 +2987,15 @@
         },
         "updates": {
           "label": "Uppdateringar",
-          "hint": "Den senaste uppdateringen och dess läge, och uppdateringar på tidslinjen. Kunden kan fortfarande öppna sidan Alla uppdateringar från en sparad länk."
+          "hint": "Den senaste uppdateringen och hur det går för projektet, och uppdateringar under ”Det här har hänt”. Kunden kan fortfarande öppna sidan Alla uppdateringar från en sparad länk."
         },
         "milestones": {
           "label": "Milstolpar",
-          "hint": "Fasen, nästa milstolpe och förloppsmätaren, och milstolpar på tidslinjen."
+          "hint": "Fasen, nästa milstolpe och förloppsmätaren, och milstolpar under ”Det här har hänt”."
         },
         "files": {
           "label": "Filer",
-          "hint": "Filer och leveranser på projektets sida, och leveranser på tidslinjen. Kundens filsida visar dem fortfarande."
+          "hint": "Filer på projektets sida, och det ni levererat under ”Det här har hänt”. Kundens filsida visar dem fortfarande."
         }
       },
       "audience": {
@@ -2985,7 +3012,7 @@
     },
     "speed": {
       "title": "Webbplatsens hastighet",
-      "description": "Webbplatsen bakom produktions-URL:en, så som Googles Chrome-besökare upplever den.",
+      "description": "Hur webbplatsen fungerar för dem som besöker den med Chrome, så som Google mäter det.",
       "show": "Visa för kunden",
       "shownToast": "Visas för kunden. De hittar det under Rapporter i sin portal.",
       "hiddenToast": "Dolt för kunden.",
@@ -2997,11 +3024,11 @@
       "measured": "Mätt: {origin}",
       "checked": "Kontrollerat {date}",
       "states": {
-        "noUrl": "Ange produktions-URL:en ovan, så visas Googles hastighetssiffror för webbplatsen här efter nästa veckokontroll.",
+        "noUrl": "Fyll i webbplatsens adress ovan, så visas Googles hastighetssiffror för den här efter nästa veckokontroll.",
         "transportOff": "Inte påslaget på den här servern.",
         "notChecked": "Inte kontrollerat än. De första siffrorna kommer efter nästa veckokontroll.",
         "noData": "Google har inga hastighetsdata för den här webbplatsen än. Google publicerar bara siffror för webbplatser med tillräckligt många Chrome-besökare.",
-        "refused": "Google avvisade förfrågan. Kontrollera att produktions-URL:en är en riktig webbadress.",
+        "refused": "Google avvisade förfrågan. Kontrollera att webbplatsens adress är en riktig adress.",
         "refusedKey": "Google avvisade serverns nyckel. Fråga den som driver servern.",
         "failed": "Kunde inte nå Google vid den senaste kontrollen. Ett nytt försök görs automatiskt.",
         "shape": "Google svarade i en form som Fortleva inte kunde läsa. Ett nytt försök görs nästa vecka."
@@ -3010,36 +3037,36 @@
     "overview": {
       "details": "Detaljer",
       "name": "Namn",
-      "key": "Nyckel",
-      "keyHint": "Att byta nyckel byter prefixet på varje uppgift; gamla nycklar omdirigeras inte.",
+      "key": "Kortnamn",
+      "keyHint": "Står före varje uppgifts nummer. Om du ändrar det ändras alla, och länkar med det gamla slutar fungera.",
       "type": "Typ",
-      "typePlaceholder": "Webbplats, app, retainer…",
-      "scopeSummary": "Omfattning",
+      "typePlaceholder": "Webbplats, app, månadsavtal…",
+      "scopeSummary": "Vad som ingår",
       "status": "Status",
       "startDate": "Start",
       "launchDate": "Lansering",
-      "productionUrl": "Produktions-URL",
-      "stagingUrl": "Staging-URL",
-      "internal": "Internt",
-      "internalHint": "De här fälten lämnar aldrig teamet — inte i portalen, inte i exporter till kunder.",
-      "repoUrl": "Kodförråd",
-      "hostingNotes": "Hosting",
-      "hostingHint": "Bara pekare — leverantör, plan, var man tittar. Aldrig en hemlighet.",
+      "productionUrl": "Webbplatsen",
+      "stagingUrl": "Testsajten",
+      "internal": "Bara för teamet",
+      "internalHint": "Kunder ser aldrig det som står här, varken i portalen eller någon annanstans.",
+      "repoUrl": "Var koden finns",
+      "hostingNotes": "Webbhotell",
+      "hostingHint": "Var den ligger och vilket abonnemang den har. Aldrig ett lösenord: de hör hemma under Inloggningar.",
       "internalNotes": "Interna anteckningar",
-      "lead": "Ansvarig",
-      "leadNone": "Ingen ansvarig",
+      "lead": "Projektledare",
+      "leadNone": "Ingen ännu",
       "billingCurrency": "Faktureringsvaluta",
-      "defaultBillable": "Tid är fakturerbar som standard",
-      "updateCadence": "Uppdateringsfrekvens",
+      "defaultBillable": "Timmar är fakturerbara om ingen säger annat",
+      "updateCadence": "Uppdateringar till kunden",
       "cadences": {
         "NONE": "Ingen",
         "WEEKLY": "Veckovis",
         "BIWEEKLY": "Varannan vecka",
         "MONTHLY": "Månadsvis"
       },
-      "updateWeekday": "Uppdateringsdag",
-      "updateLayout": "Uppdateringsmall",
-      "updateLayoutDefault": "Arbetsytans standard ({name})",
+      "updateWeekday": "Dag för uppdateringen",
+      "updateLayout": "Uppdateringens rubriker",
+      "updateLayoutDefault": "Samma som arbetsytan ({name})",
       "updateLayoutStandard": "Fortlevas standard",
       "weekdays": {
         "mon": "Måndag",
@@ -3051,14 +3078,14 @@
       "archive": "Arkivera projekt",
       "archiveConfirm": "Arkivera projektet?",
       "unarchive": "Återställ projekt",
-      "archivedBanner": "Projektet är arkiverat. Det är skrivskyddat tills det återställs.",
+      "archivedBanner": "Projektet är arkiverat. Inget i det kan ändras förrän det återställs.",
       "archivedToast": "Projektet arkiverat",
       "restoredToast": "Projektet återställt",
       "client": "Kund",
       "openProduction": "Öppna sajten",
       "setDate": "Ange datum",
-      "archiveHint": "Arkivering döljer projektet i listorna och gör det skrivskyddat. Ingenting raderas, och du kan återställa det när som helst.",
-      "unarchiveHint": "Projektet är arkiverat och skrivskyddat. Återställer du det dyker det upp i listorna igen.",
+      "archiveHint": "Arkivering döljer projektet i listorna, och inget i det kan ändras. Ingenting raderas, och du kan återställa det när som helst.",
+      "unarchiveHint": "Projektet är arkiverat. Återställer du det dyker det upp i listorna igen.",
       "rounding": {
         "label": "Avrundning på fakturor",
         "off": "Av (fakturera exakt tid)",
@@ -3153,7 +3180,7 @@
       "changesOn": "Bad om ändringar {date}",
       "clientNote": "Kunden skrev:",
       "more": "Fler åtgärder",
-      "title": "Tidslinje",
+      "title": "Milstolpar",
       "description": "Milstolpar i planens ordning, med varje lanserad version inlagd där den hamnade.",
       "milestonesHint": "Projektets faser i ordning — design, bygge, lansering.",
       "versionsHint": "Det ni lanserar. Be kunden godkänna det först och markera det som lanserat när det är live.",
@@ -3162,14 +3189,14 @@
     "lineup": {
       "viewSwitch": "Visa projekten som",
       "viewList": "Lista",
-      "viewTimeline": "Tidslinje",
+      "viewTimeline": "Tidsplan",
       "rangeTitle": "{from} – {to}",
       "earlier": "Tidigare",
       "later": "Senare",
       "today": "I dag",
       "todayTitle": "I dag, {date}",
       "truncated": "Bara de första {count} projekten visas.",
-      "listLabel": "Projekt på tidslinjen",
+      "listLabel": "Projekt i tidsplanen",
       "late": "Lanseringsdatumet har passerat",
       "legendToday": "I dag",
       "legendDone": "Milstolpe klar",
@@ -3187,7 +3214,7 @@
       "missingLaunch": "Inget lanseringsdatum",
       "reversed": "Lanseringsdatumet ligger före startdatumet",
       "empty": {
-        "title": "Inga projekt på tidslinjen",
+        "title": "Inga projekt i tidsplanen",
         "body": "Planerade, aktiva och pausade projekt visas här när de har ett start- och ett lanseringsdatum.",
         "bodyUndated": "Ge projekten nedan ett start- och ett lanseringsdatum för att se dem här.",
         "toUndated": "Visa projekt utan datum",
@@ -3195,7 +3222,7 @@
       },
       "undated": {
         "title": "Utan datum",
-        "description": "Ange ett start- och ett lanseringsdatum under projektets Översikt för att visa det på tidslinjen."
+        "description": "Ange ett start- och ett lanseringsdatum under projektets Översikt för att lägga in det i tidsplanen."
       }
     },
     "files": {
@@ -3207,9 +3234,9 @@
       "noAccessDescription": "Du ser det här projektet men inte dess dokument. Någon som hanterar roller kan lägga till dokumentåtkomst."
     },
     "team": {
-      "empty": "Ingen tilldelad ännu",
-      "emptyDescription": "Tilldela en medlem för att ge hen projektet (och kundkortet).",
-      "description": "Tilldelningar avgör vem som kan öppna projektet."
+      "empty": "Ingen här ännu",
+      "emptyDescription": "Lägg till en medlem för att släppa in personen i projektet. Den ser också kundens kort.",
+      "description": "De som är här kan öppna projektet."
     },
     "board": {
       "scrollLabel": "Tavla",
@@ -3218,28 +3245,28 @@
         "none": "Ingen",
         "assignee": "Ansvarig",
         "priority": "Prioritet",
-        "epic": "Epik"
+        "epic": "Stor uppgift"
       },
       "lanes": {
-        "unassigned": "Ingen ansvarig",
+        "unassigned": "Ingen ännu",
         "withClient": "Hos kunden",
-        "noEpic": "Utan epik",
-        "epicUntitled": "Epik"
+        "noEpic": "Ingår inte i en stor uppgift",
+        "epicUntitled": "Stor uppgift"
       },
       "column": {
         "tasks": "{count, plural, one {# uppgift} other {# uppgifter}}",
-        "estimate": "{hours} estimerat",
-        "wipOver": "Över WIP-gränsen på {limit}"
+        "estimate": "{hours} uppskattat",
+        "wipOver": "Fler än de {limit} uppgifter som steget är tänkt för"
       },
       "card": {
         "checklist": "{done} av {total} punkter i checklistan",
         "assignee": "Ansvarig: {name}",
         "assigneeContact": "Hos {name} på kundsidan",
-        "estimate": "Estimat {hours}",
-        "spent": "Nedlagd tid {hours}",
-        "spentOfEstimate": "Nedlagd tid {spent} av {estimate} estimerat",
+        "estimate": "Uppskattad tid {hours}",
+        "spent": "Registrerat {hours}",
+        "spentOfEstimate": "{spent} registrerat av uppskattade {estimate}",
         "spentOwn": "Din tid {hours}",
-        "spentOwnOfEstimate": "Din tid {spent} av {estimate} estimerat",
+        "spentOwnOfEstimate": "{spent} registrerat av dig av uppskattade {estimate}",
         "timerRunning": "Din timer är igång på den här uppgiften",
         "label": "{key}: {title}",
         "open": "Öppna"
@@ -3247,12 +3274,12 @@
       "moveTo": "Flytta till…",
       "movePicker": {
         "title": "Flytta {key}",
-        "search": "Status eller position",
+        "search": "Steg eller plats",
         "top": "Överst i {state}",
         "bottom": "Underst i {state}",
-        "empty": "Ingen status matchar"
+        "empty": "Inget steg matchar"
       },
-      "moveFailed": "Flytten sparades inte. Tavlan visar aktuellt läge.",
+      "moveFailed": "Flytten sparades inte. Tavlan visar var uppgiften är nu.",
       "create": {
         "button": "Ny uppgift",
         "placeholder": "Uppgiftens titel — Enter skapar",
@@ -3260,7 +3287,7 @@
       },
       "empty": {
         "title": "Inga uppgifter ännu",
-        "body": "Kolumner är statusar, position är prioritet. Skapa den första uppgiften i en kolumn — eller tryck C.",
+        "body": "Varje kolumn är ett steg som en uppgift går igenom. Lägg till den första uppgiften i kolumnen där den hör hemma.",
         "bodyReadOnly": "Uppgifter visas här när någon har skapat dem.",
         "action": "Ny uppgift",
         "ungroup": "Visa alla uppgifter"
@@ -3276,11 +3303,11 @@
     "workView": {
       "filters": {
         "label": "Filter och gruppering",
-        "state": "Status",
-        "stateHeading": "Visa dessa statusar",
+        "state": "Steg",
+        "stateHeading": "Visa dessa steg",
         "assignee": "Ansvarig",
-        "assigneeHeading": "Visa dessa ansvariga",
-        "unassigned": "Ingen ansvarig",
+        "assigneeHeading": "Visa uppgifter för",
+        "unassigned": "Ingen ännu",
         "withClient": "Hos kunden",
         "priority": "Prioritet",
         "priorityHeading": "Visa dessa prioriteter",
@@ -3293,7 +3320,7 @@
         "none": "Ingen gruppering",
         "assignee": "Ansvarig",
         "priority": "Prioritet",
-        "epic": "Fas"
+        "epic": "Stor uppgift"
       },
       "labels": {
         "aria": "Etiketter",
@@ -3301,7 +3328,7 @@
         "moreNames": "även {names}"
       },
       "lanes": {
-        "unassigned": "Ingen ansvarig",
+        "unassigned": "Ingen ännu",
         "noEpic": "Utanför en fas",
         "epicUntitled": "Fas"
       },
@@ -3321,19 +3348,19 @@
         "selectAll": "Markera alla visade uppgifter",
         "clear": "Avmarkera alla",
         "capped": "Endast de första {max} uppgifterna markerades — fler än så kan inte ändras i en åtgärd.",
-        "state": "Status",
-        "statePlaceholder": "Ange status",
+        "state": "Steg",
+        "statePlaceholder": "Välj steg",
         "priority": "Prioritet",
         "priorityPlaceholder": "Ange prioritet",
         "archive": "Arkivera",
         "restore": "Återställ",
         "done": "{changed, plural, one {# uppgift uppdaterad} other {# uppgifter uppdaterade}}",
         "noneChanged": "Inget att ändra — uppgifterna hade redan det värdet.",
-        "failed": "Ändringen sparades inte. Listan visar aktuellt läge.",
+        "failed": "Ändringen sparades inte. Listan visar hur det är nu.",
         "requestBlocked": "Kundförfrågningar avbryts aldrig flera åt gången. Avsluta var och en från dess egen meny, med ett svar till kunden.",
         "requestBlockedNoRight": "En kundförfrågan är markerad, och du har inte behörighet att avbryta kundförfrågningar.",
         "requestBlockedClosed": "Kundförfrågningar avbryts aldrig flera åt gången.",
-        "visibility": "Synlighet",
+        "visibility": "Vem kan se dem",
         "visibilityPlaceholder": "Ändra vad kunden ser",
         "share": "Visa för kunden…",
         "makePrivate": "Gör privat…",
@@ -3378,32 +3405,32 @@
       "columns": {
         "key": "Nyckel",
         "title": "Titel",
-        "state": "Status",
+        "state": "Steg",
         "priority": "Prioritet",
         "assignee": "Ansvarig",
-        "estimate": "Estimat",
+        "estimate": "Uppskattad tid",
         "due": "Förfaller",
-        "visibility": "Synlighet",
+        "visibility": "Vem kan se den",
         "actions": "Åtgärder"
       },
       "createPlaceholder": "Uppgiftens titel — Enter skapar",
       "createLabel": "Ny uppgifts titel",
       "created": "Uppgift {key} skapad",
       "titleLabel": "Uppgiftens titel",
-      "stateLabel": "Status",
+      "stateLabel": "Steg",
       "assigneeLabel": "Ansvarig",
-      "unassigned": "Ingen ansvarig",
-      "estimateLabel": "Estimat",
+      "unassigned": "Ingen ännu",
+      "estimateLabel": "Uppskattad tid",
       "estimatePlaceholder": "Lägg till",
       "invalidTitle": "Det gick inte att spara.",
-      "invalidEstimate": "Estimat anges som 2h, 1,5 eller 90m.",
+      "invalidEstimate": "Skriv en tid som 2h, 1,5 eller 90m.",
       "keys": {
         "navigate": "Flytta mellan uppgifter",
         "select": "Markera eller avmarkera uppgift",
         "timer": "Starta eller stoppa en timer på uppgiften som har fokus"
       },
       "saved": "Sparat",
-      "actionFailed": "Ändringen sparades inte. Listan visar aktuellt läge.",
+      "actionFailed": "Ändringen sparades inte. Listan visar hur det är nu.",
       "archivedToast": "Uppgiften arkiverad",
       "restoredToast": "Uppgiften återställd",
       "deletedToast": "Uppgiften borttagen",
@@ -3434,7 +3461,7 @@
       "binLink": "Borttagna uppgifter"
     },
     "triage": {
-      "title": "Triage",
+      "title": "Förfrågningar",
       "description": "Förfrågningar från din kund, äldst först. Svara på varje.",
       "empty": {
         "title": "Inga förfrågningar väntar",
@@ -3533,12 +3560,12 @@
       },
       "unassigned": "Projektnivå",
       "tiles": {
-        "logged": "Loggat",
+        "logged": "Registrerat",
         "billable": "Fakturerbart",
         "value": "Värde",
         "nonBillable": "Ej fakturerbart",
         "wholeProject": "för hela projektet",
-        "estimateRemaining": "Kvar av uppskattning"
+        "estimateRemaining": "Kvar av uppskattad tid"
       },
       "columns": {
         "member": "Medlem",
@@ -3546,7 +3573,7 @@
         "billable": "Fakturerbart",
         "value": "Värde",
         "task": "Uppgift",
-        "epic": "Epic",
+        "epic": "Stor uppgift",
         "agreement": "Avtal",
         "workType": "Arbetstyp"
       },
@@ -3557,7 +3584,7 @@
         "title": "Per uppgift"
       },
       "byEpic": {
-        "title": "Per epic"
+        "title": "Per stor uppgift"
       },
       "byAgreement": {
         "title": "Per avtal"
@@ -3583,26 +3610,26 @@
         },
         "newTitle": "Sätt en budget",
         "editTitle": "Redigera budget",
-        "formDescription": "En aktiv budget per projekt. Trösklarna larmar en gång var när de passeras.",
+        "formDescription": "En budget åt gången för varje projekt. Ni får veta det en gång när varje gräns passeras.",
         "kind": "Typ",
         "amount": "Belopp",
         "period": "Period",
         "periodAnchor": "Börjar",
         "periodAnchorHint": "Första dagen i den första perioden",
-        "thresholds": "Larma vid (%)",
+        "thresholds": "Säg till vid (%)",
         "thresholdsHint": "t.ex. 80, 100",
         "includeNonBillable": "Räkna ej fakturerbar tid",
         "create": "Skapa budget",
         "save": "Spara",
         "saved": "Budgeten sparad.",
         "archive": "Arkivera budget",
-        "archiveQuestion": "Arkivera budgeten? Larmen upphör; historiken finns kvar.",
+        "archiveQuestion": "Arkivera budgeten? Ni får inte längre veta något om den; det som använts finns kvar i historiken.",
         "archived": "Budgeten arkiverad."
       },
       "reports": {
         "noPermission": "Du har inte behörighet att hantera projektets tidrapporter.",
         "generateTitle": "Ny rapport",
-        "generateDescription": "En fryst, kundsäker ögonblicksbild av en period. Interna uppgifter och avtal slås ihop till \"Övrigt arbete\"; ingen medlem namnges någonsin.",
+        "generateDescription": "En rapport över en period till kunden, som inte ändras efteråt. Privata uppgifter och avtal slås ihop till ”Övrigt arbete”, och ingen medlem nämns.",
         "fields": {
           "title": "Titel",
           "titlePlaceholder": "t.ex. Augusti 2026",
@@ -3615,15 +3642,15 @@
         "groupBy": {
           "DAY": "Dag",
           "WORK_ITEM": "Uppgift",
-          "EPIC": "Epic",
+          "EPIC": "Stor uppgift",
           "SERVICE": "Avtal"
         },
-        "generate": "Skapa utkast",
-        "generated": "Utkastet skapat.",
+        "generate": "Gör ett utkast",
+        "generated": "Utkastet är gjort.",
         "listTitle": "Rapporter",
         "empty": {
           "title": "Inga rapporter än",
-          "body": "Skapa ett utkast ovan, kontrollera förhandsvisningen och publicera det sedan till portalen."
+          "body": "Gör ett utkast ovan, titta igenom det och publicera det sedan till portalen."
         },
         "columns": {
           "title": "Titel",
@@ -3640,7 +3667,7 @@
         "actions": {
           "preview": "Förhandsvisa",
           "publish": "Publicera till portalen",
-          "publishQuestion": "Publicera rapporten? Kunden ser exakt den här ögonblicksbilden; den kan inte redigeras efteråt.",
+          "publishQuestion": "Publicera rapporten? Kunden ser den exakt som den är nu, och den kan inte ändras efteråt.",
           "unpublish": "Avpublicera",
           "republish": "Publicera igen",
           "archive": "Arkivera",
@@ -3665,11 +3692,11 @@
     },
     "money": {
       "noPermission": "Du har inte behörighet att se projektets ekonomi.",
-      "description": "Värde är fakturerbara timmar × det timpris som frystes på varje rad. Intern kostnad och marginal är ekonomihalvan: de kräver en färsk andra faktor, och varje visning loggas.",
+      "description": "Vad timmarna är värda för kunden: varje fakturerbar timme till priset den hade när den registrerades. Vad de kostar er, och vad som blir över, kräver en ny kod från din autentiseringsapp, och varje visning loggas.",
       "timeLink": "Tid",
       "exportCsv": "Exportera CSV",
       "exportCsvCost": "Exportera CSV med kostnad",
-      "exportCsvCostHint": "Inkluderar intern kostnad och marginal — varje export loggas.",
+      "exportCsvCostHint": "Med vad det kostade er och vad som blev över. Varje nedladdning loggas.",
       "tiles": {
         "billableHours": "Fakturerbara timmar",
         "effectiveRate": "≈ {rate}/h",
@@ -3680,37 +3707,37 @@
         "budget": "Pengabudget",
         "budgetUsed": "{percent} % använt"
       },
-      "reveal": "Visa intern kostnad och marginal",
-      "revealHint": "Kräver en färsk andra faktor; varje visning loggas.",
+      "reveal": "Visa vad det har kostat er och marginalen",
+      "revealHint": "Kräver en ny kod från din autentiseringsapp. Varje visning loggas.",
       "hide": "Dölj kostnad",
-      "revealed": "Intern kostnad och marginal visas i den här vyn. Visningen har loggats.",
-      "uncosted": "{hours} av den loggade tiden saknar kostnadssats — kostnad och marginal är underskattade.",
-      "currencyMismatch": "Timmarna och kostnadssatserna är inte i samma valuta, så kostnad och marginal räknas inte ut.",
+      "revealed": "Vad det kostade er och vad som blir över visas nu. Visningen har loggats.",
+      "uncosted": "{hours} av den registrerade tiden saknar kostnad, så den verkliga kostnaden är högre och marginalen lägre.",
+      "currencyMismatch": "Timmarna och deras kostnader är inte i samma valuta, så kostnad och marginal kan inte räknas ut.",
       "columns": {
         "value": "Värde",
         "cost": "Intern kostnad",
         "margin": "Marginal"
       },
       "byMember": "Per medlem",
-      "byEpic": "Per epic",
+      "byEpic": "Per stor uppgift",
       "byItem": "Per uppgift",
       "byAgreement": "Per avtal"
     },
     "item": {
       "sheetDescription": "Uppgiftens detaljer och bilagor",
       "properties": {
-        "state": "Status",
+        "state": "Steg",
         "assignee": "Ansvarig",
         "type": "Typ",
         "priority": "Prioritet",
-        "estimate": "Estimat",
+        "estimate": "Uppskattad tid",
         "startDate": "Startdatum",
         "dueDate": "Förfallodatum",
-        "visibility": "Synlighet",
+        "visibility": "Vem kan se den",
         "parent": "Del av",
         "milestone": "Milstolpe",
         "labels": "Etiketter",
-        "clientAssignee": "Kundens ansvariga",
+        "clientAssignee": "Person hos kunden",
         "clientDone": "Kundens klarmarkering",
         "checklist": "Checklista",
         "checklistValue": "{done} av {total} klara",
@@ -3750,8 +3777,8 @@
             "SUBTASK": "Deluppgift {key} skapad från checklistpunkten"
           },
           "doneVisible": {
-            "TASK": "Uppgift {key} skapad från checklistpunkten — epicet är synligt för kunden, så den nya uppgiften är det också.",
-            "SUBTASK": "Deluppgift {key} skapad från checklistpunkten — uppgiften är synlig för kunden, så den nya deluppgiften är det också."
+            "TASK": "Uppgift {key} skapad från checklistan. Kunden kan se den stora uppgiften, så kunden ser den nya uppgiften också.",
+            "SUBTASK": "Deluppgift {key} skapad från checklistan. Kunden kan se uppgiften, så kunden ser den nya deluppgiften också."
           },
           "kept": {
             "TASK": "Uppgift {key} skapades, men checklistpunkten ändrades under tiden — den ligger kvar.",
@@ -3786,12 +3813,12 @@
         "progress": "{done} av {total} klara",
         "empty": {
           "TASK": {
-            "title": "Inga uppgifter i det här epicet ännu",
-            "body": "Lägg till uppgifterna som epicet består av — varje uppgift får egen nyckel, status och ansvarig."
+            "title": "Inga uppgifter i den stora uppgiften ännu",
+            "body": "Lägg till uppgifterna den består av. Var och en får ett eget nummer, ett eget steg och en egen ansvarig."
           },
           "SUBTASK": {
             "title": "Inga deluppgifter ännu",
-            "body": "Dela upp uppgiften i de steg den består av — varje steg får egen nyckel, status och ansvarig."
+            "body": "Dela upp uppgiften i de delar den består av. Var och en får ett eget nummer, ett eget steg och en egen ansvarig."
           }
         },
         "add": {
@@ -3808,16 +3835,16 @@
           "SUBTASK": "Deluppgift {key} tillagd"
         },
         "visibleHint": {
-          "TASK": "Epicet {key} är synligt för kunden, så den nya uppgiften blir det också — välj ”Privat för teamet” för att hålla den inom teamet.",
-          "SUBTASK": "Uppgiften {key} är synlig för kunden, så den nya deluppgiften blir det också — välj ”Privat för teamet” för att hålla den inom teamet."
+          "TASK": "Kunden kan se {key}, så kunden ser den nya uppgiften också. Välj ”Privat för teamet” för att hålla den inom teamet.",
+          "SUBTASK": "Kunden kan se {key}, så kunden ser den nya deluppgiften också. Välj ”Privat för teamet” för att hålla den inom teamet."
         },
         "invalidTitle": "En titel är 1 till {max} tecken.",
         "visibleHintPortalOff": {
-          "TASK": "Epicet {key} är markerat för kunden, så den nya uppgiften blir det också — de ser inget så länge projektets portal är avstängd.",
+          "TASK": "{key} är märkt för kunden, så den nya uppgiften blir det också. Kunden ser inget så länge projektets portal är avstängd.",
           "SUBTASK": "Uppgiften {key} är markerad för kunden, så den nya deluppgiften blir det också — de ser inget så länge projektets portal är avstängd."
         },
         "privateHint": {
-          "TASK": "Följer {key} — epicet är privat för teamet, så nya uppgifter är det också.",
+          "TASK": "{key} är privat för teamet, så nya uppgifter i den är det också.",
           "SUBTASK": "Följer {key} — uppgiften är privat för teamet, så nya deluppgifter är det också."
         },
         "addedVisible": {
@@ -3869,11 +3896,11 @@
         }
       },
       "state": {
-        "trigger": "Status: {state}",
-        "search": "Sök status…",
-        "empty": "Ingen status matchar.",
-        "failed": "Statusen sparades inte. Panelen visar den nuvarande statusen.",
-        "changed": "Statusen ändrades till {state}"
+        "trigger": "Steg: {state}",
+        "search": "Sök steg…",
+        "empty": "Inget steg matchar.",
+        "failed": "Steget sparades inte. Panelen visar steget den är i.",
+        "changed": "Flyttad till {state}"
       },
       "priority": {
         "trigger": "Prioritet: {priority}",
@@ -3883,17 +3910,17 @@
         "changed": "Prioriteten ändrades till {priority}"
       },
       "estimate": {
-        "trigger": "Estimat: {value}",
-        "triggerEmpty": "Estimat: inte angivet",
-        "input": "Estimat — skriv 2h, 1,5 eller 90m",
+        "trigger": "Uppskattad tid: {value}",
+        "triggerEmpty": "Uppskattad tid: inte angiven",
+        "input": "Uppskattad tid: skriv 2h, 1,5 eller 90m",
         "search": "Skriv 2h, 1,5 eller 90m",
-        "empty": "Estimat anges som 2h, 1,5 eller 90m.",
-        "none": "Inget estimat",
-        "set": "Sätt estimatet till {value}",
-        "clear": "Ta bort estimatet",
-        "failed": "Estimatet sparades inte. Panelen visar det nuvarande estimatet.",
-        "changed": "Estimatet ändrades till {value}",
-        "cleared": "Estimatet togs bort"
+        "empty": "Skriv en tid som 2h, 1,5 eller 90m.",
+        "none": "Inte uppskattad",
+        "set": "Ange {value}",
+        "clear": "Ta bort uppskattad tid",
+        "failed": "Den uppskattade tiden sparades inte. Panelen visar vad den är nu.",
+        "changed": "Uppskattad tid: {value}",
+        "cleared": "Uppskattad tid borttagen"
       },
       "dueDate": {
         "trigger": "Förfallodatum: {date}",
@@ -3916,7 +3943,7 @@
         "triggerEmpty": "Upprepa: upprepas inte",
         "input": "Upprepa — hur ofta en ny kopia av uppgiften dyker upp",
         "search": "Varje vecka, varje månad…",
-        "empty": "Inget matchande intervall.",
+        "empty": "Ingen träff.",
         "never": "Upprepas inte",
         "rhythm": {
           "WEEKLY": "Varje vecka",
@@ -3952,19 +3979,19 @@
       "assignee": {
         "trigger": "Ansvarig: {name}",
         "triggerContact": "Ansvarig: {name}, hos kunden",
-        "triggerEmpty": "Ansvarig: ingen",
+        "triggerEmpty": "Ansvarig: ingen ännu",
         "search": "Sök personer…",
         "empty": "Ingen person matchar.",
-        "none": "Ingen ansvarig",
-        "clear": "Ta bort ansvarig",
-        "failed": "Ansvarig sparades inte. Panelen visar den nuvarande ansvariga.",
-        "changed": "Tilldelad {name}",
-        "changedAndShared": "Tilldelad {name}. Kunden kan nu se uppgiften.",
-        "cleared": "Ansvarig togs bort",
+        "none": "Ingen ännu",
+        "clear": "Ingen",
+        "failed": "Den ansvariga sparades inte. Panelen visar vem som har den nu.",
+        "changed": "{name} har den nu",
+        "changedAndShared": "{name} har den nu. Kunden kan nu se uppgiften.",
+        "cleared": "Ingen har den nu",
         "teamGroup": "Ditt team",
         "clientGroup": "Hos kunden",
         "sharesWithClient": "Om du lämnar över den blir uppgiften synlig för kunden.",
-        "sharesPortalOff": "Om du lämnar över den markeras uppgiften som synlig för kunden, men portalen är avstängd för det här projektet, så kunden ser den ändå inte."
+        "sharesPortalOff": "Om du lämnar över den märks uppgiften för kunden, men portalen är avstängd för det här projektet, så kunden ser den ändå inte."
       },
       "milestone": {
         "trigger": "Milstolpe: {name}",
@@ -3993,27 +4020,27 @@
         "created": "Etiketten {name} skapades och lades till"
       },
       "visibility": {
-        "trigger": "Synlighet: {visibility}",
+        "trigger": "Vem kan se den: {visibility}",
         "search": "Privat för teamet eller Kunden kan se",
-        "empty": "Ingen synlighet matchar.",
-        "failed": "Synligheten sparades inte. Panelen visar den nuvarande synligheten.",
-        "changed": "Synligheten ändrades till {visibility}",
+        "empty": "Ingen träff.",
+        "failed": "Det sparades inte. Panelen visar vem som kan se den nu.",
+        "changed": "Vem kan se den: {visibility}",
         "askQuestion": "Göra uppgiften privat, tillsammans med {list}?",
         "askConfirm": "Gör allt privat",
         "askCancel": "Behåll delad",
-        "changedWith": "Synligheten ändrades till {visibility}, tillsammans med {list}",
+        "changedWith": "Vem kan se den: {visibility}, tillsammans med {list}",
         "endedAssignment": "{name} har inte längre uppgiften. Delar ni den igen senare lämnas den inte tillbaka.",
         "handBackWarning": "Görs den privat tas den också bort från listan hos {name}. Delar ni den igen senare lämnas den inte tillbaka.",
         "portalOff": "Projektets portal är avstängd, så kunden kan inte se uppgiften i vilket fall som helst.",
         "follows": "Följer {key}. Dela {key} först för att kunna dela den här uppgiften."
       },
       "keys": {
-        "state": "Ändra status",
-        "assignee": "Tilldela",
+        "state": "Byt steg",
+        "assignee": "Välj ansvarig",
         "priority": "Ändra prioritet",
-        "estimate": "Ange estimat",
+        "estimate": "Ange uppskattad tid",
         "dueDate": "Ange förfallodatum",
-        "visibility": "Ändra synlighet",
+        "visibility": "Ändra vem som kan se den",
         "milestone": "Ange milstolpe",
         "labels": "Ange etiketter",
         "convert": {
@@ -4037,15 +4064,15 @@
         "descriptionEdited": "redigerade beskrivningen",
         "titleChanged": "ändrade titeln från ”{from}” till ”{to}”",
         "priorityChanged": "ändrade prioriteten från {from} till {to}",
-        "estimateSet": "satte estimatet till {to}",
-        "estimateChanged": "ändrade estimatet från {from} till {to}",
-        "estimateCleared": "tog bort estimatet ({from})",
+        "estimateSet": "satte den uppskattade tiden till {to}",
+        "estimateChanged": "ändrade den uppskattade tiden från {from} till {to}",
+        "estimateCleared": "tog bort den uppskattade tiden ({from})",
         "dueDateSet": "satte förfallodatumet till {to}",
         "dueDateChanged": "flyttade förfallodatumet från {from} till {to}",
         "dueDateCleared": "tog bort förfallodatumet ({from})",
-        "assigned": "tilldelade {to} uppgiften",
-        "reassigned": "flyttade ansvaret från {from} till {to}",
-        "unassigned": "tog bort {from} som ansvarig",
+        "assigned": "gav uppgiften till {to}",
+        "reassigned": "flyttade uppgiften från {from} till {to}",
+        "unassigned": "tog uppgiften från {from}",
         "handedToClient": "lämnade över detta till {to} hos kunden",
         "handedToClientFrom": "flyttade detta från {from} till {to} hos kunden",
         "takenBackFromClient": "tog tillbaka detta från {from} hos kunden",
@@ -4057,12 +4084,12 @@
         "milestoneCleared": "tog bort milstolpen ({from})",
         "labelAdded": "lade till etiketten {to}",
         "labelRemoved": "tog bort etiketten {from}",
-        "visibilityChanged": "ändrade synligheten till {to}",
+        "visibilityChanged": "ändrade vem som kan se den: {to}",
         "fieldChanged": "ändrade ”{field}”",
         "commented": "kommenterade",
         "commentEdited": "redigerade en kommentar",
         "commentDeleted": "tog bort en kommentar",
-        "commentVisibilityChanged": "ändrade en kommentars synlighet till {to}",
+        "commentVisibilityChanged": "ändrade vem som kan se en kommentar: {to}",
         "repeatSet": "ställde in att uppgiften upprepas {rhythm}, första kopian {date}",
         "repeatChanged": "ändrade upprepningen till {rhythm}, nästa kopia {date}",
         "repeatStopped": "slutade upprepa uppgiften",
@@ -4086,13 +4113,13 @@
     },
     "states": {
       "seed": {
-        "BACKLOG": "Backlogg",
+        "BACKLOG": "Senare",
         "TODO": "Att göra",
         "IN_PROGRESS": "Pågår",
         "IN_REVIEW": "Granskning",
         "DONE": "Klar",
         "CANCELLED": "Avbruten",
-        "TRIAGE": "Triage"
+        "TRIAGE": "Ny förfrågan"
       }
     },
     "updates": {
@@ -4187,7 +4214,7 @@
       },
       "publish": {
         "title": "Publicera uppdatering",
-        "description": "Siffrorna fryses nu, och inlägget kan inte redigeras efteråt – bara dras tillbaka inom 15 minuter eller förses med en anteckning.",
+        "description": "Siffrorna blir kvar som de är nu, och inlägget kan inte ändras efteråt. Du kan dra tillbaka det inom 15 minuter, eller lägga till en anteckning.",
         "audience": "Vem kan läsa den",
         "INTERNAL": "Privat för teamet",
         "CLIENT_VISIBLE": "Kunden kan se",
@@ -4229,7 +4256,7 @@
         "budgetUsed": "{used} av {amount} · {percent}",
         "budgetOtherCurrency": "Räknas inte med: {hours} som är prissatta i en annan valuta än budgetens.",
         "budgetPeriod": "Period {key}",
-        "noInternal": "Inget här för dig att se – teamets timmar, marginal och budget visas för dem som har behörigheten.",
+        "noInternal": "Inget här för dig att se: teamets timmar, marginalen och budgeten visas för dem som får se dem.",
         "retractUntil": "Kan dras tillbaka till {time}",
         "actions": {
           "hide": "Dölj för kunden",
@@ -4255,7 +4282,7 @@
           "hidden": "Dold för kunden.",
           "shown": "Kunden kan läsa den nu.",
           "archived": "Uppdateringen arkiverad.",
-          "retracted": "Uppdateringen tillbakadragen – den är ett utkast igen.",
+          "retracted": "Tillbakadragen. Den är ett utkast igen.",
           "annotated": "Anteckningen sparad.",
           "noteCleared": "Anteckningen borttagen.",
           "failed": "Det gick inte."
@@ -4273,7 +4300,7 @@
     },
     "bin": {
       "title": "Borttagna uppgifter",
-      "back": "Tillbaka till backloggen",
+      "back": "Tillbaka till listan",
       "description": "Uppgifter som tagits bort de senaste 30 dagarna. En uppgift som tas tillbaka är dold för kunden, med sina filer och kommentarer. Delar ni den igen ser kunden uppgiften och sina egna kommentarer; filer och era svar till kunden delas en i taget.",
       "more": "Visar de {count, number} senast borttagna.",
       "columns": {
@@ -4310,8 +4337,8 @@
     "import": {
       "title": "Importera uppgifter",
       "intro": "Hämta in uppgifter till projektet från en kalkylbladsfil eller en Trello-tavla. Filen läses här i din webbläsare; bara uppgifterna skickas till Fortleva.",
-      "private": "Importerade uppgifter är privata för teamet tills ni delar dem. Ingen får något meddelande, inte heller de som tilldelas uppgifter.",
-      "back": "Tillbaka till backloggen",
+      "private": "Importerade uppgifter är privata för teamet tills ni delar dem. Ingen får något meddelande, inte heller de som får uppgifter.",
+      "back": "Tillbaka till listan",
       "trelloLink": "Importerad från Trello:",
       "forbidden": {
         "title": "Du kan inte importera uppgifter här",
@@ -4340,8 +4367,8 @@
           "description": "Beskrivning",
           "status": "Status",
           "due": "Förfallodatum",
-          "assignee": "Tilldelad",
-          "assigneeEmail": "Den tilldelades e-post",
+          "assignee": "Ansvarig",
+          "assigneeEmail": "Ansvarigs e-post",
           "labels": "Etiketter",
           "id": "ID"
         },
@@ -4354,19 +4381,19 @@
       "statuses": {
         "titleCsv": "Para ihop statusarna",
         "titleTrello": "Para ihop listorna",
-        "descriptionCsv": "Varje status i filen hamnar i en av projektets statusar.",
-        "descriptionTrello": "Varje lista från Trello hamnar i en av projektets statusar.",
+        "descriptionCsv": "Varje status i filen hamnar i ett av projektets steg.",
+        "descriptionTrello": "Varje lista från Trello hamnar i ett av projektets steg.",
         "fromFile": "I filen",
-        "toState": "Status i Fortleva",
+        "toState": "Steg i Fortleva",
         "empty": "(ingen status)",
         "rows": "{count, plural, one {# uppgift} other {# uppgifter}}",
-        "approvalHint": "Statusar som kräver godkännande visas inte, eftersom du inte kan flytta uppgifter dit."
+        "approvalHint": "Steg som kräver godkännande visas inte, eftersom du inte kan flytta uppgifter dit."
       },
       "people": {
         "title": "Para ihop personerna",
         "description": "Parade efter e-post, eller efter exakt samma namn. Du kan ändra varje par.",
         "fromFile": "I filen",
-        "toMember": "Tilldela",
+        "toMember": "Ge till",
         "nobody": "Ingen"
       },
       "check": {
@@ -4385,9 +4412,9 @@
         "first": "De första raderna, så som de importeras",
         "columns": {
           "name": "Namn",
-          "status": "Status",
+          "status": "Steg",
           "due": "Förfaller",
-          "assignee": "Tilldelad",
+          "assignee": "Ansvarig",
           "labels": "Etiketter"
         },
         "more": "{count, plural, one {# rad till} other {# rader till}}",
@@ -4402,7 +4429,7 @@
         "title": "Importerat",
         "summary": "Nya: {created, number} · Uppdaterade: {updated, number} · Lämnade: {kept, number} · Oförändrade: {unchanged, number}",
         "stopped": "Importen avbröts halvvägs. Uppgifterna som hann importeras finns kvar — importera filen igen för att slutföra.",
-        "openBacklog": "Öppna backloggen",
+        "openBacklog": "Öppna listan",
         "another": "Importera en fil till"
       },
       "history": {
@@ -4438,7 +4465,7 @@
       "back": "Tillbaka till tavlan",
       "forbidden": {
         "title": "Du kan inte ändra projektets steg",
-        "body": "För att ändra steg krävs behörighet att hantera arbetsflöden."
+        "body": "Du behöver behörighet för att ändra steg."
       },
       "archived": "Projektet är arkiverat, så stegen kan inte ändras.",
       "listTitle": "Projektets steg",
@@ -4454,7 +4481,7 @@
       "dialogDescription": "Nya projekt kan starta från den. Alla som kan skapa projekt i arbetsytan kan använda den.",
       "name": "Mallens namn",
       "contents": "{tasks, plural, one {# uppgift} other {# uppgifter}}, {milestones, plural, one {# milstolpe} other {# milstolpar}} och tavlans steg.",
-      "fresh": "Varje uppgift börjar om: klara uppgifter börjar på nytt, checklistor blir obockade och inget är tilldelat eller delat med kunden.",
+      "fresh": "Varje uppgift börjar om: klara uppgifter börjar på nytt, checklistor blir obockade, ingen har någon uppgift ännu och inget är delat med kunden.",
       "wordForWord": "Titlar och beskrivningar följer med ordagrant. När du delar en uppgift ser kunden titeln, aldrig beskrivningen.",
       "anchorStart": "Datum räknas från {date}, projektets start.",
       "anchorCreated": "Projektet har inget startdatum, så datum räknas från {date}, dagen det skapades.",
@@ -4572,7 +4599,7 @@
       "changesOn": "Ändringar begärda {date}"
     },
     "timeline": {
-      "title": "Tidslinje",
+      "title": "Det här har hänt",
       "description": "Uppdateringar, milstolpar, nya versioner, filer och dina svar, nyast först.",
       "truncated": "Visar de {count} senaste händelserna.",
       "updateNumber": "Uppdatering #{seq}",
@@ -4658,7 +4685,7 @@
       "published": "Publicerad {date}",
       "speed": {
         "title": "Webbplatsens hastighet",
-        "description": "Hur din webbplats presterar för sina besökare, så som Google mäter det.",
+        "description": "Hur din webbplats fungerar för besökarna, så som Google mäter det.",
         "measured": "Mätt av Google på {origin}"
       }
     },
@@ -4854,10 +4881,10 @@
     "sendLogin": {
       "cta": "Skicka en inloggning",
       "title": "Skicka en inloggning",
-      "description": "Lämna över ett lösenord eller en nyckel till {agency} på ett säkert sätt. Det hamnar direkt i deras valv — skicka aldrig lösenord via mejl eller i en kommentar.",
+      "description": "Lämna över ett lösenord eller en nyckel till {agency} på ett säkert sätt. Det går direkt till dem och låses in — skicka aldrig lösenord via mejl eller i en kommentar.",
       "back": "Tillbaka till dina projekt",
       "sent": "Skickat.",
-      "sentBody": "{agency} har den nu, i sitt valv. Du kan skicka en till nedan.",
+      "sentBody": "{agency} har den nu, inlåst. Du kan skicka en till nedan.",
       "formTitle": "Inloggningen",
       "formDescription": "Bara teamet hos {agency} kan öppna den. Du ser inte lösenordet här igen.",
       "form": {
@@ -5060,7 +5087,7 @@
       "PENDING": "Väntar",
       "ACCEPTED": "Accepterad",
       "EXPIRED": "Utgången",
-      "REVOKED": "Återkallad"
+      "REVOKED": "Tillbakadragen"
     },
     "serviceStatus": {
       "ACTIVE": "Aktiv",
@@ -5080,12 +5107,12 @@
       "REVOKED": "Avslutad"
     },
     "stateCategory": {
-      "BACKLOG": "Backlogg",
+      "BACKLOG": "Senare",
       "TODO": "Att göra",
       "IN_PROGRESS": "Pågår",
       "DONE": "Klart",
       "CANCELLED": "Avbrutet",
-      "TRIAGE": "Triage"
+      "TRIAGE": "Ny förfrågan"
     },
     "portalTaskCategory": {
       "REQUESTED": "Efterfrågat",
@@ -5108,7 +5135,7 @@
       "REQUEST": "Förfrågan"
     },
     "workItemType": {
-      "EPIC": "Epik",
+      "EPIC": "Stor uppgift",
       "TASK": "Uppgift",
       "SUBTASK": "Deluppgift"
     },
@@ -5306,18 +5333,18 @@
       "start": "Start",
       "end": "Slut",
       "project": "Projekt",
-      "noProject": "Inget projekt (snabbuppgift)",
+      "noProject": "Inget projekt",
       "task": "Uppgift",
       "noTask": "Ingen uppgift",
       "agreement": "Avtal",
-      "defaultAgreement": "Projektets standard",
+      "defaultAgreement": "Som projektet säger",
       "workType": "Arbetstyp",
       "noWorkType": "—",
       "note": "Anteckning",
       "notePlaceholder": "Vad gällde tiden?",
       "billable": "Fakturerbar",
-      "billableDefault": "Fakturerbar (projektets standard)",
-      "adhocNonBillable": "Snabbuppgifter är inte fakturerbara",
+      "billableDefault": "Fakturerbar (som projektet säger)",
+      "adhocNonBillable": "Tid utan projekt kan inte faktureras",
       "add": "Lägg till",
       "durationPlaceholder": "1h 30m"
     },
@@ -5346,7 +5373,7 @@
     },
     "shift": {
       "title": "I dag",
-      "description": "Pass − raster − registrerad tid = ofördelad. Bara din egen dag.",
+      "description": "Din arbetsdag, minus raster och tiden du har registrerat, är det som inte är på en uppgift. Bara du ser det här.",
       "clockIn": "Stämpla in",
       "clockOut": "Stämpla ut",
       "startBreak": "Börja rast",
@@ -5358,7 +5385,7 @@
         "shift": "Pass",
         "breaks": "Raster",
         "tracked": "Registrerat",
-        "unallocated": "Ofördelat",
+        "unallocated": "Inte på en uppgift",
         "over": "Utöver passet"
       },
       "status": {
@@ -5435,11 +5462,11 @@
       "task": "Uppgift",
       "noTask": "Ingen uppgift",
       "agreement": "Avtal",
-      "defaultAgreement": "Projektets standard",
+      "defaultAgreement": "Som projektet säger",
       "workType": "Arbetstyp",
       "noWorkType": "—",
       "billable": "Fakturerbar",
-      "billableDefault": "Fakturerbar (projektets standard)",
+      "billableDefault": "Fakturerbar (som projektet säger)",
       "adhocNonBillable": "Snabbuppgifter är inte fakturerbara",
       "start": "Starta",
       "stop": "Stoppa",
@@ -5542,9 +5569,9 @@
       "thisWeek": "Den här veckan",
       "hours": {
         "title": "Timmar per medlem och projekt",
-        "description": "Avslutade poster under veckan, inom ditt område. Ingen närvaro, inga pågående klockor.",
+        "description": "Timmar som registrerats under veckan av dem du får se. En klocka som fortfarande går visas inte.",
         "empty": "Ingen tid den här veckan",
-        "emptyBody": "Inget inom ditt område den här veckan.",
+        "emptyBody": "Ingen har registrerat någon tid den här veckan.",
         "scrollLabel": "Teamets timmar",
         "columns": {
           "member": "Medlem",
@@ -5571,7 +5598,7 @@
       },
       "goToMyTime": "Gå till min tid",
       "export": "Exportera veckan (CSV)",
-      "exportTitle": "Ladda ner veckans poster inom ditt område som CSV",
+      "exportTitle": "Ladda ner veckans timmar som CSV",
       "statementFor": "Arbetstidsrapport för {name}, {month} (CSV)"
     },
     "newEntryButton": "Ny post",
@@ -5581,7 +5608,7 @@
     },
     "statement": {
       "title": "Arbetstidsrapport",
-      "description": "Din egen redovisning per dag: in- och utstämpling, raster, arbetad tid och registrerad uppgiftstid — för en månad. Ladda ner som CSV eller öppna utskriftsvyn.",
+      "description": "Dina egna timmar dag för dag under en månad: in- och utstämpling, raster, arbetad tid och tid registrerad på uppgifter. Ladda ner som CSV eller öppna för utskrift.",
       "prevMonth": "Föregående månad",
       "nextMonth": "Nästa månad",
       "thisMonth": "Denna månad",
@@ -5605,11 +5632,11 @@
         "breaks": "Raster",
         "worked": "Arbetad",
         "tracked": "Registrerad",
-        "unallocated": "Ofördelad",
+        "unallocated": "Inte på en uppgift",
         "flags": "Anmärkning"
       },
       "flags": {
-        "provisional": "Autoavslutat, ej bekräftat",
+        "provisional": "Avslutat automatiskt, inte bekräftat",
         "noBreak": "Över 5 h utan rast"
       },
       "totals": {
@@ -5617,12 +5644,12 @@
         "shifts": "{count, plural, =1 {1 pass} other {# pass}}",
         "worked": "Arbetad",
         "tracked": "Registrerad",
-        "expected": "Förväntad (vägledande)",
+        "expected": "Förväntad (ungefär)",
         "expectedHint": "{hours} h × {days} vardagar — helgdagar är inte avdragna.",
         "delta": "Differens"
       },
       "empty": "Inga avslutade pass denna månad.",
-      "legal": "Självrapporterad in- och utstämpling samt raster så som medarbetaren registrerat dem. Preliminära rader avslutades automatiskt och har inte bekräftats. Ingen plats-, aktivitets- eller närvarodata registreras."
+      "legal": "In- och utstämpling samt raster så som medarbetaren har registrerat dem. Rader som avslutades automatiskt har inte bekräftats. Inget om plats, aktivitet eller närvaro registreras."
     }
   },
   "richText": {
@@ -5788,15 +5815,15 @@
       "set": "Finns. För att visa den behöver du behörighet att visa hemligheter."
     },
     "lock": {
-      "locked": "Valvet har låst sig.",
+      "locked": "Inloggningarna är låsta igen.",
       "openUntil": "Öppet. Låser sig självt kl. {time}"
     },
     "errors": {
-      "MFA_REQUIRED": "Valvet har låst sig självt. Öppna det igen för att fortsätta.",
+      "MFA_REQUIRED": "Inloggningarna är låsta igen. Öppna dem för att fortsätta.",
       "NOT_FOUND": "Den inloggningen finns inte längre här.",
       "FORBIDDEN": "Du har inte behörighet att göra det.",
       "REVEAL_BUDGET_EXCEEDED": "Du har visat många hemligheter den senaste timmen. Vänta en stund och försök igen – varje visning loggas.",
-      "VAULT_BUSY": "Valvet är upptaget just nu. Försök igen om en stund.",
+      "VAULT_BUSY": "Inloggningarna är upptagna just nu. Försök igen om en stund.",
       "INVALID_INPUT": "Det gick inte att visa.",
       "CROSS_SITE": "Begäran kom inte från den här sidan.",
       "SERVER": "Något gick fel. Försök igen.",
@@ -5825,10 +5852,10 @@
       "sentByHint": "Lämnad av kunden via kundportalen — ert team kan ha ändrat den sedan dess. Kontrollera webbadressen innan du använder den."
     },
     "door": {
-      "title": "Valvet är låst",
+      "title": "Inloggningarna är låsta",
       "body": "Ange koden från din autentiseringsapp för att öppna det. Det låser sig självt igen efter några minuter.",
       "enrolTitle": "Konfigurera en autentiseringsapp först",
-      "enrolBody": "Valvet öppnas bara med en kod från en autentiseringsapp. Konfigurera en på din kontosida och kom sedan tillbaka.",
+      "enrolBody": "Inloggningarna öppnas bara med en kod från en autentiseringsapp. Konfigurera en på din kontosida och kom sedan tillbaka.",
       "enrolAction": "Konfigurera en autentiseringsapp"
     },
     "add": {
@@ -5838,8 +5865,8 @@
       "where": "Hör till",
       "whereClient": "Kunden som helhet",
       "totp": "Autentiseringsnyckel (valfri)",
-      "totpHint": "Konfigurationsnyckeln, eller otpauth://-länken från QR-koden. Valvet visar sedan den aktuella koden.",
-      "notesHint": "Inte hemligt: alla som kan öppna valvet ser anteckningar. Lägg lösenord i fälten ovanför.",
+      "totpHint": "Konfigurationsnyckeln, eller otpauth://-länken från QR-koden. Fortleva visar sedan den aktuella koden.",
+      "notesHint": "Inte hemligt: alla som kan öppna inloggningarna ser anteckningar. Lägg lösenord i fälten ovanför.",
       "submit": "Lägg till",
       "adding": "Lägger till…",
       "added": "La till {name}",
@@ -5865,13 +5892,13 @@
     },
     "project": {
       "empty": "Lägg till den första inloggningen",
-      "emptyDescription": "Spara projektets inloggningar – webbhotell, publiceringsverktyg, testmiljö – här i stället för i mejl och anteckningar.",
+      "emptyDescription": "Spara projektets inloggningar här i stället för i mejl och anteckningar: webbhotell, webbplatsens adminsidor, testsajten.",
       "emptyReadOnly": "Inget sparat ännu",
       "emptyReadOnlyDescription": "Det finns inget sparat i det här projektet som du kan se."
     },
     "tenant": {
-      "title": "Valv",
-      "description": "Alla inloggningar du kan öppna – våra egna först, sedan varje kunds. En kunds inloggningar lägger du till på kundens eller projektets Valv-flik.",
+      "title": "Inloggningar",
+      "description": "Alla inloggningar du kan öppna – våra egna först, sedan varje kunds. En kunds inloggningar lägger du till på fliken Inloggningar hos kunden eller projektet.",
       "filter": "Visa",
       "all": "Alla ({count})",
       "agency": "Våra egna ({count})",
@@ -5885,7 +5912,7 @@
       "agencyPlace": "Oss – ingen kund",
       "truncated": "Visar de första {limit} av {total}. Välj en kund för att se resten.",
       "empty": "Inget sparat ännu",
-      "emptyDescription": "Inloggningar som läggs till på en kunds eller ett projekts Valv-flik visas här.",
+      "emptyDescription": "Inloggningar som läggs till på fliken Inloggningar hos en kund eller ett projekt visas här.",
       "emptyAgency": "Lägg till den första av våra egna inloggningar",
       "emptyAgencyDescription": "Domänregistratorn, vårt eget webbhotell, verktygen vi betalar för – sparade här i stället för i mejl och anteckningar.",
       "addAgency": "Lägg till en av våra egna inloggningar",
@@ -5930,14 +5957,14 @@
       "status": {
         "waiting": "Inte öppnad än – fungerar till {date}",
         "viewed": "Öppnad {date}",
-        "revoked": "Återkallad {date}",
+        "revoked": "Stoppad {date}",
         "expired": "Gick ut {date}",
         "locked": "Låst – för många felaktiga koder, eller inga koder kvar",
         "changed": "Stoppad – hemligheten har bytts sedan dess",
         "stopped": "Stoppad – delningslänkar stängdes av"
       },
-      "revoke": "Återkalla",
-      "revoked": "Länken är återkallad. Den går inte längre att öppna."
+      "revoke": "Stoppa länken",
+      "revoked": "Länken är stoppad. Den går inte längre att öppna."
     },
     "clientView": {
       "menuShow": "Visa för kunden…",
@@ -6077,7 +6104,7 @@
       "scopeAgency": "Våra egna",
       "scopeGoneClient": "En kund som har tagits bort",
       "someoneGone": "Någon som har slutat",
-      "back": "Tillbaka till valvet",
+      "back": "Tillbaka till inloggningarna",
       "scopedTitle": "Bara för dem som ser alla kunder",
       "scopedDescription": "Listan över exporter visar hur många inloggningar byrån har och vilka kunders inloggningar som exporterades, så bara de som ser alla kunder kan öppna den. Fråga en ägare vem som exporterade och när.",
       "limited": "Visar de senaste {limit}."
@@ -6130,19 +6157,19 @@
       "renewsToday": "förnyas i dag"
     },
     "list": {
-      "title": "Tillgångar",
-      "description": "Domäner, webbhotell, certifikat och licenser – och när var och en förnyas. Inloggningar hör hemma i valvet, aldrig här.",
-      "empty": "Inga tillgångar än",
+      "title": "Domäner och licenser",
+      "description": "Domäner, webbhotell, certifikat och licenser – och när var och en förnyas. Lösenord hör hemma under Inloggningar, aldrig här.",
+      "empty": "Inget här ännu",
       "emptyDescription": "Samla kundens domäner, webbhotell, certifikat och licenser här, med förnyelsedatum, så att inget går ut obemärkt.",
-      "emptyReadOnly": "Inga tillgångar du kan se",
-      "emptyReadOnlyDescription": "Tillgångar du kan se visas här när de läggs till.",
-      "emptyArchived": "Kunden är arkiverad, så inga tillgångar kan läggas till."
+      "emptyReadOnly": "Inget som du kan se ännu",
+      "emptyReadOnlyDescription": "Domäner, webbhotell och licenser visas här när någon lägger till en som du kan se.",
+      "emptyArchived": "Kunden är arkiverad, så inget kan läggas till här."
     },
     "row": {
       "name": "Namn",
       "type": "Typ",
       "provider": "Leverantör",
-      "identifier": "Identifierare",
+      "identifier": "Nummer eller namn",
       "url": "Webbadress",
       "expiresAt": "Förnyas den",
       "autoRenew": "Förnyas automatiskt",
@@ -6160,7 +6187,7 @@
       "deleted": "Borttagen"
     },
     "add": {
-      "title": "Lägg till en tillgång",
+      "title": "Lägg till en domän eller licens",
       "description": "Lämna tomt det du inte vet. Ange förnyelsedatumet så blir du varnad innan den går ut.",
       "type": "Typ",
       "where": "Hör till",
@@ -6179,18 +6206,18 @@
       },
       "providerHint": "Registraren, webbhotellet eller leverantören.",
       "identifierHint": {
-        "DOMAIN": "Domännamnet. Auktoriseringskoden (EPP) hör hemma i valvet, aldrig här.",
+        "DOMAIN": "Domännamnet. Auktoriseringskoden (EPP) hör hemma under Inloggningar, aldrig här.",
         "HOSTING": "Konto- eller kundnumret.",
         "DNS_ZONE": "Zonens namn, till exempel acme.se.",
         "SSL_CERT": "Certifikatets serienummer eller huvudnamn.",
         "EMAIL": "Konto- eller kundnumret.",
-        "CMS_APP": "Webbplatsen eller instansen, till exempel dess adminadress.",
+        "CMS_APP": "Själva webbplatsen, till exempel adressen där ni loggar in.",
         "THIRD_PARTY_SERVICE": "Konto-id:t.",
-        "LICENSE": "Order- eller kontonumret – aldrig licensnyckeln, den hör hemma i valvet.",
+        "LICENSE": "Order- eller kontonumret – aldrig licensnyckeln, den hör hemma under Inloggningar.",
         "CUSTOM": "Det som identifierar den – aldrig ett lösenord eller en nyckel."
       },
       "listHint": "Skilj flera åt med kommatecken.",
-      "notesHint": "Inte hemligt: alla som ser tillgångar ser anteckningar. Inloggningar hör hemma i valvet.",
+      "notesHint": "Inte hemligt: alla som ser listan ser anteckningar. Lösenord hör hemma under Inloggningar.",
       "submit": "Lägg till",
       "adding": "Lägger till…",
       "added": "La till {name}"
@@ -6222,12 +6249,12 @@
     },
     "truncated": "Det finns mer än sidan kan visa: den listar allt före {date}, och en del av det som infaller den dagen.",
     "empty": "Inget att förnya",
-    "emptyBody": "Inget förnyas, går ut eller upphör inom 90 dagar. Lägg till förnyelsedatum på en kunds flik Tillgångar.",
+    "emptyBody": "Inget förnyas, går ut eller upphör inom 90 dagar. Lägg till förnyelsedatum på en kunds flik Domäner och licenser.",
     "emptyAction": "Till kunderna",
     "logins": {
-      "title": "Inloggningar i valvet",
-      "description": "Vilka inloggningar det gäller stannar i valvet – öppna det för att se dem och byta lösenorden.",
-      "row": "{count, plural, one {# inloggning} other {# inloggningar}} med utgångsdatum till och med {date}"
+      "title": "Inloggningar",
+      "description": "Vilka inloggningar det gäller visas bara under Inloggningar. Öppna dem där och byt lösenorden.",
+      "row": "{count, plural, one {# inloggning} other {# inloggningar}} som går ut senast {date}"
     },
     "card": {
       "title": "Förnyelser som närmar sig",
@@ -7263,7 +7290,7 @@
     "reminders": {
       "title": "Påminnelser",
       "label": "Påminn innan kontraktet löper ut",
-      "on": "De som är tilldelade kunden och kan se kontrakt, och ägarna, får en påminnelse 60, 30, 14, 7 och 1 dag innan det löper ut, och det visas under Förnyelser när slutet närmar sig.",
+      "on": "De som sköter kunden och kan se kontrakt, och ägarna, får en påminnelse 60, 30, 14, 7 och 1 dag innan det löper ut, och det visas under Förnyelser när slutet närmar sig.",
       "off": "Inga påminnelser, och det visas inte under Förnyelser – för ett kontrakt som har förnyats eller inte ska förnyas. Påminnelserna stängdes av den {date}.",
       "noPermission": "Bara de som kan redigera kontrakt kan stänga av eller slå på påminnelserna.",
       "onNow": "Påminnelserna är påslagna igen.",
@@ -7489,7 +7516,7 @@
     "quickFilters": "Snabbfilter",
     "filterOverdue": "Försenade",
     "filterWeek": "Förfaller den här veckan",
-    "filterNobody": "Ingen tilldelad",
+    "filterNobody": "Ingen ännu",
     "filterMine": "Mina",
     "projectFilter": "Projekt",
     "allProjects": "Alla projekt",
@@ -7534,14 +7561,14 @@
     "saved": "Vyn ”{name}” har sparats.",
     "dialogTitle": "Spara vy",
     "dialogDescriptionTasks": "Sparar filtren och grupperingen du har på sidan Uppgifter under ett namn.",
-    "dialogDescriptionBacklog": "Sparar filtren och grupperingen du har i projektets backlogg under ett namn.",
+    "dialogDescriptionBacklog": "Sparar filtren och grupperingen du har i projektets lista under ett namn.",
     "name": "Namn",
     "namePlaceholder": "Till exempel: Mina försenade uppgifter",
     "onlyYou": "Bara du ser dina sparade vyer. De visas under Uppgifter i vänstermenyn.",
     "cancel": "Avbryt",
     "saving": "Sparar…",
     "saveSubmit": "Spara vy",
-    "backlogOf": "Backlogg för",
+    "backlogOf": "Lista för",
     "actionsFor": "Åtgärder för vyn {name}",
     "rename": "Byt namn…",
     "renamed": "Namnet är nu ”{name}”.",
@@ -7744,7 +7771,7 @@
     },
     "removeConfirmProject": "Ta bort steget ”{name}”? Ingen uppgift på tavlan ligger i det.",
     "removeConfirmProjectBin": "Ta bort steget ”{name}”? Ingen uppgift på tavlan ligger i det. Borttagna uppgifter i det flyttas till ”{target}”, så en uppgift som tas tillbaka hamnar där.",
-    "removeConfirmWorkspace": "Ta bort ”{name}” från standardstegen? Befintliga projekt behåller sina.",
+    "removeConfirmWorkspace": "Ta bort ”{name}” från stegen som ett nytt projekt börjar med? Befintliga projekt behåller sina.",
     "removeDialog": {
       "title": "Ta bort ”{name}”",
       "description": "{count, plural, one {# uppgift ligger i steget. Välj vart den ska – bara steg av samma slag visas, så inget som kunden ser ändras.} other {# uppgifter ligger i steget. Välj vart de ska – bara steg av samma slag visas, så inget som kunden ser ändras.}}",

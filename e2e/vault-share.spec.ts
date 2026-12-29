@@ -150,8 +150,8 @@ test.describe.serial("share links — made in the vault, opened once with a mail
     await expect(links.filter({ hasText: RECIPIENT })).toHaveAttribute("data-status", "viewed");
     const second = links.filter({ hasText: SECOND });
     await expect(second).toHaveAttribute("data-status", "waiting");
-    await second.getByRole("button", { name: "Revoke" }).click();
-    await expect(page.locator("[data-sonner-toast]", { hasText: "Link revoked." })).toBeVisible();
+    await second.getByRole("button", { name: "Stop the link" }).click();
+    await expect(page.locator("[data-sonner-toast]", { hasText: "The link is stopped." })).toBeVisible();
     await expect(second).toHaveAttribute("data-status", "revoked");
     await made.dialog.getByRole("button", { name: "Done" }).click();
 

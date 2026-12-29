@@ -39,7 +39,7 @@ test.afterEach(async ({ page }) => {
   await into(page, seed.tenantName);
 });
 
-test("the list shows what is left to do, links each step, and Hide puts it away until Preferences brings it back", async ({ page }) => {
+test("the list shows what is left to do, links each step, and Hide puts it away until Settings brings it back", async ({ page }) => {
   const list = page.getByTestId("first-run");
   await expect(list).toBeVisible();
   // Only the owner, so inviting the team is still to do; a step links to where it is done.

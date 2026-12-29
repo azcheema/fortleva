@@ -60,7 +60,7 @@ describe("who they are for", () => {
     expect(refuseFirstAccounts({ ...input, name: "" })).toMatch(/^--name/);
     expect(refuseFirstAccounts({ ...input, name: "a".repeat(81) })).toMatch(/^--name/);
     expect(refuseFirstAccounts({ ...input, workspace: "…" })).toMatch(/^--workspace/);
-    // The rule of Settings → Preferences: the client reads it as the sender of every mail.
+    // The rule of Settings → Workspace: the client reads it as the sender of every mail.
     for (const workspace of ["a".repeat(61), "www.studio.test", "anna@studio.test"]) {
       expect(refuseFirstAccounts({ ...input, workspace }), workspace).toMatch(/^--workspace/);
     }

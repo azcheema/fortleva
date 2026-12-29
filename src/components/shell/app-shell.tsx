@@ -3,7 +3,8 @@
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
-  CircleHelpIcon,
+  ChevronRightIcon,
+  KeyboardIcon,
   LogOutIcon,
   MenuIcon,
   PanelLeftCloseIcon,
@@ -16,7 +17,7 @@ import { useTranslations } from "next-intl";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 
-import type { NavEntry } from "@/app/(tenant)/(authed)/nav";
+import { flatNav, NAV_GROUPS, type NavEntry, type NavGroup } from "@/app/(tenant)/(authed)/nav";
 import type { TimerPillState } from "@/app/(tenant)/(authed)/time/actions";
 import { authClient } from "@/auth/client";
 import { KeyboardHint } from "@/components/semantic/keyboard-hint";
@@ -48,7 +49,7 @@ import type { SavedViewLink } from "@/lib/saved-view-plan";
 import type { ThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-import { CommandPalette, flatNav } from "./command-palette";
+import { CommandPalette } from "./command-palette";
 import { NavIcon } from "./nav-icon";
 import { ShortcutsOverlay } from "./shortcuts-overlay";
 import { QuickCreate } from "./quick-create";
@@ -56,7 +57,7 @@ import { SavedViewsNav } from "./saved-views-nav";
 import { StopConfirm } from "./stop-confirm";
 import { ReadAgain } from "./read-again";
 import { WorkspaceWatch } from "./workspace-watch";
-import { TimerPillSlot } from "./timer-pill-slot";
+import { TimerPill } from "./timer-pill";
 import { useGlobalHotkeys } from "./use-hotkeys";
 
 const RAIL_KEY = "flv.rail.collapsed";
@@ -99,8 +100,23 @@ const initials = (name: string): string =>
 const isActive = (pathname: string, href: string): boolean =>
   pathname === href || pathname.startsWith(`${href}/`);
 
+/** An entry is where you are on its own page, on the pages below it, and on those that stand behind it (Settings). */
+const holdsPage = (pathname: string, entry: NavEntry): boolean =>
+  isActive(pathname, entry.href) || (entry.children ?? []).some((c) => holdsPage(pathname, c));
+
+/** The groups' headings; where one starts and what is set up once have none (C120 (a)). */
+const GROUP_HEADING = {
+  start: null,
+  work: "groupWork",
+  clients: "groupClients",
+  money: "groupMoney",
+  end: null,
+} as const satisfies Record<NavGroup, string | null>;
+
 /**
- * Member-plane app shell (UI.md §3, ARC-15). The rail RECEDES — it is
+ * Member-plane app shell (UI.md §3, ARC-15). The menu stands in groups with a
+ * heading each (`nav.ts`); folded, a hairline stands where a heading was. The
+ * rail RECEDES — it is
  * darker than the canvas in both themes — and it is collapsible at
  * every breakpoint from 768px up, not only above 1280px, so the
  * 768-1280 band is no longer permanently icon-only with no escape.
@@ -115,7 +131,6 @@ export function AppShell({
   activeTenantAt,
   canCreateTask,
   canShareTask,
-  breadcrumb,
   user,
   theme,
   onSwitchLocale,
@@ -158,13 +173,6 @@ export function AppShell({
    * refuses the share without it either way.
    */
   canShareTask: boolean;
-  /**
-   * The route trail — "Clients › ACME" — fed from the route segment.
-   * The header says WHERE YOU ARE; a constant tenant string on all 25
-   * routes says nothing. Falls back to the deepest matching nav entry,
-   * so the header is never a constant even before a route feeds it.
-   */
-  breadcrumb?: React.ReactNode;
   user: ShellUser;
   /** Preference the server rendered <html> with (src/lib/theme-server). */
   theme: ThemePreference;
@@ -273,15 +281,30 @@ export function AppShell({
   const tabs = nav.filter((e) => e.mobileTab);
   const labelClass = collapsed ? "hidden" : "hidden md:inline";
 
-  // The deepest nav entry that owns this route: the header's fallback
-  // trail and, on a phone, the section title that replaces the tenant.
+  // WHERE YOU ARE: the deepest entry that owns this route, and the one it
+  // stands behind ("Settings › Roles"). On a phone its name replaces the
+  // workspace's in the header.
   const activeEntry = flat
     .filter((e) => isActive(pathname, e.href))
     .sort((a, b) => b.href.length - a.href.length)[0];
+  const behind = nav.find((e) => (e.children ?? []).some((c) => c.id === activeEntry?.id));
   const sectionLabel = activeEntry ? t(activeEntry.labelKey) : (tenantName ?? tCommon("appName"));
-  const trail = breadcrumb ?? (activeEntry ? t(activeEntry.labelKey) : null);
   // "More" owns every route none of the four tabs does (UI.md §3.3).
   const tabOwnsRoute = tabs.some((e) => isActive(pathname, e.href));
+  // A page the menu leads to is where one starts from: a way back on Home
+  // pointed nowhere in particular (slice 155). Deeper pages keep theirs, and
+  // one opened from an email, with nothing behind it, goes to its section.
+  const atMenuPage = nav.some((e) => e.group !== undefined && e.href === pathname);
+  const goBack = () => {
+    if (window.history.length > 1) router.back();
+    else router.push(behind?.href ?? activeEntry?.href ?? "/home");
+  };
+
+  /** The menu in its groups; one that holds nothing for this member is not drawn. */
+  const groups = NAV_GROUPS.map((id) => {
+    const heading = GROUP_HEADING[id];
+    return { id, heading: heading === null ? null : t(heading), entries: nav.filter((e) => e.group === id) };
+  }).filter((g) => g.entries.length > 0);
 
   /** The count a badged entry shows, or null when it shows none — a
    * zero badge is noise, and only entries that declare `badge` in the
@@ -289,8 +312,8 @@ export function AppShell({
   const badgeCount = (entry: NavEntry): number | null =>
     entry.badge === "inboxUnread" && unreadInbox > 0 ? unreadInbox : null;
 
-  const railLink = (entry: NavEntry, depth = 0) => {
-    const active = isActive(pathname, entry.href);
+  const railLink = (entry: NavEntry) => {
+    const active = holdsPage(pathname, entry);
     const label = t(entry.labelKey);
     const link = (
       <Link
@@ -300,18 +323,14 @@ export function AppShell({
           "relative flex h-8 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground transition-colors duration-(--dur-instant) ease-out hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           active &&
             "bg-sidebar-accent font-medium text-sidebar-accent-foreground before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-sidebar-primary",
-          depth > 0 && "h-7 text-xs",
         )}
       >
-        <NavIcon
-          name={entry.icon}
-          className={cn(
-            "size-4 shrink-0",
-            depth > 0 && "size-3.5",
-            active && "text-sidebar-primary",
-          )}
-        />
+        <NavIcon name={entry.icon} className={cn("size-4 shrink-0", active && "text-sidebar-primary")} />
         <span className={cn("truncate", labelClass)}>{label}</span>
+        {/* More pages stand behind it: they are on its page, not here. */}
+        {entry.children && !collapsed ? (
+          <ChevronRightIcon aria-hidden="true" className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+        ) : null}
         {badgeCount(entry) === null ? null : (
           <>
             {/* Collapsed there is no label and so no room for a count:
@@ -346,26 +365,20 @@ export function AppShell({
             {label}
           </TooltipContent>
         </Tooltip>
-        {entry.children ? (
-          <ul className={cn("mt-0.5 flex flex-col gap-0.5", collapsed ? "pl-0" : "md:pl-4")}>
-            {entry.children.map((c) => railLink(c, depth + 1))}
-          </ul>
-        ) : null}
         {entry.id === "tasks" && !collapsed ? <SavedViewsNav views={savedViews} variant="rail" /> : null}
       </li>
     );
   };
 
-  const sheetLink = (entry: NavEntry, depth = 0) => (
+  const sheetLink = (entry: NavEntry) => (
     <li key={entry.id}>
       <Link
         href={entry.href}
         onClick={() => setSheetOpen(false)}
-        aria-current={isActive(pathname, entry.href) ? "page" : undefined}
+        aria-current={holdsPage(pathname, entry) ? "page" : undefined}
         className={cn(
           "flex h-10 items-center gap-3 rounded-md px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          isActive(pathname, entry.href) && "bg-accent font-medium",
-          depth > 0 && "h-9 pl-9 text-xs",
+          holdsPage(pathname, entry) && "bg-accent font-medium",
         )}
       >
         <NavIcon name={entry.icon} className="size-4" />
@@ -381,10 +394,10 @@ export function AppShell({
             <span className="sr-only">{tShell("unreadCount", { count: badgeCount(entry)! })}</span>
           </>
         )}
+        {entry.children ? (
+          <ChevronRightIcon aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" />
+        ) : null}
       </Link>
-      {entry.children ? (
-        <ul className="flex flex-col gap-0.5">{entry.children.map((c) => sheetLink(c, depth + 1))}</ul>
-      ) : null}
       {entry.id === "tasks" ? (
         <SavedViewsNav views={savedViews} variant="sheet" onNavigate={() => setSheetOpen(false)} />
       ) : null}
@@ -425,7 +438,27 @@ export function AppShell({
           </Tooltip>
         </div>
         <nav aria-label={t("menu")} className="mt-3 flex-1 overflow-y-auto">
-          <ul className="flex flex-col gap-0.5">{nav.map((e) => railLink(e))}</ul>
+          {/* What is set up once stands at the foot, wherever there is room for a foot. */}
+          <div className="flex min-h-full flex-col gap-3">
+            {groups.map((g) => (
+              <div key={g.id} className={cn(g.id === "end" && "mt-auto")}>
+                {g.heading === null ? null : (
+                  <>
+                    <p
+                      id={`rail-${g.id}`}
+                      className={cn("eyebrow px-2 pb-1 text-muted-foreground", collapsed && "sr-only")}
+                    >
+                      {g.heading}
+                    </p>
+                    {collapsed ? <div aria-hidden="true" className="mx-1 mb-3 border-t border-sidebar-border" /> : null}
+                  </>
+                )}
+                <ul aria-labelledby={g.heading === null ? undefined : `rail-${g.id}`} className="flex flex-col gap-0.5">
+                  {g.entries.map(railLink)}
+                </ul>
+              </div>
+            ))}
+          </div>
         </nav>
       </aside>
 
@@ -436,13 +469,24 @@ export function AppShell({
               entry, and the same navigation offered at two opposite
               corners of a phone is duplication, not redundancy. */}
           <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetContent side="left" className="w-72 p-4" {...sheetFocusReturn}>
+            <SheetContent side="left" className="w-72 overflow-y-auto p-4" {...sheetFocusReturn}>
               <SheetHeader className="p-0">
                 <SheetTitle>{tenantName ?? tCommon("appName")}</SheetTitle>
                 <SheetDescription>{t("signedInAs", { email: user.email })}</SheetDescription>
               </SheetHeader>
-              <nav aria-label={t("menu")} className="mt-2">
-                <ul className="flex flex-col gap-0.5">{nav.map((e) => sheetLink(e))}</ul>
+              <nav aria-label={t("menu")} className="mt-2 flex flex-col gap-3">
+                {groups.map((g) => (
+                  <div key={g.id}>
+                    {g.heading === null ? null : (
+                      <p id={`sheet-${g.id}`} className="eyebrow px-3 pb-1 text-muted-foreground">
+                        {g.heading}
+                      </p>
+                    )}
+                    <ul aria-labelledby={g.heading === null ? undefined : `sheet-${g.id}`} className="flex flex-col gap-0.5">
+                      {g.entries.map(sheetLink)}
+                    </ul>
+                  </div>
+                ))}
               </nav>
               <Separator className="my-2" />
               <Button variant="ghost" className="justify-start" onClick={signOut}>
@@ -452,38 +496,54 @@ export function AppShell({
             </SheetContent>
           </Sheet>
 
-          {/* Phone: back + the section you are in. Desktop: the
-              workspace, then the route trail. */}
+          {/* Phone: the section you are in, and a way back where there is one.
+              Desktop: the workspace, then where you are. */}
           <div className="flex min-w-0 items-center gap-1 md:hidden">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={tCommon("back")}
-              onClick={() => router.back()}
-            >
-              <ChevronLeftIcon />
-            </Button>
+            {atMenuPage ? null : (
+              <Button variant="ghost" size="icon-sm" aria-label={tCommon("back")} onClick={goBack}>
+                <ChevronLeftIcon />
+              </Button>
+            )}
             <span className="truncate text-sm font-semibold">{sectionLabel}</span>
           </div>
           <div className="hidden min-w-0 items-center gap-2 md:flex">
             <span className="truncate text-sm font-semibold">{tenantName ?? tCommon("appName")}</span>
-            {trail ? (
-              <span className="min-w-0 truncate text-xs text-muted-foreground">{trail}</span>
+            {activeEntry ? (
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                {behind ? (
+                  <>
+                    <Link
+                      href={behind.href}
+                      className="shrink-0 rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {t(behind.labelKey)}
+                    </Link>
+                    <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0" />
+                  </>
+                ) : null}
+                <span className="truncate">{t(activeEntry.labelKey)}</span>
+              </span>
             ) : null}
           </div>
 
-          <TimerPillSlot className="ml-2 hidden md:block" timer={timer} />
+          {timer ? <TimerPill className="ml-2 hidden md:block" initial={timer} show="both" /> : null}
 
           <div className="ml-auto flex items-center gap-1">
+            {/* On a phone the start stands here, and a running timer in a line
+                of its own below: with nothing running there was an empty line
+                with a lone stopwatch on every page. */}
+            {timer ? <TimerPill className="md:hidden" initial={timer} show="idle" /> : null}
+            {/* A box to search in, by its looks: the window behind it is the
+                search, the way to every page, and what one can do here. */}
             <Button
               variant="outline"
               size="sm"
-              className="hidden gap-2 text-muted-foreground md:inline-flex"
+              className="hidden w-48 justify-start gap-2 text-muted-foreground md:inline-flex lg:w-64"
               onClick={openPalette}
               aria-label={tShell("palette.open")}
             >
               <SearchIcon />
-              <span>{tShell("palette.title")}</span>
+              <span className="flex-1 text-left">{tShell("palette.box")}</span>
               <KeyboardHint keys={["mod", "K"]} />
             </Button>
             <Button
@@ -497,13 +557,17 @@ export function AppShell({
             </Button>
             <Tooltip>
               <TooltipTrigger asChild>
+                {/* A keyboard, not a question mark: this lists keys, and
+                    whoever presses a question mark wants to be helped. Not on
+                    a phone, which has none. */}
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  className="hidden md:inline-flex"
                   onClick={() => setOverlayOpen(true)}
                   aria-label={tShell("shortcuts.open")}
                 >
-                  <CircleHelpIcon />
+                  <KeyboardIcon />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{tShell("shortcuts.open")}</TooltipContent>
@@ -562,7 +626,7 @@ export function AppShell({
           </div>
         </header>
 
-        <TimerPillSlot className="px-4 pt-2 md:hidden" timer={timer} />
+        {timer ? <TimerPill className="px-4 pt-2 md:hidden" initial={timer} show="running" /> : null}
         {/* The stop confirm — ONE host for every stop (pill, `T`, quick
             start, a task's control), for a member who can track time. */}
         {timer ? <StopConfirm /> : null}
@@ -595,7 +659,7 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mobile bottom tabs: Home / Projects / Clients / More (UI.md §3.3; Board/Timer/Inbox arrive with their modules) */}
+      {/* The phone's tabs: Home / Projects / Time / Clients / More, in the menu's order (UI.md §3.3). */}
       <nav
         data-slot="tab-bar"
         aria-label={t("menu")}

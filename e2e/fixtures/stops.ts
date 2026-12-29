@@ -515,6 +515,7 @@ export const stops = (seed: E2ESeed): Stop[] => {
         await expect(page.locator('[data-slot="dropdown-menu-content"]')).toBeVisible();
       },
     },
+    { name: "settings", path: "/settings" },
     { name: "settings-roles", path: "/settings/roles" },
     { name: "settings-preferences", path: "/settings/preferences" },
     // Slice 123 (C99): the workspace's default stages (Fortleva's original

@@ -93,7 +93,7 @@ const listed = (names: readonly string[]): string => names.map(forTerminal).join
 const named = (which: Workspaces): string => listed(which.map((w) => w.name));
 /** Where a number is begun and Fortnox let go of: a page that goes with its module. */
 const invoicePage = (which: Workspaces): string =>
-  `Settings > Invoicing${which.every((w) => w.invoicing) ? "" : " (there once Invoicing is on in Settings > Preferences)"}`;
+  `Settings > Invoicing${which.every((w) => w.invoicing) ? "" : " (there once Invoicing is on in Settings > Workspace)"}`;
 const table = (rows: readonly (readonly [string, number])[]): string[] => rows.map(([what, n]) => `  ${`${what}:`.padEnd(48)}${n}`);
 
 /** Said before the "yes": this is the one script that hurts on a database that was NOT brought back. */
@@ -181,14 +181,14 @@ export function afterAfterRestore(found: Restored, ended = true): string[] {
     "  - A colleague's password, phone or address that was changed since then: the OLD one works again. If it was changed",
     `    because somebody else had it, that is the first thing to do again.${shown.length > 0 ? " (A client's person comes with that client, below.)" : ""}`,
     "  - Members: whoever was taken out since then is back in, and whoever got fewer rights has the old ones.",
-    `  - Settings are those of then. Look at the switches in Settings > Preferences and in Settings > Vault${invoicing.length > 0 ? "," : "."}`,
+    `  - Settings are those of then. Look at the switches in Settings > Workspace and in Settings > Logins${invoicing.length > 0 ? "," : "."}`,
     ...(invoicing.length > 0 ? ["    and at the bank details in Settings > Invoicing."] : []),
-    "  - The logins in the Vault have the passwords of then: type in again each one that was changed since.",
+    "  - The saved logins have the passwords of then: type in again each one that was changed since.",
     "  - What somebody asked you to delete since then is back too: delete it again.",
     ...(asked.length > 0
       ? [
           `  - Clients have asked to open their sealed logins (${asked.map((w) => `${w.sealedAsks} in ${forTerminal(w.name)}`).join(", ")}), and their waiting goes on, also for`,
-          "    one that was denied since then. Answer them again in the Vault.",
+          "    one that was denied since then. Answer them again under Logins.",
           ...opening.map((o) => `    Those of ${forTerminal(o.client)} open by themselves on ${momentInWords(o.at)}, unless you deny it before.`),
         ]
       : []),
@@ -208,7 +208,7 @@ export function afterAfterRestore(found: Restored, ended = true): string[] {
           "  - Go client by client, before anybody of theirs is let in or invited.",
           ...(shut.length > 0 && ended
             ? [
-                `    In ${named(shut)} the Client portal itself was closed at that time. Open it first, in Settings > Preferences: a project's`,
+                `    In ${named(shut)} the Client portal itself was closed at that time. Open it first, in Settings > Workspace: a project's`,
                 "    Portal tab and the buttons for people's access are there only while it is open, and that alone lets nobody in.",
               ]
             : []),
@@ -216,7 +216,7 @@ export function afterAfterRestore(found: Restored, ended = true): string[] {
             ? [
                 `    In ${named(shut)} the Client portal itself is closed, and opening it lets in whoever was let in or invited since. So do`,
                 "    first, for each client, what they would see (below), as far as it needs no Portal tab. Then open it, in Settings >",
-                '    Preferences, press "Pause access" for each of those people at once ("End access" for who has not come in yet), and',
+                '    Workspace, press "Pause access" for each of those people at once ("End access" for who has not come in yet), and',
                 "    let them in again when that client's things are right.",
               ]
             : []),
@@ -243,7 +243,7 @@ export function afterAfterRestore(found: Restored, ended = true): string[] {
       : []),
     ...(byHand.length > 0 ? [`    You paused these yourselves, by then or since. Let in only whoever of them should be: ${listed(byHand)}.`] : []),
     ...(was("mails")
-      ? ['  - Settings > Preferences lists the mail that was held back. Press "Send again" only for what never came.']
+      ? ['  - Settings > Workspace lists the mail that was held back. Press "Send again" only for what never came.']
       : []),
     ...(was("invitations")
       ? ["  - Invitations that were still open are withdrawn, since one may have been taken back: send those again that are still wanted."]

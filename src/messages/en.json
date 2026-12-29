@@ -123,7 +123,7 @@
     "members": "Members",
     "settings": "Settings",
     "roles": "Roles",
-    "preferences": "Preferences",
+    "preferences": "Workspace",
     "account": "Account",
     "dashboard": "Workspaces",
     "more": "More",
@@ -136,17 +136,17 @@
     "clients": "Clients",
     "projects": "Projects",
     "tasks": "Tasks",
-    "export": "Export",
+    "export": "Download your data",
     "design": "Design",
     "time": "Time",
-    "rates": "Rates",
+    "rates": "Hourly rates",
     "timeSettings": "Time tracking",
     "inbox": "Inbox",
     "notifications": "Notifications",
     "search": "Search",
-    "vault": "Vault",
+    "vault": "Logins",
     "renewals": "Renewals",
-    "vaultSettings": "Vault",
+    "vaultSettings": "Logins",
     "updateSettings": "Progress updates",
     "invoices": "Invoices",
     "invoiceSettings": "Invoicing",
@@ -154,22 +154,26 @@
     "contractSettings": "Contract templates",
     "reports": "Reports",
     "stageSettings": "Stages",
+    "groupWork": "Work",
+    "groupClients": "Clients",
+    "groupMoney": "Money",
     "labelSettings": "Labels",
     "templateSettings": "Project templates"
   },
   "shell": {
     "palette": {
-      "title": "Command palette",
-      "description": "Search for a page or an action",
-      "placeholder": "Type a command or search…",
+      "title": "Search",
+      "box": "Search…",
+      "description": "Find a page, a client, a project, a task or a file",
+      "placeholder": "Search, or write where you want to go…",
       "empty": "No results.",
       "searching": "Searching…",
       "navigate": "Go to",
-      "actions": "Actions",
+      "actions": "What you can do",
       "switchLanguage": "Switch language",
       "shortcuts": "Keyboard shortcuts",
       "signOut": "Sign out",
-      "open": "Open command palette",
+      "open": "Search everything",
       "results": "Results",
       "allResults": "Show all results",
       "onThisPage": "On this page",
@@ -178,20 +182,20 @@
     "accountMenu": "Account menu",
     "shortcuts": {
       "title": "Keyboard shortcuts",
-      "description": "Keys available on this page. Single keys are inert while an input, menu or picker has focus.",
+      "description": "Keys that work on this page. They wait while you are writing or a menu is open.",
       "open": "Show keyboard shortcuts",
       "navigation": "Go to",
-      "palette": "Command palette",
-      "overlay": "This overlay",
-      "close": "Close palette / overlay",
+      "palette": "Search",
+      "overlay": "This list",
+      "close": "Close what is open",
       "then": "then",
       "or": "or",
       "scopes": {
-        "global": "Global",
+        "global": "Everywhere",
         "board": "Board",
-        "backlog": "Backlog",
+        "backlog": "List",
         "inbox": "Inbox",
-        "triage": "Triage",
+        "triage": "Requests",
         "item": "Task",
         "home": "Home",
         "tasks": "Tasks"
@@ -199,7 +203,6 @@
       "always": "Always available"
     },
     "timer": {
-      "slot": "Timer",
       "start": "Start timer",
       "startLabel": "Start a timer",
       "stop": "Stop timer",
@@ -208,7 +211,7 @@
     },
     "error": {
       "title": "Something went wrong",
-      "description": "The page could not be rendered. You can try again.",
+      "description": "The page could not be shown. You can try again.",
       "referenceHint": "If it keeps failing, quote this reference when you report it.",
       "reference": "Reference: {digest}",
       "retry": "Try again",
@@ -267,8 +270,8 @@
       "afternoon": "Good afternoon, {name}",
       "evening": "Good evening, {name}"
     },
-    "queue": "Your queue",
-    "queueDescription": "Unfinished tasks assigned to you, across every project you can see — soonest due first.",
+    "queue": "Your tasks",
+    "queueDescription": "The tasks you have, in every project. What is due first stands first.",
     "queueGroups": {
       "overdue": "Overdue",
       "today": "Due today",
@@ -278,8 +281,8 @@
     "queuePriority": "Priority: {priority}",
     "queueTruncated": "Showing the {count} soonest-due tasks.",
     "queueEmpty": {
-      "title": "Nothing assigned to you",
-      "body": "Unfinished tasks assigned to you land here, soonest due first.",
+      "title": "You have no tasks",
+      "body": "Tasks you are given show here, with what is due first at the top.",
       "action": "Go to projects"
     },
     "inbox": {
@@ -325,7 +328,7 @@
       "title": "Get started",
       "progress": "{done, number} of {total, number} done",
       "hide": "Hide",
-      "hidden": "The getting-started list is hidden. Settings → Preferences brings it back.",
+      "hidden": "The getting-started list is hidden. Settings → Workspace brings it back.",
       "doneSr": "Done",
       "todoSr": "Not done yet",
       "steps": {
@@ -346,7 +349,7 @@
         },
         "team": {
           "title": "Invite your team",
-          "body": "Invite the people you work with, so tasks can be shared out.",
+          "body": "Invite the people you work with, so that you can share the tasks between you.",
           "action": "Invite people"
         },
         "tasks": {
@@ -359,7 +362,7 @@
   },
   "inbox": {
     "title": "Inbox",
-    "description": "What happened to your work — assignments, mentions and budget alerts.",
+    "description": "What has happened that concerns you: new tasks, mentions, answers from clients and budget warnings.",
     "markAllRead": "Mark all as read",
     "nextPage": "Next page",
     "unreadLabel": "unread",
@@ -372,10 +375,10 @@
       "archived": "Archived"
     },
     "kind": {
-      "assigned": "A task was assigned to you",
+      "assigned": "You were given a task",
       "mentioned": "You were mentioned",
       "commented": "New comment on a task you follow",
-      "budgetThreshold": "A project budget reached a threshold",
+      "budgetThreshold": "A project's budget is running out",
       "generic": "Something happened",
       "requestReceived": "A client sent a request",
       "completedByContact": "A client marked their task as done",
@@ -427,7 +430,7 @@
       },
       "all": {
         "title": "No notifications yet",
-        "body": "Fortleva tells you here when a task is assigned to you or a budget crosses a threshold.",
+        "body": "Fortleva tells you here when you are given a task, when somebody mentions you or when a budget is running out.",
         "action": "Go to your work"
       },
       "snoozed": {
@@ -453,7 +456,7 @@
     },
     "reason": {
       "MENTIONED": "Mentioned you",
-      "ASSIGNEE": "Assigned to you",
+      "ASSIGNEE": "Your task",
       "REQUESTER": "You asked",
       "PROJECT_LEAD": "You lead this project",
       "PROJECT_MEMBER": "Your project",
@@ -512,8 +515,8 @@
       "body": "Try fewer words, or just the beginning of one."
     },
     "vaultLocked": {
-      "line": "Logins aren't searched while the vault is locked.",
-      "open": "Open the vault"
+      "line": "Logins aren't searched while they are locked.",
+      "open": "Open the logins"
     },
     "tooMany": {
       "title": "That was many searches in a short time",
@@ -655,7 +658,7 @@
       "loginTitle": "Fortleva Ops — sign in",
       "codePlaceholder": "6-digit code",
       "title": "Fortleva Ops",
-      "signedInAs": "Signed in as {email} (SUPERADMIN). The console UI lands in Phase 7 — the machinery (impersonation, entitlement overrides, audit) exists behind withPlatform().",
+      "signedInAs": "Signed in as {email}. There is nothing to do here yet. This account is emailed when one of Fortleva's own jobs goes wrong.",
       "eyebrow": "Platform",
       "loginSubtitle": "The platform plane is separate from every workspace.",
       "session": "Session",
@@ -794,12 +797,12 @@
   "account": {
     "title": "Account",
     "security": "Account security",
-    "mfaRequiredNotice": "The action you tried requires two-factor authentication. Enrol below, then try again.",
+    "mfaRequiredNotice": "What you tried needs two-factor authentication. Set it up below, then try again.",
     "language": {
       "title": "Language",
-      "description": "Applies to your account on every device. When unset, the workspace default is used.",
+      "description": "For your account, on every device. Choose nothing to follow the workspace.",
       "label": "Language",
-      "workspaceDefault": "Workspace default",
+      "workspaceDefault": "Same as the workspace",
       "saved": "Language updated.",
       "failed": "The language could not be saved."
     },
@@ -816,25 +819,25 @@
     },
     "totp": {
       "title": "Two-factor authentication",
-      "enabled": "Enabled. Codes from your authenticator app are required at sign-in.",
-      "notEnrolled": "Not enrolled. Your role holds sensitive permissions — TOTP is mandatory before they can be used.",
+      "enabled": "On. You are asked for a code from your authenticator app when you sign in.",
+      "notEnrolled": "Not set up. Your role may do sensitive things, and it can do them only when this is on.",
       "confirmPassword": "Confirm your password",
-      "enrol": "Enrol TOTP",
+      "enrol": "Set it up",
       "starting": "Starting…",
-      "startFailed": "Could not start enrolment",
+      "startFailed": "It could not be started. Try again.",
       "wrongPassword": "That password is not right. Check it and try again.",
       "signedOut": "You have been signed out, and two-factor authentication may already be on. Save the backup codes above, then sign in again. If you are asked for a code, they are the ones to keep.",
-      "scan": "Scan with your authenticator app, or add the secret manually",
-      "qrAlt": "TOTP enrolment QR code",
-      "cantScan": "Can't scan? Show the URI",
+      "scan": "Scan this with your authenticator app, or enter the key by hand",
+      "qrAlt": "QR code for your authenticator app",
+      "cantScan": "Can't scan? Show the key",
       "backupTitle": "Backup codes — store them in your password manager now:",
       "codePlaceholder": "6-digit code",
-      "activate": "Verify & activate",
-      "verifying": "Verifying…",
+      "activate": "Check the code and switch on",
+      "verifying": "Checking…",
       "mismatch": "Code did not match — try the next one",
       "done": "Two-factor authentication is active. You'll be asked for a code at every sign-in, and every other device has been signed out.",
-      "badgeOn": "Enabled",
-      "badgeOff": "Not enrolled",
+      "badgeOn": "On",
+      "badgeOff": "Not set up",
       "activeSummary": "A code from your authenticator app is required at every sign-in.",
       "confirmPasswordHint": "We ask for it once, to prove the account is yours.",
       "backupKeep": "Keep these somewhere safe. They are not shown again.",
@@ -858,15 +861,15 @@
     },
     "timezone": {
       "title": "Time zone",
-      "description": "Dates and times are shown in this zone. When unset, the workspace default is used.",
+      "description": "Dates and times are shown in this zone. Choose nothing to follow the workspace.",
       "label": "Time zone",
-      "workspaceDefault": "Workspace default ({zone})",
+      "workspaceDefault": "Same as the workspace ({zone})",
       "saved": "Time zone updated.",
       "failed": "The time zone could not be saved."
     },
     "regional": {
-      "title": "Regional",
-      "description": "How dates, times and the interface are shown to you. Both fall back to the workspace default when unset."
+      "title": "Language and time",
+      "description": "How words, dates and times are shown to you. Leave them as they are to follow the workspace."
     },
     "profile": {
       "title": "Profile",
@@ -874,7 +877,7 @@
     },
     "name": {
       "label": "Display name",
-      "hint": "Shown on the member list, on assignments and in your avatar.",
+      "hint": "Shown to your colleagues: in the list of members, on your tasks and in your picture.",
       "placeholder": "Add your name",
       "saved": "Name updated.",
       "invalid": "Enter a name of 1 to 80 characters."
@@ -977,19 +980,19 @@
       "reactivate": "Reactivate",
       "cannotSuspendSelf": "You cannot suspend yourself",
       "suspended": "Member suspended",
-      "suspendedFlagged": "Member suspended. The logins they could see are now marked “Change soon” in the Vault.",
-      "suspendedLinks": "Member suspended. The logins they could see are now marked “Change soon” in the Vault, and the share links they made are cancelled.",
+      "suspendedFlagged": "Member suspended. The logins they could see are now marked “Change soon” under Logins.",
+      "suspendedLinks": "Member suspended. The logins they could see are now marked “Change soon” under Logins, and the share links they made are cancelled.",
       "reactivated": "Member reactivated",
       "suspendConfirm": "Suspend {name}?",
-      "invitesWithdrawn": "{count, plural, one {# invitation they sent is withdrawn.} other {# invitations they sent are withdrawn.}}"
+      "invitesWithdrawn": "{count, plural, one {# invitation they sent is cancelled.} other {# invitations they sent are cancelled.}}"
     },
     "pending": {
       "title": "Pending invitations",
-      "revoke": "Revoke",
-      "revoked": "Invitation revoked",
+      "revoke": "Cancel invitation",
+      "revoked": "Invitation cancelled",
       "expires": "Expires",
       "description": "Invited, not yet joined. An invitation expires on its own.",
-      "revokeConfirm": "Revoke the invitation to {email}?",
+      "revokeConfirm": "Cancel the invitation to {email}?",
       "asRole": "{roles} · invited by {name}",
       "dead": "The link no longer works. Invite them again."
     },
@@ -1039,29 +1042,29 @@
   "roles": {
     "title": "{tenant} — roles",
     "shortTitle": "Roles",
-    "intro": "System roles follow the platform templates and are read-only. Custom roles can be edited within the permissions you hold; ✦ marks permissions that require two-factor authentication.",
+    "intro": "The roles that come with Fortleva can't be changed. In a role of your own you decide what its members may see and do, among what you may do yourself. ✦ asks for a code from an authenticator app.",
     "noPermission": "You do not have permission to view roles.",
     "meta": {
-      "system": "system · template {template}",
-      "cloned": "custom · cloned from {template}",
-      "custom": "custom",
-      "template": "template {template}"
+      "system": "comes with Fortleva ({template})",
+      "cloned": "your own, copied from {template}",
+      "custom": "your own",
+      "template": "copied from {template}"
     },
     "permissions": "Permissions",
-    "tombstone": "(removed from template)",
-    "requiresMfa": "requires two-factor authentication",
+    "tombstone": "(no longer in the role it was copied from)",
+    "requiresMfa": "asks for a code from an authenticator app",
     "modules": {
-      "core": "Core",
+      "core": "Clients, projects and members",
       "invoicing": "Invoicing",
       "contracts": "Contracts",
       "reports": "Reports",
       "issues": "Issues",
-      "documentation": "Documentation",
+      "documentation": "Files",
       "continuity_box": "Continuity box",
       "portal": "Portal",
-      "work": "Work",
+      "work": "Tasks",
       "time": "Time",
-      "vault": "Vault"
+      "vault": "Logins"
     },
     "save": "Save permissions",
     "saving": "Saving…",
@@ -1071,7 +1074,7 @@
       "drop": "Throw them away"
     },
     "noChanges": "No changes",
-    "updated": "Permissions updated ({granted} granted, {revoked} revoked)",
+    "updated": "Saved ({granted} added, {revoked} taken away)",
     "delete": "Delete \"{name}\"",
     "deleted": "Role deleted",
     "create": {
@@ -1080,24 +1083,52 @@
       "description": "Description (optional)",
       "startFrom": "Start from",
       "blank": "Blank (no permissions)",
-      "clone": "Clone {name} (without ✦ permissions)",
+      "clone": "A copy of {name} (without the ✦ ones)",
       "submit": "Create role",
       "submitting": "Creating…",
       "created": "Role \"{name}\" created",
-      "startFromHint": "A clone copies the template’s permissions, except the ✦ ones."
+      "startFromHint": "A copy may do the same as the role it is made from, except what is marked ✦."
     },
     "badge": {
-      "system": "System",
-      "custom": "Custom"
+      "system": "Built in",
+      "custom": "Your own"
     },
-    "systemReadOnly": "A system role follows the platform template and cannot be edited. Clone it to make a version of your own.",
-    "tombstoneTitle": "Removed from the template",
-    "tombstoneBody": "{count, plural, =1 {1 permission is no longer part of the template it came from. It keeps working until you remove it.} other {# permissions are no longer part of the template they came from. They keep working until you remove them.}}",
-    "granted": "granted",
-    "notGranted": "not granted",
+    "systemReadOnly": "This role comes with Fortleva and can't be changed. Copy it to make one of your own.",
+    "tombstoneTitle": "No longer in the role it was copied from",
+    "tombstoneBody": "{count, plural, =1 {1 permission is no longer in the role this one was copied from. It keeps working until you take it away.} other {# permissions are no longer in the role this one was copied from. They keep working until you take them away.}}",
+    "granted": "allowed",
+    "notGranted": "not allowed",
     "deleteConfirm": "Delete the role {name}?"
   },
   "settings": {
+    "index": {
+      "title": "Settings",
+      "description": "What you set up once, for yourself and for your company.",
+      "areas": {
+        "you": "You",
+        "company": "Your company",
+        "work": "Projects and tasks",
+        "clients": "Clients and money"
+      },
+      "what": {
+        "account": "Your name, password, two-factor authentication, devices and language.",
+        "notifications": "When Fortleva writes to you, by email or on your phone.",
+        "members": "Invite colleagues, and decide what each of them may do.",
+        "roles": "What each kind of member may see and do.",
+        "preferences": "Your company's name, language and time zone, and which parts of Fortleva you use.",
+        "export": "Take everything you have here with you, whenever you want.",
+        "design": "Every colour, size and component. Only in development.",
+        "stageSettings": "The steps a task goes through, from later to done.",
+        "labelSettings": "Words to mark tasks with. Clients never see them.",
+        "templateSettings": "Start a new project from one you have made before.",
+        "updateSettings": "The headings a progress update to a client starts with.",
+        "timeSettings": "What your team reads before they log time, and the kinds of work.",
+        "vaultSettings": "Whether logins may be shared by link, and what clients see and send.",
+        "rates": "What an hour costs the client, and what it costs you.",
+        "invoiceSettings": "What your invoices say, how you are paid, and bookkeeping.",
+        "contractSettings": "The texts your contracts start from."
+      }
+    },
     "protected": {
       "codeLabel": "Your authenticator code",
       "codeHint": "From your authenticator app, or a backup code — asked every time these change.",
@@ -1111,8 +1142,8 @@
       "unchanged": "Nothing changed."
     },
     "preferences": {
-      "title": "Preferences",
-      "description": "Workspace-wide defaults. Members can override language and time zone on their own account.",
+      "title": "Workspace",
+      "description": "What applies to everyone here: your company's name, language and time zone, and which parts of Fortleva you use. Each member can choose a language and a time zone of their own on their account.",
       "company": {
         "title": "Your company",
         "description": "What your clients read at the top of their portal, and as the sender of every email they get.",
@@ -1125,8 +1156,8 @@
         "save": "Save",
         "saved": "Saved. Your clients see it now, and the owners are told by email."
       },
-      "noPermission": "You do not have permission to view workspace preferences.",
-      "locale": "Default language",
+      "noPermission": "You do not have permission to see the workspace's settings.",
+      "locale": "Language",
       "localeHint": "Used for members, and in emails to clients, where no language is chosen for the person.",
       "timezone": "Time zone",
       "timezoneHint": "Used for members who have not set a personal time zone.",
@@ -1137,64 +1168,60 @@
         "SATURDAY": "Saturday"
       },
       "showIsoWeek": "Show ISO week numbers",
-      "durationStyle": "Duration style",
-      "durationStyleHint": "How hours are written throughout the product.",
+      "durationStyle": "How hours are written",
+      "durationStyleHint": "Everywhere in Fortleva.",
       "durationStyles": {
         "hm": "1h 30m",
         "clock": "1:30",
         "decimal": "1.5 h"
       },
-      "currency": "Default currency",
-      "currencyHint": "Proposed for new projects and services; each can still choose its own.",
-      "modulesTitle": "Modules",
-      "modulesDescription": "Switch modules off for this workspace. A module your plan does not include stays unavailable regardless.",
+      "currency": "Currency",
+      "currencyHint": "Proposed for new projects and agreements. Each can have its own.",
+      "modulesTitle": "Parts of Fortleva",
+      "modulesDescription": "Switch off what you don't use. It leaves the menu for everyone here, and nothing in it is deleted. What your plan does not include stays off.",
       "notInPlan": "Not in plan",
       "modules": {
         "invoicing": "Invoicing",
         "contracts": "Contracts",
         "reports": "Reports",
-        "issues": "Issues",
-        "documentation": "Documentation",
-        "continuity_box": "Continuity box",
+        "documentation": "Files",
         "portal": "Client portal",
-        "work": "Work",
+        "work": "Tasks",
         "time": "Time",
-        "vault": "Vault"
+        "vault": "Logins, domains and licences"
       },
       "moduleHints": {
-        "invoicing": "Invoices, credit notes and payment tracking (Phase 4).",
-        "contracts": "Contracts and e-signing (Phase 4).",
-        "reports": "Report documents and project-health portfolio (Phase 6).",
-        "issues": "Issue intake and tracking (folds into Work).",
-        "documentation": "Client-facing documentation pages.",
-        "continuity_box": "Sealed continuity box for each client (Phase 8).",
-        "portal": "The client window: shared milestones, files, updates and requests (Phase 3).",
-        "work": "Tasks, boards and backlogs for every project (Phase 2W).",
-        "time": "Shifts, timers, agreements and time reports (Phase 2T).",
-        "vault": "Per-client credential vault and asset registry (Phase 3V)."
+        "invoicing": "Invoices, credit notes, and who has paid.",
+        "contracts": "Contracts, sent and signed online.",
+        "reports": "How every project is going, and monthly reports to your clients.",
+        "documentation": "Files for your clients and projects, and what you share with them.",
+        "portal": "Your clients' own page: what is done, what is next, files, and their requests to you.",
+        "work": "Every project's tasks, on a board and in a list.",
+        "time": "Timers, working days, agreements and reports of hours.",
+        "vault": "Passwords and keys, locked away, and when domains and licences renew."
       },
       "regional": "Language and region",
       "regionalDescription": "How dates, weeks and language read for everyone here. Each field saves as soon as it changes.",
       "formats": "Formats",
-      "formatsDescription": "How hours and money are written throughout the product.",
+      "formatsDescription": "How hours and money are written.",
       "weekStartHint": "Calendars, week numbers and weekly totals start on this day.",
       "timeTitle": "Time tracking",
-      "timeDescription": "How timers, entries and shifts behave in this workspace.",
+      "timeDescription": "How logging time works here.",
       "time": {
-        "shiftsEnabled": "Shifts (clock in / out)",
-        "shiftsEnabledHint": "Members can clock a shift with breaks next to their task timers.",
-        "allowOverlap": "Allow overlapping entries",
-        "allowOverlapHint": "On: overlaps are allowed and flagged. Off: a new entry that overlaps another is refused.",
-        "allowAdhoc": "Entries without a project",
-        "allowAdhocHint": "Quick, description-only time (always non-billable until a project is attached).",
-        "allowEntriesWithoutItem": "Entries without a task",
-        "allowEntriesWithoutItemHint": "Time on a project without picking a task (a note is required).",
-        "autoStopHours": "Auto-stop timers after (hours)",
-        "autoStopHoursHint": "A forgotten timer stops at this bound and is flagged for review.",
-        "nudgeHours": "Nudge after (hours)",
-        "nudgeHoursHint": "The pill marks a long-running timer after this many hours.",
-        "shiftAutoStopHours": "Auto-close shifts after (hours)",
-        "shiftAutoStopHoursHint": "A forgotten shift closes at this bound and stays provisional until confirmed."
+        "shiftsEnabled": "Working days (clock in / out)",
+        "shiftsEnabledHint": "Members can clock in and out, with breaks, beside the time they log on tasks.",
+        "allowOverlap": "Two entries at the same time",
+        "allowOverlapHint": "On: allowed, and marked. Off: a new entry on a time that is taken is refused.",
+        "allowAdhoc": "Time without a project",
+        "allowAdhocHint": "Only a line about what it was. It can't be billed until it is put on a project.",
+        "allowEntriesWithoutItem": "Time without a task",
+        "allowEntriesWithoutItemHint": "Time on a project without choosing a task. A note is needed then.",
+        "autoStopHours": "Stop a forgotten timer after (hours)",
+        "autoStopHoursHint": "It is marked, so that its member can check it.",
+        "nudgeHours": "Mark a long timer after (hours)",
+        "nudgeHoursHint": "The timer at the top of the page changes colour.",
+        "shiftAutoStopHours": "Close a forgotten working day after (hours)",
+        "shiftAutoStopHoursHint": "It is kept as unconfirmed until its member confirms it."
       },
       "replies": {
         "title": "Replies to your emails",
@@ -1258,19 +1285,19 @@
       }
     },
     "export": {
-      "title": "Export",
-      "commitment": "Your data is yours: everything this workspace holds can be exported at any time as an open, documented archive — that is our continuity commitment.",
-      "newExport": "New export",
-      "contents": "One JSONL file per table (clients, projects, milestones, members, roles, documents, audit log …), a schema-versioned manifest.json, and file contents when they fit within 200 MB — otherwise pointers to each file. Passwords kept in the Vault are not in it — export those from the Vault.",
-      "generate": "Generate export",
-      "generating": "Generating…",
-      "generated": "Export {name} is ready below.",
-      "mfaHint": "Requires a recent two-factor confirmation.",
-      "needsPermission": "Only members with the tenant export permission can generate an export.",
-      "noPermission": "You do not have permission to view exports.",
-      "previous": "Previous exports",
-      "emptyTitle": "No exports yet",
-      "emptyDescription": "Generate one above; each export appears here, for whoever can generate one.",
+      "title": "Download your data",
+      "commitment": "Your data is yours: everything in this workspace can be downloaded at any time, in files that other programs can read. That is our promise to you.",
+      "newExport": "New copy",
+      "contents": "Everything your workspace holds: clients, projects, tasks, members, roles, files and the history of changes, as one JSONL file for each kind. The files themselves come along up to 200 MB; above that the list says where each one is. Passwords are not in it: download those under Logins.",
+      "generate": "Make a copy",
+      "generating": "Making the copy…",
+      "generated": "The copy {name} is ready below.",
+      "mfaHint": "Asks for a code from your authenticator app.",
+      "needsPermission": "Only members who may download everything in the workspace can make a copy.",
+      "noPermission": "You do not have permission to see the copies.",
+      "previous": "Earlier copies",
+      "emptyTitle": "No copies yet",
+      "emptyDescription": "Make one above. Each copy shows here, for those who may make one.",
       "columns": {
         "name": "Name",
         "created": "Created",
@@ -1278,62 +1305,62 @@
       },
       "description": "Take the whole workspace with you, whenever you want it.",
       "commitmentTitle": "Your data is yours",
-      "generatingHint": "Building the archive. This can take a minute on a large workspace — you can leave the page.",
-      "commitmentBody": "Everything this workspace holds can be exported at any time as an open, documented archive — that is our continuity commitment.",
-      "previousNeedsPermission": "Only someone who can generate an export can see the exports made or download them: an export holds the whole workspace's data.",
+      "generatingHint": "It can take a minute for a large workspace. You can leave the page.",
+      "commitmentBody": "Everything in this workspace can be downloaded at any time, in files that other programs can read. That is our promise to you.",
+      "previousNeedsPermission": "Only someone who may make a copy can see or download the ones that were made: a copy holds everything in the workspace.",
       "delete": "Delete",
       "deleteConfirm": "Delete {name}? It leaves this list and can no longer be downloaded. Nothing in the workspace changes."
     },
     "rates": {
-      "title": "Rates",
-      "description": "Hourly bill rates by workspace, member, project or agreement — resolved when time is written and snapshotted on the entry. Internal cost rates stay behind two-factor confirmation.",
-      "noPermission": "You do not have permission to see rate cards.",
+      "title": "Hourly rates",
+      "description": "What an hour costs a client: for everyone, for one member, for one project or for one agreement. An hour keeps the rate it had when it was logged. What an hour costs you needs a code from your authenticator app.",
+      "noPermission": "You do not have permission to see the hourly rates.",
       "bill": {
-        "title": "Bill rates",
-        "description": "What the client pays per hour. The most specific open card wins: agreement → member on project → project → member → workspace.",
-        "empty": "No bill rates yet",
-        "emptyBody": "Add a workspace default first; time written after that carries the rate.",
+        "title": "What clients pay",
+        "description": "The closest rate counts: the agreement's first, then the member's in that project, the project's, the member's, and last the one for everyone.",
+        "empty": "No rates yet",
+        "emptyBody": "Start with one for everyone. Hours logged after that carry it.",
         "add": "Add rate"
       },
       "cost": {
-        "title": "Internal cost rates",
-        "description": "Salary-derived and encrypted: listed and revealed only with a fresh two-factor confirmation, never shown to clients, never in exports by default.",
-        "empty": "No cost rates",
-        "emptyBody": "Add a member or workspace cost card to see margin on project money pages.",
-        "layerOn": "Cost layer on",
-        "layerOff": "Cost layer off",
-        "layerHint": "With the cost layer on, members holding the cost permission can reveal internal cost and margin on project money pages — each reveal needs a fresh second factor and is logged. Off, cost appears nowhere.",
-        "mfaRequired": "Cost rates are listed only after a fresh two-factor confirmation.",
-        "confirm": "Confirm with two-factor",
+        "title": "What hours cost you",
+        "description": "These come from salaries, so they are encrypted and shown only after a new code from your authenticator app. Clients never see them, and downloads leave them out unless you ask for them.",
+        "empty": "No costs yet",
+        "emptyBody": "Add what an hour costs you, for one member or for everyone, to see the margin on a project's money page.",
+        "layerOn": "Costs are switched on",
+        "layerOff": "Costs are switched off",
+        "layerHint": "While this is on, members who may see costs can show what a project cost you, and the margin. Every look asks for a new code and is recorded. While it is off, costs are shown nowhere.",
+        "mfaRequired": "They are listed after a new code from your authenticator app.",
+        "confirm": "Enter a code",
         "reveal": "Reveal amounts",
         "hide": "Hide amounts",
         "hidden": "Hidden",
-        "revealed": "Amounts are revealed for this page view; the reveal has been logged.",
-        "add": "Add cost rate"
+        "revealed": "The amounts are shown until you leave this page. This look has been recorded.",
+        "add": "Add a cost"
       },
       "columns": {
         "appliesTo": "Applies to",
-        "scope": "Scope",
+        "scope": "For",
         "rate": "Rate",
         "from": "From",
         "to": "To"
       },
       "scopes": {
-        "TENANT": "Workspace",
-        "MEMBER": "Member",
-        "PROJECT": "Project",
-        "PROJECT_MEMBER": "Member on project",
-        "SERVICE": "Agreement"
+        "TENANT": "Everyone",
+        "MEMBER": "One member",
+        "PROJECT": "One project",
+        "PROJECT_MEMBER": "One member in one project",
+        "SERVICE": "One agreement"
       },
-      "workspaceDefault": "Workspace default",
+      "workspaceDefault": "Everyone",
       "unknownMember": "Former member",
-      "unknownProject": "Project outside your scope",
-      "unknownService": "Agreement outside your scope",
-      "open": "Open",
+      "unknownProject": "A project you can't see",
+      "unknownService": "An agreement you can't see",
+      "open": "No end",
       "perHour": "/h",
       "form": {
-        "title": "Add a bill rate",
-        "costTitle": "Add a cost rate",
+        "title": "Add a rate",
+        "costTitle": "Add a cost",
         "scope": "Applies to",
         "member": "Member",
         "project": "Project",
@@ -1342,79 +1369,79 @@
         "currency": "Currency",
         "projectCurrency": "This project is billed in {currency}.",
         "from": "Applies from",
-        "replace": "Close the current card for the same scope on this date (a rate change)",
-        "pinned": "Applies from this date; past entries are unchanged — use Reprice to correct history.",
-        "submit": "Add rate card",
+        "replace": "End the present rate for the same thing on this date (a change of price)",
+        "pinned": "Hours logged before this date keep their rate. To change those too, use “Change logged hours” in the rate's menu.",
+        "submit": "Add rate",
         "submitting": "Adding…",
-        "created": "{appliesTo}: rate card added — applies from {date}; past entries unchanged; use Reprice to correct history."
+        "created": "{appliesTo}: rate added from {date}. Hours logged before that keep theirs; to change those too, use “Change logged hours” in the rate's menu."
       },
       "actions": {
-        "close": "Close card…",
-        "reprice": "Reprice entries…"
+        "close": "End this rate…",
+        "reprice": "Change logged hours…"
       },
       "closeForm": {
-        "title": "Close this card",
+        "title": "End this rate",
         "date": "Last day",
-        "hint": "The card stops applying after this date. Entries already written keep their rate.",
-        "submit": "Close card",
-        "closed": "Card closed."
+        "hint": "The rate stops after this date. Hours already logged keep it.",
+        "submit": "End rate",
+        "closed": "The rate has an end now."
       },
       "repriceForm": {
-        "title": "Reprice entries on this card",
-        "hint": "Re-resolves the rate of unbilled entries that point at this card. Locked entries are skipped and counted.",
-        "mode": "Which entries",
+        "title": "Change hours already logged",
+        "hint": "Gives the hours that used this rate, and are not invoiced yet, the rate that applies now. Hours that are locked are left as they are, and counted.",
+        "mode": "Which hours",
         "fromDate": "From a date",
-        "allUnbilled": "All unbilled entries",
+        "allUnbilled": "All that are not invoiced yet",
         "date": "From",
-        "submit": "Reprice",
-        "done": "Repriced {repriced} entries; {skipped} locked entries skipped."
+        "submit": "Change the hours",
+        "done": "{repriced, plural, one {# entry has} other {# entries have}} a new rate. Locked and left as they were: {skipped}."
       }
     },
     "time": {
       "title": "Time tracking",
-      "description": "The staff notice members read before tracking time, who has acknowledged it, and the work types they pick from.",
+      "description": "What your team reads before they log time, who has read it, and the kinds of work they choose between.",
       "noPermission": "You do not have permission to see time-tracking settings.",
       "notice": {
         "title": "Staff notice",
-        "description": "Version {version}, published {date}. Timers and clock-in refuse to start until a member has read the current version.",
+        "description": "Version {version}, published {date}. Nobody can start a timer or clock in before they have read it.",
         "none": "No notice has been published yet.",
-        "purposes": "Purposes",
+        "purposes": "What the hours are used for",
         "purpose": {
           "billing": "Billing",
           "planning": "Planning",
           "profitability": "Profitability",
           "working_time": "Working-time records"
         },
-        "acks": "Acknowledgments",
+        "acks": "Who has read it",
         "acksSummary": "{acknowledged} of {total} members have read version {version}.",
         "columns": {
           "member": "Member",
-          "acknowledged": "Acknowledged"
+          "acknowledged": "Read"
         },
         "notYet": "Not yet",
         "showText": "Show the current text",
         "publish": {
           "title": "Publish a new version",
-          "description": "Edit both languages, then publish. Every member must read the new version before their next timer or clock-in.",
+          "description": "Write it in both languages, then publish. Everyone must read the new version before their next timer or clock-in.",
           "open": "Edit the text and publish a new version",
           "titleField": "Title",
           "bodyField": "Text",
           "bodyHint": "Headings with ##, bullets with -, **bold**.",
           "submit": "Publish new version",
-          "confirm": "Publish version {version}? Every member must acknowledge it again.",
+          "confirm": "Publish version {version}? Everyone must read it again.",
           "publishing": "Publishing…",
           "published": "Version {version} published. Members will be asked to read it."
         }
       },
       "workTypes": {
         "title": "Work types",
-        "description": "The category a member picks on an entry — for analytics, never for rates. Archived types stay on history and leave the pickers.",
+        "description": "What sort of work an hour was, chosen when it is logged. It is for your reports and never changes the price. An archived one stays on old hours and can't be chosen any more.",
         "columns": {
           "name": "Name",
-          "defaultBillable": "Default billable"
+          "defaultBillable": "Billable"
         },
         "billable": {
-          "inherit": "Project default",
+          "inherit": "As the project says",
           "yes": "Billable",
           "no": "Not billable"
         },
@@ -1424,11 +1451,11 @@
           "restore": "Restore"
         },
         "editName": "Edit name",
-        "editBillable": "Edit default billable",
+        "editBillable": "Change whether it is billable",
         "add": {
           "title": "Add a work type",
           "name": "Name",
-          "defaultBillable": "Default billable",
+          "defaultBillable": "Billable",
           "submit": "Add work type",
           "adding": "Adding…",
           "added": "Added {name}."
@@ -1437,7 +1464,7 @@
         "archivedToast": "Work type archived.",
         "restored": "Work type restored.",
         "empty": "No work types",
-        "emptyBody": "Add the first work type; members pick it on entries."
+        "emptyBody": "Add the first one. Members choose it when they log time."
       }
     },
     "notifications": {
@@ -1451,7 +1478,7 @@
         "inAppNote": "Whatever you choose, everything still appears in your Fortleva inbox. Email is the nudge; the inbox is the record.",
         "levels": {
           "ALL": "Everything",
-          "PARTICIPATING": "Work involving me — assignments and mentions",
+          "PARTICIPATING": "What concerns me: tasks I am given, and mentions",
           "MENTIONS": "Only when someone mentions me",
           "NONE": "Nothing — no email at all"
         }
@@ -1463,7 +1490,7 @@
         "hint": "Separate from email, so one can be louder than the other.",
         "levels": {
           "ALL": "Everything",
-          "PARTICIPATING": "Work involving me — assignments and mentions",
+          "PARTICIPATING": "What concerns me: tasks I am given, and mentions",
           "MENTIONS": "Only when someone mentions me",
           "NONE": "Nothing — no notifications at all"
         },
@@ -1529,16 +1556,16 @@
       "weekly": {
         "title": "Weekly time reminder",
         "description": "A nudge to yourself, sent to nobody else.",
-        "label": "Remind me once a week to check my tracked time",
+        "label": "Remind me once a week to check my hours",
         "hint": "Monday morning, in your own time zone. The email is one sentence and a link — it contains no hours and no task names.",
         "emailOff": "Email is switched off above, so this reminder will not be sent. Choose any other email setting to receive it."
       }
     },
     "vault": {
-      "title": "Vault",
-      "description": "Workspace-wide switches for sharing logins outside the agency.",
-      "noPermission": "You don't have permission to view the vault's settings.",
-      "ownerOnly": "Only a member who can switch modules on and off can switch this on.",
+      "title": "Logins",
+      "description": "What may be shared outside your company, and what your clients can see and send.",
+      "noPermission": "You don't have permission to see the settings for logins.",
+      "ownerOnly": "Only a member who can switch parts of Fortleva on and off can switch this on.",
       "shareLinks": {
         "title": "Share links",
         "on": "Share links are on",
@@ -1574,12 +1601,12 @@
         "title": "Logins sent by clients",
         "on": "Clients can send you logins",
         "off": "Clients cannot send logins",
-        "hint": "When this is on, the people at your clients can hand a login over through their portal. It lands in that client's vault, for your team only, and the people looking after the client are told.",
+        "hint": "When this is on, the people at your clients can hand a login over through their portal. It lands among that client's logins, for your team only, and the people looking after the client are told.",
         "confirmTitle": "Stop taking logins from clients?",
-        "confirmBody": "Clients can no longer send logins through their portal. What they already sent stays in the vault.",
+        "confirmBody": "Clients can no longer send logins through their portal. You keep what they already sent.",
         "confirmSubmit": "Switch off",
         "switchedOn": "Clients can now send you logins.",
-        "switchedOff": "Clients can no longer send logins. What they sent stays in the vault."
+        "switchedOff": "Clients can no longer send logins. You keep what they sent."
       }
     },
     "updates": {
@@ -1926,13 +1953,13 @@
       "title": "Stages",
       "description": "The columns a new project’s board starts with. Each project can then change its own from its board.",
       "noPermission": "You need permission to change stages.",
-      "listTitle": "Default stages",
+      "listTitle": "Stages a new project starts with",
       "listCustom": "Your workspace’s own set. Projects that already exist keep their stages.",
       "listOriginal": "Fortleva’s original stages. Change any of them to make them your own.",
       "addTitle": "Add a stage",
       "addDescription": "It goes at the end of its kind; move it up or down from its menu.",
       "restore": {
-        "menu": "More for the default stages",
+        "menu": "More for these stages",
         "action": "Restore the original stages",
         "confirm": "Go back to Fortleva’s original stages? Only projects made from now on get them; no project changes."
       }
@@ -2013,12 +2040,12 @@
       "size": "Size",
       "versions": "Versions",
       "updated": "Updated",
-      "visibility": "Visibility"
+      "visibility": "Who can see it"
     },
     "visibility": {
       "internal": "Private to team",
       "clientVisible": "Client can see",
-      "label": "Visibility",
+      "label": "Who can see it",
       "hint": "Files here are private to your team. Share with a client from the client's or project's Files tab."
     },
     "download": "Download",
@@ -2040,7 +2067,7 @@
       "progressLabel": "Upload progress",
       "choose": "Choose file",
       "deliverable": "This is a deliverable",
-      "deliverableHint": "Listed first on the client's files page and shown on their timeline for every version, once the client can see it."
+      "deliverableHint": "Listed first on the client's files page, and told to them for every version on the project's page, once the client can see it."
     },
     "errors": {
       "notEntitled": "Not included in your plan.",
@@ -2051,9 +2078,9 @@
       "nameInvalid": "Invalid file name.",
       "uploadIncomplete": "Upload did not complete correctly — please try again.",
       "notPending": "This upload was already finished or expired.",
-      "clientRequired": "A client-visible file needs a client.",
+      "clientRequired": "A file the client can see needs a client.",
       "anchorInternal": "The task is private to your team, so its files can’t be visible to the client.",
-      "visibilityFailed": "Could not change visibility — nothing was changed. Please try again.",
+      "visibilityFailed": "Could not change who can see it. Nothing was changed. Please try again.",
       "invalidRequest": "Invalid upload request."
     },
     "legend": {
@@ -2089,7 +2116,7 @@
     "clientNote": "The client wrote:"
   },
   "visibility": {
-    "label": "Visibility",
+    "label": "Who can see it",
     "internal": "Private to team",
     "clientVisible": "Client can see",
     "parts": {
@@ -2117,10 +2144,10 @@
     "EMAIL_TAKEN": "A contact with that email already exists.",
     "VERSION_TAKEN": "That version already exists in this project.",
     "ALREADY_SHIPPED": "This version has already been launched.",
-    "ARCHIVED": "This record is archived — restore it first.",
+    "ARCHIVED": "This is archived. Restore it first.",
     "CLIENT_MISMATCH": "The project does not belong to that client.",
     "INVALID_INPUT": "Invalid input.",
-    "APPROVAL_REQUIRED": "Only an approver can move a task into this state.",
+    "APPROVAL_REQUIRED": "Only someone who may approve tasks can move one to this stage.",
     "PORTAL_SWITCH_BUSY": "Another change got in the way, so the portal switch could not go through. Nothing was changed — try again in a moment.",
     "HAS_VISIBLE_CHILDREN": "This task still has subtasks, comments or files the client can see. Make those private first, then the task.",
     "VISIBILITY_BUSY": "Someone else was changing this project at the same moment, so nothing was changed. Try again in a moment.",
@@ -2134,7 +2161,7 @@
     "NOT_ENTITLED": "Not included in your plan.",
     "STORAGE_FULL": "There is no room for this in the workspace’s storage. Its plan sets how much there is.",
     "FEATURE_DISABLED": "This is temporarily unavailable. Try again later.",
-    "DISABLED_BY_TENANT": "This is switched off for this workspace. Someone who can switch modules on and off can switch it on in Settings → Preferences.",
+    "DISABLED_BY_TENANT": "This part of Fortleva is switched off in this workspace. Whoever may switch parts on and off does it in Settings → Workspace.",
     "NOTICE_UNACKNOWLEDGED": "Read and acknowledge the time-tracking notice before you track time or clock in.",
     "TIMER_ALREADY_RUNNING": "A timer is already running — stop it first.",
     "TIMER_NOT_RUNNING": "No timer is running.",
@@ -2143,18 +2170,18 @@
     "BREAK_ALREADY_OPEN": "A break is already running.",
     "BREAK_NOT_OPEN": "No break is running.",
     "SHIFTS_DISABLED": "Shifts are switched off for this workspace.",
-    "ADHOC_DISABLED": "Entries without a project are switched off for this workspace.",
+    "ADHOC_DISABLED": "Time without a project is switched off in this workspace.",
     "DESCRIPTION_REQUIRED": "Add a short description for time that is not on a task.",
-    "ITEM_REQUIRED": "Pick a task — this workspace requires one on every entry.",
+    "ITEM_REQUIRED": "Choose a task: in this workspace every entry belongs to one.",
     "TARGET_MISMATCH": "That task is not in the chosen project.",
-    "OVERLAP_BLOCKED": "This overlaps another of your entries, and overlapping entries are not allowed here.",
+    "OVERLAP_BLOCKED": "This is at the same time as another of your entries, and that is not allowed here.",
     "ENTRY_LOCKED": "This entry is locked (it is on an invoice or a closed period) and cannot be changed.",
     "INVALID_DURATION": "Enter a duration like 1h 30m, 90m or 1,5 — at most 24 hours, and the end after the start.",
-    "ENDS_IN_FUTURE": "An entry cannot end in the future — enter a shorter duration or an earlier end.",
+    "ENDS_IN_FUTURE": "Time can't end in the future. Enter a shorter time or an earlier end.",
     "SPLIT_TOO_SHORT": "The first part must be shorter than the whole and leave the second part at least a minute.",
     "SERVICE_CLIENT_MISMATCH": "That agreement belongs to another client or project.",
-    "RATE_OVERLAP": "A rate card already covers that period — close it first or pick a later start date.",
-    "RATE_CARD_IMMUTABLE": "Rate cards cannot be edited — close this one and add a new card.",
+    "RATE_OVERLAP": "There is already a rate for that time. End it first, or choose a later start date.",
+    "RATE_CARD_IMMUTABLE": "A rate can't be changed. End this one and add a new one.",
     "REPORT_IMMUTABLE": "A published time report cannot be changed or deleted — archive it and generate a new one.",
     "REPORT_NAMES_PRIVATE_TASK": "This report names a task that is private to your team now. Generate a new report before you publish it.",
     "REPORT_MIXED_CURRENCY": "These hours are priced in more than one currency, so a report cannot show one amount. Leave the amounts out, or reprice the hours first.",
@@ -2174,7 +2201,7 @@
     "TOO_MANY_MENTIONS": "A comment can mention at most 20 people.",
     "LABEL_TAKEN": "A label with that name already exists.",
     "CONTACT_NOT_VIEWABLE": "That person cannot sign in to the portal yet, so there is no client view to open. Invite them from the client's Contacts tab first.",
-    "CONTACT_NOT_INVITABLE": "This person cannot be invited in their current state — reload the page to see where their access stands.",
+    "CONTACT_NOT_INVITABLE": "This person can't be invited right now. Reload the page to see where their access stands.",
     "INVITE_IN_FLIGHT": "An invitation to this person is already on its way. Give it a moment, then try again.",
     "ACCESS_TRANSITION_INVALID": "Their portal access has moved on since this page was loaded. Reload it to see where it stands.",
     "CONTACT_HAS_ACCESS": "This person still has portal access, so their record cannot be deleted. Ending their access is permanent.",
@@ -2184,10 +2211,10 @@
     "REQUEST_RATE_LIMITED": "You have sent several requests in a short time. Wait a few minutes and try again.",
     "REQUEST_DAY_LIMITED": "You have sent as many requests as one person can in 24 hours. Try again later.",
     "REQUEST_BUSY": "We could not send that just now. Try again in a moment.",
-    "UPDATE_IMMUTABLE": "A published update cannot be changed. Retract it within 15 minutes, or add a note.",
+    "UPDATE_IMMUTABLE": "A published update can't be changed. Take it back within 15 minutes, or add a note.",
     "UPDATE_NOT_DRAFT": "That update is no longer a draft.",
     "UPDATE_NOT_PUBLISHED": "That update is not published.",
-    "UPDATE_RETRACT_WINDOW_CLOSED": "More than 15 minutes have passed since publishing, so this update can no longer be retracted. Add a note, or archive it.",
+    "UPDATE_RETRACT_WINDOW_CLOSED": "More than 15 minutes have passed since it was published, so this update can no longer be taken back. Add a note, or archive it.",
     "UPDATE_EMPTY": "Write something in at least one section before publishing.",
     "UPDATE_CHANGED": "This update was changed a moment ago. Check it and try again.",
     "CHANGED_SINCE_OPENED": "A newer version has been saved since you opened this. It is shown now, and yours was not saved over it.",
@@ -2201,7 +2228,7 @@
     "VIEW_FILTERS_INVALID": "These filters can't be kept in a view. Clear them and choose them again.",
     "DOWNLOAD_RATE_LIMITED": "You have downloaded a lot of files in a short time. Wait a few minutes and try again.",
     "REVEAL_BUDGET_EXCEEDED": "You have revealed a lot of secrets in the last hour. Wait a while and try again — every reveal is logged.",
-    "VAULT_BUSY": "The vault is busy right now. Try again in a moment.",
+    "VAULT_BUSY": "The logins are busy right now. Try again in a moment.",
     "COMMENT_RATE_LIMITED": "You have sent several comments in a short time. Wait a few minutes and try again.",
     "DOWNLOAD_BUSY": "That file could not be fetched just now. Try again in a moment.",
     "SIGNOFF_NOT_SHAREABLE": "The client can't be asked about this yet. The project's portal has to be on, and a file has to be a shared deliverable with something uploaded.",
@@ -2216,7 +2243,7 @@
     "SIGNOFF_CHANGED": "This has changed since you opened the page, so your answer was not sent. Copy anything you have written, then load the page again.",
     "FILE_CHANGED": "This page was not up to date. Now it shows the file as it is. Look at it, then try again.",
     "ACCOUNT_IS_YOURS": "That is your own account. Manage your sign-in on your Account page.",
-    "ACCOUNT_IS_OPERATORS": "This person's sign-in is managed by Fortleva's operator, not from here.",
+    "ACCOUNT_IS_OPERATORS": "This person's sign-in is managed by Fortleva itself, not from here.",
     "ACCOUNT_IN_OTHER_WORKSPACE": "This person also belongs to another Fortleva workspace, so their two-factor cannot be reset from here. Fortleva support can do it.",
     "TWO_FACTOR_NOT_ENROLLED": "This person has no two-factor authentication to reset.",
     "SHARE_LINKS_OFF": "Share links are switched off for this workspace.",
@@ -2224,7 +2251,7 @@
     "LOGIN_HAS_NO_CLIENT": "This login belongs to your agency, so there is no client to show it to or seal it for.",
     "LOGIN_SEALED": "This login is sealed for the client, so it cannot be shared or shown to them. An owner can unseal it.",
     "SEALED_REQUEST_SETTLED": "This request can no longer be answered — it has opened, ended or been answered already. Reload to see where it stands.",
-    "SHARE_LINK_CLOSED": "That link has already been opened or revoked.",
+    "SHARE_LINK_CLOSED": "That link has already been opened or stopped.",
     "NOTHING_TO_EXPORT": "There are no logins to export there.",
     "EXPORT_TOO_LARGE": "That is more logins than one file can hold. Export one client at a time.",
     "QUIET_HOURS_SAME": "Quiet hours need a start and an end that differ.",
@@ -2236,7 +2263,7 @@
     "FILE_SIZE_REFUSED": "A file can be at most 100 MB, and not empty.",
     "FILE_INCOMPLETE": "A file did not come through whole. Press Send again.",
     "FILES_GONE": "Some of these files waited too long, or were already sent with something else. Try again, and they are sent from the start.",
-    "LOGIN_ASKS_OFF": "Clients can't send logins right now, so they can't be asked for one. Turn on \"Logins sent by clients\" in Settings → Vault.",
+    "LOGIN_ASKS_OFF": "Clients can't send logins right now, so they can't be asked for one. Turn on \"Logins sent by clients\" in Settings → Logins.",
     "LOGIN_ASK_CONTACT": "That person can't be asked for a login. Only someone at this client with access to the portal can.",
     "LOGIN_ASK_LIMIT": "That person already has many open asks. Cancel some, or wait for answers, before asking for more.",
     "LOGIN_ASK_ENDED": "This ask has already been answered or cancelled. Reload to see where it stands.",
@@ -2287,7 +2314,7 @@
     "HOURS_MIXED_CURRENCY": "These hours are priced in more than one currency. Choose one currency's hours for each invoice.",
     "HOURS_TOO_MANY": "Choose at most 1,000 time entries at a time.",
     "INVOICE_HOURS_KEPT": "This invoice keeps its hours until a credit note corrects it.",
-    "INVOICE_HAS_HOURS": "This draft has tracked hours priced in its currency, so the currency can't change. Remove those lines first.",
+    "INVOICE_HAS_HOURS": "This draft has logged hours priced in its currency, so the currency can't change. Remove those lines first.",
     "ENTRY_INVOICED": "This time is on a draft invoice, so it can't be split. Remove its line from the draft first.",
     "INVOICE_EXPORT_NO_METHOD": "Choose how your company books invoices first — Settings → Invoicing → Bookkeeping.",
     "INVOICE_EXPORT_EMPTY": "There is nothing new to put in a file.",
@@ -2347,7 +2374,7 @@
     "STAGE_LIMIT": "A board can have at most 20 stages.",
     "STAGE_LAST_OF_KIND": "Every board keeps at least one stage of each kind.",
     "STAGE_NOT_EMPTY": "Move this stage’s tasks somewhere else first — no other stage of its kind is left.",
-    "STAGE_DEFAULT_KIND": "New tasks can only start in a Backlog or To do stage.",
+    "STAGE_DEFAULT_KIND": "New tasks can only start in a stage of the kind Later or To do.",
     "STAGE_IS_DEFAULT": "New tasks start in this stage. Choose another stage for them first.",
     "STAGE_TOO_FULL": "More than 2,000 tasks belong to this stage, deleted ones included — too many to move at once. Tasks on the board can be moved to another stage first; deleted ones can’t.",
     "STAGE_GONE": "That stage was just removed. Reload the page and try again.",
@@ -2359,14 +2386,14 @@
     "TEMPLATE_INVALID": "This template can’t be used. Save it again from a project.",
     "STAGE_DEFAULT_GATED": "New tasks can’t start in a stage that needs approval.",
     "MOVE_TOO_BIG": "This task is too big to move: at most 100 tasks under it, and at most 5 000 time entries on them.",
-    "MOVE_IN_TRIAGE": "A client's request in this task is still waiting in Triage. Accept or decline it first, then move the task.",
+    "MOVE_IN_TRIAGE": "A client's request in this task is still waiting for an answer. Accept or decline it first, then move the task.",
     "MOVE_HOURS_BILLED": "Some of the time on this task is already on an invoice, billed elsewhere or marked won't invoice, so it can't move: that record stays with its project. Copy the task instead.",
     "MOVE_SOURCE_TAKEN": "The other project already has a task imported from the same row of the same file, so this one can't move there.",
     "MOVE_BUSY": "Someone else was changing one of the projects at the same moment, so nothing was moved. Try again in a moment.",
     "NOTIFICATION_SAME_UNREAD": "Another notification about the same thing is already unread in your inbox.",
     "CONTACT_ADDRESS_IS_SIGN_IN": "This person has access to the portal now, so the address is also how they sign in. Load the page again to change it.",
     "INVITE_LIMITED": "Too many invitations have been sent for now. Try again later.",
-    "INVITE_NOT_PENDING": "That invitation has already been accepted or revoked.",
+    "INVITE_NOT_PENDING": "That invitation has already been accepted or cancelled.",
     "INVITE_ROLE_BEYOND_YOURS": "A role you picked can do something yours can't, so you can't invite to it. Ask an owner.",
     "MEMBER_ALREADY_HERE": "That person is already a member.",
     "MEMBER_SUSPENDED_HERE": "That person is a suspended member. Reactivate them in the list instead.",
@@ -2380,17 +2407,17 @@
   },
   "assignments": {
     "title": "Team",
-    "empty": "No one assigned yet",
-    "emptyForbidden": "An admin decides who is assigned here.",
-    "emptyDescription": "Assign a member — assignments decide who can see this.",
+    "empty": "Nobody here yet",
+    "emptyForbidden": "An admin decides who works here.",
+    "emptyDescription": "Add a member. Who is here decides who can see this.",
     "pick": "Pick a member…",
-    "assign": "Assign",
-    "unassign": "Unassign",
-    "unassignConfirm": "Unassign?",
-    "added": "Assigned {name}",
-    "removed": "Unassigned {name}",
-    "assignedOn": "assigned {date}",
-    "noPresence": "Who is assigned, nothing more — no time or activity is shown here."
+    "assign": "Add",
+    "unassign": "Remove",
+    "unassignConfirm": "Remove from here?",
+    "added": "Added {name}",
+    "removed": "Removed {name}",
+    "assignedOn": "since {date}",
+    "noPresence": "Who works here, nothing more: no time and no activity is shown."
   },
   "clients": {
     "title": "Clients",
@@ -2400,13 +2427,13 @@
       "status": "Status",
       "projects": "Projects",
       "contacts": "Contacts",
-      "members": "Assigned members"
+      "members": "Team"
     },
     "empty": {
       "title": "Add the first client",
       "description": "Type a company name below and press Enter — everything else can be filled in later.",
-      "scoped": "No clients in your scope",
-      "scopedDescription": "Ask a manager to assign you to a client or project."
+      "scoped": "You have no clients yet",
+      "scopedDescription": "Ask a manager to add you to a client or a project."
     },
     "create": {
       "name": "Company name",
@@ -2416,7 +2443,7 @@
       "submitting": "Adding…",
       "created": "Added {name}",
       "title": "New client",
-      "description": "One required field. Enter creates the client and clears the form."
+      "description": "Only the name is needed. Press Enter, and you can write the next one."
     },
     "showArchived": "Show archived",
     "hideArchived": "Hide archived",
@@ -2433,8 +2460,8 @@
       "agreements": "Agreements",
       "contracts": "Contracts",
       "invoices": "Invoices",
-      "vault": "Vault",
-      "assets": "Assets"
+      "vault": "Logins",
+      "assets": "Domains and licences"
     },
     "overview": {
       "company": "Company",
@@ -2462,13 +2489,13 @@
       },
       "notes": "Internal notes",
       "notesHint": "Only your team can ever read this — never a client, never the portal.",
-      "notesPlaceholder": "Context for the team: who to call, quirks, history…",
-      "liftedNotice": "You see this client through a project assignment: the card and its contacts only.",
+      "notesPlaceholder": "Good to know: who to call, what has happened…",
+      "liftedNotice": "You see this client because you work on one of their projects: this card and the contacts, nothing more.",
       "archive": "Archive client",
       "archiveConfirm": "Archive this client?",
-      "dangerDescription": "Archiving hides the client from lists and makes its records read-only. You can restore it at any time.",
+      "dangerDescription": "Archiving hides the client from lists, and nothing about it can be changed. You can restore it at any time.",
       "unarchive": "Restore client",
-      "archivedBanner": "This client is archived. Records are read-only until restored.",
+      "archivedBanner": "This client is archived. Nothing here can be changed until it is restored.",
       "archivedToast": "Client archived",
       "restoredToast": "Client restored"
     },
@@ -2533,7 +2560,7 @@
         "INVITED": "Invited",
         "ACTIVE": "Portal active",
         "SUSPENDED": "Suspended",
-        "REVOKED": "Revoked"
+        "REVOKED": "Access ended"
       },
       "portalHint": "Tick the box to send an invitation as soon as the person is added; you can also invite from the row menu later.",
       "columns": {
@@ -2577,15 +2604,15 @@
       "emptyDescription": "A key (e.g. ACME) and a name — milestones and files hang off it.",
       "emptyReadOnly": "No projects yet",
       "emptyReadOnlyDescription": "This client has no projects.",
-      "scopedEmpty": "No projects in your scope",
-      "scopedEmptyDescription": "You see this client through a project assignment; ask a manager for more."
+      "scopedEmpty": "You have no projects here",
+      "scopedEmptyDescription": "You see the projects you have been added to. Ask a manager for more."
     },
     "files": {
       "empty": "Upload the first file",
-      "emptyDescription": "Client-level files — contracts, briefs. Private to your team unless you say otherwise.",
+      "emptyDescription": "Files for the whole client, such as descriptions and texts. Only your team sees them unless you say otherwise.",
       "emptyReadOnly": "No files yet",
       "emptyReadOnlyDescription": "Nothing has been uploaded here.",
-      "noAccess": "Client-level files need a client assignment",
+      "noAccess": "Files for the whole client are for those who look after the client",
       "noAccessDescription": "You reach this client through a project; its files live under that project."
     },
     "reports": {
@@ -2691,7 +2718,7 @@
     "services": {
       "title": "Services",
       "empty": "Add the first service",
-      "emptyDescription": "What the client buys — hosting, retainers, one-offs — with renewal dates as data.",
+      "emptyDescription": "What the client buys from you: hosting, monthly agreements, one-off jobs, and when each renews.",
       "emptyReadOnly": "No services yet",
       "emptyReadOnlyDescription": "Nothing has been recorded for this client.",
       "name": "Service",
@@ -2756,12 +2783,12 @@
     },
     "agreements": {
       "title": "Agreements",
-      "description": "What the client buys. An agreement can carry its own hourly bill rate, chosen when time is written; this month's hours are a sum, never a ledger.",
+      "description": "What the client buys. An agreement can have an hourly rate of its own, used when time is logged on it. The hours here are this month's.",
       "rates": {
         "title": "Agreement rates",
-        "description": "Bill rate cards scoped to this client's agreements. An agreement's card outranks project, member and workspace rates when time is written.",
+        "description": "An hourly rate for one agreement. It counts before the project's, the member's and the one for everyone.",
         "empty": "No agreement rates",
-        "emptyBody": "Add a rate card to an agreement; time on that agreement carries it.",
+        "emptyBody": "Add a rate to an agreement. Hours logged on it carry it.",
         "add": "Add an agreement rate"
       }
     },
@@ -2778,7 +2805,7 @@
       "description": "Nothing is waiting for payment.",
       "new": "New invoice",
       "empty": "No invoices for this client yet",
-      "emptyBody": "Make one from the hours you have tracked, or write it by hand.",
+      "emptyBody": "Make one from the hours you have logged, or write it by hand.",
       "limited": "Showing the newest {limit}."
     },
     "needed": {
@@ -2810,21 +2837,21 @@
     "empty": {
       "title": "Create the first project",
       "description": "Pick a client, choose a short key (e.g. ACME) and a name — press Enter.",
-      "scoped": "No projects in your scope",
-      "scopedDescription": "Ask a manager to assign you to a client or project."
+      "scoped": "You have no projects yet",
+      "scopedDescription": "Ask a manager to add you to a client or a project."
     },
     "create": {
       "title": "New project",
       "client": "Client",
-      "key": "Key",
+      "key": "Short name",
       "keyPlaceholder": "ACME",
-      "keyHint": "1–8 characters, letters and digits — the prefix of every task (ACME-12).",
+      "keyHint": "1–8 letters and digits. It stands before every task's number: ACME-12.",
       "name": "Name",
       "namePlaceholder": "Acme website",
       "submit": "Create project",
       "submitting": "Creating…",
       "created": "Created {key}",
-      "description": "Create a project under a client. The key is the short handle you will type everywhere.",
+      "description": "A project belongs to a client. Its short name stands before every task's number.",
       "enterHint": "creates it and starts the next",
       "template": "Template",
       "noTemplate": "No template",
@@ -2848,8 +2875,8 @@
         "description": "Description",
         "subtasks": "{count, plural, one {# subtask} other {# subtasks}}",
         "labels": "Labels",
-        "assignee": "Assignee",
-        "assigneeNamed": "Assignee ({name})",
+        "assignee": "Person",
+        "assigneeNamed": "Person ({name})",
         "dates": "Start and due dates",
         "subtasksMany": "More than 100 subtasks"
       },
@@ -2888,7 +2915,7 @@
       },
       "refuse": {
         "tooBig": "This task is too big to move: at most 100 tasks under it, and at most 5 000 time entries on them.",
-        "inTriage": "A client's request in it is still waiting in Triage. Accept or decline it first.",
+        "inTriage": "A client's request in it is still waiting for an answer. Accept or decline it first.",
         "hoursBilled": "Some of its time is already on an invoice, billed elsewhere or marked won't invoice, so it stays with this project. Copy the task instead.",
         "shared": "It's shared with the client, and only people who may share tasks can move shared work.",
         "othersHours": "It carries colleagues' time, and only people who may edit others' time can move it."
@@ -2910,24 +2937,24 @@
     "tabs": {
       "overview": "Overview",
       "board": "Board",
-      "backlog": "Backlog",
-      "timeline": "Timeline",
+      "backlog": "List",
+      "timeline": "Milestones",
       "files": "Files",
-      "vault": "Vault",
+      "vault": "Logins",
       "team": "Team",
       "time": "Time",
       "portal": "Portal",
-      "triage": "Triage",
+      "triage": "Requests",
       "updates": "Updates"
     },
     "portal": {
       "title": "Client portal",
       "controls": "Access",
       "calloutTitle": "This switch decides what the client can reach",
-      "hint": "Off means the client sees nothing from this project, even items marked “Client can see”. The switch fans out to every row in seconds; if it is busy, try again.",
-      "enabled": "Portal enabled for this project",
-      "on": "Portal enabled",
-      "off": "Portal disabled",
+      "hint": "Off means the client sees nothing of this project, not even what is marked “Client can see”. It takes effect within seconds; if it says busy, try again.",
+      "enabled": "The client can open this project",
+      "on": "The client can now open this project",
+      "off": "The client can no longer open this project",
       "hoursSharing": "Hours shown to the client",
       "hoursSharingHint": "A summary only — never per member, never who did what.",
       "hoursSharingWarning": "The client can see this project’s hours in the portal.",
@@ -2944,11 +2971,11 @@
       },
       "blocked": {
         "title": "Standing in the way right now",
-        "MODULE_OFF": "A module the portal needs is switched off for your workspace.",
+        "MODULE_OFF": "A part of Fortleva that the portal needs is switched off in your workspace.",
         "PORTAL_OFF": "The portal is off for this project — the switch beside this panel.",
         "PROJECT_ARCHIVED": "This project is archived, so its shared tasks stay hidden until it is restored.",
         "NO_AUDIENCE": "No contact at this client has portal access yet.",
-        "NOTHING_SHARED": "No task, update or milestone in this project is shared with the client yet. Share a task by marking it “Client can see” on the Backlog.",
+        "NOTHING_SHARED": "No task, update or milestone in this project is shared with the client yet. Share a task by marking it “Client can see” in the list of tasks.",
         "SECTIONS_HIDDEN": "What you share on this project is in a section you’ve hidden, so its card on the client’s first page is empty. Links and “Waiting on you” still lead in."
       },
       "sections": {
@@ -2960,15 +2987,15 @@
         },
         "updates": {
           "label": "Updates",
-          "hint": "The latest update and its health, and updates on the timeline. The client can still open the All updates page from a saved link."
+          "hint": "The latest update and how the project is going, and updates under “What has happened”. The client can still open the All updates page from a saved link."
         },
         "milestones": {
           "label": "Milestones",
-          "hint": "The phase, the next milestone and the progress bar, and milestones on the timeline."
+          "hint": "The phase, the next milestone and the progress bar, and milestones under “What has happened”."
         },
         "files": {
           "label": "Files",
-          "hint": "Files and deliverables on the project page, and deliveries on the timeline. The client’s Files page still lists them."
+          "hint": "Files on the project's page, and what you delivered under “What has happened”. The client’s Files page still lists them."
         }
       },
       "audience": {
@@ -2985,7 +3012,7 @@
     },
     "speed": {
       "title": "Website speed",
-      "description": "The site behind the Production URL, as Google's Chrome visitors experience it.",
+      "description": "How the site works for people who visit it with Chrome, as Google measures it.",
       "show": "Show to the client",
       "shownToast": "Shown to the client. They find it under Reports in their portal.",
       "hiddenToast": "Hidden from the client.",
@@ -2997,11 +3024,11 @@
       "measured": "Measured: {origin}",
       "checked": "Checked {date}",
       "states": {
-        "noUrl": "Set the Production URL above and Google's speed numbers for the site appear here after the next weekly check.",
+        "noUrl": "Fill in the site's address above, and Google's speed numbers for it show here after the next weekly check.",
         "transportOff": "Not switched on for this server.",
         "notChecked": "Not checked yet. The first numbers arrive after the next weekly check.",
         "noData": "Google has no speed data for this site yet. Google publishes numbers only for sites with enough Chrome visitors.",
-        "refused": "Google refused the request. Check that the Production URL is a real site address.",
+        "refused": "Google refused the request. Check that the site's address is a real one.",
         "refusedKey": "Google refused the server's key. Ask whoever runs the server.",
         "failed": "Couldn't reach Google at the last check. It's tried again automatically.",
         "shape": "Google answered in a form Fortleva couldn't read. It's tried again next week."
@@ -3010,36 +3037,36 @@
     "overview": {
       "details": "Details",
       "name": "Name",
-      "key": "Key",
-      "keyHint": "Changing the key renames every task prefix; old keys are not redirected.",
+      "key": "Short name",
+      "keyHint": "Stands before every task's number. If you change it, all of them change, and links with the old one stop working.",
       "type": "Type",
-      "typePlaceholder": "Website, app, retainer…",
-      "scopeSummary": "Scope",
+      "typePlaceholder": "Website, app, monthly agreement…",
+      "scopeSummary": "What is included",
       "status": "Status",
       "startDate": "Start",
       "launchDate": "Launch",
-      "productionUrl": "Production URL",
-      "stagingUrl": "Staging URL",
-      "internal": "Internal",
-      "internalHint": "These fields never leave the team — not in the portal, not in exports to clients.",
-      "repoUrl": "Repository",
+      "productionUrl": "The site",
+      "stagingUrl": "The test site",
+      "internal": "For your team only",
+      "internalHint": "Clients never see what stands here, in the portal or anywhere else.",
+      "repoUrl": "Where the code is",
       "hostingNotes": "Hosting",
-      "hostingHint": "Pointers only — provider, plan, where to look. Never a secret.",
+      "hostingHint": "Where it is and what plan it has. Never a password: those go under Logins.",
       "internalNotes": "Internal notes",
       "lead": "Lead",
-      "leadNone": "No lead",
+      "leadNone": "Nobody yet",
       "billingCurrency": "Billing currency",
-      "defaultBillable": "Time is billable by default",
-      "updateCadence": "Update cadence",
+      "defaultBillable": "Hours are billable unless somebody says otherwise",
+      "updateCadence": "Updates to the client",
       "cadences": {
         "NONE": "None",
         "WEEKLY": "Weekly",
         "BIWEEKLY": "Every two weeks",
         "MONTHLY": "Monthly"
       },
-      "updateWeekday": "Update day",
-      "updateLayout": "Update layout",
-      "updateLayoutDefault": "Workspace default ({name})",
+      "updateWeekday": "Day for the update",
+      "updateLayout": "Headings of the update",
+      "updateLayoutDefault": "Same as the workspace ({name})",
       "updateLayoutStandard": "Fortleva standard",
       "weekdays": {
         "mon": "Monday",
@@ -3051,14 +3078,14 @@
       "archive": "Archive project",
       "archiveConfirm": "Archive this project?",
       "unarchive": "Restore project",
-      "archivedBanner": "This project is archived. It is read-only until restored.",
+      "archivedBanner": "This project is archived. Nothing in it can be changed until it is restored.",
       "archivedToast": "Project archived",
       "restoredToast": "Project restored",
       "client": "Client",
       "openProduction": "Open site",
       "setDate": "Set date",
-      "archiveHint": "Archiving hides the project from lists and makes it read-only. Nothing is deleted, and you can restore it at any time.",
-      "unarchiveHint": "This project is archived and read-only. Restoring puts it back in the lists it came from.",
+      "archiveHint": "Archiving hides the project from lists, and nothing in it can be changed. Nothing is deleted, and you can restore it at any time.",
+      "unarchiveHint": "This project is archived. Restoring puts it back in the lists it came from.",
       "rounding": {
         "label": "Rounding on invoices",
         "off": "Off (bill the exact time)",
@@ -3153,7 +3180,7 @@
       "changesOn": "Asked for changes {date}",
       "clientNote": "The client wrote:",
       "more": "More actions",
-      "title": "Timeline",
+      "title": "Milestones",
       "description": "Milestones in plan order, with each launched version placed where it landed.",
       "milestonesHint": "Phases of the project in order — design, build, launch.",
       "versionsHint": "What you launch. Ask the client to approve it first, then mark it as launched when it is live.",
@@ -3162,14 +3189,14 @@
     "lineup": {
       "viewSwitch": "Show projects as",
       "viewList": "List",
-      "viewTimeline": "Timeline",
+      "viewTimeline": "Schedule",
       "rangeTitle": "{from} – {to}",
       "earlier": "Earlier",
       "later": "Later",
       "today": "Today",
       "todayTitle": "Today, {date}",
       "truncated": "Only the first {count} projects are shown.",
-      "listLabel": "Projects on the timeline",
+      "listLabel": "Projects in the schedule",
       "late": "Launch date passed",
       "legendToday": "Today",
       "legendDone": "Milestone done",
@@ -3187,7 +3214,7 @@
       "missingLaunch": "No launch date",
       "reversed": "The launch date is before the start date",
       "empty": {
-        "title": "No projects on the timeline",
+        "title": "No projects in the schedule",
         "body": "Planned, active and paused projects show here once they have a start and a launch date.",
         "bodyUndated": "Give the projects below a start and a launch date to see them here.",
         "toUndated": "See projects without dates",
@@ -3195,7 +3222,7 @@
       },
       "undated": {
         "title": "Without dates",
-        "description": "Set a start and a launch date on a project's Overview to put it on the timeline."
+        "description": "Set a start and a launch date on a project's Overview to put it in the schedule."
       }
     },
     "files": {
@@ -3207,39 +3234,39 @@
       "noAccessDescription": "You can see this project, but not its documents. Someone who manages roles can add document access."
     },
     "team": {
-      "empty": "No one assigned yet",
-      "emptyDescription": "Assign a member to give them this project (and the client card).",
-      "description": "Assignments decide who can open this project."
+      "empty": "Nobody here yet",
+      "emptyDescription": "Add a member to let them into this project. They also see the client's card.",
+      "description": "The people here can open this project."
     },
     "board": {
       "scrollLabel": "Board",
       "group": {
         "label": "Group by",
         "none": "None",
-        "assignee": "Assignee",
+        "assignee": "Person",
         "priority": "Priority",
-        "epic": "Epic"
+        "epic": "Big task"
       },
       "lanes": {
-        "unassigned": "Unassigned",
+        "unassigned": "Nobody yet",
         "withClient": "With the client",
-        "noEpic": "No epic",
-        "epicUntitled": "Epic"
+        "noEpic": "Not part of a big task",
+        "epicUntitled": "Big task"
       },
       "column": {
         "tasks": "{count, plural, one {# task} other {# tasks}}",
         "estimate": "{hours} estimated",
-        "wipOver": "Over the WIP limit of {limit}"
+        "wipOver": "More than the {limit} tasks this stage is meant to hold"
       },
       "card": {
         "checklist": "{done} of {total} checklist items",
-        "assignee": "Assigned to {name}",
+        "assignee": "Person: {name}",
         "assigneeContact": "With {name} at the client",
-        "estimate": "Estimate {hours}",
-        "spent": "Spent {hours}",
-        "spentOfEstimate": "Spent {spent} of {estimate} estimated",
+        "estimate": "Estimated time {hours}",
+        "spent": "Logged {hours}",
+        "spentOfEstimate": "{spent} logged of {estimate} estimated",
         "spentOwn": "Your time {hours}",
-        "spentOwnOfEstimate": "Your time {spent} of {estimate} estimated",
+        "spentOwnOfEstimate": "{spent} logged by you of {estimate} estimated",
         "timerRunning": "Your timer is running on this task",
         "label": "{key}: {title}",
         "open": "Open"
@@ -3247,12 +3274,12 @@
       "moveTo": "Move to…",
       "movePicker": {
         "title": "Move {key}",
-        "search": "State or position",
+        "search": "Stage or place",
         "top": "Top of {state}",
         "bottom": "Bottom of {state}",
-        "empty": "No matching state"
+        "empty": "No matching stage"
       },
-      "moveFailed": "The move did not save. The board shows the current state.",
+      "moveFailed": "The move did not save. The board shows where the task is now.",
       "create": {
         "button": "New task",
         "placeholder": "Task title — Enter creates",
@@ -3260,7 +3287,7 @@
       },
       "empty": {
         "title": "No tasks yet",
-        "body": "Columns are states, position is priority. Create the first task in a column — or press C.",
+        "body": "Each column is a stage a task goes through. Add the first task in the column where it belongs.",
         "bodyReadOnly": "Tasks will appear here once someone creates them.",
         "action": "New task",
         "ungroup": "Show all tasks"
@@ -3276,11 +3303,11 @@
     "workView": {
       "filters": {
         "label": "Filter and grouping",
-        "state": "Status",
-        "stateHeading": "Show these statuses",
-        "assignee": "Assignee",
-        "assigneeHeading": "Show these assignees",
-        "unassigned": "No assignee",
+        "state": "Stage",
+        "stateHeading": "Show these stages",
+        "assignee": "Person",
+        "assigneeHeading": "Show the tasks of",
+        "unassigned": "Nobody yet",
         "withClient": "With the client",
         "priority": "Priority",
         "priorityHeading": "Show these priorities",
@@ -3291,9 +3318,9 @@
         "label": "Group",
         "heading": "Group the list by",
         "none": "No grouping",
-        "assignee": "Assignee",
+        "assignee": "Person",
         "priority": "Priority",
-        "epic": "Phase"
+        "epic": "Big task"
       },
       "labels": {
         "aria": "Labels",
@@ -3301,7 +3328,7 @@
         "moreNames": "also {names}"
       },
       "lanes": {
-        "unassigned": "No assignee",
+        "unassigned": "Nobody yet",
         "noEpic": "Outside a phase",
         "epicUntitled": "Phase"
       },
@@ -3321,19 +3348,19 @@
         "selectAll": "Select every task shown",
         "clear": "Clear selection",
         "capped": "Only the first {max} tasks were selected — that is the most one action can change at a time.",
-        "state": "Status",
-        "statePlaceholder": "Set status",
+        "state": "Stage",
+        "statePlaceholder": "Choose stage",
         "priority": "Priority",
         "priorityPlaceholder": "Set priority",
         "archive": "Archive",
         "restore": "Restore",
         "done": "{changed, plural, one {# task updated} other {# tasks updated}}",
         "noneChanged": "Nothing to change — those tasks already had that value.",
-        "failed": "The change did not save. The list shows the current state.",
+        "failed": "The change did not save. The list shows how things are now.",
         "requestBlocked": "Client requests are never cancelled in bulk. End each one from its own menu, with a reply to the client.",
         "requestBlockedNoRight": "A client request is selected, and you do not have permission to cancel client requests.",
         "requestBlockedClosed": "Client requests are never cancelled in bulk.",
-        "visibility": "Visibility",
+        "visibility": "Who can see them",
         "visibilityPlaceholder": "Change what the client sees",
         "share": "Show to client…",
         "makePrivate": "Make private…",
@@ -3378,32 +3405,32 @@
       "columns": {
         "key": "Key",
         "title": "Title",
-        "state": "State",
+        "state": "Stage",
         "priority": "Priority",
-        "assignee": "Assignee",
-        "estimate": "Estimate",
+        "assignee": "Person",
+        "estimate": "Estimated time",
         "due": "Due",
-        "visibility": "Visibility",
+        "visibility": "Who can see it",
         "actions": "Actions"
       },
       "createPlaceholder": "Task title — Enter creates",
       "createLabel": "New task title",
       "created": "Task {key} created",
       "titleLabel": "Task title",
-      "stateLabel": "State",
-      "assigneeLabel": "Assignee",
-      "unassigned": "Unassigned",
-      "estimateLabel": "Estimate",
+      "stateLabel": "Stage",
+      "assigneeLabel": "Person",
+      "unassigned": "Nobody yet",
+      "estimateLabel": "Estimated time",
       "estimatePlaceholder": "Add",
       "invalidTitle": "That could not be saved.",
-      "invalidEstimate": "Estimates look like 2h, 1.5 or 90m.",
+      "invalidEstimate": "Write a time like 2h, 1.5 or 90m.",
       "keys": {
         "navigate": "Move between tasks",
         "select": "Select or deselect task",
         "timer": "Start or stop a timer on the focused task"
       },
       "saved": "Saved",
-      "actionFailed": "The change did not save. The list shows the current state.",
+      "actionFailed": "The change did not save. The list shows how things are now.",
       "archivedToast": "Task archived",
       "restoredToast": "Task restored",
       "deletedToast": "Task deleted",
@@ -3434,7 +3461,7 @@
       "binLink": "Deleted tasks"
     },
     "triage": {
-      "title": "Triage",
+      "title": "Requests",
       "description": "Requests your client has sent, oldest first. Answer each one.",
       "empty": {
         "title": "No requests waiting",
@@ -3493,7 +3520,7 @@
           "confirm": "Decline and reply"
         },
         "DUPLICATE": {
-          "title": "Already tracked",
+          "title": "Already on the list",
           "targetLabel": "The task that already covers it",
           "search": "Search this project's tasks",
           "noTargets": "No open tasks to point at.",
@@ -3538,7 +3565,7 @@
         "value": "Value",
         "nonBillable": "Non-billable",
         "wholeProject": "for the whole project",
-        "estimateRemaining": "Estimate remaining"
+        "estimateRemaining": "Left of the estimated time"
       },
       "columns": {
         "member": "Member",
@@ -3546,7 +3573,7 @@
         "billable": "Billable",
         "value": "Value",
         "task": "Task",
-        "epic": "Epic",
+        "epic": "Big task",
         "agreement": "Agreement",
         "workType": "Work type"
       },
@@ -3557,7 +3584,7 @@
         "title": "By task"
       },
       "byEpic": {
-        "title": "By epic"
+        "title": "By big task"
       },
       "byAgreement": {
         "title": "By agreement"
@@ -3583,26 +3610,26 @@
         },
         "newTitle": "Set a budget",
         "editTitle": "Edit budget",
-        "formDescription": "One active budget per project. Thresholds alert once each when crossed.",
+        "formDescription": "One budget at a time for each project. You are told once as each limit is passed.",
         "kind": "Kind",
         "amount": "Amount",
         "period": "Period",
         "periodAnchor": "Starts",
         "periodAnchorHint": "First day of the first period",
-        "thresholds": "Alert at (%)",
+        "thresholds": "Tell me at (%)",
         "thresholdsHint": "e.g. 80, 100",
         "includeNonBillable": "Count non-billable time",
         "create": "Create budget",
         "save": "Save",
         "saved": "Budget saved.",
         "archive": "Archive budget",
-        "archiveQuestion": "Archive this budget? Alerts stop; history stays.",
+        "archiveQuestion": "Archive this budget? You are no longer told about it; what was used stays in the history.",
         "archived": "Budget archived."
       },
       "reports": {
         "noPermission": "You do not have permission to manage this project's time reports.",
         "generateTitle": "New report",
-        "generateDescription": "A frozen, client-safe snapshot of a period. Internal tasks and agreements fold into \"Other work\"; no member is ever named.",
+        "generateDescription": "A report of a period for the client, which does not change afterwards. Private tasks and agreements are put together as “Other work”, and no member is named.",
         "fields": {
           "title": "Title",
           "titlePlaceholder": "e.g. August 2026",
@@ -3615,15 +3642,15 @@
         "groupBy": {
           "DAY": "Day",
           "WORK_ITEM": "Task",
-          "EPIC": "Epic",
+          "EPIC": "Big task",
           "SERVICE": "Agreement"
         },
-        "generate": "Generate draft",
-        "generated": "Draft generated.",
+        "generate": "Make a draft",
+        "generated": "The draft is made.",
         "listTitle": "Reports",
         "empty": {
           "title": "No reports yet",
-          "body": "Generate a draft above, check the preview, then publish it to the portal."
+          "body": "Make a draft above, look it through, then publish it to the portal."
         },
         "columns": {
           "title": "Title",
@@ -3640,7 +3667,7 @@
         "actions": {
           "preview": "Preview",
           "publish": "Publish to portal",
-          "publishQuestion": "Publish this report? The client will see exactly this snapshot; it cannot be edited afterwards.",
+          "publishQuestion": "Publish this report? The client sees it exactly as it is now, and it can't be changed afterwards.",
           "unpublish": "Unpublish",
           "republish": "Publish again",
           "archive": "Archive",
@@ -3665,11 +3692,11 @@
     },
     "money": {
       "noPermission": "You do not have permission to see this project's money.",
-      "description": "Value is billable hours × the bill rate snapshotted on each entry. Internal cost and margin are the finance half: they need a fresh second factor, and every reveal is audited.",
+      "description": "What the hours are worth to the client: each billable hour at the rate it had when it was logged. What they cost you, and what is left, needs a new code from your authenticator app, and every look is recorded.",
       "timeLink": "Time",
       "exportCsv": "Export CSV",
       "exportCsvCost": "Export CSV with cost",
-      "exportCsvCostHint": "Includes internal cost and margin — every export is audited.",
+      "exportCsvCostHint": "With what it cost you and what is left. Every download is recorded.",
       "tiles": {
         "billableHours": "Billable hours",
         "effectiveRate": "≈ {rate}/h",
@@ -3680,37 +3707,37 @@
         "budget": "Money budget",
         "budgetUsed": "{percent} % used"
       },
-      "reveal": "Reveal internal cost and margin",
-      "revealHint": "Needs a fresh second factor; every reveal is audited.",
+      "reveal": "Show what it cost you and the margin",
+      "revealHint": "Needs a new code from your authenticator app. Every look is recorded.",
       "hide": "Hide cost",
-      "revealed": "Internal cost and margin are shown in this view. The reveal has been audited.",
-      "uncosted": "{hours} of the logged time has no cost rate behind it — cost and margin are understated.",
-      "currencyMismatch": "The hours and the cost rates are not all in one currency, so cost and margin are not worked out.",
+      "revealed": "What it cost you and what is left are shown now. This look has been recorded.",
+      "uncosted": "{hours} of the logged time has no cost, so the real cost is higher and the margin lower.",
+      "currencyMismatch": "The hours and their costs are not all in one currency, so cost and margin can't be worked out.",
       "columns": {
         "value": "Value",
         "cost": "Internal cost",
         "margin": "Margin"
       },
       "byMember": "By member",
-      "byEpic": "By epic",
+      "byEpic": "By big task",
       "byItem": "By task",
       "byAgreement": "By agreement"
     },
     "item": {
       "sheetDescription": "Task details and attachments",
       "properties": {
-        "state": "State",
-        "assignee": "Assignee",
+        "state": "Stage",
+        "assignee": "Person",
         "type": "Type",
         "priority": "Priority",
-        "estimate": "Estimate",
+        "estimate": "Estimated time",
         "startDate": "Start date",
         "dueDate": "Due date",
-        "visibility": "Visibility",
+        "visibility": "Who can see it",
         "parent": "Part of",
         "milestone": "Milestone",
         "labels": "Labels",
-        "clientAssignee": "Client assignee",
+        "clientAssignee": "Person at the client",
         "clientDone": "Client’s completion",
         "checklist": "Checklist",
         "checklistValue": "{done} of {total} done",
@@ -3750,8 +3777,8 @@
             "SUBTASK": "Subtask {key} created from the checklist item"
           },
           "doneVisible": {
-            "TASK": "Task {key} created from the checklist item — this epic is visible to the client, so the new task is too.",
-            "SUBTASK": "Subtask {key} created from the checklist item — this task is visible to the client, so the new subtask is too."
+            "TASK": "Task {key} made from the checklist. The client can see this big task, so they can see the new task too.",
+            "SUBTASK": "Subtask {key} made from the checklist. The client can see this task, so they can see the new subtask too."
           },
           "kept": {
             "TASK": "Task {key} was created, but the checklist item changed while it was — it has been left where it is.",
@@ -3786,12 +3813,12 @@
         "progress": "{done} of {total} done",
         "empty": {
           "TASK": {
-            "title": "No tasks in this epic yet",
-            "body": "Add the tasks this epic is made of — each one gets its own key, state and assignee."
+            "title": "No tasks in this big task yet",
+            "body": "Add the tasks it is made of. Each one gets a number, a stage and a person of its own."
           },
           "SUBTASK": {
             "title": "No subtasks yet",
-            "body": "Break this task into the steps it takes — each one gets its own key, state and assignee."
+            "body": "Divide this task into the steps it takes. Each one gets a number, a stage and a person of its own."
           }
         },
         "add": {
@@ -3808,16 +3835,16 @@
           "SUBTASK": "Subtask {key} added"
         },
         "visibleHint": {
-          "TASK": "Epic {key} is visible to the client, so the new task will be too — choose “Private to team” to keep it to your team.",
-          "SUBTASK": "Task {key} is visible to the client, so the new subtask will be too — choose “Private to team” to keep it to your team."
+          "TASK": "The client can see {key}, so they will see the new task too. Choose “Private to team” to keep it to your team.",
+          "SUBTASK": "The client can see {key}, so they will see the new subtask too. Choose “Private to team” to keep it to your team."
         },
         "invalidTitle": "A title is 1 to {max} characters.",
         "visibleHintPortalOff": {
-          "TASK": "Epic {key} is marked for the client, so the new task will be too — they see nothing while this project's portal is off.",
+          "TASK": "{key} is marked for the client, so the new task will be too. They see nothing while this project's portal is off.",
           "SUBTASK": "Task {key} is marked for the client, so the new subtask will be too — they see nothing while this project's portal is off."
         },
         "privateHint": {
-          "TASK": "Follows {key} — the epic is private to your team, so new tasks are too.",
+          "TASK": "{key} is private to your team, so new tasks in it are too.",
           "SUBTASK": "Follows {key} — the task is private to your team, so new subtasks are too."
         },
         "addedVisible": {
@@ -3869,11 +3896,11 @@
         }
       },
       "state": {
-        "trigger": "State: {state}",
-        "search": "Search states…",
-        "empty": "No matching state.",
-        "failed": "The state did not save. The panel shows the current state.",
-        "changed": "State changed to {state}"
+        "trigger": "Stage: {state}",
+        "search": "Search stages…",
+        "empty": "No matching stage.",
+        "failed": "The stage did not save. The panel shows the stage it is in.",
+        "changed": "Moved to {state}"
       },
       "priority": {
         "trigger": "Priority: {priority}",
@@ -3883,17 +3910,17 @@
         "changed": "Priority changed to {priority}"
       },
       "estimate": {
-        "trigger": "Estimate: {value}",
-        "triggerEmpty": "Estimate: not set",
-        "input": "Estimate — type 2h, 1.5 or 90m",
+        "trigger": "Estimated time: {value}",
+        "triggerEmpty": "Estimated time: not set",
+        "input": "Estimated time: write 2h, 1.5 or 90m",
         "search": "Type 2h, 1.5 or 90m",
-        "empty": "Estimates look like 2h, 1.5 or 90m.",
-        "none": "No estimate",
-        "set": "Set estimate to {value}",
-        "clear": "Remove estimate",
-        "failed": "The estimate did not save. The panel shows the current estimate.",
-        "changed": "Estimate changed to {value}",
-        "cleared": "Estimate removed"
+        "empty": "Write a time like 2h, 1.5 or 90m.",
+        "none": "Not estimated",
+        "set": "Set to {value}",
+        "clear": "Remove estimated time",
+        "failed": "The estimated time did not save. The panel shows what it is now.",
+        "changed": "Estimated time: {value}",
+        "cleared": "Estimated time removed"
       },
       "dueDate": {
         "trigger": "Due date: {date}",
@@ -3916,7 +3943,7 @@
         "triggerEmpty": "Repeat: doesn't repeat",
         "input": "Repeat — how often a fresh copy of this task appears",
         "search": "Every week, every month…",
-        "empty": "No matching rhythm.",
+        "empty": "No match.",
         "never": "Doesn't repeat",
         "rhythm": {
           "WEEKLY": "Every week",
@@ -3950,21 +3977,21 @@
         "failed": "The repeat did not save. The panel shows the current setting."
       },
       "assignee": {
-        "trigger": "Assignee: {name}",
-        "triggerContact": "Assignee: {name}, at the client",
-        "triggerEmpty": "Assignee: unassigned",
+        "trigger": "Person: {name}",
+        "triggerContact": "Person: {name}, at the client",
+        "triggerEmpty": "Person: nobody yet",
         "search": "Search people…",
         "empty": "No matching person.",
-        "none": "Unassigned",
-        "clear": "Unassign",
-        "failed": "The assignee did not save. The panel shows the current assignee.",
-        "changed": "Assigned to {name}",
-        "changedAndShared": "Assigned to {name}. The client can now see this task.",
-        "cleared": "Assignee removed",
+        "none": "Nobody yet",
+        "clear": "Nobody",
+        "failed": "The person did not save. The panel shows who has it now.",
+        "changed": "{name} has it now",
+        "changedAndShared": "{name} has it now. The client can now see this task.",
+        "cleared": "Nobody has it now",
         "teamGroup": "Your team",
         "clientGroup": "At the client",
         "sharesWithClient": "Handing this over makes the task visible to the client.",
-        "sharesPortalOff": "Handing this over marks the task client-visible, but the portal is off for this project, so the client still cannot see it."
+        "sharesPortalOff": "Handing this over marks the task for the client, but the portal is off for this project, so the client still can't see it."
       },
       "milestone": {
         "trigger": "Milestone: {name}",
@@ -3993,27 +4020,27 @@
         "created": "Label {name} created and added"
       },
       "visibility": {
-        "trigger": "Visibility: {visibility}",
+        "trigger": "Who can see it: {visibility}",
         "search": "Private to team or Client can see",
-        "empty": "No matching visibility.",
-        "failed": "The visibility did not save. The panel shows the current visibility.",
-        "changed": "Visibility changed to {visibility}",
+        "empty": "No match.",
+        "failed": "It did not save. The panel shows who can see it now.",
+        "changed": "Who can see it: {visibility}",
         "askQuestion": "Make this task private, together with {list}?",
         "askConfirm": "Make all private",
         "askCancel": "Keep shared",
-        "changedWith": "Visibility changed to {visibility}, together with {list}",
+        "changedWith": "Who can see it: {visibility}, together with {list}",
         "endedAssignment": "{name} no longer has this task. Sharing it again later does not hand it back.",
         "handBackWarning": "Making it private also takes it off {name}'s list. Sharing it again later does not hand it back.",
         "portalOff": "This project's portal is off, so the client cannot see this task either way.",
         "follows": "Follows {key}. Share {key} first to share this task."
       },
       "keys": {
-        "state": "Change state",
-        "assignee": "Assign",
+        "state": "Change stage",
+        "assignee": "Choose person",
         "priority": "Change priority",
-        "estimate": "Set estimate",
+        "estimate": "Set estimated time",
         "dueDate": "Set due date",
-        "visibility": "Change visibility",
+        "visibility": "Change who can see it",
         "milestone": "Set milestone",
         "labels": "Set labels",
         "convert": {
@@ -4037,15 +4064,15 @@
         "descriptionEdited": "edited the description",
         "titleChanged": "changed the title from “{from}” to “{to}”",
         "priorityChanged": "changed the priority from {from} to {to}",
-        "estimateSet": "set the estimate to {to}",
-        "estimateChanged": "changed the estimate from {from} to {to}",
-        "estimateCleared": "removed the estimate ({from})",
+        "estimateSet": "set the estimated time to {to}",
+        "estimateChanged": "changed the estimated time from {from} to {to}",
+        "estimateCleared": "removed the estimated time ({from})",
         "dueDateSet": "set the due date to {to}",
         "dueDateChanged": "moved the due date from {from} to {to}",
         "dueDateCleared": "removed the due date ({from})",
-        "assigned": "assigned this to {to}",
-        "reassigned": "reassigned this from {from} to {to}",
-        "unassigned": "unassigned {from}",
+        "assigned": "gave this to {to}",
+        "reassigned": "moved this from {from} to {to}",
+        "unassigned": "took this from {from}",
         "handedToClient": "gave this to {to} at the client",
         "handedToClientFrom": "moved this from {from} to {to} at the client",
         "takenBackFromClient": "took this back from {from} at the client",
@@ -4057,12 +4084,12 @@
         "milestoneCleared": "removed the milestone ({from})",
         "labelAdded": "added the label {to}",
         "labelRemoved": "removed the label {from}",
-        "visibilityChanged": "changed the visibility to {to}",
+        "visibilityChanged": "changed who can see it: {to}",
         "fieldChanged": "changed “{field}”",
         "commented": "commented",
         "commentEdited": "edited a comment",
         "commentDeleted": "deleted a comment",
-        "commentVisibilityChanged": "changed a comment’s visibility to {to}",
+        "commentVisibilityChanged": "changed who can see a comment: {to}",
         "repeatSet": "set this to repeat {rhythm}, first copy {date}",
         "repeatChanged": "changed the repeat to {rhythm}, next copy {date}",
         "repeatStopped": "stopped this repeating",
@@ -4086,13 +4113,13 @@
     },
     "states": {
       "seed": {
-        "BACKLOG": "Backlog",
+        "BACKLOG": "Later",
         "TODO": "To do",
         "IN_PROGRESS": "In progress",
         "IN_REVIEW": "In review",
         "DONE": "Done",
         "CANCELLED": "Cancelled",
-        "TRIAGE": "Triage"
+        "TRIAGE": "New request"
       }
     },
     "updates": {
@@ -4187,7 +4214,7 @@
       },
       "publish": {
         "title": "Publish update",
-        "description": "The numbers are frozen now, and the post cannot be edited afterwards — only retracted within 15 minutes, or annotated.",
+        "description": "The numbers stay as they are now, and the post can't be changed afterwards. You can take it back within 15 minutes, or add a note.",
         "audience": "Who can read it",
         "INTERNAL": "Private to team",
         "CLIENT_VISIBLE": "Client can see",
@@ -4229,15 +4256,15 @@
         "budgetUsed": "{used} of {amount} · {percent}",
         "budgetOtherCurrency": "Not counted: {hours} priced in another currency than the budget's.",
         "budgetPeriod": "Period {key}",
-        "noInternal": "Nothing here for you to see — team hours, margin and budget are shown to those who hold them.",
-        "retractUntil": "Can be retracted until {time}",
+        "noInternal": "Nothing here for you to see: the team's hours, the margin and the budget are shown to those who may see them.",
+        "retractUntil": "Can be taken back until {time}",
         "actions": {
           "hide": "Hide from client",
           "show": "Show to client",
           "archive": "Archive",
           "archiveQuestion": "Archive this update? The client will no longer see it; it stays on record.",
-          "retract": "Retract",
-          "retractQuestion": "Retract this update? It becomes a draft again, the client no longer sees it, and it gets a new number when republished.",
+          "retract": "Take back",
+          "retractQuestion": "Take this update back? It becomes a draft again, the client no longer sees it, and it gets a new number when you publish it again.",
           "annotate": "Add a note",
           "editNote": "Edit the note",
           "clearNote": "Remove the note",
@@ -4255,7 +4282,7 @@
           "hidden": "Hidden from the client.",
           "shown": "The client can read it now.",
           "archived": "Update archived.",
-          "retracted": "Update retracted — it is a draft again.",
+          "retracted": "Taken back. It is a draft again.",
           "annotated": "Note saved.",
           "noteCleared": "Note removed.",
           "failed": "That did not work."
@@ -4273,7 +4300,7 @@
     },
     "bin": {
       "title": "Deleted tasks",
-      "back": "Back to the backlog",
+      "back": "Back to the list",
       "description": "Tasks deleted in the last 30 days. A task comes back hidden from the client, with its files and comments. Sharing it again shows the task and the client's own comments; files and your replies to the client are shared one by one.",
       "more": "Showing the {count, number} most recently deleted.",
       "columns": {
@@ -4310,8 +4337,8 @@
     "import": {
       "title": "Import tasks",
       "intro": "Bring tasks into this project from a spreadsheet file or a Trello board. The file is read here in your browser; only the tasks are sent to Fortleva.",
-      "private": "Imported tasks are private to your team until you share them. Nobody is notified, not even the people tasks are assigned to.",
-      "back": "Back to the backlog",
+      "private": "Imported tasks are private to your team until you share them. Nobody is told, not even the people who are given tasks.",
+      "back": "Back to the list",
       "trelloLink": "Imported from Trello:",
       "forbidden": {
         "title": "You can't import tasks here",
@@ -4340,8 +4367,8 @@
           "description": "Description",
           "status": "Status",
           "due": "Due date",
-          "assignee": "Assigned to",
-          "assigneeEmail": "Assignee's email",
+          "assignee": "Person",
+          "assigneeEmail": "Person's email",
           "labels": "Labels",
           "id": "ID"
         },
@@ -4354,19 +4381,19 @@
       "statuses": {
         "titleCsv": "Match the statuses",
         "titleTrello": "Match the lists",
-        "descriptionCsv": "Each status in the file goes to one of this project's states.",
-        "descriptionTrello": "Each Trello list goes to one of this project's states.",
+        "descriptionCsv": "Each status in the file goes to one of this project's stages.",
+        "descriptionTrello": "Each Trello list goes to one of this project's stages.",
         "fromFile": "In the file",
-        "toState": "State in Fortleva",
+        "toState": "Stage in Fortleva",
         "empty": "(no status)",
         "rows": "{count, plural, one {# task} other {# tasks}}",
-        "approvalHint": "States that need approval aren't offered, because you can't move tasks into them."
+        "approvalHint": "Stages that need approval aren't offered, because you can't move tasks into them."
       },
       "people": {
         "title": "Match the people",
         "description": "Matched by email, or by exact name. You can change any match.",
         "fromFile": "In the file",
-        "toMember": "Assign to",
+        "toMember": "Give to",
         "nobody": "Nobody"
       },
       "check": {
@@ -4385,9 +4412,9 @@
         "first": "The first rows, as they will be imported",
         "columns": {
           "name": "Name",
-          "status": "State",
+          "status": "Stage",
           "due": "Due",
-          "assignee": "Assigned to",
+          "assignee": "Person",
           "labels": "Labels"
         },
         "more": "{count, plural, one {# more row} other {# more rows}}",
@@ -4402,7 +4429,7 @@
         "title": "Imported",
         "summary": "New: {created, number} · Updated: {updated, number} · Kept: {kept, number} · Unchanged: {unchanged, number}",
         "stopped": "The import stopped part-way. The tasks imported so far stay — import the file again to finish.",
-        "openBacklog": "Open the backlog",
+        "openBacklog": "Open the list",
         "another": "Import another file"
       },
       "history": {
@@ -4438,7 +4465,7 @@
       "back": "Back to the board",
       "forbidden": {
         "title": "You can’t change this project’s stages",
-        "body": "Changing stages needs permission to manage workflows."
+        "body": "You need permission to change stages."
       },
       "archived": "This project is archived, so its stages can’t be changed.",
       "listTitle": "This project’s stages",
@@ -4454,7 +4481,7 @@
       "dialogDescription": "New projects can start from it. Anyone who can create projects in this workspace can use it.",
       "name": "Template name",
       "contents": "{tasks, plural, one {# task} other {# tasks}}, {milestones, plural, one {# milestone} other {# milestones}} and the board’s stages.",
-      "fresh": "Every task starts fresh: finished tasks start again, checklists come unticked, and nothing is assigned or shared with a client.",
+      "fresh": "Every task starts fresh: finished tasks start again, checklists come unticked, nobody has a task yet and nothing is shared with a client.",
       "wordForWord": "Titles and descriptions come along word for word. When you share a task, the client sees its title, never its description.",
       "anchorStart": "Dates are counted from {date}, this project’s start.",
       "anchorCreated": "This project has no start date, so dates are counted from {date}, the day it was made.",
@@ -4572,7 +4599,7 @@
       "changesOn": "Changes requested {date}"
     },
     "timeline": {
-      "title": "Timeline",
+      "title": "What has happened",
       "description": "Updates, milestones, new versions, files and your answers, newest first.",
       "truncated": "Showing the {count} most recent events.",
       "updateNumber": "Update #{seq}",
@@ -4658,7 +4685,7 @@
       "published": "Published {date}",
       "speed": {
         "title": "Website speed",
-        "description": "How your site performs for its visitors, as Google measures it.",
+        "description": "How your site works for its visitors, as Google measures it.",
         "measured": "Measured by Google at {origin}"
       }
     },
@@ -4854,10 +4881,10 @@
     "sendLogin": {
       "cta": "Send us a login",
       "title": "Send us a login",
-      "description": "Hand a password or key to {agency} safely. It goes straight into their vault — never send passwords by email or in a comment.",
+      "description": "Hand a password or key to {agency} safely. It goes straight to them and is locked away — never send passwords by email or in a comment.",
       "back": "Back to your projects",
       "sent": "Sent.",
-      "sentBody": "{agency} has it now, in their vault. You can send another below.",
+      "sentBody": "{agency} has it now, locked away. You can send another below.",
       "formTitle": "The login",
       "formDescription": "Only the team at {agency} can open it. You will not see the password here again.",
       "form": {
@@ -5060,7 +5087,7 @@
       "PENDING": "Pending",
       "ACCEPTED": "Accepted",
       "EXPIRED": "Expired",
-      "REVOKED": "Revoked"
+      "REVOKED": "Cancelled"
     },
     "serviceStatus": {
       "ACTIVE": "Active",
@@ -5080,12 +5107,12 @@
       "REVOKED": "Ended"
     },
     "stateCategory": {
-      "BACKLOG": "Backlog",
+      "BACKLOG": "Later",
       "TODO": "To do",
       "IN_PROGRESS": "In progress",
       "DONE": "Done",
       "CANCELLED": "Cancelled",
-      "TRIAGE": "Triage"
+      "TRIAGE": "New request"
     },
     "portalTaskCategory": {
       "REQUESTED": "Requested",
@@ -5108,7 +5135,7 @@
       "REQUEST": "Request"
     },
     "workItemType": {
-      "EPIC": "Epic",
+      "EPIC": "Big task",
       "TASK": "Task",
       "SUBTASK": "Subtask"
     },
@@ -5306,18 +5333,18 @@
       "start": "Start",
       "end": "End",
       "project": "Project",
-      "noProject": "No project (instant task)",
+      "noProject": "No project",
       "task": "Task",
       "noTask": "No task",
       "agreement": "Agreement",
-      "defaultAgreement": "Project default",
+      "defaultAgreement": "As the project says",
       "workType": "Work type",
       "noWorkType": "—",
       "note": "Note",
       "notePlaceholder": "What was this time for?",
       "billable": "Billable",
-      "billableDefault": "Billable (project default)",
-      "adhocNonBillable": "Instant tasks are not billable",
+      "billableDefault": "Billable (as the project says)",
+      "adhocNonBillable": "Time without a project can't be billed",
       "add": "Add entry",
       "durationPlaceholder": "1h 30m"
     },
@@ -5346,7 +5373,7 @@
     },
     "shift": {
       "title": "Today",
-      "description": "Shift − breaks − tracked = unallocated. Your own day only.",
+      "description": "Your working day, less breaks and the time you have logged, is what is not on a task. Only you see this.",
       "clockIn": "Clock in",
       "clockOut": "Clock out",
       "startBreak": "Start break",
@@ -5357,8 +5384,8 @@
       "metrics": {
         "shift": "Shift",
         "breaks": "Breaks",
-        "tracked": "Tracked",
-        "unallocated": "Unallocated",
+        "tracked": "Logged",
+        "unallocated": "Not on a task",
         "over": "Over shift"
       },
       "status": {
@@ -5435,11 +5462,11 @@
       "task": "Task",
       "noTask": "No task",
       "agreement": "Agreement",
-      "defaultAgreement": "Project default",
+      "defaultAgreement": "As the project says",
       "workType": "Work type",
       "noWorkType": "—",
       "billable": "Billable",
-      "billableDefault": "Billable (project default)",
+      "billableDefault": "Billable (as the project says)",
       "adhocNonBillable": "Instant tasks are not billable",
       "start": "Start",
       "stop": "Stop",
@@ -5542,9 +5569,9 @@
       "thisWeek": "This week",
       "hours": {
         "title": "Hours by member and project",
-        "description": "Finished entries in the week, inside your scope. No presence, no live clocks.",
+        "description": "Hours logged in the week by the people you may see. A clock that is still running is not shown.",
         "empty": "No time this week",
-        "emptyBody": "Nothing in your scope for this week.",
+        "emptyBody": "Nobody has logged any time this week.",
         "scrollLabel": "Team hours",
         "columns": {
           "member": "Member",
@@ -5571,7 +5598,7 @@
       },
       "goToMyTime": "Go to my time",
       "export": "Export week (CSV)",
-      "exportTitle": "Download this week's entries in your scope as CSV",
+      "exportTitle": "Download this week's hours as CSV",
       "statementFor": "Working-time statement for {name}, {month} (CSV)"
     },
     "newEntryButton": "New entry",
@@ -5581,7 +5608,7 @@
     },
     "statement": {
       "title": "Working-time statement",
-      "description": "Your own record per day: clock-in and clock-out, breaks, worked time and tracked task time — for one month. Download it as CSV or open the print view.",
+      "description": "Your own hours day by day for one month: clocked in and out, breaks, worked time and time logged on tasks. Download it as CSV or open it for printing.",
       "prevMonth": "Previous month",
       "nextMonth": "Next month",
       "thisMonth": "This month",
@@ -5604,25 +5631,25 @@
         "shift": "Shift",
         "breaks": "Breaks",
         "worked": "Worked",
-        "tracked": "Tracked",
-        "unallocated": "Unallocated",
+        "tracked": "Logged",
+        "unallocated": "Not on a task",
         "flags": "Notes"
       },
       "flags": {
-        "provisional": "Auto-closed, unconfirmed",
+        "provisional": "Closed automatically, not confirmed",
         "noBreak": "Over 5 h without a break"
       },
       "totals": {
         "title": "Totals",
         "shifts": "{count, plural, =1 {1 shift} other {# shifts}}",
         "worked": "Worked",
-        "tracked": "Tracked",
-        "expected": "Expected (indicative)",
+        "tracked": "Logged",
+        "expected": "Expected (about)",
         "expectedHint": "{hours} h × {days} weekdays — public holidays are not deducted.",
         "delta": "Difference"
       },
       "empty": "No closed shifts in this month.",
-      "legal": "Self-reported clock-in, clock-out and breaks as recorded by the member. Provisional rows were closed automatically and have not been confirmed. No location, activity or presence data is recorded."
+      "legal": "Clock-in, clock-out and breaks as the member recorded them. Rows that were closed automatically have not been confirmed. Nothing about location, activity or presence is recorded."
     }
   },
   "richText": {
@@ -5788,15 +5815,15 @@
       "set": "Set. Showing it needs the permission to reveal secrets."
     },
     "lock": {
-      "locked": "The vault has locked itself.",
+      "locked": "The logins are locked again.",
       "openUntil": "Open. Locks itself at {time}"
     },
     "errors": {
-      "MFA_REQUIRED": "The vault locked itself. Open it again to continue.",
+      "MFA_REQUIRED": "The logins are locked again. Open them to go on.",
       "NOT_FOUND": "That login is no longer here.",
       "FORBIDDEN": "You don't have permission to do that.",
       "REVEAL_BUDGET_EXCEEDED": "You have revealed a lot of secrets in the last hour. Wait a while and try again — every reveal is logged.",
-      "VAULT_BUSY": "The vault is busy right now. Try again in a moment.",
+      "VAULT_BUSY": "The logins are busy right now. Try again in a moment.",
       "INVALID_INPUT": "That could not be shown.",
       "CROSS_SITE": "That request did not come from this page.",
       "SERVER": "Something went wrong. Try again.",
@@ -5825,10 +5852,10 @@
       "sentByHint": "Handed over by the client through their portal — your team may have edited it since. Check the web address before you use it."
     },
     "door": {
-      "title": "The vault is locked",
+      "title": "The logins are locked",
       "body": "Enter the code from your authenticator app to open it. It locks itself again after a few minutes.",
       "enrolTitle": "Set up an authenticator app first",
-      "enrolBody": "The vault opens only with a code from an authenticator app. Set one up on your account page, then come back.",
+      "enrolBody": "The logins open only with a code from an authenticator app. Set one up on your account page, then come back.",
       "enrolAction": "Set up an authenticator app"
     },
     "add": {
@@ -5838,8 +5865,8 @@
       "where": "Belongs to",
       "whereClient": "The client as a whole",
       "totp": "Authenticator key (optional)",
-      "totpHint": "The setup key, or the otpauth:// link from the QR code. The vault then shows the current code.",
-      "notesHint": "Not secret: everyone who can open the vault sees notes. Keep passwords in the fields above.",
+      "totpHint": "The setup key, or the otpauth:// link from the QR code. Fortleva then shows the current code.",
+      "notesHint": "Not secret: everyone who can open the logins sees notes. Keep passwords in the fields above.",
       "submit": "Add",
       "adding": "Adding…",
       "added": "Added {name}",
@@ -5865,13 +5892,13 @@
     },
     "project": {
       "empty": "Add the first login",
-      "emptyDescription": "Keep this project's logins — hosting, the CMS, staging — here instead of in emails and notes.",
+      "emptyDescription": "Keep this project's logins here instead of in emails and notes: hosting, the site's admin pages, the test site.",
       "emptyReadOnly": "Nothing stored yet",
       "emptyReadOnlyDescription": "Nothing is stored for this project that you can see."
     },
     "tenant": {
-      "title": "Vault",
-      "description": "Every login you can open — our own first, then each client's. A client's logins are added on the client's or the project's Vault tab.",
+      "title": "Logins",
+      "description": "Every login you can open — our own first, then each client's. A client's logins are added on the client's or the project's Logins tab.",
       "filter": "Show",
       "all": "All ({count})",
       "agency": "Our own ({count})",
@@ -5885,7 +5912,7 @@
       "agencyPlace": "Us — no client",
       "truncated": "Showing the first {limit} of {total}. Pick a client to see the rest.",
       "empty": "Nothing stored yet",
-      "emptyDescription": "Logins you add on a client's or a project's Vault tab show up here.",
+      "emptyDescription": "Logins you add on a client's or a project's Logins tab show up here.",
       "emptyAgency": "Add the first of our own logins",
       "emptyAgencyDescription": "The domain registrar, our own hosting, the tools we pay for — kept here instead of in emails and notes.",
       "addAgency": "Add one of our own logins",
@@ -5930,14 +5957,14 @@
       "status": {
         "waiting": "Not opened yet — works until {date}",
         "viewed": "Opened {date}",
-        "revoked": "Revoked {date}",
+        "revoked": "Stopped {date}",
         "expired": "Expired {date}",
         "locked": "Locked — too many wrong codes, or no codes left",
         "changed": "Stopped — the secret has changed since",
         "stopped": "Stopped — share links were switched off"
       },
-      "revoke": "Revoke",
-      "revoked": "Link revoked. It can no longer be opened."
+      "revoke": "Stop the link",
+      "revoked": "The link is stopped. It can no longer be opened."
     },
     "clientView": {
       "menuShow": "Show to client…",
@@ -6077,7 +6104,7 @@
       "scopeAgency": "Our own",
       "scopeGoneClient": "A client since deleted",
       "someoneGone": "Someone who has left",
-      "back": "Back to the vault",
+      "back": "Back to the logins",
       "scopedTitle": "Only for people who see every client",
       "scopedDescription": "The list of exports shows how many logins the agency keeps and which clients were exported, so only people who see every client can open it. Ask an owner who exported, and when.",
       "limited": "Showing the latest {limit}."
@@ -6130,19 +6157,19 @@
       "renewsToday": "renews today"
     },
     "list": {
-      "title": "Assets",
-      "description": "Domains, hosting, certificates and licences — and when each renews. Logins belong in the Vault, never here.",
-      "empty": "No assets yet",
-      "emptyDescription": "Keep this client's domains, hosting, certificates and licences here, with their renewal dates, so nothing lapses unnoticed.",
-      "emptyReadOnly": "No assets you can see",
-      "emptyReadOnlyDescription": "Assets you can see appear here when they are added.",
-      "emptyArchived": "This client is archived, so no assets can be added."
+      "title": "Domains and licences",
+      "description": "Domains, hosting, certificates and licences — and when each renews. Passwords belong under Logins, never here.",
+      "empty": "Nothing here yet",
+      "emptyDescription": "Keep this client's domains, hosting, certificates and licences here, with their renewal dates, so that nothing runs out unnoticed.",
+      "emptyReadOnly": "Nothing you can see yet",
+      "emptyReadOnlyDescription": "Domains, hosting and licences show here when somebody adds one you can see.",
+      "emptyArchived": "This client is archived, so nothing can be added here."
     },
     "row": {
       "name": "Name",
       "type": "Type",
       "provider": "Provider",
-      "identifier": "Identifier",
+      "identifier": "Number or name",
       "url": "Web address",
       "expiresAt": "Renews on",
       "autoRenew": "Renews automatically",
@@ -6160,8 +6187,8 @@
       "deleted": "Deleted"
     },
     "add": {
-      "title": "Add an asset",
-      "description": "Leave blank what you don't know. Add the renewal date to be warned before it lapses.",
+      "title": "Add a domain or licence",
+      "description": "Leave blank what you don't know. Add the renewal date, and you are warned before it runs out.",
       "type": "Type",
       "where": "Belongs to",
       "whereClient": "The client as a whole",
@@ -6179,18 +6206,18 @@
       },
       "providerHint": "The registrar, host or vendor.",
       "identifierHint": {
-        "DOMAIN": "The domain name. Its transfer (EPP) code goes in the Vault, never here.",
+        "DOMAIN": "The domain name. Its transfer (EPP) code goes under Logins, never here.",
         "HOSTING": "The account or customer number.",
         "DNS_ZONE": "The zone's name, for example acme.se.",
         "SSL_CERT": "The certificate's serial number or main name.",
         "EMAIL": "The account or customer number.",
-        "CMS_APP": "The site or instance, for example its admin address.",
+        "CMS_APP": "The site itself, for example the address you sign in at.",
         "THIRD_PARTY_SERVICE": "The account ID.",
-        "LICENSE": "The order or account number — never the licence key, which goes in the Vault.",
+        "LICENSE": "The order or account number — never the licence key, which goes under Logins.",
         "CUSTOM": "Whatever identifies it — never a password or a key."
       },
       "listHint": "Separate several with commas.",
-      "notesHint": "Not secret: everyone who can see assets sees notes. Logins go in the Vault.",
+      "notesHint": "Not secret: everyone who can see this list sees notes. Passwords go under Logins.",
       "submit": "Add",
       "adding": "Adding…",
       "added": "Added {name}"
@@ -6222,12 +6249,12 @@
     },
     "truncated": "There is more than this page can show: it lists everything before {date}, and some of what falls on it.",
     "empty": "Nothing to renew",
-    "emptyBody": "Nothing renews, expires or ends within 90 days. Add renewal dates on a client's Assets tab.",
+    "emptyBody": "Nothing renews, expires or ends within 90 days. Add renewal dates on a client's Domains and licences tab.",
     "emptyAction": "Go to clients",
     "logins": {
-      "title": "Logins in the Vault",
-      "description": "Which logins they are stays in the Vault — open it to see them and change the passwords.",
-      "row": "{count, plural, one {# login} other {# logins}} with an expiry date up to {date}"
+      "title": "Logins",
+      "description": "Which logins they are is shown only under Logins. Open them there and change the passwords.",
+      "row": "{count, plural, one {# login that expires} other {# logins that expire}} by {date}"
     },
     "card": {
       "title": "Renewals coming up",
@@ -6721,7 +6748,7 @@
         "date": "Date",
         "what": "What",
         "person": "Person",
-        "tracked": "Tracked",
+        "tracked": "Logged",
         "billed": "Billed"
       },
       "projectWork": "Project work",
@@ -7263,7 +7290,7 @@
     "reminders": {
       "title": "Reminders",
       "label": "Remind before it ends",
-      "on": "The people assigned to this client who can see contracts, and the owners, are reminded 60, 30, 14, 7 and 1 days before it ends, and it shows on Renewals as its end nears.",
+      "on": "The people who look after this client and can see contracts, and the owners, are reminded 60, 30, 14, 7 and 1 days before it ends, and it shows on Renewals as its end nears.",
       "off": "No reminders, and it won't show on Renewals — for a contract that has been renewed, or won't be. Turned off on {date}.",
       "noPermission": "Only people who can edit contracts can turn the reminders off or on.",
       "onNow": "Reminders are on again.",
@@ -7489,7 +7516,7 @@
     "quickFilters": "Quick filters",
     "filterOverdue": "Overdue",
     "filterWeek": "Due this week",
-    "filterNobody": "Nobody assigned",
+    "filterNobody": "Nobody yet",
     "filterMine": "Mine",
     "projectFilter": "Project",
     "allProjects": "All projects",
@@ -7534,14 +7561,14 @@
     "saved": "View “{name}” saved.",
     "dialogTitle": "Save view",
     "dialogDescriptionTasks": "Keeps the filters and grouping you have on the Tasks page under a name.",
-    "dialogDescriptionBacklog": "Keeps the filters and grouping you have on this project's backlog under a name.",
+    "dialogDescriptionBacklog": "Keeps the filters and grouping you have on this project's list under a name.",
     "name": "Name",
     "namePlaceholder": "For example: My overdue tasks",
     "onlyYou": "Only you see your saved views. They're listed under Tasks in the left menu.",
     "cancel": "Cancel",
     "saving": "Saving…",
     "saveSubmit": "Save view",
-    "backlogOf": "Backlog of",
+    "backlogOf": "List of",
     "actionsFor": "Actions for the view {name}",
     "rename": "Rename…",
     "renamed": "Renamed to “{name}”.",
@@ -7744,7 +7771,7 @@
     },
     "removeConfirmProject": "Remove the stage “{name}”? No task on the board is in it.",
     "removeConfirmProjectBin": "Remove the stage “{name}”? No task on the board is in it. Deleted tasks in it move to “{target}”, so one brought back lands there.",
-    "removeConfirmWorkspace": "Remove “{name}” from the default stages? Projects that already exist keep theirs.",
+    "removeConfirmWorkspace": "Remove “{name}” from the stages a new project starts with? Projects that already exist keep theirs.",
     "removeDialog": {
       "title": "Remove “{name}”",
       "description": "{count, plural, one {# task is in this stage. Choose where it goes — only stages of the same kind are listed, so nothing a client sees changes.} other {# tasks are in this stage. Choose where they go — only stages of the same kind are listed, so nothing a client sees changes.}}",

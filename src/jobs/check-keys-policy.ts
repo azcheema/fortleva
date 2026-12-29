@@ -171,7 +171,7 @@ export function formatKeyCheck(check: KeyCheck): string[] {
     `authenticators the saved sign-in secret opens:     ${authenticators.opened} of ${authenticators.all}`,
   ];
   if (workspaceKeys.all === 0) {
-    lines.push("The encryption key is NOT proven: nothing is locked with it yet. Save one login in the vault and run this again.");
+    lines.push("The encryption key is NOT proven: nothing is locked with it yet. Save one login under Logins and run this again.");
   } else if (workspaceKeys.ofOthers === workspaceKeys.all) {
     lines.push(`The encryption key is NOT proven: it opened nothing, and nothing is locked under the name ${named([savedName])}. Was that name typed as it stands in the copy?`);
   }
@@ -186,7 +186,7 @@ export function formatKeyCheck(check: KeyCheck): string[] {
     // The key too, not only its name: the server may hold another one that has locked nothing yet, and would then lock under this name.
     if (allThisKeys) {
       lines.push(
-        "If the app cannot open the logins in the vault either, it is the server that is wrong. Give it both: this copy's key as",
+        "If the app cannot open the saved logins either, it is the server that is wrong. Give it both: this copy's key as",
         `FIELD_ENCRYPTION_KEY and ${named(otherNames)} as FIELD_ENCRYPTION_KEY_ID. Then Redeploy and Promote.`,
       );
     }

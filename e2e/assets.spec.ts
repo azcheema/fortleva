@@ -26,13 +26,13 @@ test.beforeAll(() => {
 const tab = () => `/clients/${seed.clientId}/assets`;
 const rowOf = (page: Page, name: string) => page.locator(`[data-testid="asset-item"][data-name="${name}"]`);
 
-test.describe("a client's Assets tab (owner)", () => {
+test.describe("a client's Domains and licences tab (owner)", () => {
   test("lists the registry with its renewal cues, and the strip names what is coming up, soonest first", async ({ page }) => {
     await page.goto(`/clients/${seed.clientId}`);
     const tabs = page.locator('nav[data-slot="tab-strip"]');
-    await tabs.getByRole("link", { name: "Assets", exact: true }).click();
+    await tabs.getByRole("link", { name: "Domains and licences", exact: true }).click();
     await page.waitForURL(/\/clients\/[^/]+\/assets$/);
-    await expect(tabs.getByRole("link", { name: "Assets", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "Domains and licences", exact: true })).toHaveAttribute("aria-current", "page");
 
     // Open at once — no door, no step-up.
     await expect(page.getByTestId("asset-list")).toBeVisible();

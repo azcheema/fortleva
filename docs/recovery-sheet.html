@@ -242,7 +242,7 @@ $env:PLATFORM_DATABASE_URL = '…'</pre>
       <h2>Three keys that can never be made again</h2>
       <p>
         The encryption key (<code>FIELD_ENCRYPTION_KEY</code>) with its name (<code>FIELD_ENCRYPTION_KEY_ID</code>), and the
-        sign-in secret (<code>BETTER_AUTH_SECRET</code>). Without the first, every login in the vault is lost for good. Without
+        sign-in secret (<code>BETTER_AUTH_SECRET</code>). Without the first, every saved login is lost for good. Without
         the second, everybody's two-factor has to be set up again. And the backup key, without which nobody opens the backup
         disk. They are in the password manager, and once more on paper. Try each copy of the first two with
         <code>pnpm exec tsx scripts/check-keys.ts</code>, given as the front says, and write down when; the third is tried at

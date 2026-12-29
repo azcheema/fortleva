@@ -82,7 +82,7 @@ test.describe("home (owner)", () => {
     const card = page.getByTestId("home-inbox");
     await expect(card).toBeVisible();
 
-    const assigned = card.getByTestId("home-inbox-row").filter({ hasText: "A task was assigned to you" });
+    const assigned = card.getByTestId("home-inbox-row").filter({ hasText: "You were given a task" });
     await expect(assigned.first()).toBeVisible();
     // The subject resolved through the inbox's own scope-filtered read.
     const subject = assigned.getByRole("link", { name: "Designgranskning med kunden" });
@@ -98,7 +98,7 @@ test.describe("home (owner)", () => {
     await page.goto("/home");
     const subject = page
       .getByTestId("home-inbox-row")
-      .filter({ hasText: "A task was assigned to you" })
+      .filter({ hasText: "You were given a task" })
       .getByRole("link", { name: "Designgranskning med kunden" });
     await subject.click();
     await expect(page.getByTestId("item-peek")).toBeVisible({ timeout: 20_000 * SLOW });

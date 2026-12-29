@@ -86,8 +86,8 @@ describe("after a backup was brought back", () => {
     expect(text).toContain("from 2027-01-31 09:05. WHAT WAS DONE AFTER THAT IS GONE");
     expect(text).toMatch(/A colleague's password, phone or address that was changed since then: the OLD one works again\..* first thing to do again\. \(A client's person comes with that client, below\.\)$/ms);
     expect(text).toMatch(/Members: whoever was taken out .* fewer rights/);
-    expect(text).toMatch(/switches in Settings > Preferences and in Settings > Vault,\s+and at the bank details in Settings > Invoicing\./);
-    expect(text).toMatch(/Vault have the passwords of then/);
+    expect(text).toMatch(/switches in Settings > Workspace and in Settings > Logins,\s+and at the bank details in Settings > Invoicing\./);
+    expect(text).toMatch(/saved logins have the passwords of then/);
     expect(text).toMatch(/share those again/);
     expect(text).toMatch(/Send again/);
     expect(text).toMatch(/Invitations that were still open are withdrawn/);
@@ -144,7 +144,7 @@ describe("after a backup was brought back", () => {
     expect(text).toMatch(/people are paused, .*: 7 in Naxdor, 2 in Another\?\[2J one\.$/m);
     expect(text).toMatch(/You paused these yourselves, by then or since\. Let in only whoever of them should be: Kim Berg \(Kund AB\), Lee \(Other AB\)\./);
     // A project's Portal tab and the two buttons are the closed portal's own (gate 3), and with everybody paused it is safe to open.
-    expect(text).toMatch(/In Another\?\[2J one the Client portal itself was closed .* Open it first, in Settings > Preferences: .* that alone lets nobody in\./s);
+    expect(text).toMatch(/In Another\?\[2J one the Client portal itself was closed .* Open it first, in Settings > Workspace: .* that alone lets nobody in\./s);
     const order = [
       "Go client by client",
       "itself was closed",
@@ -265,10 +265,10 @@ describe("after a backup was brought back", () => {
     expect(said(nothing)).not.toMatch(/go on with number/);
     // Invoicing was off at that time and may have been switched on since: the numbers still count, and that page is not there yet.
     const off = said({ workspaces: [workspace({ invoicing: false, fortnox: connected })] });
-    expect(off).toMatch(/begin with the number after it,\s+in Settings > Invoicing \(there once Invoicing is on in Settings > Preferences\)\./);
-    expect(off).toMatch(/press "Disconnect" in Settings > Invoicing \(there once Invoicing is on in Settings > Preferences\)\./);
+    expect(off).toMatch(/begin with the number after it,\s+in Settings > Invoicing \(there once Invoicing is on in Settings > Workspace\)\./);
+    expect(off).toMatch(/press "Disconnect" in Settings > Invoicing \(there once Invoicing is on in Settings > Workspace\)\./);
     expect(off).not.toMatch(/bank details/);
-    expect(off).toMatch(/in Settings > Vault\.$/m);
+    expect(off).toMatch(/in Settings > Logins\.$/m);
   });
 
   it("and names the workspaces that would book in Fortnox a second time", () => {

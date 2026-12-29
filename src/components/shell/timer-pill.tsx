@@ -48,8 +48,9 @@ export function useTimerEvents(onChange: (e: Event) => void, enabled = true): vo
 }
 
 /**
- * One timer, two mount points. The shell renders the pill in the desktop
- * header AND in the mobile strip (CSS shows one); both instances read
+ * One timer, three mount points. The shell renders the pill in the desktop
+ * header and, for a phone, its start in the header and a running timer in a
+ * line below (CSS shows one width's); every instance reads
  * this module store, and only the FIRST mounted instance (the owner)
  * runs the 1 Hz tick, the focus/visibility/event re-sync, the `T` hotkey
  * and the tab-title clock — the review found two instances each syncing
@@ -182,7 +183,17 @@ export function useTimerFacts(initial: TimerPillState | null): { runningItemId: 
  * state goes stale" trap): the pill re-reads its state on focus /
  * visibility and after every timer event.
  */
-export function TimerPill({ initial, className }: { initial: TimerPillState | null; className?: string }) {
+export function TimerPill({
+  initial,
+  show,
+  className,
+}: {
+  initial: TimerPillState | null;
+  /** What this place is for: the start while nothing runs, the running timer, or both. It draws nothing for the other. */
+  show: "both" | "idle" | "running";
+  /** The place's own: around the pill, so that a place with nothing in it takes no room. */
+  className?: string;
+}) {
   const t = useTranslations("shell.timer");
   const locale = useLocale();
   const router = useRouter();
@@ -313,50 +324,48 @@ export function TimerPill({ initial, className }: { initial: TimerPillState | nu
     },
   ]);
 
-  if (!snap.state) return null;
-
-  if (!running) {
-    return (
-      <div data-slot="timer-pill" className={cn("flex items-center", className)}>
-        <Button asChild variant="ghost" size="sm" className="gap-2 text-muted-foreground">
-          <Link href="/time#quick-start" aria-label={t("startLabel")} data-testid="timer-pill-idle">
-            <TimerIcon aria-hidden="true" />
-            <span className="hidden lg:inline">{t("start")}</span>
-          </Link>
-        </Button>
-      </div>
-    );
-  }
+  if (!snap.state || show === (running ? "idle" : "running")) return null;
 
   return (
-    <div
-      data-slot="timer-pill"
-      data-testid="timer-pill"
-      className={cn(
-        "flex max-w-md items-center gap-2 rounded-full border border-border bg-card py-0.5 pr-0.5 pl-3 text-sm",
-        snap.state.nudge && "border-(--tone-warning-border)",
-        className,
+    <div data-slot="timer-pill" className={className}>
+      {running ? (
+        <div
+          data-testid="timer-pill"
+          className={cn(
+            "flex max-w-md items-center gap-2 rounded-full border border-border bg-card py-0.5 pr-0.5 pl-3 text-sm",
+            snap.state.nudge && "border-(--tone-warning-border)",
+          )}
+        >
+          <TimerIcon aria-hidden="true" className="size-4 shrink-0 text-(--tone-success-fg)" />
+          <Link href="/time" className="min-w-0 truncate hover:underline" title={running.label}>
+            {running.label}
+          </Link>
+          <span className="num shrink-0 tabular-nums" aria-live="off" data-testid="timer-pill-elapsed">
+            {clock}
+          </span>
+          {snap.state.nudge ? <span className="sr-only">{t("nudge")}</span> : null}
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("stop")}
+            onClick={stop}
+            disabled={pending}
+            data-testid="timer-pill-stop"
+          >
+            <SquareIcon aria-hidden="true" className="size-3.5" />
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-center">
+          <Button asChild variant="ghost" size="sm" className="gap-2 text-muted-foreground">
+            <Link href="/time#quick-start" aria-label={t("startLabel")} data-testid="timer-pill-idle">
+              <TimerIcon aria-hidden="true" />
+              <span className="hidden lg:inline">{t("start")}</span>
+            </Link>
+          </Button>
+        </div>
       )}
-    >
-      <TimerIcon aria-hidden="true" className="size-4 shrink-0 text-(--tone-success-fg)" />
-      <Link href="/time" className="min-w-0 truncate hover:underline" title={running.label}>
-        {running.label}
-      </Link>
-      <span className="num shrink-0 tabular-nums" aria-live="off" data-testid="timer-pill-elapsed">
-        {clock}
-      </span>
-      {snap.state.nudge ? <span className="sr-only">{t("nudge")}</span> : null}
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
-        aria-label={t("stop")}
-        onClick={stop}
-        disabled={pending}
-        data-testid="timer-pill-stop"
-      >
-        <SquareIcon aria-hidden="true" className="size-3.5" />
-      </Button>
     </div>
   );
 }

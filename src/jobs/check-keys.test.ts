@@ -169,7 +169,7 @@ describe("the saved copy of the two keys", () => {
   it("proves nothing where nothing is locked, and says what to do first", async () => {
     const neither = await read({ workspaceKeys: [], authenticators: [] });
     expect(neither.verdict).toBe("unproven");
-    expect(neither.text).toContain("Save one login in the vault");
+    expect(neither.text).toContain("Save one login under Logins");
     expect(neither.text).toContain("nobody has two-factor yet");
     const half = await read({ workspaceKeys: [wrapped()], authenticators: [] });
     expect(half.verdict).toBe("unproven");

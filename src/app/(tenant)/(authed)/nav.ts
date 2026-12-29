@@ -1,14 +1,30 @@
 /**
- * Member-plane navigation registry (UI.md §3.1). Fixed order, no
- * reordering; an entry is HIDDEN (not disabled) when the member lacks
- * its view permission OR its module is closed for the tenant (the
- * kill-switch, the plan, or the tenant's own switch) — the layout
+ * Member-plane navigation registry (UI.md §3.1; founder decision C120 (a)).
+ *
+ * THE MENU IS IN GROUPS — Work, Clients, Money, with where one starts above
+ * them and what is set up once below — so that a newcomer sees what belongs
+ * together. Everything a member does in a day is one click away; what is set
+ * up once (the team, the roles, the workspace, one's own account) stands
+ * behind `Settings`, on a page of its own that says what each of them is for.
+ *
+ * Fixed order, no reordering; an entry is HIDDEN (not disabled) when the
+ * member lacks its view permission OR its module is closed for the tenant
+ * (the kill-switch, the plan, or the tenant's own switch) — the layout
  * resolves visibility with one accessibleCodes() call over `RAIL_CODES`
  * and hands the shell a filtered list. Modules register
  * entries here later (ARC-16 module registry); nothing here is
  * tenant-specific. Icons are names so the registry stays serialisable
  * from server to client.
  */
+
+/** The groups of the menu, in their order. The first and the last carry no heading. */
+export const NAV_GROUPS = ["start", "work", "clients", "money", "end"] as const;
+export type NavGroup = (typeof NAV_GROUPS)[number];
+
+/** The parts of the Settings page, in their order. */
+export const SETTINGS_AREAS = ["you", "company", "work", "clients"] as const;
+export type SettingsArea = (typeof SETTINGS_AREAS)[number];
+
 export type NavIcon =
   | "home"
   | "inbox"
@@ -81,6 +97,14 @@ export type NavEntry = {
     | "account";
   href: string;
   icon: NavIcon;
+  /**
+   * The group of the menu it stands in. None = it is no part of the menu:
+   * the search window and its `G` key still know it (Search, whose place is
+   * the box in the header), or it stands on the page of its parent.
+   */
+  group?: NavGroup;
+  /** For what stands behind `Settings`: the part of that page it is in. */
+  area?: SettingsArea;
   /** Permission that must be held for the entry to show — on all four
    * gates, so its module must be open too; none = always. */
   permission?: string;
@@ -90,140 +114,148 @@ export type NavEntry = {
    * Exactly one entry carries it; the shell reads the count off its own
    * required prop rather than guessing from the href. */
   badge?: "inboxUnread";
-  /** Shown as a bottom tab on mobile (Home / Projects / Clients / More until 2W — UI.md §3.3). */
+  /** Shown as a bottom tab on a phone, in the menu's own order; the rest is in `More` (UI.md §3.3). */
   mobileTab?: boolean;
   /** Development-only entry (the design preview): dropped in production. */
   devOnly?: boolean;
+  /** What stands behind this entry, on its page (`/settings`). */
   children?: NavEntry[];
 };
 
 export const NAV: readonly NavEntry[] = [
-  { id: "home", labelKey: "home", href: "/home", icon: "home", goKey: "H", mobileTab: true },
-  {
-    id: "clients",
-    labelKey: "clients",
-    href: "/clients",
-    icon: "clients",
-    permission: "client:view",
-    goKey: "C",
-    mobileTab: true,
-  },
+  { id: "home", labelKey: "home", href: "/home", icon: "home", group: "start", goKey: "H", mobileTab: true },
+  // 2W notifications core: NEVER permission-gated — "notifications core, never
+  // entitlement-gated" (DATA_MODEL.md §6.18), and the only rows an inbox can
+  // hold are the member's own. Not a phone tab: it lives in `More`, badge and
+  // all.
+  { id: "inbox", labelKey: "inbox", href: "/inbox", icon: "inbox", group: "start", goKey: "I", badge: "inboxUnread" },
+
+  // ── Work ──────────────────────────────────────────────────────────
   {
     id: "projects",
     labelKey: "projects",
     href: "/projects",
     icon: "projects",
+    group: "work",
     permission: "project:view",
     goKey: "P",
     mobileTab: true,
   },
   // Slice 130 (founder decision C107 (a)): every open task in one list, across
-  // the projects the member reaches, beside Calendar. Gated on the code its
-  // read asks first (it also asks `project:view`, as the calendar does). No
-  // `G` key (none fits, the calendar's reason); not a phone tab — it is in More.
+  // the projects the member reaches. Gated on the code its read asks first (it
+  // also asks `project:view`, as the calendar does). No `G` key (none fits, the
+  // calendar's reason). The member's saved views hang under it.
   {
     id: "tasks",
     labelKey: "tasks",
     href: "/tasks",
     icon: "tasks",
+    group: "work",
     permission: "work_item:view",
   },
   // Slice 128 (founder decision C105 (a)): the calendar of tasks — every task
   // with a due date across the projects the member reaches. Gated on the code
   // its read asks first (it also asks `project:view`, as Projects does). No
-  // `G` key: D, E and L are refused (keymap.test.ts) and no other fits. Not a
-  // phone tab: the bottom row is fixed (UI.md §3.3); it is in More.
+  // `G` key: D, E and L are refused (keymap.test.ts) and no other fits.
   {
     id: "calendar",
     labelKey: "calendar",
     href: "/calendar",
     icon: "calendar",
+    group: "work",
     permission: "work_item:view",
   },
-  // Slice 133 (founder decision C110 (c)): what happened across the projects
-  // the member reaches — work events, newest first, by day. Gated on the code
-  // its read asks first (it also asks `project:view`, as Tasks does). No `G`
-  // key (A is Account's); not a phone tab — it is in More.
-  {
-    id: "activity",
-    labelKey: "activity",
-    href: "/activity",
-    icon: "activity",
-    permission: "work_item:view",
-  },
-  // 2T (UI.md §3.1 "Time"; §3.3 the mobile Timer tab): hidden without time:track.
+  // 2T: hidden without time:track.
   {
     id: "time",
     labelKey: "time",
     href: "/time",
     icon: "time",
+    group: "work",
     permission: "time:track",
     goKey: "T",
     mobileTab: true,
   },
-  // 2W search (UI.md §3.1). No permission gate on the ENTRY: the page
-  // itself gates every result type through `requireAccess`, so a member
-  // who may read nothing simply gets nothing — and hiding the entry
-  // would be the one case where the rail lies about what exists.
-  { id: "search", labelKey: "search", href: "/search", icon: "search", goKey: "S" },
-  // 2W notifications core (UI.md §3.1, between Time and Files): NEVER
-  // permission-gated — "notifications core, never entitlement-gated"
-  // (DATA_MODEL.md §6.18), and the only rows an inbox can hold are the
-  // member's own. Not a mobile tab: §3.3's target bar is Home / Board /
-  // Timer / Inbox / More, and adding a fifth tab to today's four would
-  // reshape the phone bar rather than fill a slot in it — on a phone
-  // Inbox lives in `More`, badge and all, until that bar is rebuilt.
-  { id: "inbox", labelKey: "inbox", href: "/inbox", icon: "inbox", goKey: "I", badge: "inboxUnread" },
+  // Slice 133 (founder decision C110 (c)): what happened across the projects
+  // the member reaches — work events, newest first, by day. Gated on the code
+  // its read asks first (it also asks `project:view`, as Tasks does). No `G`
+  // key (A is Account's).
+  {
+    id: "activity",
+    labelKey: "activity",
+    href: "/activity",
+    icon: "activity",
+    group: "work",
+    permission: "work_item:view",
+  },
+
+  // ── Clients ───────────────────────────────────────────────────────
+  {
+    id: "clients",
+    labelKey: "clients",
+    href: "/clients",
+    icon: "clients",
+    group: "clients",
+    permission: "client:view",
+    goKey: "C",
+    mobileTab: true,
+  },
   {
     id: "files",
     labelKey: "files",
     href: "/files",
     icon: "files",
+    group: "clients",
     permission: "document:view",
     goKey: "F",
   },
-  // 3V slice 86 (UI.md §3.1 "Vault", §6's `G V`): every login the member's
-  // scope reaches, our own first. On `credential:view` across all four
-  // gates, so it goes with the vault module; the page behind it is the
-  // vault's door, which wants a fresh second factor before the list.
+  // 3V slice 86 (§6's `G V`): LOGINS — every login the member's scope reaches,
+  // our own first. On `credential:view` across all four gates, so it goes with
+  // the vault module; the page behind it is the vault's door, which wants a
+  // fresh second factor before the list. (The code goes on saying `vault`,
+  // which nobody using the product reads any more: C120 (c).)
   {
     id: "vault",
     labelKey: "vault",
     href: "/vault",
     icon: "vault",
+    group: "clients",
     permission: "credential:view",
     goKey: "V",
   },
-  // 3V slice 88: RENEWALS (`/expirations`, UI.md §3.1's Vault row) — what
-  // renews, expires or ends soon across every client the member reaches.
-  // On `asset:view` across all four gates, so it goes with the vault
-  // module; NOT behind the vault's door (logins are only counted there,
-  // C54). No `G` key: `G E` stays swallowed (keymap.test.ts).
+  // 3V slice 88: RENEWALS (`/expirations`) — what renews, expires or ends soon
+  // across every client the member reaches. On `asset:view` across all four
+  // gates, so it goes with the vault module; NOT behind the vault's door
+  // (logins are only counted there, C54). No `G` key: `G E` stays swallowed
+  // (keymap.test.ts).
   {
     id: "renewals",
     labelKey: "renewals",
     href: "/expirations",
     icon: "renewals",
+    group: "clients",
     permission: "asset:view",
   },
-  // Phase 4 slice 107: INVOICES — drafts now, issued invoices from slice 108.
-  // On `invoice:view` across all four gates, so it goes with the invoicing
-  // module. No `G` key: `G I` is the inbox's.
+
+  // ── Money ─────────────────────────────────────────────────────────
+  // Phase 4 slice 107: INVOICES. On `invoice:view` across all four gates, so
+  // it goes with the invoicing module. No `G` key: `G I` is the inbox's.
   {
     id: "invoices",
     labelKey: "invoices",
     href: "/invoices",
     icon: "invoices",
+    group: "money",
     permission: "invoice:view",
   },
-  // Phase 4 slice 112: CONTRACTS (C84) — drafts now, sent and signed ones from
-  // slice 112b. On `contract:view` across all four gates, so it goes with the
-  // contracts module.
+  // Phase 4 slice 112: CONTRACTS (C84). On `contract:view` across all four
+  // gates, so it goes with the contracts module.
   {
     id: "contracts",
     labelKey: "contracts",
     href: "/contracts",
     icon: "contracts",
+    group: "money",
     permission: "contract:view",
   },
   // Phase 6 slice 116: REPORTS — the project health table (C92). On
@@ -234,28 +266,56 @@ export const NAV: readonly NavEntry[] = [
     labelKey: "reports",
     href: "/reports",
     icon: "reports",
+    group: "money",
     permission: "report:view_portfolio",
   },
-  {
-    id: "members",
-    labelKey: "members",
-    href: "/members",
-    icon: "members",
-    permission: "member:view",
-    goKey: "M",
-  },
+
+  // ── What is set up once ───────────────────────────────────────────
+  // Behind one entry, on a page of its own (C120 (a)). Everybody has it: their
+  // own account and their own notices are there whatever else they may do.
   {
     id: "settings",
     labelKey: "settings",
-    href: "/settings/roles",
+    href: "/settings",
     icon: "settings",
+    group: "end",
     children: [
-      { id: "roles", labelKey: "roles", href: "/settings/roles", icon: "roles", permission: "role:view" },
+      { id: "account", labelKey: "account", href: "/account", icon: "account", area: "you", goKey: "A" },
+      // No permission: every other Settings page administers the
+      // WORKSPACE and is hidden without its code; this one administers
+      // one person's own mail, and no seat in this product decides on
+      // someone else's behalf whether they are emailed.
+      {
+        id: "notifications",
+        labelKey: "notifications",
+        href: "/settings/notifications",
+        icon: "notifications",
+        area: "you",
+      },
+      {
+        id: "members",
+        labelKey: "members",
+        href: "/members",
+        icon: "members",
+        area: "company",
+        permission: "member:view",
+        goKey: "M",
+      },
+      { id: "roles", labelKey: "roles", href: "/settings/roles", icon: "roles", area: "company", permission: "role:view" },
       {
         id: "preferences",
         labelKey: "preferences",
         href: "/settings/preferences",
         icon: "preferences",
+        area: "company",
+        permission: "settings:view",
+      },
+      {
+        id: "export",
+        labelKey: "export",
+        href: "/settings/export",
+        icon: "export",
+        area: "company",
         permission: "settings:view",
       },
       // Slice 123 (C99): the workspace's default stages and its labels —
@@ -265,6 +325,7 @@ export const NAV: readonly NavEntry[] = [
         labelKey: "stageSettings",
         href: "/settings/stages",
         icon: "stageSettings",
+        area: "work",
         permission: "workflow:manage",
       },
       {
@@ -272,6 +333,7 @@ export const NAV: readonly NavEntry[] = [
         labelKey: "labelSettings",
         href: "/settings/labels",
         icon: "labelSettings",
+        area: "work",
         permission: "label:manage",
       },
       // Slice 124 (C100 (b)): the workspace's project templates — renamed and
@@ -282,32 +344,8 @@ export const NAV: readonly NavEntry[] = [
         labelKey: "templateSettings",
         href: "/settings/templates",
         icon: "templateSettings",
+        area: "work",
         permission: "project_template:manage",
-      },
-      // 2T (UI.md §3.1 "Settings"): bill-rate cards need rate:view_bill;
-      // the time-tracking page (staff notice, work types) is a settings page.
-      {
-        id: "rates",
-        labelKey: "rates",
-        href: "/settings/rates",
-        icon: "rates",
-        permission: "rate:view_bill",
-      },
-      {
-        id: "timeSettings",
-        labelKey: "timeSettings",
-        href: "/settings/time",
-        icon: "timeSettings",
-        permission: "settings:view",
-      },
-      // Phase 3V slice 91: the vault's two workspace switches — share links
-      // and logins shown to clients.
-      {
-        id: "vaultSettings",
-        labelKey: "vaultSettings",
-        href: "/settings/vault",
-        icon: "vaultSettings",
-        permission: "settings:view",
       },
       // Phase 5 slice 105 (C73 (c)): the workspace's progress-update layouts.
       {
@@ -315,7 +353,35 @@ export const NAV: readonly NavEntry[] = [
         labelKey: "updateSettings",
         href: "/settings/updates",
         icon: "updateSettings",
+        area: "work",
         permission: "settings:view",
+      },
+      // 2T: the staff notice and the work types.
+      {
+        id: "timeSettings",
+        labelKey: "timeSettings",
+        href: "/settings/time",
+        icon: "timeSettings",
+        area: "work",
+        permission: "settings:view",
+      },
+      // Phase 3V slice 91: what clients may do with logins, and the share links.
+      {
+        id: "vaultSettings",
+        labelKey: "vaultSettings",
+        href: "/settings/vault",
+        icon: "vaultSettings",
+        area: "clients",
+        permission: "settings:view",
+      },
+      // Bill-rate cards need rate:view_bill.
+      {
+        id: "rates",
+        labelKey: "rates",
+        href: "/settings/rates",
+        icon: "rates",
+        area: "clients",
+        permission: "rate:view_bill",
       },
       // Phase 4 slice 107: what the workspace's invoices say about it. On
       // `invoice:view` (all four gates) so it goes with the invoicing module;
@@ -325,6 +391,7 @@ export const NAV: readonly NavEntry[] = [
         labelKey: "invoiceSettings",
         href: "/settings/invoicing",
         icon: "invoiceSettings",
+        area: "clients",
         permission: "invoice:view",
       },
       // Phase 4 slice 112: the company's contract templates — owners and
@@ -334,33 +401,28 @@ export const NAV: readonly NavEntry[] = [
         labelKey: "contractSettings",
         href: "/settings/contracts",
         icon: "contractSettings",
+        area: "clients",
         permission: "contract:manage_templates",
-      },
-      // No permission: every other Settings page administers the
-      // WORKSPACE and is hidden without its code; this one administers
-      // one person's own mail, and no seat in this product decides on
-      // someone else's behalf whether they are emailed (UI.md §3.1
-      // lists `notifications` among the settings pages).
-      {
-        id: "notifications",
-        labelKey: "notifications",
-        href: "/settings/notifications",
-        icon: "notifications",
-      },
-      {
-        id: "export",
-        labelKey: "export",
-        href: "/settings/export",
-        icon: "export",
-        permission: "settings:view",
       },
       // The design system preview: every member may open it, and it
       // 404s in production (src/app/(tenant)/(authed)/settings/design).
-      { id: "design", labelKey: "design", href: "/settings/design", icon: "design", devOnly: true },
+      { id: "design", labelKey: "design", href: "/settings/design", icon: "design", area: "company", devOnly: true },
     ],
   },
-  { id: "account", labelKey: "account", href: "/account", icon: "account", goKey: "A" },
+
+  // 2W search: no entry in the menu, its place is the box in the header
+  // (C120 (a)); the search window and `G S` lead to its page. No permission:
+  // the page itself gates every kind of result through `requireAccess`, so a
+  // member who may read nothing simply gets nothing.
+  { id: "search", labelKey: "search", href: "/search", icon: "search", goKey: "S" },
 ];
+
+/** Every page the menu knows, one after another: an entry, then what stands behind it. */
+export const flatNav = (entries: readonly NavEntry[]): NavEntry[] =>
+  entries.flatMap((e) => [e, ...(e.children ? flatNav(e.children) : [])]);
+
+/** What stands behind `Settings`: the page at `/settings` lists it, part by part. */
+export const SETTINGS: readonly NavEntry[] = NAV.find((e) => e.id === "settings")!.children!;
 
 const permissionsOf = (entries: readonly NavEntry[]): string[] =>
   entries.flatMap((e) => [
@@ -370,7 +432,7 @@ const permissionsOf = (entries: readonly NavEntry[]): string[] =>
 
 /**
  * Every code the shell asks about on each render, in ONE call: the
- * rail's entries PLUS the shell's own — the global `C` is a key, not a
+ * entries' PLUS the shell's own — the global `C` is a key, not a
  * nav entry, and it needs `work_item:create` and `project:view` (the
  * layout says why both), and its dialog offers "Client can see" only to
  * a member holding `work_item:change_visibility` (slice 73, C38).
@@ -380,10 +442,12 @@ export const RAIL_CODES: readonly string[] = [
   ...new Set([...permissionsOf(NAV), "work_item:create", "project:view", "work_item:change_visibility"]),
 ];
 
+/** The codes of what stands behind `Settings`: what its page asks about. */
+export const SETTINGS_CODES: readonly string[] = [...new Set(permissionsOf(SETTINGS))];
+
 /**
  * Filter the registry by a "may see" predicate. A parent with children
- * survives only if at least one child survives; its href becomes the
- * first visible child's.
+ * survives only if at least one child survives.
  */
 export function visibleNav(
   entries: readonly NavEntry[],
@@ -397,7 +461,7 @@ export function visibleNav(
     if (e.children) {
       const children = visibleNav(e.children, allowed);
       if (children.length === 0) continue;
-      out.push({ ...e, href: children[0]!.href, children });
+      out.push({ ...e, children });
     } else {
       out.push(e);
     }

@@ -126,7 +126,7 @@ test.describe("the queue's row verbs (owner)", () => {
     await expect(navigate.locator("kbd")).toHaveCount(2);
     await expect(navigate.locator('[data-slot="keyboard-hint"]')).toContainText("or");
     await expect(overlaySection(page, "Home").locator("li", { hasText: "Start or stop a timer on the focused task" })).toBeVisible();
-    await expect(overlaySection(page, "Global").locator("li", { hasText: "Start or stop the timer" })).toBeVisible();
+    await expect(overlaySection(page, "Everywhere").locator("li", { hasText: "Start or stop the timer" })).toBeVisible();
     await page.keyboard.press("?");
     await expect(overlay).toHaveCount(0);
   });

@@ -83,7 +83,7 @@ test.afterEach(async ({ page }) => {
 
 /** The rail's live regions — one per island, silent until something changed. */
 const said = (page: Page, text: string): Locator => rail(page).locator('[role="status"]', { hasText: text });
-const palette = (page: Page): Locator => page.getByRole("dialog", { name: /command palette/i });
+const palette = (page: Page): Locator => page.getByRole("dialog", { name: "Search", exact: true });
 
 /** "YYYY-MM-DD" + n days in UTC arithmetic. */
 const plusDays = (iso: string, days: number): string =>
@@ -169,12 +169,12 @@ async function expectPaletteWithoutPageRows(page: Page): Promise<void> {
   await expect(palette(page).getByRole("option", { name: /Projects/ }).first()).toBeVisible();
   await expect(palette(page).getByText("On this page")).toHaveCount(0);
   for (const name of [
-    /Change state/,
-    /^Assign/,
+    /Change stage/,
+    /^Choose person/,
     /Change priority/,
-    /Set estimate/,
+    /Set estimated time/,
     /Set due date/,
-    /Change visibility/,
+    /Change who can see it/,
     /Set milestone/,
     /Set labels/,
   ]) {
@@ -276,7 +276,7 @@ test("A: assign by typing, reassign by steering, a bare Enter posts nothing, una
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveText("E2E Employee");
-  await settled(page, "item-assignee", "Assigned to");
+  await settled(page, "item-assignee", "has it now");
   expect(assigneePosts()).toBe(1);
 
   // Set: the members keep their order (the owner joined first), the
@@ -298,7 +298,7 @@ test("A: assign by typing, reassign by steering, a bare Enter posts nothing, una
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveText("E2E Owner");
-  await settled(page, "item-assignee", "Assigned to");
+  await settled(page, "item-assignee", "has it now");
   expect(assigneePosts()).toBe(2);
 
   await page.reload();
@@ -313,7 +313,7 @@ test("A: assign by typing, reassign by steering, a bare Enter posts nothing, una
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveAttribute("data-value", "");
-  await expect(said(page, "Assignee removed")).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(said(page, "Nobody has it now")).toHaveCount(1, { timeout: 20_000 * SLOW });
   expect(assigneePosts()).toBe(3);
 });
 
@@ -729,7 +729,7 @@ test("E: typed text is the option, and a bare Enter posts nothing", async ({ pag
   const derived = picker(page).getByTestId("item-estimate-derived");
   await expect(trigger).toBeVisible();
 
-  // The current state is the first row — "No estimate", checked — and
+  // The current state is the first row — "Not estimated", checked — and
   // it is lit on open, so a bare Enter closes the picker having
   // committed nothing. The count after the next real commit proves it.
   await pressUntil(page, "e", picker(page));
@@ -745,7 +745,7 @@ test("E: typed text is the option, and a bare Enter posts nothing", async ({ pag
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveAttribute("data-value", "90");
-  await settled(page, "item-estimate", "Estimate changed to");
+  await settled(page, "item-estimate", "Estimated time:");
   expect(estimatePosts()).toBe(1);
 
   // The same no-op on a SET value: its own row is first, and lit.
@@ -763,7 +763,7 @@ test("E: typed text is the option, and a bare Enter posts nothing", async ({ pag
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveAttribute("data-value", "120");
-  await settled(page, "item-estimate", "Estimate changed to");
+  await settled(page, "item-estimate", "Estimated time:");
   expect(estimatePosts()).toBe(2);
 
   // Steering names the row it lands on: the clear row is LAST, and the
@@ -795,11 +795,11 @@ test("E: typed text is the option, and a bare Enter posts nothing", async ({ pag
   await pressUntil(page, "e", picker(page));
   await expect(searchField(page)).toBeFocused();
   await page.keyboard.type("0");
-  await expect(derived).toHaveText("Remove estimate");
+  await expect(derived).toHaveText("Remove estimated time");
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(value).toHaveAttribute("data-value", "");
-  await expect(said(page, "Estimate removed")).toHaveCount(1, { timeout: 20_000 * SLOW });
+  await expect(said(page, "Estimated time removed")).toHaveCount(1, { timeout: 20_000 * SLOW });
   expect(estimatePosts()).toBe(3);
 });
 
@@ -827,7 +827,7 @@ async function setEstimateAsColleague(colleague: Page, typed: string, minutes: s
   await colleague.keyboard.press("Enter");
   await expect(picker(colleague)).toHaveCount(0);
   await expect(trigger.locator("[data-value]")).toHaveAttribute("data-value", minutes);
-  await settled(colleague, "item-estimate", "Estimate changed to");
+  await settled(colleague, "item-estimate", "Estimated time:");
 }
 
 test("E under a colleague's change: the new value is lit, a bare Enter posts nothing, and a typed row survives", async ({
@@ -847,8 +847,8 @@ test("E under a colleague's change: the new value is lit, a bare Enter posts not
   const derived = picker(page).getByTestId("item-estimate-derived");
   await expect(trigger).toBeVisible({ timeout: 20_000 * SLOW });
 
-  // Unset, so the lit row is "No estimate". This is F04's setup: a
-  // refresh under it once turned that highlight into "Remove estimate",
+  // Unset, so the lit row is "Not estimated". This is F04's setup: a
+  // refresh under it once turned that highlight into "Remove estimated time",
   // and the member's Enter cleared the colleague's estimate.
   await pressUntil(page, "e", picker(page));
   await expect(searchField(page)).toBeFocused();
@@ -893,7 +893,7 @@ test("E under a colleague's change: the new value is lit, a bare Enter posts not
     await page.keyboard.press("Enter");
     await expect(picker(page)).toHaveCount(0);
     await expect(value).toHaveAttribute("data-value", "180");
-    await settled(page, "item-estimate", "Estimate changed to");
+    await settled(page, "item-estimate", "Estimated time:");
     // One POST from this page: the typed row. The bare Enter sent none.
     expect(estimatePosts()).toBe(1);
   } finally {

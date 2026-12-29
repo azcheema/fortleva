@@ -39,7 +39,7 @@ export type ProtectedValues = Readonly<Record<string, string | boolean | null>>;
  * A CARD WHOSE VALUES THE AGENCY'S CLIENTS ACT ON (Phase 4 slice 107; founder
  * decisions C75 (h), (i), (j)) — the company details and the payment details
  * on Settings → Invoicing, and since slice 151 the company's name and privacy
- * page on Settings → Preferences. Read as text; a member who may change them presses
+ * page on Settings → Workspace. Read as text; a member who may change them presses
  * "Change …" and gets one inline form holding every value AND a field for
  * their authenticator code — "their code at that moment": the action verifies
  * it and the service accepts a factor no older than a minute, so the code

@@ -79,11 +79,11 @@ test("a project page's New task opens the dialog in that project, and the fuller
 
   await titleField.fill(title);
   await page.getByTestId("quick-create-description").fill("Call them first.\n- [ ] send the brief");
-  await expect(dialog.getByTestId("quick-create-assignee")).toContainText("Unassigned");
+  await expect(dialog.getByTestId("quick-create-assignee")).toContainText("Nobody yet");
   await choose(page, "quick-create-assignee", "quick-create-assignee-0");
   await choose(page, "quick-create-due", "quick-create-due-token-tomorrow");
   await choose(page, "quick-create-priority", "quick-create-priority-HIGH");
-  await expect(dialog.getByTestId("quick-create-assignee")).not.toContainText("Unassigned");
+  await expect(dialog.getByTestId("quick-create-assignee")).not.toContainText("Nobody yet");
   await expect(dialog.getByTestId("quick-create-due")).not.toContainText("No due date");
   await expect(dialog.getByTestId("quick-create-priority")).toContainText("High");
   // ⌘⇧Enter keeps these three for the next one, and the dialog says so.
@@ -94,14 +94,14 @@ test("a project page's New task opens the dialog in that project, and the fuller
   await expect(toast(page, `${one.projectKey}-`).first()).toBeVisible({ timeout: 20_000 });
   await expect(titleField).toHaveValue("", { timeout: 20_000 });
   await expect(page.getByTestId("quick-create-description")).toHaveValue("");
-  await expect(dialog.getByTestId("quick-create-assignee")).not.toContainText("Unassigned");
+  await expect(dialog.getByTestId("quick-create-assignee")).not.toContainText("Nobody yet");
   await expect(dialog.getByTestId("quick-create-priority")).toContainText("High");
 
   // Enter: created with them, and the next starts FRESH.
   await titleField.fill(second);
   await titleField.press("Enter");
   await expect(titleField).toHaveValue("", { timeout: 20_000 });
-  await expect(dialog.getByTestId("quick-create-assignee")).toContainText("Unassigned");
+  await expect(dialog.getByTestId("quick-create-assignee")).toContainText("Nobody yet");
   await expect(dialog.getByTestId("quick-create-due")).toContainText("No due date");
   await expect(dialog.getByTestId("quick-create-priority")).toContainText("No priority");
 
@@ -121,7 +121,7 @@ test("a project page's New task opens the dialog in that project, and the fuller
   await row.getByRole("link", { name: new RegExp(`${one.projectKey}-\\d+`) }).first().click();
   await expect(page.getByTestId("item-peek")).toBeVisible({ timeout: 20_000 });
   await expect(rail(page).getByTestId("item-priority")).toContainText("High");
-  await expect(rail(page).getByTestId("item-assignee")).not.toContainText("Unassigned");
+  await expect(rail(page).getByTestId("item-assignee")).not.toContainText("Nobody yet");
   await expect(rail(page).getByTestId("item-due")).not.toContainText("—");
   await expect(page.getByTestId("description")).toContainText("Call them first.");
   await expect(page.getByTestId("description")).toContainText("send the brief");

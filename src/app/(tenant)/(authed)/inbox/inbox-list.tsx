@@ -126,7 +126,7 @@ const patched = (r: InboxRowView, p: Patch): InboxRowView => ({
  */
 const browserNow = (): number => Date.now();
 
-/** The kind label with the reason tag is redundant: "A task was assigned to you · Assigned to you". */
+/** The kind label with the reason tag is redundant: "You were given a task · Your task". */
 const tagShown = (r: InboxRowView): r is InboxRowView & { reason: NotificationReason } =>
   r.reason !== null && !(r.kind === "work_item.assigned" && r.reason === "ASSIGNEE");
 

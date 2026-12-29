@@ -193,7 +193,7 @@ test.describe.serial("the vault — a client's tab, /vault and a project's tab �
 
   test("G V opens /vault: our own first, then each client's under its name; the filter narrows it", async () => {
     await page.goto("/home");
-    await expect(page.getByRole("link", { name: "Vault", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Logins", exact: true }).first()).toBeVisible();
     // Retried: a key pressed before the shell's one listener has hydrated
     // is lost, and nothing on the page says when that is. Each attempt
     // waits long enough for /vault (the door, the index, the list) to
@@ -307,9 +307,9 @@ test.describe.serial("the vault — a client's tab, /vault and a project's tab �
     await expect(row).toHaveCount(0);
   });
 
-  test("a project's Vault tab lists that project's logins only; one added there is the project's", async () => {
+  test("a project's Logins tab lists that project's logins only; one added there is the project's", async () => {
     await page.goto(`/projects/${seed.projectKey}/vault`);
-    await expect(page.locator('[data-slot="tab-strip"]').getByRole("link", { name: "Vault", exact: true })).toHaveAttribute(
+    await expect(page.locator('[data-slot="tab-strip"]').getByRole("link", { name: "Logins", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -393,7 +393,7 @@ test.describe.serial("the vault — a client's tab, /vault and a project's tab �
     await page.goto(`/search?q=${encodeURIComponent(seed.vaultLoginName)}`);
     await expect(page.getByTestId("search-vault-locked")).toBeVisible();
     await expect(page.locator('[data-testid="search-hit"][data-entity-type="CREDENTIAL_ITEM"]')).toHaveCount(0);
-    await expect(page.getByTestId("search-vault-locked").getByRole("link", { name: "Open the vault" })).toHaveAttribute(
+    await expect(page.getByTestId("search-vault-locked").getByRole("link", { name: "Open the logins" })).toHaveAttribute(
       "href",
       "/vault",
     );
@@ -479,7 +479,7 @@ test.describe.serial("the vault — a client's tab, /vault and a project's tab �
       await expect(dialog).toHaveCount(0);
       await expect(list).toHaveCount(0);
       await expect(left.getByText(seed.vaultLoginName)).toHaveCount(0);
-      await expect(left.getByTestId("vault-lock")).toHaveText("The vault has locked itself.");
+      await expect(left.getByTestId("vault-lock")).toHaveText("The logins are locked again.");
       // The field is gone, and the rest of the password is not the app's to act
       // on: C is a new task, T the timer's page. `?` is what the count below
       // stands on — with no connection the new task's dialog closes by itself.
@@ -528,7 +528,7 @@ test("the owner, with no authenticator: ⌘K says logins were not searched, on a
 
   await dialog.getByRole("combobox").fill(seed.vaultLoginName);
   await expect(line).toBeVisible({ timeout: 20_000 * SLOW });
-  await expect(line).toContainText("Logins aren't searched while the vault is locked.");
+  await expect(line).toContainText("Logins aren't searched while they are locked.");
   await expect(dialog.getByRole("option").filter({ hasText: seed.vaultLoginName })).toHaveCount(0);
 
   // A query nothing matches gets the same line — it says nothing about what
@@ -548,7 +548,7 @@ test("the owner, with no authenticator: ⌘K says logins were not searched, on a
   // The link is the next tab stop, outside cmdk's key handling: a single
   // key there must not act on the page behind the palette (the review: `T`
   // stopped a running timer) — `?` opens no shortcut overlay.
-  const link = line.getByRole("link", { name: "Open the vault" });
+  const link = line.getByRole("link", { name: "Open the logins" });
   await page.keyboard.press("Tab");
   await expect(link).toBeFocused();
   await page.keyboard.press("?");

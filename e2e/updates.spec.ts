@@ -349,13 +349,13 @@ test.describe("the update schedule", () => {
     // A blank cadence sits behind "Add details" — a native <details>, whose
     // <summary> is no button to the accessibility tree.
     await page.locator("summary", { hasText: "Add details" }).click();
-    await page.getByRole("button", { name: "Edit Update cadence, currently None" }).click();
+    await page.getByRole("button", { name: "Edit Updates to the client, currently None" }).click();
     await choose(page, "updateCadence", "WEEKLY");
     // Set, it moves out from behind the disclosure — and the day appears, Friday by default.
-    await settles(page, "Edit Update day, currently Friday");
-    await page.getByRole("button", { name: "Edit Update day, currently Friday" }).click();
+    await settles(page, "Edit Day for the update, currently Friday");
+    await page.getByRole("button", { name: "Edit Day for the update, currently Friday" }).click();
     await choose(page, "updateWeekday", "1");
-    await settles(page, "Edit Update day, currently Monday");
+    await settles(page, "Edit Day for the update, currently Monday");
 
     await page.goto(`/projects/${key}/updates`);
     await expect(page.getByTestId("update-schedule")).toContainText(/Next update due Mon/, { timeout: 30_000 });
@@ -364,7 +364,7 @@ test.describe("the update schedule", () => {
 
     // Back to None through the UI: the line goes (the fixture resets the day too).
     await page.goto(`/projects/${key}`);
-    await page.getByRole("button", { name: "Edit Update cadence, currently Weekly" }).click();
+    await page.getByRole("button", { name: "Edit Updates to the client, currently Weekly" }).click();
     await choose(page, "updateCadence", "NONE");
     await expect(async () => {
       await page.goto(`/projects/${key}/updates`);

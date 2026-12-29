@@ -9,6 +9,7 @@ import {
   PREF_KEYS,
   privacyPageUrl,
   TIMEZONES,
+  SWITCHED_PARTS,
   TOGGLEABLE_MODULES,
   WORKSPACE_NAME_MAX,
   workspaceNameOf,
@@ -53,6 +54,12 @@ describe("tenant preferences (pure)", () => {
       Object.keys(entitlementsSchema.parse({}).modules).sort(),
     );
     expect(moduleKey("portal")).toBe("module.portal.enabled");
+  });
+
+  it("every part has its switch but the two nobody can use", () => {
+    const missing = TOGGLEABLE_MODULES.filter((m) => !(SWITCHED_PARTS as readonly string[]).includes(m));
+    expect([...missing].sort()).toEqual(["continuity_box", "issues"]);
+    expect(new Set(SWITCHED_PARTS).size).toBe(SWITCHED_PARTS.length);
   });
 
   it("the curated timezone list is valid IANA and includes Stockholm + common US zones", () => {

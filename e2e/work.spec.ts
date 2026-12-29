@@ -283,7 +283,7 @@ test.describe("project board (owner)", () => {
 
     // A filter that matches nothing is the THIRD empty state (UI.md
     // §5.8): things exist, none match, and the verb is to clear it —
-    // never "create the first task", which would lie about the list.
+    // never "add the first task", which would lie about the list.
     await page.getByTestId("work-filter-state").click();
     const doneOption = page.getByRole("menuitemcheckbox", { name: "Done" });
     await doneOption.click();
@@ -342,9 +342,9 @@ test.describe("project board (owner)", () => {
     await expect(page.getByTestId("item-properties")).toBeVisible();
     // The project shell is still around it — the panel is a tab-level
     // page, not a screen of its own — and the strip says WHERE you are:
-    // an item page is a Backlog sub-view, so that tab is current. A strip
+    // an item page belongs to the List, so that tab is current. A strip
     // with nothing current reads as "this page has no tabs".
-    await expect(page.getByRole("link", { name: "Backlog" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "List", exact: true })).toHaveAttribute("aria-current", "page");
 
     // THE REGRESSION GUARD for reading the panel's item out of a list:
     // the board never loads archived rows, so before the scoped single

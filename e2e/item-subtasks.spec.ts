@@ -165,7 +165,7 @@ test("⌘⇧O under a SHARED task: the child is born shared, stored so, and the 
   // the refresh after it — waiting for the row first let the toast expire
   // unseen (the first run of this test).
   await expect(
-    page.locator("[data-sonner-toast]", { hasText: "visible to the client, so the new subtask is too" }),
+    page.locator("[data-sonner-toast]", { hasText: "so they can see the new subtask too" }),
   ).toBeVisible({ timeout: 20_000 * SLOW });
   const row = section.getByTestId("item-subtask-row").filter({ hasText: converted });
   await expect(row).toHaveCount(1, { timeout: 20_000 * SLOW });

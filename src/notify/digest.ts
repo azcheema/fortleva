@@ -240,8 +240,8 @@ const line = (en: [string, string], sv: [string, string]): Line => ({
  */
 export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
   "work_item.assigned": line(
-    ["1 task was assigned to you", "# tasks were assigned to you"],
-    ["1 uppgift har tilldelats dig", "# uppgifter har tilldelats dig"],
+    ["You were given 1 task", "You were given # tasks"],
+    ["Du har fått 1 uppgift", "Du har fått # uppgifter"],
   ),
   "comment.mentioned": line(
     ["You were mentioned on 1 task", "You were mentioned on # tasks"],
@@ -252,8 +252,8 @@ export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
     ["1 uppgift du följer har nya kommentarer", "# uppgifter du följer har nya kommentarer"],
   ),
   "work_item.request_received": line(
-    ["1 client request is waiting in triage", "# client requests are waiting in triage"],
-    ["1 förfrågan från en kund väntar i sorteringen", "# förfrågningar från kunder väntar i sorteringen"],
+    ["1 client request is waiting for an answer", "# client requests are waiting for an answer"],
+    ["1 förfrågan från en kund väntar på svar", "# förfrågningar från kunder väntar på svar"],
   ),
   "work_item.completed_by_contact": line(
     ["A client marked 1 task as done", "Clients marked # tasks as done"],

@@ -62,6 +62,23 @@ export const TOGGLEABLE_MODULES = Object.keys(
 ) as readonly ToggleableModule[];
 export type ToggleableModule = keyof Entitlements["modules"];
 
+/**
+ * The parts with a switch on Settings → Workspace, in the menu's order. Every
+ * part a workspace may switch off but the two nobody can use: `issues` was
+ * absorbed by the tasks in 2026, `continuity_box` is not built. A switch for a
+ * thing that is not there is a question nobody can answer (C120).
+ */
+export const SWITCHED_PARTS = [
+  "work",
+  "time",
+  "documentation",
+  "vault",
+  "portal",
+  "invoicing",
+  "contracts",
+  "reports",
+] as const satisfies readonly ToggleableModule[];
+
 export const moduleKey = (m: ToggleableModule): string => `module.${m}.enabled`;
 
 /** The typed view every page reads; defaults are the DATA_MODEL defaults. */
@@ -340,7 +357,7 @@ export type OnboardingPreferences = {
    * C97 (d)): shown to the members who hold `settings:edit` while a step is
    * still undone. ON by default — a workspace whose steps are all done never
    * sees it; "Hide" on the card turns it off for the whole workspace and
-   * Settings → Preferences turns it on again. `settings:edit` both ways.
+   * Settings → Workspace turns it on again. `settings:edit` both ways.
    */
   checklist: boolean;
 };

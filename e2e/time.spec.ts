@@ -472,7 +472,7 @@ test.describe("my time (owner)", () => {
       const overlay = page.getByRole("dialog", { name: /shortcut/i });
       await pressUntil(page, "?", overlay);
       await expect(overlaySection(page, "Board").locator("li", { hasText: "Start or stop a timer on the focused card" })).toBeVisible();
-      await expect(overlaySection(page, "Global").locator("li", { hasText: "Start or stop the timer" })).toBeVisible();
+      await expect(overlaySection(page, "Everywhere").locator("li", { hasText: "Start or stop the timer" })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(overlay).toHaveCount(0);
 
@@ -511,7 +511,7 @@ test.describe("my time (owner)", () => {
       const spent = card.getByTestId("board-card-spent");
       await expect(spent).toBeVisible({ timeout: 20_000 * SLOW });
       await expect(spent).toContainText(/^4[5-9]m$/);
-      await expect(spent).toHaveAccessibleName(/^Spent 4[5-9]m$/);
+      await expect(spent).toHaveAccessibleName(/^Logged 4[5-9]m$/);
 
       // (The stop halves above cannot tell the card's `T` from the global one
       // — both stop — so the claim is proved by the start halves and by this.)

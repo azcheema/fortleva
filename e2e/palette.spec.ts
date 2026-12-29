@@ -68,7 +68,7 @@ test("the ⌘K hotkey opens the palette, and it renders its items", async ({ pag
   await page.keyboard.press("ControlOrMeta+k");
   await expect(dialog).toBeHidden();
   await page
-    .getByRole("button", { name: "Open command palette" })
+    .getByRole("button", { name: "Search everything" })
     .locator("visible=true")
     .first()
     .click();

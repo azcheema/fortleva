@@ -210,7 +210,7 @@ test.describe("the triage lane", () => {
     // has the focus already) and the assertion below passes without the
     // entry path ever running. Found by review; the card heading is the
     // neutral spot.
-    await page.getByRole("heading", { name: "Triage", exact: true }).click();
+    await page.getByRole("heading", { name: "Requests", exact: true }).click();
     await pressUntil(page, "j", page.locator('[data-testid="triage-row"]:focus'));
     await expect(row).toBeFocused();
     await page.keyboard.press("a");
@@ -295,7 +295,7 @@ test.describe("the triage lane", () => {
     expect(mine!.stateCategory).toBe("CANCELLED");
   });
 
-  test("the Triage tab is drawn for a member who holds the permission", async ({ page }) => {
+  test("the Requests tab is drawn for a member who holds the permission", async ({ page }) => {
     // NAMED FOR WHAT IT MEASURES. The first version of this test was
     // called "the lane is not reachable without the permission" and
     // asserted the tab IS visible for a member who HOLDS it — a claim
@@ -306,7 +306,7 @@ test.describe("the triage lane", () => {
     // built and told apart by their reason; the harness has one member
     // and it holds everything.
     await page.goto(`/projects/${seed.projectKey}`);
-    await expect(page.getByRole("link", { name: "Triage", exact: true })).toBeVisible({
+    await expect(page.getByRole("link", { name: "Requests", exact: true })).toBeVisible({
       timeout: 30_000,
     });
   });

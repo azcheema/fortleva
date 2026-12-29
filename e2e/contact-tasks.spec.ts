@@ -190,7 +190,7 @@ test.describe("handing a task to the client", () => {
     // the client can see it. A member must never learn that this was a
     // share by finding it on the client's screen.
     await expect(assigneeValue(page)).toHaveText(seed.contactName);
-    await expect(said(page, `Assigned to ${seed.contactName}`)).toHaveCount(1, {
+    await expect(said(page, `${seed.contactName} has it now`)).toHaveCount(1, {
       timeout: 20_000 * SLOW,
     });
     await expect(rail(page).getByTestId("item-visibility")).toContainText("Client can see", {
@@ -256,7 +256,7 @@ test.describe("handing a task to the client", () => {
     await page.keyboard.press("Enter");
     await expect(picker(page)).toHaveCount(0);
     await expect(assigneeValue(page)).toHaveAttribute("data-value", "");
-    await expect(said(page, "Assignee removed")).toHaveCount(1, { timeout: 20_000 * SLOW });
+    await expect(said(page, "Nobody has it now")).toHaveCount(1, { timeout: 20_000 * SLOW });
 
     // AND THE TASK IS STILL SHARED, which is the founder-facing fact
     // worth pinning: taking work back is not a decision to hide it, and
@@ -284,7 +284,7 @@ test.describe("handing a task to the client", () => {
     // canonical row, so this is the one signal on the page that means
     // the write landed. Exactly the race the slice-6b reviews found in
     // the triage lane's spec, in a new file.
-    await expect(said(page, `Assigned to ${seed.contactName}`)).toHaveCount(1, {
+    await expect(said(page, `${seed.contactName} has it now`)).toHaveCount(1, {
       timeout: 20_000 * SLOW,
     });
 
@@ -337,7 +337,7 @@ test.describe("handing a task to the client", () => {
     await expect(assigneeValue(page)).toHaveText(seed.contactName);
     // The same wait, for the same reason — this test navigates too, and
     // it passed only because it happened to be slower.
-    await expect(said(page, `Assigned to ${seed.contactName}`)).toHaveCount(1, {
+    await expect(said(page, `${seed.contactName} has it now`)).toHaveCount(1, {
       timeout: 20_000 * SLOW,
     });
 

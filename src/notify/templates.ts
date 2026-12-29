@@ -57,8 +57,8 @@ export type EmailTemplateKey = MemberTemplateKey | ClientTemplateKey;
 
 const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   "work_item.assigned": {
-    en: { subject: "A task was assigned to you", body: "A task in Fortleva was assigned to you." },
-    sv: { subject: "En uppgift tilldelades dig", body: "En uppgift i Fortleva tilldelades dig." },
+    en: { subject: "You were given a task", body: "You were given a task in Fortleva." },
+    sv: { subject: "Du har fått en uppgift", body: "Du har fått en uppgift i Fortleva." },
   },
   "comment.mentioned": {
     en: { subject: "You were mentioned", body: "You were mentioned in a comment in Fortleva." },
@@ -69,17 +69,17 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
     sv: { subject: "Ny kommentar", body: "En uppgift du följer har en ny kommentar." },
   },
   "work_item.request_received": {
-    en: { subject: "A client sent a request", body: "A client submitted a request through the portal. It is waiting in triage." },
-    sv: { subject: "En kund har skickat en förfrågan", body: "En kund har skickat en förfrågan via portalen. Den väntar i sorteringen." },
+    en: { subject: "A client sent a request", body: "A client sent a request through the portal. It is waiting for your answer among the project's requests." },
+    sv: { subject: "En kund har skickat en förfrågan", body: "En kund har skickat en förfrågan via portalen. Den väntar på svar bland projektets förfrågningar." },
   },
   "work_item.completed_by_contact": {
     en: {
       subject: "A client marked their task as done",
-      body: "A client says they have finished a task you assigned to them. It is waiting for you to check.",
+      body: "A client says they have finished a task you gave them. It is waiting for you to check.",
     },
     sv: {
       subject: "En kund har markerat sin uppgift som klar",
-      body: "En kund uppger att de har slutfört en uppgift ni tilldelat dem. Den väntar på att ni kontrollerar den.",
+      body: "En kund uppger att de har slutfört en uppgift som ni har gett dem. Den väntar på att ni kontrollerar den.",
     },
   },
   "work_item.client_commented": {
@@ -177,11 +177,11 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   "mail.given_up": {
     en: {
       subject: "Some emails could not be sent",
-      body: "Fortleva has given up trying to send some of your workspace's emails. See which, and send them again, in Fortleva under Settings, Preferences.",
+      body: "Fortleva has given up trying to send some of your workspace's emails. See which, and send them again, in Fortleva under Settings, Workspace.",
     },
     sv: {
       subject: "Några mejl kunde inte skickas",
-      body: "Fortleva har slutat försöka skicka några av er arbetsytas mejl. Se vilka, och skicka dem igen, i Fortleva under Inställningar, Preferenser.",
+      body: "Fortleva har slutat försöka skicka några av er arbetsytas mejl. Se vilka, och skicka dem igen, i Fortleva under Inställningar, Arbetsyta.",
     },
   },
   // Phase 3V slice 89 — the renewal reminders. LINKS, NOT DATA, as every
@@ -221,11 +221,11 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   "expiration.logins_expiring": {
     en: {
       subject: "Logins are expiring",
-      body: "Some logins you can open in the Vault expire soon. Open the Vault to see which.",
+      body: "Some logins you can open expire soon. See which in Fortleva, under Logins.",
     },
     sv: {
       subject: "Inloggningar går ut",
-      body: "Några inloggningar som du kan öppna i valvet går snart ut. Öppna valvet för att se vilka.",
+      body: "Några inloggningar som du kan öppna går snart ut. Se vilka i Fortleva, under Inloggningar.",
     },
   },
   // Phase 3V slice 96 — a client handed a login over through the portal.
@@ -234,25 +234,25 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   "credential.submitted": {
     en: {
       subject: "A client sent you a login",
-      body: "A client handed a login over through the portal. It is in your Vault, for your team only. Open the Vault to see it.",
+      body: "A client handed a login over through the portal. Only your team can see it. It is in Fortleva, under Logins.",
     },
     sv: {
       subject: "En kund har skickat en inloggning",
-      body: "En kund har lämnat över en inloggning via portalen. Den finns i ert valv och syns bara för ert team. Öppna valvet för att se den.",
+      body: "En kund har lämnat över en inloggning via portalen. Bara ert team kan se den. Den finns i Fortleva, under Inloggningar.",
     },
   },
   // Phase 3V slice 98 — the contact asked for a login pressed "We don't
   // have this" (C66 (c)). LINKS, NOT DATA: neither the client nor what was
-  // asked is named; the Vault tab it opens lists the ask and the client's
+  // asked is named; the Logins tab it opens lists the ask and the client's
   // note, behind the vault's door.
   "credential.ask_declined": {
     en: {
       subject: "A client can't send a login you asked for",
-      body: "A client says they don't have a login your team asked them for, and may have left a note. Open the Vault tab to read it.",
+      body: "A client says they don't have a login your team asked them for, and may have left a note. Read it in Fortleva, under Logins.",
     },
     sv: {
       subject: "En kund kan inte skicka en inloggning ni bad om",
-      body: "En kund säger att de inte har en inloggning som ert team bad dem om, och kan ha lämnat en kommentar. Öppna fliken Valv för att läsa den.",
+      body: "En kund säger att de inte har en inloggning som ert team bad dem om, och kan ha lämnat en kommentar. Läs den i Fortleva, under Inloggningar.",
     },
   },
   // Phase 3V slice 93 — a client's ask to open their SEALED logins
@@ -324,12 +324,12 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   // name, count or client: the exports page says who, how many and when.
   [VAULT_EXPORTED_MAIL]: {
     en: {
-      subject: "Logins were exported from your vault",
-      body: "Someone in your workspace exported logins from the Vault, with their passwords in plain text. See who and when in Fortleva. If you did not expect this, change those passwords.",
+      subject: "Logins were exported from your workspace",
+      body: "Someone in your workspace exported logins, with their passwords in plain text. See who and when in Fortleva. If you did not expect this, change those passwords.",
     },
     sv: {
-      subject: "Inloggningar har exporterats från ert valv",
-      body: "Någon i er arbetsyta har exporterat inloggningar från valvet, med lösenorden i klartext. Se vem och när i Fortleva. Om ni inte väntade er detta, byt de lösenorden.",
+      subject: "Inloggningar har exporterats från er arbetsyta",
+      body: "Någon i er arbetsyta har exporterat inloggningar, med lösenorden i klartext. Se vem och när i Fortleva. Om ni inte väntade er detta, byt de lösenorden.",
     },
   },
   // Phase 3V slice 99 — the client's door's alarm (C67 (b), (c);
@@ -379,11 +379,11 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   [REPLY_ADDRESS_CHANGED_MAIL]: {
     en: {
       subject: "Your workspace's reply address was changed",
-      body: "Replies to your workspace's emails — from your team and your clients — now go to a new address. See it in Fortleva, under Settings, Preferences. If you did not expect this, change it there.",
+      body: "Replies to your workspace's emails — from your team and your clients — now go to a new address. See it in Fortleva, under Settings, Workspace. If you did not expect this, change it there.",
     },
     sv: {
       subject: "Svarsadressen för er arbetsyta har ändrats",
-      body: "Svar på arbetsytans e-post – från ert team och era kunder – går nu till en ny adress. Se den i Fortleva under Inställningar, Preferenser. Om ni inte väntade er detta, ändra den där.",
+      body: "Svar på arbetsytans e-post – från ert team och era kunder – går nu till en ny adress. Se den i Fortleva under Inställningar, Arbetsyta. Om ni inte väntade er detta, ändra den där.",
     },
   },
   // Slice 151 — the workspace's name or its privacy page, as its clients read
@@ -392,11 +392,11 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   [COMPANY_CHANGED_MAIL]: {
     en: {
       subject: "Your company's name or privacy page was changed",
-      body: "The company name your clients see, or the privacy page their portal links to, was changed. See what it is now, and who changed it, in Fortleva under Settings, Preferences. If you did not expect this, change it back there.",
+      body: "The company name your clients see, or the privacy page their portal links to, was changed. See what it is now, and who changed it, in Fortleva under Settings, Workspace. If you did not expect this, change it back there.",
     },
     sv: {
       subject: "Ert företagsnamn eller er integritetssida har ändrats",
-      body: "Företagsnamnet som era kunder ser, eller integritetssidan som deras portal länkar till, har ändrats. Se vad det är nu, och vem som ändrade det, i Fortleva under Inställningar, Preferenser. Om ni inte väntade er detta, ändra tillbaka där.",
+      body: "Företagsnamnet som era kunder ser, eller integritetssidan som deras portal länkar till, har ändrats. Se vad det är nu, och vem som ändrade det, i Fortleva under Inställningar, Arbetsyta. Om ni inte väntade er detta, ändra tillbaka där.",
     },
   },
   // Phase 4 slice 107 — what the invoices say about the workspace changed:

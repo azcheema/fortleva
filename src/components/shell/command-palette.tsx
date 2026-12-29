@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
-import type { NavEntry } from "@/app/(tenant)/(authed)/nav";
+import { flatNav, type NavEntry } from "@/app/(tenant)/(authed)/nav";
 import { KIND_ICON, KIND_WORD } from "@/components/search-kinds";
 import { Pending } from "@/components/semantic/field";
 import { KeyboardHint } from "@/components/semantic/keyboard-hint";
@@ -34,14 +34,10 @@ import { searchHref } from "@/search/shape";
 
 import { NavIcon } from "./nav-icon";
 
-/** Flatten the visible nav (parents with children contribute their children). */
-export const flatNav = (entries: readonly NavEntry[]): NavEntry[] =>
-  entries.flatMap((e) => (e.children ? flatNav(e.children) : [e]));
-
 /**
- * ⌘K palette (UI.md §3.2, rule 7): every action reachable from here —
+ * ⌘K, the SEARCH (UI.md §3.2, rule 7): every action reachable from here —
  * navigation, entity search, switch language, keyboard shortcuts, sign
- * out.
+ * out. It called itself a command palette until C120 (c).
  *
  * `shouldFilter={false}`, AND THAT IS NOT A DETAIL. cmdk's default both
  * filters items by fuzzy score and RE-SORTS the DOM by it. Entity rows

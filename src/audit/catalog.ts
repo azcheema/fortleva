@@ -369,7 +369,7 @@ export const AUDIT_EVENTS = {
   // Slice 151 (src/preferences/company.ts; C119 (a)): the workspace's name or
   // its own privacy page, as its clients read them, changed with the member's
   // code; the old and the new value of each (every client is shown both).
-  // Settings → Preferences reads the newest row to say who changed them, when.
+  // Settings → Workspace reads the newest row to say who changed them, when.
   "tenant.company_changed": TENANT,
   // Crypto — per-tenant envelope keys (metadata: key ids only)
   "tenant_key.created": TENANT,

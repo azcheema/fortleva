@@ -190,7 +190,7 @@ test("a task handed to the employee buzzes their device at once — what happene
     expect(push!.headers["Authorization"]).toBeUndefined(); // the dev outbox never keeps our signature
     expect(Number(push!.headers["TTL"])).toBeGreaterThan(0);
     const payload = phone.read(push!.body);
-    expect(payload).toMatchObject({ v: 1, title: "Fortleva", body: "A task was assigned to you" });
+    expect(payload).toMatchObject({ v: 1, title: "Fortleva", body: "You were given a task" });
     expect(String(payload["url"])).toMatch(/^\/inbox\/open\/[0-9a-f-]{36}$/);
     // What happened, never a name (C74 (a)): not the task, not who did it.
     const said = JSON.stringify(payload);

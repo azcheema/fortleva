@@ -177,5 +177,5 @@ export const afterFirstAccounts = ({ owner, operator }: FirstAccountsInput): str
   `  1. Sign in at /login on the app as ${owner}, open /account and set up two-factor.`,
   `  2. Sign in at /ops/login on the console as ${operator}. It asks you to set up two-factor there.`,
   "  3. Save the backup codes of both in your password manager, and fill in docs/recovery-sheet.html on paper.",
-  "What is switched off is in Settings → Preferences, for the day clients come in.",
+  "What is switched off is in Settings → Workspace, for the day clients come in.",
 ];

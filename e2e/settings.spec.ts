@@ -26,18 +26,18 @@ test.beforeAll(() => {
 });
 
 test.describe("rates (owner)", () => {
-  test("lists the seeded bill cards; adds and closes a member card with the pinned wording; cost is behind two-factor", async ({ page }) => {
+  test("lists the seeded rates; adds one for a member and ends it, each in the agreed words; what hours cost is behind two-factor", async ({ page }) => {
     await page.goto("/settings/rates");
-    await expect(page.getByRole("heading", { name: "Rates", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Hourly rates", level: 1 })).toBeVisible();
     const rows = page.getByTestId("rate-card-row");
     // The fixture seeds a workspace default (950 SEK) and an agreement card (1 200 SEK).
-    await expect(rows.filter({ hasText: "Workspace default" }).first()).toBeVisible();
+    await expect(rows.filter({ hasText: "Everyone" }).first()).toBeVisible();
     await expect(rows.filter({ hasText: "Förvaltning" }).first()).toBeVisible();
-    await expect(rows.filter({ hasText: "Workspace default" }).first()).toContainText("950");
+    await expect(rows.filter({ hasText: "Everyone" }).first()).toContainText("950");
 
     // COST: the owner holds rate:view_cost but has no factor enrolled —
     // the section offers the confirmation, lists nothing, reveals nothing.
-    await expect(page.getByRole("heading", { name: /Internal cost rates/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /What hours cost you/ })).toBeVisible();
     await expect(page.getByTestId("cost-mfa-link")).toBeVisible();
     await expect(page.getByTestId("cost-reveal")).toHaveCount(0);
     await expect(page.getByTestId("rate-bill-form")).toBeVisible();
@@ -49,7 +49,7 @@ test.describe("rates (owner)", () => {
     await form.locator("#rate-bill-member").selectOption({ label: "E2E Owner" });
     await page.getByTestId("rate-bill-amount").fill("875");
     await page.getByTestId("rate-bill-submit").click();
-    await expect(page.getByText(/past entries unchanged; use Reprice to correct history/)).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(page.getByText(/Hours logged before that keep theirs/)).toBeVisible({ timeout: 15_000 * SLOW });
     const memberRow = rows.filter({ hasText: "E2E Owner" }).first();
     await expect(memberRow).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(memberRow).toContainText("875");
@@ -60,13 +60,13 @@ test.describe("rates (owner)", () => {
     await expect(form.locator("#rate-bill-member")).toHaveCount(0);
     await expect(memberRow).toHaveAttribute("data-open", "1");
 
-    // Close it in place: the row menu → "Close card…" → the date form below the table.
+    // Ended in place: the row menu → "End this rate…" → the date form below the table.
     await memberRow.getByRole("button", { name: /Actions for/ }).click();
-    await page.getByRole("menuitem", { name: "Close card…" }).click();
+    await page.getByRole("menuitem", { name: "End this rate…" }).click();
     const closeForm = page.getByTestId("rate-card-close-form");
     await expect(closeForm).toBeVisible();
     await page.getByTestId("rate-card-row-form-submit").click();
-    await expect(page.getByText("Card closed.")).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(page.getByText("The rate has an end now.")).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(rows.filter({ hasText: "E2E Owner" }).first()).toHaveAttribute("data-open", "0", { timeout: 15_000 * SLOW });
   });
 });
@@ -357,7 +357,7 @@ test.describe("summary email settings", () => {
  * browser proves the switch is where the founder was told and starts on.
  */
 test.describe("monthly reports drafted by themselves (owner)", () => {
-  test("the Preferences page offers the switch, on by default", async ({ page }) => {
+  test("the Workspace page offers the switch, on by default", async ({ page }) => {
     await page.goto("/settings/preferences");
     const box = page.getByTestId("pref-reports-draft-monthly");
     await expect(box).toBeVisible();
@@ -398,7 +398,7 @@ test.describe("emails that were not sent (owner)", () => {
     await clearUnsentMail(seed.tenantId);
   });
 
-  test("open the Preferences page while there are any, and are sent again one by one or all at once", async ({ page }) => {
+  test("open the Workspace page while there are any, and are sent again one by one or all at once", async ({ page }) => {
     const card = page.locator("#unsent");
     const rows = card.getByTestId("unsent-mail").getByRole("listitem");
     await page.goto("/settings/preferences");
@@ -445,7 +445,7 @@ test.describe("as the employee", () => {
 
   test("has neither settings page and sees no rate anywhere on the client", async ({ page }) => {
     await page.goto("/settings/rates");
-    await expect(page.getByText("You do not have permission to see rate cards.")).toBeVisible();
+    await expect(page.getByText("You do not have permission to see the hourly rates.")).toBeVisible();
     await expect(page.getByTestId("rate-card-row")).toHaveCount(0);
     await page.goto("/settings/time");
     await expect(page.getByText("You do not have permission to see time-tracking settings.")).toBeVisible();

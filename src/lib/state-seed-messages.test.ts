@@ -6,39 +6,34 @@ import sv from "@/messages/sv.json";
 import { STATE_SEED_KEYS, type StateSeedKey } from "./enum-map";
 
 /**
- * The seeded stage labels, pinned against the REAL catalogues.
+ * The default stages' names, pinned against the REAL catalogues.
  *
- * This slice deleted `DEFAULT_STATE_NAMES` from src/modules/work/states.ts
- * — the table that used to write these words into the database at
- * seeding time. The words did not stop mattering when they stopped
- * being stored: a Swedish tenant seeded before 2026-09-01 has "Pågår"
- * in its rows, and a project seeded after renders through i18n instead.
- * If the Swedish catalogue drifts, those two projects show different
- * words for the same state, side by side, and nothing else would catch
- * it — the messages are consumed only through `t(seedKey)`.
- *
- * So this asserts the exact strings the deleted table wrote. Changing
- * one is a deliberate act that has to come here first.
+ * A stage nobody has renamed has no name in the database and is drawn through
+ * `t(seedKey)`, so a slip in a catalogue renames a column on every board at
+ * once, and nothing else would catch it. Changing one is a deliberate act that
+ * has to come here first: slice 155 made Backlog "Later" and Triage "New
+ * request" (founder decision C120 (c)). A project from before 2026-09-01 has
+ * the words of then in its rows, and keeps them until somebody renames a stage.
  */
 
-const SEEDED_BY_THE_OLD_TABLE: Record<"en" | "sv", Record<StateSeedKey, string>> = {
+const DEFAULT_STAGES: Record<"en" | "sv", Record<StateSeedKey, string>> = {
   en: {
-    BACKLOG: "Backlog",
+    BACKLOG: "Later",
     TODO: "To do",
     IN_PROGRESS: "In progress",
     IN_REVIEW: "In review",
     DONE: "Done",
     CANCELLED: "Cancelled",
-    TRIAGE: "Triage",
+    TRIAGE: "New request",
   },
   sv: {
-    BACKLOG: "Backlogg",
+    BACKLOG: "Senare",
     TODO: "Att göra",
     IN_PROGRESS: "Pågår",
     IN_REVIEW: "Granskning",
     DONE: "Klar",
     CANCELLED: "Avbruten",
-    TRIAGE: "Triage",
+    TRIAGE: "Ny förfrågan",
   },
 };
 
@@ -52,11 +47,11 @@ describe("projects.states.seed", () => {
   });
 
   it.each(["en", "sv"] as const)(
-    "%s still reads exactly what the old seed table wrote into the database",
+    "%s calls each of them what it is agreed to be called",
     (locale) => {
       const messages = seedMessages(locale === "en" ? en : sv);
       for (const key of STATE_SEED_KEYS) {
-        expect(messages[key]).toBe(SEEDED_BY_THE_OLD_TABLE[locale][key]);
+        expect(messages[key]).toBe(DEFAULT_STAGES[locale][key]);
       }
     },
   );

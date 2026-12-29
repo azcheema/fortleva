@@ -70,7 +70,7 @@ const askedForCode = (page: Page): Promise<void> =>
 
 /** The address an authenticator app is set up from, as the page writes it out for typing in. */
 async function appSecret(page: Page): Promise<string> {
-  await page.getByText("Can't scan? Show the URI").click();
+  await page.getByText("Can't scan? Show the key").click();
   return secretIn((await page.locator("code", { hasText: "otpauth://" }).innerText()).trim());
 }
 
@@ -82,10 +82,10 @@ test("the backup codes are still there once the page has caught up", async ({ pa
   await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Two-factor authentication");
   // Refused in our own words, not in the library's.
   await page.locator("#totp-password").fill("not the password");
-  await page.getByRole("button", { name: "Enrol TOTP" }).click();
+  await page.getByRole("button", { name: "Set it up" }).click();
   await expect(page.getByText("That password is not right.", { exact: false })).toBeVisible({ timeout: 20_000 * SLOW });
   await page.locator("#totp-password").fill(seed.employeePassword);
-  await page.getByRole("button", { name: "Enrol TOTP" }).click();
+  await page.getByRole("button", { name: "Set it up" }).click();
   const code = page.locator("#totp-code");
   await expect(code).toBeVisible({ timeout: 20_000 * SLOW });
   const codes = page.locator("ul.num-id li");
@@ -93,7 +93,7 @@ test("the backup codes are still there once the page has caught up", async ({ pa
   expect(backupCodes.length).toBe(10);
 
   await code.fill(asShown(totpNow(await appSecret(page))));
-  await page.getByRole("button", { name: "Verify & activate" }).click();
+  await page.getByRole("button", { name: "Check the code and switch on" }).click();
 
   // Offered once the page has been drawn again with two-factor on.
   await expect(page.getByRole("button", { name: "Reissue backup codes" })).toBeVisible({ timeout: 20_000 * SLOW });

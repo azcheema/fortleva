@@ -251,7 +251,7 @@ test.describe("the backlog's `J K` and `X`", () => {
     // The overlay names it, under the backlog's own heading.
     const overlay = page.getByRole("dialog", { name: /shortcut/i });
     await page.keyboard.press("?");
-    const section = overlaySection(page, "Backlog");
+    const section = overlaySection(page, "List");
     await expect(section.locator("li", { hasText: "Select or deselect task" }).locator("kbd")).toHaveText([
       "X",
     ]);
@@ -325,7 +325,7 @@ test.describe("the backlog's `J K` and `X`", () => {
     await page.keyboard.press("?");
     // Presence first, in the same overlay, so the absence is not an
     // overlay that has not rendered its sections yet.
-    await expect(overlayHeading("Global")).toBeVisible();
+    await expect(overlayHeading("Everywhere")).toBeVisible();
     await expect(section.locator("li", { hasText: "Move between tasks" })).toBeVisible();
     await expect(selectRow).toHaveCount(0);
     await page.keyboard.press("?");
@@ -351,7 +351,7 @@ test.describe("the backlog's `J K` and `X`", () => {
     await expect(page.getByTestId("item-peek")).toBeVisible();
     await pressUntil(page, "?", overlay);
     await expect(overlayHeading("Task")).toBeVisible();
-    await expect(overlayHeading("Backlog")).toHaveCount(0);
+    await expect(overlayHeading("List")).toHaveCount(0);
   });
 
   test("`J K` walk the rows and `X` follows — the one-hand flow — and the ends are the ends", async ({
@@ -404,12 +404,12 @@ test.describe("the backlog's `J K` and `X`", () => {
     // (Inside a row's editor the key is the letter: `X`'s test presses
     // both letters in one editor.)
 
-    // The overlay names it under the backlog's own heading, with two keys
+    // The overlay names it under the list's own heading, with two keys
     // and a separator whose word is there for a screen reader.
     const overlay = page.getByRole("dialog", { name: /shortcut/i });
     await link.focus();
     await page.keyboard.press("?");
-    const navigate = overlaySection(page, "Backlog").locator("li", { hasText: "Move between tasks" });
+    const navigate = overlaySection(page, "List").locator("li", { hasText: "Move between tasks" });
     await expect(navigate.locator("kbd")).toHaveCount(2);
     await expect(navigate.locator('[data-slot="keyboard-hint"]')).toContainText("or");
     await page.keyboard.press("?");
@@ -514,12 +514,12 @@ test.describe("the `?` overlay and the palette", () => {
     await expect(section("Task")).toBeVisible();
     await expect(section("Task").locator("li > span:not([data-slot])")).toHaveText([
       /^(Start a timer on this task|Stop this task's timer)$/,
-      "Change state",
-      "Assign",
+      "Change stage",
+      "Choose person",
       "Change priority",
-      "Set estimate",
+      "Set estimated time",
       "Set due date",
-      "Change visibility",
+      "Change who can see it",
       "Set milestone",
       "Set labels",
       "Convert checklist item to subtask",
@@ -547,23 +547,23 @@ test.describe("the `?` overlay and the palette", () => {
   }) => {
     await openFirstPeek(page);
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: /command palette/i });
+    const palette = page.getByRole("dialog", { name: "Search", exact: true });
     await expect(palette).toBeVisible();
     await expect(palette.getByText("On this page")).toBeVisible();
     // Every rail picker, not just the first one, arrives as a palette row
     // without being registered twice.
     for (const name of [
-      /^Assign/,
+      /^Choose person/,
       /Change priority/,
-      /Set estimate/,
+      /Set estimated time/,
       /Set due date/,
-      /Change visibility/,
+      /Change who can see it/,
       /Set milestone/,
       /Set labels/,
     ]) {
       await expect(palette.getByRole("option", { name })).toBeVisible();
     }
-    await palette.getByRole("option", { name: /Change state/ }).click();
+    await palette.getByRole("option", { name: /Change stage/ }).click();
     await expect(palette).toHaveCount(0);
     await expect(picker(page)).toBeVisible();
     await expect(picker(page).locator('[data-slot="command-input"]')).toBeFocused();
@@ -595,7 +595,7 @@ test.describe("the `?` overlay and the palette", () => {
     await expect(moveInput).toBeFocused();
 
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: /command palette/i });
+    const palette = page.getByRole("dialog", { name: "Search", exact: true });
     await expect(palette).toBeVisible();
     await expect(palette.getByRole("option").first()).toBeVisible();
     await page.keyboard.press("Escape");
@@ -686,7 +686,7 @@ test.describe("focus goes back where it came from", () => {
     // still open.
     await page.goto("/home");
     const overlay = page.getByRole("dialog", { name: /shortcut/i });
-    const palette = page.getByRole("dialog", { name: /command palette/i });
+    const palette = page.getByRole("dialog", { name: "Search", exact: true });
     const focusInOverlay = () => overlay.evaluate((el) => el.contains(document.activeElement));
 
     await pressUntil(page, "?", overlay);
@@ -731,7 +731,7 @@ test.describe("the State picker (owner)", () => {
     // it is the sync point before the next step. The trigger is not: its
     // optimistic text is there before the POST has left, and a reload that
     // races the POST is the exact failure the grooming slice shipped.
-    const said = (name: string) => rail.locator('[role="status"]', { hasText: `State changed to ${name}` });
+    const said = (name: string) => rail.locator('[role="status"]', { hasText: `Moved to ${name}` });
     // "In review" and "In progress": the SECOND and FIRST states of the
     // IN_PROGRESS category by rank. The test id carries a per-category
     // ordinal over the project's full state list (`statePickerTargets`

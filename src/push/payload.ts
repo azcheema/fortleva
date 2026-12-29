@@ -7,7 +7,7 @@ import sv from "@/messages/sv.json";
 /**
  * WHAT A PHONE NOTIFICATION SAYS (Phase 5 slice 106; founder decision C74 (a)):
  * WHAT HAPPENED, NEVER A NAME. The body is the inbox's own line for the kind
- * (`inbox.kind.*` — "A task was assigned to you", "A client sent a request"),
+ * (`inbox.kind.*` — "You were given a task", "A client sent a request"),
  * which names no task, client, project or person by construction: anyone near
  * a phone reads its lock screen. `payload.test.ts` pins every push kind's line in
  * both languages against the names that could leak into one (no ICU argument

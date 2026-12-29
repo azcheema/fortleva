@@ -35,7 +35,7 @@ import { pick, refusalOf, withCode } from "../with-code";
  *
  * THE TWO PROTECTED CARDS carry the member's authenticator code IN THE FORM
  * (founder decisions C75 (h)–(j): "their authenticator code at that moment"):
- * `../with-code.ts`, shared with Settings → Preferences' company card.
+ * `../with-code.ts`, shared with Settings → Workspace's company card.
  */
 
 const PATH = "/settings/invoicing";

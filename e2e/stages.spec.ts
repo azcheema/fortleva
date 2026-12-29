@@ -127,7 +127,7 @@ test("a project's own stages: renamed on its Stages page, the board shows it; a 
 
 test("the workspace default is what a NEW project starts with, and Restore brings the original back", async ({ page }) => {
   await page.goto("/settings/stages");
-  await rename(page, stageRow(page, "Backlog"), "Ideas");
+  await rename(page, stageRow(page, "Later"), "Ideas");
   await expect(stageRow(page, "Ideas").getByText("Saved")).toBeVisible({ timeout: 15_000 * SLOW });
 
   const fresh = await importWorkspace(seed.secondTenantId);
@@ -137,14 +137,14 @@ test("the workspace default is what a NEW project starts with, and Restore bring
   await page.goto("/settings/stages");
   await expect(async () => {
     if (!(await page.getByRole("menuitem", { name: "Restore the original stages" }).isVisible())) {
-      await page.getByRole("button", { name: "More for the default stages" }).click({ timeout: 2_000 });
+      await page.getByRole("button", { name: "More for these stages" }).click({ timeout: 2_000 });
     }
     await expect(page.getByRole("menuitem", { name: "Restore the original stages" })).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Restore the original stages" }).click();
   await page.getByRole("button", { name: "Yes" }).click();
   await expect(toast(page, "The original stages are back.")).toBeVisible({ timeout: 15_000 * SLOW });
-  await expect(stageRow(page, "Backlog")).toBeVisible();
+  await expect(stageRow(page, "Later")).toBeVisible();
   await expect(stageRow(page, "Ideas")).toHaveCount(0);
 });
 

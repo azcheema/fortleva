@@ -21,7 +21,7 @@ import { WEEKLY_REMINDER_KIND } from "./weekly-reminder";
  * then stops. Until now it stopped in silence: a
  * client never told of a contract, and nobody at the agency who could know. So
  * the workspace's OWNERS get a line in their inbox (`mail.given_up`), and
- * Settings → Preferences lists the mails, each with "Send again".
+ * Settings → Workspace lists the mails, each with "Send again".
  *
  * NOT IN THE LIST, and told to nobody (`COMES_AGAIN`): the two summaries and the
  * weekly reminder to log one's time, for the next one says what still stands, and

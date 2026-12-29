@@ -18,7 +18,7 @@ import {
   TIME_HOURS_MAX,
   TIME_HOURS_MIN,
   TIMEZONES,
-  TOGGLEABLE_MODULES,
+  SWITCHED_PARTS,
   WEEK_STARTS,
   type TenantPreferences,
   type ToggleableModule,
@@ -173,7 +173,7 @@ export function ModuleToggles({
 
   return (
     <ul className="flex flex-col divide-y divide-border">
-      {TOGGLEABLE_MODULES.map((m) => (
+      {SWITCHED_PARTS.map((m) => (
         <li key={m} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">

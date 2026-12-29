@@ -12,7 +12,7 @@ import { requireSeed } from "./fixtures/tenant";
  * before it: "the harness cannot see Swedish or a scrollbar at all".
  *
  * Swedish is this product's FIRST locale and the wider one in almost
- * every string a table shows ("Ingen prioritet", "Ingen ansvarig",
+ * every string a table shows ("Ingen prioritet", "Uppskattad tid",
  * "Fakturerbart", "Överlappar"), yet every width this harness has ever
  * measured was English. The gap is not theoretical: the backlog is 0 px
  * over its box in English and ~30 px over at `lowest`'s narrow edge in

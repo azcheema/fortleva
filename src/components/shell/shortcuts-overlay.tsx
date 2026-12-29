@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
 
-import type { NavEntry } from "@/app/(tenant)/(authed)/nav";
+import { flatNav, type NavEntry } from "@/app/(tenant)/(authed)/nav";
 import { KeyboardHint } from "@/components/semantic/keyboard-hint";
 import {
   Dialog,
@@ -15,7 +15,6 @@ import {
 import { useFocusReturn } from "@/components/ui/use-focus-return";
 import { overlaySections } from "@/lib/keymap";
 
-import { flatNav } from "./command-palette";
 import { emptyScopes, scopeSnapshot, subscribeScopes, useScopeKeys } from "./use-hotkeys";
 
 function Row({ keys, label }: { keys: readonly string[]; label: string }) {

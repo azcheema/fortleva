@@ -90,7 +90,7 @@ test.describe("inbox (owner)", () => {
     const row = page.getByTestId("inbox-row");
     await expect(row).toHaveCount(1);
     await expect(row).toHaveAttribute("data-read", "0");
-    await expect(row).toContainText("A task was assigned to you");
+    await expect(row).toContainText("You were given a task");
 
     // The subject resolved: the owner holds the project, so the row
     // carries the task's real title and a link to its peek.
@@ -245,8 +245,8 @@ test.describe("inbox (owner)", () => {
     await expect(page.locator(`[data-notification-id="${planted.today}"]`).getByTestId("inbox-reason")).toHaveText(
       "You lead this project",
     );
-    await expect(olderRow.getByTestId("inbox-reason")).toHaveText("Assigned to you");
-    const standing = page.getByTestId("inbox-row").filter({ hasText: "A task was assigned to you" });
+    await expect(olderRow.getByTestId("inbox-reason")).toHaveText("Your task");
+    const standing = page.getByTestId("inbox-row").filter({ hasText: "You were given a task" });
     await expect(standing).toHaveCount(1);
     await expect(standing.getByTestId("inbox-reason")).toHaveCount(0);
   });
@@ -257,7 +257,7 @@ test.describe("inbox (owner)", () => {
     await expect(page.getByTestId("inbox-row")).toHaveCount(3);
     const standingId = await page
       .getByTestId("inbox-row")
-      .filter({ hasText: "A task was assigned to you" })
+      .filter({ hasText: "You were given a task" })
       .getAttribute("data-notification-id");
 
     // Newest first: the planted "now" row, the standing one, the old one.

@@ -56,10 +56,10 @@ test.describe("the project's Website speed card (owner)", () => {
     await expect(page.getByTestId("speed-card").getByTestId("speed-metric-lcp").getByTestId("speed-latest")).toHaveText(/\d/);
   });
 
-  test("a project with no Production URL says what to set", async ({ page }) => {
+  test("a project with no address for its site says what to fill in", async ({ page }) => {
     await page.goto(`/projects/${seed.completedProjectKey}`);
     const card = page.getByTestId("speed-card");
-    await expect(card.getByTestId("speed-state")).toContainText("Set the Production URL above");
+    await expect(card.getByTestId("speed-state")).toContainText("Fill in the site's address above");
     await expect(card.getByTestId("speed-metric-lcp")).toHaveCount(0);
   });
 

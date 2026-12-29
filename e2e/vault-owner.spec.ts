@@ -171,7 +171,7 @@ test.describe.serial("the vault's owner-only verbs, as an owner with an authenti
     await expect(rowOf(name)).toHaveCount(0);
   });
 
-  test("Settings → Vault: both switches stand on and are the owner's to change; the sealed-login wait saves (C52 (g))", async () => {
+  test("Settings → Logins: both switches stand on and are the owner's to change; the sealed-login wait saves (C52 (g))", async () => {
     await page.goto("/settings/vault");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
     for (const key of ["shareLinks", "clientLogins"]) {

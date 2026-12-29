@@ -29,7 +29,7 @@ test.describe.serial("a role's permissions", () => {
   let page!: Page;
 
   const card = (p: Page): Locator =>
-    p.locator('[data-slot="section-card"]', { has: p.getByRole("heading", { name: `${name} Custom`, exact: true }) });
+    p.locator('[data-slot="section-card"]', { has: p.getByRole("heading", { name: `${name} Your own`, exact: true }) });
   const box = (p: Page, code: string): Locator => card(p).getByRole("checkbox", { name: code, exact: true });
   /** The page as it is now, with the role's card open. */
   const open = async (p: Page) => {
@@ -142,7 +142,7 @@ test.describe.serial("a role's permissions", () => {
     await expect(row).toContainText("invited by E2E Vault Owner");
     await expect(row).toContainText("Manager");
     await row.getByRole("button", { name: `Actions for ${address}` }).click();
-    await page.getByRole("menuitem", { name: "Revoke" }).click();
+    await page.getByRole("menuitem", { name: "Cancel invitation" }).click();
     await row.getByRole("button", { name: "Yes" }).click();
     await expect(row).toHaveCount(0, { timeout: 20_000 * SLOW });
   });

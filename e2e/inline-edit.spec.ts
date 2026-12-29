@@ -162,7 +162,7 @@ test.describe("inline edit", () => {
     const choose = async (value: "INTERNAL" | "CLIENT_VISIBLE") => {
       await elsewhere.goto(`/projects/${seed.projectKey}/timeline`);
       const row = rowFor(elsewhere, (await readMilestone(seed.datedMilestoneId)).name);
-      await row.getByRole("button", { name: /^Edit Visibility, currently / }).click();
+      await row.getByRole("button", { name: /^Edit Who can see it, currently / }).click();
       const saved = saves(elsewhere);
       await row.locator('select[name="visibility"]').selectOption(value);
       await saved;
@@ -211,7 +211,7 @@ test.describe("inline edit", () => {
     await expect(badge).toHaveAttribute("data-visibility", "CLIENT_VISIBLE");
 
     await context.setOffline(true);
-    await row.getByRole("button", { name: /^Edit Visibility, currently / }).click();
+    await row.getByRole("button", { name: /^Edit Who can see it, currently / }).click();
     await row.locator('select[name="visibility"]').selectOption("INTERNAL");
     await expect(page.getByText(/The connection failed before we heard back/).first()).toBeVisible();
     // The row may not claim to be private while the client can see it.
