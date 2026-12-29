@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Disclosure, Field, FormMessage, SectionCard } from "@/components/semantic";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeCheckbox } from "@/components/ui/native-checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useFreshOnReturn } from "@/components/use-fresh-on-return";
 import { useReach } from "@/components/use-reach";
 import type { FormResult } from "@/lib/server-actions";
 
@@ -21,13 +22,18 @@ import { useProjectPickerOptions } from "./use-project-picker-options";
 /** One choice in three lists: the task and the agreement are the project's. */
 const PLACE = ["projectId", "workItemId", "serviceId"];
 
-/** The fields the browser keeps, not React: each back to its first value if it still holds what was sent. */
+/** The fields the browser keeps, not React: each is empty again if it still holds what was sent. The day has a rule of its own. */
 function clearSent(form: HTMLFormElement, sent: FormData): void {
   for (const el of form.elements) {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) continue;
-    if (el.type === "hidden" || PLACE.includes(el.name) || el.value !== sent.get(el.name)) continue;
-    el.value = el instanceof HTMLSelectElement ? "" : el.defaultValue;
+    if (el.type === "hidden" || el.name === "date" || PLACE.includes(el.name) || el.value !== sent.get(el.name)) continue;
+    el.value = "";
   }
+}
+
+/** Whether somebody has put anything into it: a day that is not the form's own counts too. */
+function begun(form: HTMLFormElement, ownDay: string): boolean {
+  return [...new FormData(form)].some(([name, value]) => value !== (name === "date" ? ownDay : ""));
 }
 
 /**
@@ -42,13 +48,23 @@ function clearSent(form: HTMLFormElement, sent: FormData): void {
  * cleared by hand, only after success, and what was typed for the next
  * entry meanwhile stays. Billable is tri-state like the quick
  * start: indeterminate = the work type's / project's default decides.
+ *
+ * ITS DAY GOES ALONG WITH THE WEEK THAT IS SHOWN (slice 158) as long as nothing has been
+ * put into it: today while that week has it, else the week's first day. It was today in
+ * every week, so hours typed under a week in October went to today, and the list above
+ * them went on saying that the week has none. Once somebody has begun, the day is theirs
+ * like the rest of it: neither a look at another week nor midnight changes it. In another
+ * week it stays as it was sent, for the next one.
  */
 export function NewEntryForm({
+  week,
   today,
   projects,
   workTypes,
 }: {
-  today: string;
+  week: { from: string; to: string };
+  /** Null when the week shown is another one. */
+  today: string | null;
   projects: PickerProject[];
   workTypes: PickerOption[];
 }) {
@@ -61,9 +77,27 @@ export function NewEntryForm({
   const [billable, setBillable] = useState<"" | "yes" | "no">("");
   const { options, load } = useProjectPickerOptions(projects);
 
+  useFreshOnReturn();
+
+  // The form outlives a step to another week, with what is typed in it.
+  const { from, to } = week;
+  const day = today ?? from;
+  const [firstDay] = useState(day);
+  const dateRef = useRef<HTMLInputElement>(null);
+  /** The day the form itself put there. */
+  const ownDay = useRef(day);
+  useEffect(() => {
+    const date = dateRef.current;
+    if (!date?.form || begun(date.form, ownDay.current)) return;
+    ownDay.current = day;
+    date.value = day;
+  }, [day]);
+
   const chooseProject = (next: string) => {
     setProjectId(next);
     load(next);
+    // Without a project it is not billable, and its box is locked: a tick must not stay in it unseen.
+    if (next === "") setBillable("");
   };
 
   const submit = (form: HTMLFormElement) =>
@@ -80,6 +114,12 @@ export function NewEntryForm({
       clearSent(form, sent);
       if (PLACE.every(asSent)) chooseProject("");
       if (asSent("billable")) setBillable("");
+      const date = dateRef.current;
+      if (date && asSent("date")) {
+        // The next one is today's again, and in another week the same day's, if that week has it.
+        ownDay.current = today === null && date.value >= from && date.value <= to ? date.value : day;
+        date.value = ownDay.current;
+      }
       toast.success(r.message);
       notifyTimerChanged();
       router.refresh();
@@ -92,13 +132,15 @@ export function NewEntryForm({
           e.preventDefault();
           submit(e.currentTarget);
         }}
+        // Nor does the browser put yesterday's back into it when it loads the page again.
+        autoComplete="off"
         className="grid grid-cols-1 items-start gap-3 md:grid-cols-6"
       >
         <Field htmlFor="ne-date" label={t("date")}>
-          <Input id="ne-date" name="date" type="date" defaultValue={today} required />
+          <Input ref={dateRef} id="ne-date" name="date" type="date" defaultValue={firstDay} required />
         </Field>
         <Field htmlFor="ne-duration" label={t("duration")} hint={t("durationHint")}>
-          <Input id="ne-duration" name="duration" placeholder={t("durationPlaceholder")} autoComplete="off" data-testid="new-entry-duration" />
+          <Input id="ne-duration" name="duration" placeholder={t("durationPlaceholder")} data-testid="new-entry-duration" />
         </Field>
         <Field htmlFor="ne-start" label={t("start")}>
           <Input id="ne-start" name="start" type="time" />
@@ -127,7 +169,7 @@ export function NewEntryForm({
           </NativeSelect>
         </Field>
         <Field htmlFor="ne-description" label={t("note")} className="md:col-span-2">
-          <Input id="ne-description" name="description" placeholder={t("notePlaceholder")} autoComplete="off" data-testid="new-entry-description" />
+          <Input id="ne-description" name="description" placeholder={t("notePlaceholder")} data-testid="new-entry-description" />
         </Field>
         <div className="flex items-start gap-3 md:col-span-6">
           {/* "" ⇒ the default decides; "1" / "0" ⇒ explicit (the action maps it to null / true / false). */}

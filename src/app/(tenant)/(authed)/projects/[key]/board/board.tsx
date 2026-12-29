@@ -60,6 +60,7 @@ import { STATUS_MAP, type Priority, type StatusValue } from "@/lib/enum-map";
 import { formatDuration, type DurationStyle } from "@/lib/format";
 import { focusedKeyApplies, keyEventShape, type KeyBinding } from "@/lib/keymap";
 import { cn } from "@/lib/utils";
+import { isWorkspaceAsked } from "@/lib/workspace-watch";
 import {
   applyMove,
   canEnterState,
@@ -297,6 +298,9 @@ export function Board({
         // between (an edge blip, a captive portal) is not JSON, so it ends
         // in the `catch`: a refresh on its word would leave the board.
         const body = (await res.json()) as { version?: string; build?: string; error?: string };
+        // Another tab has moved the session to another workspace, and this one asks its member
+        // which it is to be: a page drawn now would take the question away unanswered.
+        if (isWorkspaceAsked()) return;
         // A 404 is the route's ONE denial answer — "you may no longer see
         // this project" (it collapses every AuthzError into it). Refresh
         // once: a real revocation lands on the in-shell 404, which

@@ -80,7 +80,9 @@ export function driftFor(known: number): number {
  * They are NOT exempt because their overflow is acceptable; several
  * overflow badly and are owed a pass of their own (PLAN §0). They are
  * exempt because this instrument cannot yet say so reproducibly. Making
- * the walk seed its own rows would let them be ratcheted like the rest.
+ * the walk seed its own rows lets them be ratcheted like the rest: slice
+ * 158 did it for the hours (`time-marked-week`, a week both walks plant
+ * and take away themselves, held to 0), and the others are owed it.
  *
  * EXEMPT IS NOT SILENT (2026-09-18). Every measurement here is now
  * PRINTED, `[volatile] <stop> at <width>px: …`, because the report it
@@ -123,10 +125,10 @@ export function driftFor(known: number): number {
  * 15, 16 and 21px across three runs). That is why they are exempt
  * rather than merely unratcheted, and why a number here is a starting
  * point for a pass, never a key to paste into `KNOWN_OVERFLOW`. The
- * corollary, stated plainly: NONE of these three fixes has a regression
- * guard — if a number comes back the walk will print it and pass.
- * Seeding the walk's own rows (above) is what would let them be
- * ratcheted, and is still the way to earn one.
+ * corollary, stated plainly: of these three fixes only the first has a
+ * regression guard (`time-marked-week`, slice 158) — if one of the other
+ * numbers comes back the walk will print it and pass. Seeding the walk's
+ * own rows (above) is still the way to earn one.
  *
  * THE SET IS CHOSEN BY WHAT IS DATA-DRIVEN, not by what CI happened to
  * flag — the first draft was the latter, and a review caught two stops

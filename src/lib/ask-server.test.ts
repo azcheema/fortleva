@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILD } from "@/config/build";
 
 import { whenServerAnswers } from "./ask-server";
+import { setWorkspaceAsked } from "./workspace-watch";
 
 const answers = (body: string, over: object = {}) => ({ ok: true, redirected: false, json: async () => JSON.parse(body), ...over });
 const drawn = (build: string) => answers(JSON.stringify({ version: "session", build }));
@@ -26,6 +27,7 @@ describe("whenServerAnswers", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    setWorkspaceAsked(false);
   });
 
   it("says yes once, at the first answer of the app's own, and asks no more", async () => {
@@ -44,6 +46,11 @@ describe("whenServerAnswers", () => {
 
   it("is sent elsewhere when the session has ended, and asks no more", async () => {
     expect(await told(answers("<html>", { redirected: true }))).toEqual({ heard: ["elsewhere"], asked: 1 });
+  });
+
+  it("says nothing in a tab that waits for its member to choose a workspace", async () => {
+    setWorkspaceAsked(true);
+    expect(await told(drawn(BUILD))).toEqual({ heard: [], asked: 1 });
   });
 
   it("says nothing once it is stopped", async () => {

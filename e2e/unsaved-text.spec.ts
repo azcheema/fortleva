@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from "./fixtures/test";
 
 import { actionAnswered, isActionPost } from "./fixtures/actions";
+import { goAndComeBack, pageLoads } from "./fixtures/away";
 import { SLOW, createOwnTask, deleteOwnTasks, openFold, openOwnTaskPeek, picker, pressUntil, rail } from "./fixtures/keys";
 import { requireSeed, type E2ESeed } from "./fixtures/tenant";
 
@@ -250,21 +251,6 @@ const deploy = (page: Page): Promise<unknown> =>
     await route.fulfill({ response, json: { ...((await response.json()) as object), build: "the-next-one" } });
   });
 
-/**
- * The pages asked for from here on. A refresh counts too, which the real version
- * after this one answers with a whole page load: here it would look like any
- * other. What Next fetches ahead for a link does not.
- */
-function pageLoads(page: Page): string[] {
-  const loads: string[] = [];
-  page.on("request", (r) => {
-    const asks = r.headers();
-    const prefetch = "next-router-prefetch" in asks || "next-router-segment-prefetch" in asks;
-    if (r.isNavigationRequest() || ("rsc" in asks && !prefetch)) loads.push(r.url());
-  });
-  return loads;
-}
-
 test("a page from before a deploy is told so, and never loaded again under what is being typed", async ({ page }) => {
   await createOwnTask(page, seed, "Older page", created);
   const note = page.getByTestId("item-peek").getByTestId("comment-editor");
@@ -299,23 +285,11 @@ test("Home reads itself again for somebody who comes back to it, but not after a
   const title = page.getByTestId("quick-create-title");
   await title.fill("Ask about the paper");
   const loads = pageLoads(page);
-  /** Another tab, for a little more than the minute that counts as having been away. */
-  const goAndComeBack = async () => {
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await page.clock.fastForward("01:01");
-    await page.evaluate(() => {
-      Reflect.deleteProperty(document, "visibilityState");
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-  };
 
   await deploy(page);
   // Once more where the strip's own script was not there yet.
   await expect(async () => {
-    await goAndComeBack();
+    await goAndComeBack(page);
     await expect(page.getByText(/This page has been updated since you opened it/)).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 20_000 * SLOW });
   await expect(title).toHaveValue("Ask about the paper");
@@ -323,7 +297,7 @@ test("Home reads itself again for somebody who comes back to it, but not after a
 
   // The same with nothing put online: read again.
   await page.unroute("**/api/version?**");
-  await goAndComeBack();
+  await goAndComeBack(page);
   await expect.poll(() => loads.length, { timeout: 20_000 * SLOW }).toBeGreaterThan(0);
 });
 

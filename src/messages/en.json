@@ -5639,8 +5639,8 @@
       "title": "Shifts",
       "description": "When you worked, day by day. Press a time to change it. Every change is logged.",
       "add": "Add a shift",
-      "empty": "No shifts this week",
-      "emptyBody": "Shifts appear here when you clock in. Forgot to? Add the shift yourself.",
+      "empty": "No shifts in week {week}",
+      "emptyBody": "Shifts you have clocked appear here. Forgot to clock in? Add the shift yourself.",
       "scrollLabel": "Shifts of the week",
       "columns": {
         "day": "Day",
@@ -5754,7 +5754,9 @@
         "invoicedNoNumber": "Invoiced",
         "onDraft": "On a draft invoice",
         "billedElsewhere": "Billed elsewhere",
-        "wontInvoice": "Won't invoice"
+        "wontInvoice": "Won't invoice",
+        "overlapWhy": "At the same time as another entry.",
+        "reviewWhy": "The timer was stopped for you. Change the time if it is wrong."
       },
       "billable": {
         "yes": "Billable",
@@ -5768,19 +5770,20 @@
         "split": "Split…"
       },
       "empty": {
-        "title": "No time this week",
+        "title": "No hours in week {week}",
         "body": "Start a timer above or add an entry below.",
-        "action": "Start a timer"
+        "action": "Start a timer",
+        "bodyOther": "Add an entry below."
       },
       "durationPlaceholder": "0m",
       "copy": {
-        "button": "Copy last week",
-        "hint": "Copies last week's rows into this week with empty durations — you fill in the hours.",
+        "button": "Copy previous week",
+        "hint": "Copies the previous week's rows into this one without their hours. You fill those in.",
         "more": "More ways to copy",
         "withDurations": "Copy with durations",
-        "done": "{count, plural, =1 {1 row} other {# rows}} copied from last week{present, plural, =0 {} other {; # already here}}{unusable, plural, =0 {} other {; # no longer available}}.",
+        "done": "{count, plural, =1 {1 row} other {# rows}} copied from the previous week{present, plural, =0 {} other {; # already here}}{unusable, plural, =0 {} other {; # no longer available}}.",
         "nothingNew": "Nothing to copy{present, plural, =0 {} other { — # already here}}{unusable, plural, =0 {} other {; # no longer available}}.",
-        "nothing": "Last week has no entries to copy."
+        "nothing": "The previous week has no entries to copy."
       },
       "split": {
         "first": "Split {name} — first part",
@@ -5797,7 +5800,8 @@
         "confirmDeleteInvoiced": "Delete this entry? It's on invoice {number}, and the invoice won't change.",
         "confirmDeleteInvoicedNoNumber": "Delete this entry? It has been invoiced, and the invoice won't change.",
         "confirmDeleteDraft": "Delete this entry? It's on a draft invoice, and the draft's line won't change."
-      }
+      },
+      "titleOf": "Week {week}"
     },
     "team": {
       "title": "Team time",
@@ -5808,8 +5812,8 @@
       "hours": {
         "title": "Hours by member and project",
         "description": "Hours logged in the week by the people you may see. A clock that is still running is not shown.",
-        "empty": "No time this week",
-        "emptyBody": "Nobody has logged any time this week.",
+        "empty": "No hours in week {week}",
+        "emptyBody": "Hours appear here once somebody has logged them.",
         "scrollLabel": "Team hours",
         "columns": {
           "member": "Member",
@@ -5824,7 +5828,7 @@
       "shifts": {
         "title": "Shifts — worked per day",
         "description": "Closed shifts only (span minus breaks). An open shift never appears here.",
-        "empty": "No closed shifts this week",
+        "empty": "No closed shifts in week {week}",
         "emptyBody": "Shifts appear here once they are clocked out.",
         "scrollLabel": "Shift day totals",
         "columns": {
@@ -5836,13 +5840,13 @@
       },
       "goToMyTime": "Go to my time",
       "export": "Export week (CSV)",
-      "exportTitle": "Download this week's hours as CSV",
+      "exportTitle": "Download the week's hours as CSV",
       "statementFor": "Working-time statement for {name}, {month} (CSV)"
     },
     "newEntryButton": "New entry",
     "export": {
       "csvWeek": "Export week (CSV)",
-      "csvWeekTitle": "Download this week's entries as CSV"
+      "csvWeekTitle": "Download the week's entries as CSV"
     },
     "statement": {
       "title": "Working-time statement",

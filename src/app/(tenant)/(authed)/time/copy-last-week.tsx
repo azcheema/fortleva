@@ -13,11 +13,11 @@ import { useReach } from "@/components/use-reach";
 import { copyLastWeekAction } from "./actions";
 
 /**
- * "Copy last week" on the week card (UI.md rule 9, D6): the primary copies
- * last week's ROWS into the viewed week with empty durations — the member
+ * "Copy previous week" on the week card (UI.md rule 9, D6): the primary copies
+ * the ROWS of the week before the one shown, with empty durations — the member
  * fills the hours in; "copy with durations" is the explicit secondary, one
  * item behind the caret, never the default. The page renders this only
- * when last week has rows (nothing to copy ⇒ no verb, §5.8). Not
+ * when that week has rows (nothing to copy ⇒ no verb, §5.8). Not
  * destructive, so no confirm: every copied row is an ordinary entry the
  * grid can edit or delete, and copying twice adds nothing (idempotent).
  */

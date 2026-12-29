@@ -73,6 +73,8 @@ export function QuickStart({
     setWorkItemId("");
     setServiceId("");
     load(next);
+    // As in the form for hours: a tick must not stay in its locked box unseen.
+    if (next === "") setBillable("");
   };
 
   const startTimer = () =>

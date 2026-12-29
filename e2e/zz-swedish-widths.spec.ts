@@ -4,8 +4,8 @@ import { auditPage, lostWords, offscreenRowActions, tableLines, tableOverflow, t
 import { SLOW } from "./fixtures/keys";
 import { driftFor, VOLATILE_STOPS } from "./fixtures/overflow";
 import { settle } from "./fixtures/settle";
-import { RUNG_WIDTHS, stops, VIEWPORTS } from "./fixtures/stops";
-import { requireSeed } from "./fixtures/tenant";
+import { MARKED_WEEK, RUNG_WIDTHS, stops, VIEWPORTS } from "./fixtures/stops";
+import { clearHours, plantMarkedWeek, requireSeed } from "./fixtures/tenant";
 import { acknowledgeNoticeIfShown, pill, stopIfRunning } from "./fixtures/timer";
 
 /**
@@ -188,6 +188,15 @@ test("every KNOWN_OVERFLOW_SV key is a real stop at a width this walk measures",
 
 test.describe("swedish · widths", () => {
   test.use({ viewport: VIEWPORTS.desktop });
+
+  // The hours of the stop `time-marked-week`: the week this walk measures is its own.
+  let markedHours: string[] = [];
+  test.beforeAll(async () => {
+    markedHours = await plantMarkedWeek(requireSeed(), MARKED_WEEK);
+  });
+  test.afterAll(async () => {
+    if (markedHours.length > 0) await clearHours(requireSeed().tenantId, markedHours);
+  });
 
   test("every member stop fits a phone in Swedish, every table its box, and every row's verbs stay in view", async ({
     page,

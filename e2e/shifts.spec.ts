@@ -30,7 +30,7 @@ const field = (page: Page, label: string) => dialog(page).getByLabel(label, { ex
 const waitingList = (page: Page) => page.locator("#forgotten-shifts");
 const card = (page: Page) => page.locator("#shifts");
 /** The week's entries, by the words it has while there are none. */
-const week = (page: Page) => page.locator('[data-slot="section-card"]').filter({ hasText: "No time this week" });
+const week = (page: Page) => page.locator('[data-slot="section-card"]').filter({ hasText: /No hours in week \d+/ });
 const emptyWeek = () => `/time?w=${addDays(days[0]!, -70)}`;
 const GONE = "This shift was changed or deleted in the meantime. Check the list and try again.";
 /** A shift's own menu, its question, and yes. */
@@ -209,7 +209,8 @@ test("until the staff notice has been read it is the one thing there is to do", 
   await forgetStaffNotice(seed.tenantId, seed.email);
   const notice = page.locator("#notice");
   const start = page.locator("#quick-start");
-  const newEntry = page.getByRole("link", { name: "New entry", exact: true });
+  // The page's own, over the cards.
+  const newEntry = page.getByRole("link", { name: "New entry", exact: true }).first();
   // A new version of it, months in: a week with shifts of their own keeps them, and the way to it.
   await page.goto(`/time?w=${days[0]}`);
   await expect(rows(page).first()).toBeVisible();
@@ -239,16 +240,27 @@ test("until the staff notice has been read it is the one thing there is to do", 
 test("a link to a place on My Time leads there at every press, and one press of Back still leaves it", async ({ page }) => {
   await page.goto(emptyWeek());
   const links = [
-    [week(page).getByRole("link", { name: "Start a timer", exact: true }), page.locator("#quick-start")],
-    [page.getByRole("link", { name: "Change or add a shift", exact: true }), card(page)],
-    [page.getByRole("link", { name: "New entry", exact: true }), page.locator("#new-entry")],
+    [week(page).getByRole("link", { name: "New entry", exact: true }), page.locator("#new-entry")],
+    [page.getByRole("link", { name: "New entry", exact: true }).first(), page.locator("#new-entry")],
   ] as const;
-  for (const [link, place] of links) {
+  const twice = async (link: Locator, place: Locator) => {
     for (const press of [() => link.click(), () => link.press("Enter")]) {
       await press();
       await ledTo(page, place);
     }
-  }
+  };
+  for (const [link, place] of links) await twice(link, place);
+  // A week to come has no shifts, and none to add. The card is called "Today": it leads to this week's all the same.
+  await page.goto(`/time?w=${addDays(localDateString(new Date(), ZONE), 14)}`);
+  await expect(week(page)).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+  const change = page.getByRole("link", { name: "Change or add a shift", exact: true });
+  await change.click();
+  await expect(page.getByRole("heading", { name: "This week", exact: true })).toBeVisible(WAIT);
+  await expect(card(page)).toBeFocused();
+  await expect(card(page)).toBeInViewport();
+  await page.goto("/time");
+  await twice(change, card(page));
   await page.getByRole("navigation").getByRole("link", { name: "Projects", exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible(WAIT);
   await page.goBack();

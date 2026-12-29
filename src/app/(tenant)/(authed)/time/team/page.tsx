@@ -111,6 +111,7 @@ export default async function TimeTeamPage({ searchParams }: { searchParams: Pro
           canExport={canExport}
           statementMonth={statementMonth}
           statementMonthLabel={statementMonthLabel}
+          isoWeek={week.isoWeek}
           days={week.days}
           dayLabels={Object.fromEntries(
             week.days.map((d) => [d, dateFormat(locale, { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`))]),

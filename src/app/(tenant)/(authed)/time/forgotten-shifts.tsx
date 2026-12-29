@@ -25,19 +25,22 @@ const WAITING_ID = "forgotten-shifts";
 export function ForgottenShifts({
   shifts,
   total,
+  noticeRequired,
   shiftsDrawn,
   ...context
 }: ShiftDialogContext & {
   shifts: ShiftView[];
   total: number;
-  /** The week's Shifts card is on the page. Without it the staff notice is still to be read, and stands there. */
+  /** The staff notice is still to be read, and stands on the page. */
+  noticeRequired: boolean;
+  /** The week's Shifts card is on the page. */
   shiftsDrawn: boolean;
 }) {
   const t = useTranslations("time.shifts.forgotten");
   const { pending, run } = useRun();
   const [changing, setChanging] = useState<ShiftView | null>(null);
   /** The row goes with its answer, and the keyboard must not go with it: to the ones still waiting, or to what is there next. */
-  const focusAfter = total > 1 ? WAITING_ID : shiftsDrawn ? SHIFTS_ID : NOTICE_ID;
+  const focusAfter = total > 1 ? WAITING_ID : shiftsDrawn ? SHIFTS_ID : noticeRequired ? NOTICE_ID : "quick-start";
 
   return (
     <>

@@ -15,10 +15,12 @@ import {
 } from "./audit";
 import { driftFor, DRIFT_MAX_PX, DRIFT_MIN_PX, VOLATILE_STOPS } from "./fixtures/overflow";
 import { settle } from "./fixtures/settle";
-import { emptyStops, RUNG_WIDTHS, stops, VIEWPORTS, type Stop } from "./fixtures/stops";
+import { emptyStops, MARKED_WEEK, RUNG_WIDTHS, stops, VIEWPORTS, type Stop } from "./fixtures/stops";
 import {
+  clearHours,
   CONTACT_STORAGE_STATE,
   emptyWorkspaces,
+  plantMarkedWeek,
   removeWorkspaces,
   requireSeed,
   type E2ESeed,
@@ -50,6 +52,15 @@ import {
 // and would delete the shots the previous walk just took.
 const SHOTS = join(process.cwd(), ".design-shots");
 mkdirSync(SHOTS, { recursive: true });
+
+/** The hours of the stop `time-marked-week`, there while this file runs. */
+let markedHours: string[] = [];
+test.beforeAll(async () => {
+  markedHours = await plantMarkedWeek(requireSeed(), MARKED_WEEK);
+});
+test.afterAll(async () => {
+  if (markedHours.length > 0) await clearHours(requireSeed().tenantId, markedHours);
+});
 
 /**
  * KNOWN OVERFLOW, keyed `<stop>@<width>`: the horizontal scroll that stop

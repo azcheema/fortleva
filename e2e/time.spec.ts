@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 
+import { addDays } from "@/lib/week";
+
 import { expect, test, type Download, type Locator, type Page, type Request } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
+import { goAndComeBack } from "./fixtures/away";
 import { createOwnTask, deleteOwnTasks, keyLink, openFold, overlaySection, pressUntil } from "./fixtures/keys";
-import { forgetStaffNotice, requireSeed, type E2ESeed } from "./fixtures/tenant";
+import { MARKED_WEEK } from "./fixtures/stops";
+import { clearHours, forgetStaffNotice, plantMarkedWeek, requireSeed, type E2ESeed } from "./fixtures/tenant";
 import {
   acknowledgeNoticeIfShown,
   elapsedClock,
@@ -675,9 +679,26 @@ test.describe("my time (owner)", () => {
     await page.getByTestId("new-entry-duration").fill("1h 30m");
     await page.getByTestId("new-entry-description").fill("E2E manual entry");
     await page.getByTestId("new-entry-submit").click();
+    await expect(page.getByRole("heading", { name: "This week", exact: true })).toBeVisible();
     const row = page.getByTestId("time-entry-row").filter({ hasText: "E2E manual entry" });
     await expect(row.first()).toBeVisible({ timeout: 15_000 * SLOW });
     await expect(row.first()).toContainText("1h 30m");
+  });
+
+  test("a tick for billable goes with its project, and is not in the box when one is chosen again", async ({ page }) => {
+    for (const id of ["#qs-project", "#ne-project"]) {
+      const project = page.locator(id);
+      const form = page.locator("form").filter({ has: project });
+      const billable = form.getByRole("checkbox", { name: "Billable", exact: true });
+      await openFold(form, "More choices");
+      await project.selectOption({ index: 1 });
+      await billable.check();
+      await project.selectOption("");
+      await expect(billable).toBeDisabled();
+      await project.selectOption({ index: 1 });
+      await expect(billable).toBeEnabled();
+      await expect(billable).not.toBeChecked();
+    }
   });
 
   test("a new version of the staff notice: nothing offers to clock in or go on until it is read, and the answer takes no field from anybody", async ({ page }) => {
@@ -732,7 +753,7 @@ test.describe("my time (owner)", () => {
 
     // Primary: rows, not hours — the copy lands on this week's Monday with an EMPTY duration.
     await page.getByTestId("copy-last-week-rows").click();
-    await expect(page.getByText(/copied from last week/).first()).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(page.getByText(/copied from the previous week/).first()).toBeVisible({ timeout: 15_000 * SLOW });
     const copied = page.getByTestId("time-entry-row").filter({ hasText: "E2E copy source" });
     await expect(copied).toHaveCount(1, { timeout: 15_000 * SLOW });
     await expect(copied.first()).toContainText("0m");
@@ -747,6 +768,76 @@ test.describe("my time (owner)", () => {
     await expect(second.first()).toContainText("45m");
     await expect(page.getByTestId("time-entry-row").filter({ hasText: "E2E copy source" }).filter({ hasNotText: "source 2" })).toHaveCount(1);
     await expect(copied.filter({ hasNotText: "source 2" }).first()).toContainText("0m");
+  });
+
+  test("hours for an earlier week: the form's day goes along with the week, and is somebody's own once they have begun", async ({ page }, testInfo) => {
+    const date = page.locator("#ne-date");
+    const typed = page.getByTestId("new-entry-description");
+    const today = await date.inputValue();
+    // Before the week the walks plant hours in, where the owner has none, and each attempt in a week of its own.
+    const day = (n: number) => addDays(MARKED_WEEK, n - 7 * (1 + testInfo.retry));
+    await page.goto(`/time?w=${day(0)}`);
+    const card = page.locator('[data-slot="section-card"]').filter({ has: page.getByRole("heading", { name: /^Week \d+$/ }) });
+    await expect(card).toContainText(/No hours in week \d+/);
+    // A timer would give its hours to today: the way out of an empty week is the form.
+    await expect(card.getByRole("link")).toHaveText(["New entry"]);
+    await card.getByRole("link", { name: "New entry", exact: true }).click();
+    await expect(page.locator("#new-entry")).toBeFocused();
+    await expect(date).toHaveValue(day(0));
+
+    const rows = page.getByTestId("time-entry-row");
+    const note = `E2E earlier week ${Date.now().toString(36)}`;
+    await addEntry(page, { note: `${note} a`, duration: "1h" });
+    await expect(rows.filter({ hasText: `${note} a` })).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(date).toHaveValue(day(0));
+    await addEntry(page, { note: `${note} b`, duration: "2h", date: day(2) });
+    await expect(rows.filter({ hasText: `${note} b` })).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(date).toHaveValue(day(2));
+
+    // With nothing in the form its day goes along with the week.
+    const thisWeek = page.getByRole("heading", { name: "This week", exact: true });
+    await page.getByRole("link", { name: "This week", exact: true }).click();
+    await expect(thisWeek).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(date).toHaveValue(today);
+    // A day somebody chose stays through a look at another week, and so does what they typed with it.
+    const chosen = addDays(today, -1);
+    await date.fill(chosen);
+    await page.goBack();
+    await expect(card).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(date).toHaveValue(chosen);
+    await typed.fill("E2E still being typed");
+    await page.goForward();
+    await expect(thisWeek).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(date).toHaveValue(chosen);
+    await expect(typed).toHaveValue("E2E still being typed");
+    // The form's own day stays as well, once something is typed under it.
+    await date.fill(today);
+    await page.goBack();
+    await expect(card).toBeVisible({ timeout: 15_000 * SLOW });
+    await expect(date).toHaveValue(today);
+
+    await page.goto(`/time?w=${day(0)}`);
+    const mine = rows.filter({ hasText: note });
+    await expect(mine).toHaveCount(2);
+    await clearHours(seed.tenantId, await mine.evaluateAll((all) => all.map((row) => row.getAttribute("data-entry-id")!)));
+  });
+
+  test("a page left open reads itself again for whoever comes back to it, under hours half typed", async ({ page }) => {
+    await page.clock.install();
+    await page.goto(`/time?w=${MARKED_WEEK}`);
+    const rows = page.getByTestId("time-entry-row");
+    await page.getByTestId("new-entry-description").fill("E2E half typed");
+    const ids = await plantMarkedWeek(seed, MARKED_WEEK);
+    const planted = page.locator(`[data-testid="time-entry-row"][data-entry-id="${ids[0]}"]`);
+    try {
+      await expect(planted).toHaveCount(0);
+      await goAndComeBack(page);
+      await expect(planted).toBeVisible({ timeout: 15_000 * SLOW });
+      await expect(rows).toHaveCount(ids.length);
+      await expect(page.getByTestId("new-entry-description")).toHaveValue("E2E half typed");
+    } finally {
+      await clearHours(seed.tenantId, ids);
+    }
   });
 
   test("split: a finished entry becomes two rows with the same target — the first keeps its row, the second is new", async ({ page }, testInfo) => {
@@ -769,6 +860,71 @@ test.describe("my time (owner)", () => {
     expect(texts.some((x) => /20m/.test(x))).toBe(true);
     expect(texts.some((x) => /40m/.test(x))).toBe(true);
     await expect(form).toHaveCount(0);
+  });
+
+  test("what is said beside an hour's name: a mark alone is its word, several are signs where words have no room, and the name keeps half", async ({ page }) => {
+    const ids = await plantMarkedWeek(seed, MARKED_WEEK);
+    const own = page.viewportSize()!;
+    try {
+      await page.goto(`/time?w=${MARKED_WEEK}`);
+      const rowOf = (id: string) => page.locator(`[data-testid="time-entry-row"][data-entry-id="${id}"]`);
+      await expect(rowOf(ids[5]!)).toBeVisible();
+      // Weeks back, so the list has its week's number and is not "This week".
+      await expect(page.getByRole("heading", { name: /^Week \d+$/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "This week" })).toHaveCount(0);
+      // What a reader sees of each row's marks: the word, or a sign for one whose word is only read out.
+      const drawn = async () => {
+        const all: string[] = [];
+        for (const id of ids) {
+          const marks = await rowOf(id).locator("[data-slot=badge]").evaluateAll((badges) =>
+            badges
+              // One that runs out of what the marks have together is cut off there, and not drawn.
+              .filter((b) => {
+                const at = b.getBoundingClientRect();
+                return at.width > 0 && at.right <= b.parentElement!.getBoundingClientRect().right + 1;
+              })
+              .map((b) => {
+                const word = b.querySelector("span")!;
+                const sign = b.querySelector("svg")!.getBoundingClientRect().width > 0;
+                return `${sign ? "◦" : ""}${word.getBoundingClientRect().width > 4 ? word.textContent : ""}`;
+              }),
+          );
+          all.push(marks.join(" + "));
+        }
+        return all;
+      };
+      const expected: [number, string[]][] = [
+        // A phone draws no advice, and what is left says its word.
+        [390, ["", "", "Billed elsewhere", "Won't invoice", "Billed elsewhere", ""]],
+        [900, ["Overlaps", "◦ + ◦", "◦ + ◦ + ◦", "◦ + ◦", "Billed elsewhere", ""]],
+        // Where the fault was found: the words have come, and the agreement and the kind of work have not.
+        [1010, ["Overlaps", "Overlaps + Check", "◦ + ◦ + ◦", "Won't invoice + Overlaps", "Billed elsewhere", ""]],
+        [1280, ["Overlaps", "Overlaps + Check", "◦ + ◦ + ◦", "Won't invoice + Overlaps", "Billed elsewhere", ""]],
+      ];
+      for (const [width, marks] of expected) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(drawn, { message: `the marks at ${width}px` }).toEqual(marks);
+        // The name has half of its cell, whatever stands beside it (32px and less were left, slice 158).
+        const names = await page.getByTestId("time-entry-row").evaluateAll((rows) =>
+          rows.map((row) => {
+            const name = row.querySelector<HTMLElement>("span.truncate[title]")!;
+            return {
+              name: name.title,
+              room: name.clientWidth,
+              share: name.clientWidth / name.parentElement!.clientWidth,
+              whole: name.scrollWidth <= name.clientWidth,
+            };
+          }),
+        );
+        expect(names).toHaveLength(6);
+        expect(names.filter((n) => !n.whole && (n.share < 0.45 || n.room < 75)), `names at ${width}px`).toEqual([]);
+      }
+      // A sign's word is read out all the same.
+      await expect(rowOf(ids[2]!).locator("[data-slot=badge]")).toHaveText(["Billed elsewhere", "Overlaps", "Check"]);
+    } finally {
+      await page.setViewportSize(own);
+      await clearHours(seed.tenantId, ids);
+    }
   });
 
   test("/home shows this week's and today's own hours, and the running timer ticking into them", async ({ page }) => {

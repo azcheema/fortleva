@@ -432,6 +432,16 @@ export async function plantHours(tenantId: string, projectId: string, memberId: 
   return runCli<{ ids: string[]; day: string }>(["plant-hours", tenantId, projectId, memberId, String(count)]);
 }
 
+/** A week from this Monday with the marks an hour's row can carry, for the walks over all pages (slice 158; `seed-cli.ts` says which). */
+export async function plantMarkedWeek(seed: E2ESeed, monday: string): Promise<string[]> {
+  return (await runCli<{ ids: string[] }>(["plant-marked-week", seed.tenantId, seed.projectId, seed.memberId, monday])).ids;
+}
+
+/** Take away the hours with these ids. */
+export async function clearHours(tenantId: string, ids: readonly string[]): Promise<number> {
+  return (await runCli<{ removed: number }>(["clear-hours", tenantId, ...ids])).removed;
+}
+
 /** Two shifts of a member's that the automatic close ended, three weeks back (slice 145). Returns that week's days, Monday first. */
 export async function plantForgottenShifts(tenantId: string, memberId: string): Promise<string[]> {
   return (await runCli<{ days: string[] }>(["plant-forgotten-shifts", tenantId, memberId])).days;

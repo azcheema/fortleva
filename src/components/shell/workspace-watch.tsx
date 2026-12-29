@@ -22,6 +22,7 @@ import {
   isHere,
   isStale,
   isWho,
+  setWorkspaceAsked,
   WORKSPACE_CHANNEL,
   type WorkspaceMessage,
 } from "@/lib/workspace-watch";
@@ -142,7 +143,10 @@ export function WorkspaceWatch({
         here();
         return;
       }
-      if (isHere(event.data) && isStale(own, event.data)) setStale(true);
+      if (isHere(event.data) && isStale(own, event.data)) {
+        setWorkspaceAsked(true);
+        setStale(true);
+      }
     };
 
     // Ask first, then announce. A tab mounting into a session another tab
@@ -180,6 +184,7 @@ export function WorkspaceWatch({
     window.addEventListener("pageshow", onPageShow);
 
     return () => {
+      setWorkspaceAsked(false);
       stopAsking?.();
       window.removeEventListener("pageshow", onPageShow);
       channel.onmessage = null;

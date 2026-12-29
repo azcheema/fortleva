@@ -181,7 +181,8 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const ownShifts = withOpenShift(shifts, todayInWeek ? shift.shift : null);
   /** A card that could only say "read the notice first" is not drawn. */
   const drawn = (holds: boolean) => holds || !noticeRequired;
-  const shiftsDrawn = prefs.time.shiftsEnabled && drawn(ownShifts.length > 0);
+  // In a week to come there are none to list, and none to add.
+  const shiftsDrawn = prefs.time.shiftsEnabled && (ownShifts.length > 0 || (!noticeRequired && week.from <= today));
 
   const prev = `/time?w=${addDays(week.from, -7)}`;
   const next = `/time?w=${addDays(week.from, 7)}`;
@@ -230,6 +231,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
             {...shiftDialog}
             shifts={forgotten.shifts.map((s) => shiftView(s, ofShift))}
             total={forgotten.total}
+            noticeRequired={noticeRequired}
             shiftsDrawn={shiftsDrawn}
           />
         ) : null}
@@ -242,6 +244,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
             serverNow={serverNow}
             durationStyle={prefs.durationStyle}
             noticeRequired={noticeRequired}
+            current={todayInWeek}
             shiftsDrawn={shiftsDrawn}
           />
         ) : null}
@@ -269,6 +272,8 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
         {/* Copy last week (D6): only with something to copy and only past the notice gate — no verb before either. */}
         {drawn(rows.length > 0) ? (
           <TimeWeek
+            isoWeek={week.isoWeek}
+            current={todayInWeek}
             days={week.days}
             dayLabels={dayLabels}
             entries={rows}
@@ -279,12 +284,18 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
         ) : null}
         {noticeRequired ? null : (
           <Place id="new-entry" name={t("newEntry.title")}>
-            <NewEntryForm today={today} projects={projects} workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))} />
+            <NewEntryForm
+              week={{ from: week.from, to: week.to }}
+              today={todayInWeek ? today : null}
+              projects={projects}
+              workTypes={workTypes.map((w) => ({ id: w.id, name: w.name }))}
+            />
           </Place>
         )}
         {shiftsDrawn ? (
           <ShiftsCard
             {...shiftDialog}
+            isoWeek={week.isoWeek}
             shifts={ownShifts.map((s) => shiftView(s, ofShift))}
             day={week.to < today ? week.from : null}
             canAdd={!noticeRequired}

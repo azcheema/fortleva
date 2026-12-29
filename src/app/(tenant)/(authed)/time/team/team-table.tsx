@@ -50,6 +50,7 @@ export function TeamTable({
   canExport,
   statementMonth,
   statementMonthLabel,
+  isoWeek,
   days,
   dayLabels,
 }: {
@@ -61,6 +62,7 @@ export function TeamTable({
   /** "YYYY-MM" of the viewed week's first day, and its server-formatted label ("August 2026"). */
   statementMonth: string;
   statementMonthLabel: string;
+  isoWeek: number;
   days: string[];
   /** ISO date → server-formatted heading ("Thu 20"). */
   dayLabels: Record<string, string>;
@@ -103,7 +105,7 @@ export function TeamTable({
           <EmptyState
             variant="empty"
             icon={TimerIcon}
-            title={t("hours.empty")}
+            title={t("hours.empty", { week: isoWeek })}
             body={t("hours.emptyBody")}
             action={
               <Button asChild size="sm" variant="outline">
@@ -219,7 +221,7 @@ export function TeamTable({
           <EmptyState
             variant="empty"
             icon={TimerIcon}
-            title={t("shifts.empty")}
+            title={t("shifts.empty", { week: isoWeek })}
             body={t("shifts.emptyBody")}
             action={
               <Button asChild size="sm" variant="outline">

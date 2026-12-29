@@ -92,3 +92,17 @@ export function isHere(m: unknown): m is WorkspaceHere {
 export function isStale(own: TabWorkspace, other: WorkspaceHere): boolean {
   return other.tenantId !== own.tenantId && other.at > own.at;
 }
+
+/**
+ * THE QUESTION STANDS IN THIS TAB: which of the two workspaces it is to be. Until its
+ * member has answered, nothing may draw the page afresh by itself (`whenServerAnswers`,
+ * and the board's own poll): what came would be the other workspace's, the question gone
+ * with the old page, and the next thing saved would land where they never chose to be.
+ * Reached through these two alone: a component's own copy of a module's `let` is no copy
+ * (AGENTS.md, the compiler).
+ */
+let asked = false;
+export const setWorkspaceAsked = (on: boolean): void => {
+  asked = on;
+};
+export const isWorkspaceAsked = (): boolean => asked;

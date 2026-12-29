@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { isActionPost } from "./fixtures/actions";
+import { goAndComeBack, pageLoads } from "./fixtures/away";
 import { requireSeed } from "./fixtures/tenant";
 
 /**
@@ -292,6 +293,40 @@ test.describe("the workspace picker", () => {
         seed.secondTenantName,
       );
     } finally {
+      await other.close();
+    }
+  });
+
+  test("the question goes on standing when somebody comes back to the tab after a while", async ({ page }) => {
+    const seed = requireSeed();
+    // Home reads itself again then, and My time, and a project's board asks for what is new every few
+    // seconds: each would get the other workspace's page, and nothing had been chosen.
+    await page.clock.install();
+    await page.goto("/home");
+    const other = await page.context().newPage();
+    const board = await page.context().newPage();
+    try {
+      await other.goto("/dashboard");
+      // Last, so that it does not ask for the first time while the workspace is being changed.
+      await board.goto(`/projects/${seed.projectKey}/board`);
+      await other
+        .getByRole("button", { name: `Open ${seed.secondTenantName}`, exact: true })
+        .click();
+      await other.waitForURL("**/home");
+      for (const [tab, scope] of [[page, "session"], [board, "project"]] as const) {
+        const fence = tab.locator("[data-testid=workspace-changed]");
+        await expect(fence).toBeVisible();
+        const loads = pageLoads(tab);
+        const asked = tab.waitForResponse((r) => r.url().includes(`/api/version?scope=${scope}`));
+        await goAndComeBack(tab);
+        await asked;
+        // Nothing says that nothing comes: it is given a second.
+        await tab.waitForTimeout(1_000);
+        expect(loads).toEqual([]);
+        await expect(fence).toContainText(seed.tenantName);
+      }
+    } finally {
+      await board.close();
       await other.close();
     }
   });

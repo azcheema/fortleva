@@ -51,6 +51,18 @@ export const VIEWPORTS = {
  */
 export const RUNG_WIDTHS = [768, 880, 882, 1008, 1010, 1256, 1258, 1408, 1410] as const;
 
+/**
+ * The Monday of the week both walks plant hours in and take away again
+ * (`plantMarkedWeek`): nine weeks back, before anything a spec reads. Read ONCE
+ * for a worker: the planting and the page's address must mean the same week, also
+ * over midnight.
+ */
+export const MARKED_WEEK = ((): string => {
+  const day = new Date(Date.now() - 63 * 86_400_000);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+})();
+
 export type Stop = {
   /** File-name stem; stable, so shots diff across runs. */
   name: string;
@@ -520,6 +532,19 @@ export const stops = (seed: E2ESeed): Stop[] => {
         const answer = page.getByTestId("notice-acknowledge");
         if ((await answer.count()) > 0) await answer.click();
         await page.locator("#quick-start").waitFor({ state: "visible" });
+      },
+    },
+    {
+      // A week with every mark an hour's row can carry beside its name but Locked and an
+      // invoice's own. The walks plant it themselves: what `time` shows is whatever the
+      // specs before them left (slice 158).
+      name: "time-marked-week",
+      path: `/time?w=${MARKED_WEEK}`,
+      drive: async (page) => {
+        const answer = page.getByTestId("notice-acknowledge");
+        if ((await answer.count()) > 0) await answer.click();
+        await expect(page.getByTestId("time-entry-row")).toHaveCount(6);
+        await expect(page.getByTestId("entry-billing")).toHaveCount(3);
       },
     },
     { name: "time-team", path: "/time/team" },

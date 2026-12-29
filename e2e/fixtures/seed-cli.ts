@@ -51,6 +51,8 @@
  *        tsx e2e/fixtures/seed-cli.ts fortnox-disconnect <tenantId>
  *        tsx e2e/fixtures/seed-cli.ts set-invoice-series <tenantId> <firstNumber>
  *        tsx e2e/fixtures/seed-cli.ts plant-hours <tenantId> <projectId> <memberId> <count>
+ *        tsx e2e/fixtures/seed-cli.ts plant-marked-week <tenantId> <projectId> <memberId> <monday>
+ *        tsx e2e/fixtures/seed-cli.ts clear-hours <tenantId> <entryId> [entryId…]
  *        tsx e2e/fixtures/seed-cli.ts plant-renewal-draft <tenantId> <clientId>
  *        tsx e2e/fixtures/seed-cli.ts clear-renewal-drafts <tenantId>
  *        tsx e2e/fixtures/seed-cli.ts client-summary-link <tenantId> <contactEmail>
@@ -3789,6 +3791,91 @@ async function plantHours(tenantId: string, projectId: string, memberId: string,
 }
 
 /**
+ * A WEEK WITH WHAT AN HOUR'S ROW CAN SAY BESIDE ITS NAME, for the two walks over
+ * every page (slice 158): hours at the same time as others, a timer that was
+ * stopped for its member, hours billed elsewhere and not to be invoiced, alone and
+ * together, each with a long name, and one that is only a length. Not Locked, which
+ * nothing sets today, nor what an invoice says of its own hours. The walks used to
+ * see what the specs before them had left in the current week, so a fault of these
+ * rows showed on CI alone, and not to whoever ran the walk by itself. The Monday is
+ * the caller's (`MARKED_WEEK`), weeks before anything a spec reads. Planted as rows,
+ * the marks afterwards as platform maintenance: the database lets no new hour carry
+ * one. What is not marked is not billable, so no list of hours to invoice changes.
+ * The member's week is emptied first: an attempt that broke off leaves its rows, and
+ * the next one counts six. Prints the rows' ids. Throwaway tenant only.
+ */
+async function plantMarkedWeek(tenantId: string, projectId: string, memberId: string, monday: string): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  // All of them, or nothing: an undefined id is DROPPED from a Prisma where.
+  if (!tenantId || !projectId || !memberId || !monday) throw new Error("plant-marked-week: a tenant, a project, a member and a Monday");
+  const { dateColumn, localTimeInstant } = await import("../../src/lib/duration");
+  const { addDays, isIsoDate } = await import("../../src/lib/week");
+  if (!isIsoDate(monday)) throw new Error("plant-marked-week: the Monday is an ISO date");
+  const db = getPlatformClient();
+  await assertE2ETenant(db, tenantId);
+  const zone = "Europe/Stockholm";
+  const project = await db.project.findFirstOrThrow({ where: { tenantId, id: projectId }, select: { clientId: true } });
+  const agreement = await db.service.findFirst({ where: { tenantId, clientId: project.clientId, projectId: null }, orderBy: { createdAt: "asc" }, select: { id: true } });
+  const kind = await db.workType.findFirst({ where: { tenantId }, orderBy: { createdAt: "asc" }, select: { id: true } });
+  const now = new Date();
+  const rows: { day: number; from: string; to: string; what: string; stopped?: true; mark?: "billedExternallyAt" | "writtenOffAt"; typed?: true }[] = [
+    { day: 0, from: "09:00", to: "11:30", what: "E2E genomgång av förslaget till ny startsida" },
+    { day: 0, from: "11:00", to: "21:00", what: "E2E texter och bilder till sidan om tjänsterna", stopped: true },
+    { day: 1, from: "08:00", to: "18:00", what: "E2E rättningar efter kundens första synpunkter", stopped: true, mark: "billedExternallyAt" },
+    { day: 1, from: "17:00", to: "19:00", what: "E2E flytt av adresser och omdirigeringar", mark: "writtenOffAt" },
+    { day: 2, from: "08:00", to: "09:00", what: "E2E uppföljning av lanseringen med kunden", mark: "billedExternallyAt" },
+    { day: 3, from: "12:00", to: "12:45", what: "E2E möte om innehåll och bilder inför våren", typed: true },
+  ];
+  const ids = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.time_maintenance', 'on', true)`;
+    await tx.timeEntry.deleteMany({ where: { tenantId, memberId, localDate: { gte: dateColumn(monday), lte: dateColumn(addDays(monday, 6)) } } });
+    const made: string[] = [];
+    for (const r of rows) {
+      const day = addDays(monday, r.day);
+      const startedAt = localTimeInstant(day, r.from, zone);
+      const stoppedAt = localTimeInstant(day, r.to, zone);
+      const { id } = await tx.timeEntry.create({
+        data: {
+          tenantId,
+          clientId: project.clientId,
+          projectId,
+          memberId,
+          description: r.what,
+          serviceId: agreement?.id ?? null,
+          workTypeId: kind?.id ?? null,
+          startedAt,
+          stoppedAt,
+          durationSeconds: Math.round((stoppedAt.getTime() - startedAt.getTime()) / 1000),
+          timezone: zone,
+          localDate: dateColumn(day),
+          entryMode: r.typed ? "DURATION" : "MANUAL",
+          source: "MANUAL",
+          billable: r.mark !== undefined,
+          ...(r.stopped ? { needsReview: true, reviewReason: "AUTO_STOPPED" as const } : {}),
+        },
+        select: { id: true },
+      });
+      if (r.mark) await tx.timeEntry.update({ where: { id }, data: { [r.mark]: now }, select: { id: true } });
+      made.push(id);
+    }
+    return made;
+  });
+  await db.$disconnect();
+  process.stdout.write(`${MARKER}${JSON.stringify({ ids })}\n`);
+}
+
+/** Take away the hours with these ids: what a spec or a walk planted for itself. */
+async function clearHours(tenantId: string, ids: readonly string[]): Promise<void> {
+  const { getPlatformClient } = await import("../../src/db/client");
+  if (!tenantId || ids.length === 0 || ids.some((id) => !id)) throw new Error("clear-hours: a tenant and the ids");
+  const db = getPlatformClient();
+  await assertE2ETenant(db, tenantId);
+  const { count } = await db.timeEntry.deleteMany({ where: { tenantId, id: { in: [...ids] } } });
+  await db.$disconnect();
+  process.stdout.write(`${MARKER}${JSON.stringify({ removed: count })}\n`);
+}
+
+/**
  * TWO SHIFTS NOBODY CLOCKED OUT OF, for `shifts.spec.ts` (slice 145): the
  * Monday and the Tuesday three weeks back, from 08:00 to the 22:00 the automatic
  * close put there. Planted as rows: no browser can wait fourteen hours, and the
@@ -4986,6 +5073,8 @@ const main = async (): Promise<void> => {
   if (command === "set-invoice-series") return setInvoiceSeries(argument!, Number(process.argv[4]));
   if (command === "year-end-workspace") return yearEndWorkspace(argument!);
   if (command === "plant-hours") return plantHours(argument!, process.argv[4]!, process.argv[5]!, Number(process.argv[6]));
+  if (command === "plant-marked-week") return plantMarkedWeek(argument!, process.argv[4]!, process.argv[5]!, process.argv[6]!);
+  if (command === "clear-hours") return clearHours(argument!, process.argv.slice(4));
   if (command === "forget-notice") return forgetNotice(argument!, process.argv[4]!);
   if (command === "plant-forgotten-shifts") return plantForgottenShifts(argument!, process.argv[4]!);
   if (command === "clear-shifts") return clearShifts(argument!, process.argv[4]!, process.argv.slice(5));

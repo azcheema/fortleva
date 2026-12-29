@@ -1,6 +1,6 @@
 "use client";
 
-import { PlayIcon, TimerIcon } from "lucide-react";
+import { BlendIcon, CircleSlashIcon, ClockAlertIcon, LockIcon, PlayIcon, ReceiptTextIcon, TimerIcon, type LucideIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
 
@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { SHOW_FROM } from "@/components/ui/table-rungs";
+import { HIDE_FROM, SHOW_FROM, SPOKEN_BELOW, SPOKEN_FROM } from "@/components/ui/table-rungs";
 import { useRun } from "@/components/use-run";
 import { canSplitSeconds } from "@/lib/duration";
 import { durationInputText, formatDurationSeconds, type DurationStyle } from "@/lib/format";
@@ -42,6 +42,69 @@ export type WeekEntryRow = {
   entryMode: "TIMER" | "MANUAL" | "DURATION";
 };
 
+/** One thing that is said about an hour, beside its name. */
+type RowMark = {
+  key: "locked" | "billing" | "overlap" | "review";
+  icon: LucideIcon;
+  word: string;
+  /** What it means, or what follows from it. */
+  title: string;
+};
+
+/**
+ * WHAT IS SAID BESIDE AN HOUR'S NAME takes half of its cell at most, all of it
+ * together, so the name has the other half. Each kind had a half of its own, and a
+ * week with hours that overlap left a name 30px of the 250 it needs (slice 158).
+ *
+ * A mark that stands alone is its word. Two are theirs from the `low` rung up, and three
+ * are never: this page gives the table 1030px at most, and a third word would leave
+ * neither the name nor itself any room. Without its word a mark is its icon; the word is
+ * read out, and pointing at it says more. "Overlaps" and "Check" are advice, and a phone
+ * goes without. That an hour is locked explains why its row cannot be changed, and where
+ * it was billed is a warning (slice 110): both are said at every width, on a phone in
+ * words when one is all there is (nobody points at anything there), and the second is the
+ * only word that may be cut short.
+ */
+function RowMarks({ marks }: { marks: readonly RowMark[] }) {
+  if (marks.length === 0) return null;
+  const advice = (m: RowMark) => m.key === "overlap" || m.key === "review";
+  const few = marks.length === 2;
+  // One of several, and the only one a phone draws.
+  const alone = marks.length > 1 && marks.filter((m) => !advice(m)).length === 1;
+  const icon = marks.length === 1 ? "hidden" : cn(alone && SHOW_FROM.medium, few && HIDE_FROM.low);
+  const word =
+    marks.length === 1
+      ? ""
+      : alone
+        ? few
+          ? SPOKEN_FROM.mediumUntilLow
+          : SPOKEN_FROM.medium
+        : few
+          ? SPOKEN_BELOW.low
+          : "sr-only";
+  return (
+    <span
+      className={cn(
+        "max-w-1/2 shrink-0 items-center gap-1.5 overflow-hidden",
+        marks.every(advice) ? SHOW_FROM.medium : "flex",
+      )}
+    >
+      {marks.map((m) => (
+        <Badge
+          key={m.key}
+          variant="outline"
+          title={m.title}
+          className={cn(m.key === "billing" && "min-w-0 shrink overflow-hidden", advice(m) && SHOW_FROM.medium)}
+          data-testid={`entry-${m.key}`}
+        >
+          <m.icon aria-hidden="true" className={icon} />
+          <span className={cn("truncate", word)}>{m.word}</span>
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
 /**
  * The week grid of My Time (UI.md §3.1, rule 9): every own entry in the
  * range grouped by local date with day and week totals; the duration is
@@ -58,6 +121,8 @@ export type WeekEntryRow = {
  * Chromium). One formatter, one place, one string.
  */
 export function TimeWeek({
+  isoWeek,
+  current,
   days,
   dayLabels,
   entries,
@@ -65,6 +130,9 @@ export function TimeWeek({
   noticeRequired,
   actions,
 }: {
+  isoWeek: number;
+  /** Today is in it: "This week". Any other has its number, or a week in October said "This week" too (slice 158). */
+  current: boolean;
   days: string[];
   /** ISO date → server-formatted heading ("Thu 20 Aug"), built with @/lib/format. */
   dayLabels: Record<string, string>;
@@ -76,6 +144,7 @@ export function TimeWeek({
   actions?: React.ReactNode;
 }) {
   const t = useTranslations("time.week");
+  const tTime = useTranslations("time");
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const { pending, run: save } = useRun();
@@ -107,6 +176,21 @@ export function TimeWeek({
         : b.number
           ? t("billing.invoicedWarning", { number: b.number })
           : t("billing.invoicedWarningNoNumber");
+  const marksOf = (e: WeekEntryRow): RowMark[] => [
+    ...(e.locked ? [{ key: "locked" as const, icon: LockIcon, word: t("badges.locked"), title: t("badges.lockedWhy") }] : []),
+    ...(e.billing
+      ? [
+          {
+            key: "billing" as const,
+            icon: e.billing.kind === "wontInvoice" ? CircleSlashIcon : ReceiptTextIcon,
+            word: billingBadge(e.billing),
+            title: billingWarning(e.billing) ?? billingBadge(e.billing),
+          },
+        ]
+      : []),
+    ...(e.overlaps ? [{ key: "overlap" as const, icon: BlendIcon, word: t("badges.overlap"), title: t("badges.overlapWhy") }] : []),
+    ...(e.needsReview ? [{ key: "review" as const, icon: ClockAlertIcon, word: t("badges.review"), title: t("badges.reviewWhy") }] : []),
+  ];
   const savedNote = (b: EntryBilling | null): string | null =>
     b?.kind !== "invoice"
       ? null
@@ -149,18 +233,24 @@ export function TimeWeek({
   const byDay = new Map<string, WeekEntryRow[]>();
   for (const e of entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
   const weekTotal = entries.reduce((s, e) => s + (e.durationSeconds ?? 0), 0);
+  const title = current ? t("title") : t("titleOf", { week: isoWeek });
 
   if (entries.length === 0) {
     return (
-      <SectionCard title={t("title")} actions={actions}>
+      <SectionCard title={title} actions={actions}>
         <EmptyState
           variant="empty"
           icon={TimerIcon}
-          title={t("empty.title")}
-          body={t("empty.body")}
+          title={t("empty.title", { week: isoWeek })}
+          // A timer gives its hours to today, so in any other week the way is the form.
+          body={current ? t("empty.body") : t("empty.bodyOther")}
           action={
             <Button asChild size="sm">
-              <JumpLink to="quick-start">{t("empty.action")}</JumpLink>
+              {current ? (
+                <JumpLink to="quick-start">{t("empty.action")}</JumpLink>
+              ) : (
+                <JumpLink to="new-entry">{tTime("newEntryButton")}</JumpLink>
+              )}
             </Button>
           }
           className="py-8"
@@ -171,7 +261,7 @@ export function TimeWeek({
 
   return (
     <SectionCard
-      title={t("title")}
+      title={title}
       description={t("total", { total: fmt(weekTotal) })}
       actions={actions}
       contentClassName="p-0"
@@ -184,13 +274,11 @@ export function TimeWeek({
                   trailing verbs stay inside the table's visible box (UI.md §10.15 1). */}
               <TableHead priority="medium" className="w-[12ch]">{t("columns.time")}</TableHead>
               <TableHead>{t("columns.what")}</TableHead>
-              {/* low, not medium: with time, billable and agreement all on the
-                  medium rung the table measured 29px wider than a 608px box
-                  (the rung's own width), its row verbs 13px outside — at 642px
-                  on a phone, or 882px with the rail open. The agreement is the
-                  column that waits; the billable toggle is the one edited here. */}
-              <TableHead priority="low" className="w-[16ch]">{t("columns.agreement")}</TableHead>
-              <TableHead priority="low" className="w-[14ch]">{t("columns.type")}</TableHead>
+              {/* The two that wait, and that nobody edits here. On the `low` rung they left
+                  the name 160px, its marks taking half of that: 30px in a window of 1010px
+                  (slice 158). Both are cut to their own width, however long the names are. */}
+              <TableHead priority="lower" className="w-[16ch]">{t("columns.agreement")}</TableHead>
+              <TableHead priority="lower" className="w-[14ch]">{t("columns.type")}</TableHead>
               <TableHead priority="medium" className="w-[10ch]">{t("columns.billable")}</TableHead>
               <TableHead className="w-[10ch] text-right">{t("columns.duration")}</TableHead>
               <TableHead pinned className="w-0 text-right">
@@ -244,115 +332,28 @@ export function TimeWeek({
                         <TableCell priority="medium" className="num text-muted-foreground">
                           {e.entryMode === "DURATION" ? t("durationOnly") : e.timeLabel}
                         </TableCell>
-                        {/* WHAT, and it is the column that pays for the rest
-                            (measured on CI run 35380530578: this table was
-                            91px past a 356px box, 65px past 608 and 76px past
-                            736 — the largest overflow left in the product).
-                            Not a rung mistake: every badge is `shrink-0`
-                            `whitespace-nowrap`, so four of them FORCED the
-                            column exactly as `/clients`' city span forced its
-                            own. Three changes, and each answers one part:
-
-                            · `contain-inline-size` + `w-full` over the cell's
-                              `min-w-40` floor takes this wrapper out of the
-                              column's intrinsic sizing entirely (UI.md §10.12,
-                              the backlog title cell's own answer), so the
-                              column stops being measured from its content.
-                              TEN rem, not the fourteen `/clients` uses, and
-                              measured rather than chosen: this table also
-                              carries a duration editor and a pinned column
-                              with TWO buttons, ~170px of fixed width at a
-                              356px box, so a 14rem floor left it 38px over —
-                              the same way the client Projects tab's 10ch key
-                              column made 14rem 6px too wide there (slice 28).
-                              At 10rem the floor never binds on a phone: the
-                              column takes the 186px remainder instead.
-                            · `flex-wrap` is GONE. With the width now fixed the
-                              badges would have wrapped instead of widening,
-                              and a row that grows a second line fails the
-                              craft audit's row-pitch assertion — the overflow
-                              would have become a height bug.
-                            · The three ADVISORY badges take the `medium`
-                              rung, so below a 608px box they are not rendered.
-                              That is the trade, stated: a phone loses the
-                              advisories and keeps the entry they are about,
-                              the same trade the Agreement and Type columns
-                              already make two lines below — and "Running"
-                              survives it anyway, since the row is tinted.
-                              `Locked` is NOT one of them; see below. */}
+                        {/* WHAT, the column that pays for the rest: `contain-inline-size` and
+                            `w-full` over the cell's floor take it out of the column's
+                            intrinsic sizing (UI.md §10.12), so no name and no mark ever
+                            widens the table. Ten rem and not the fourteen `/clients`
+                            uses: a duration editor and a pinned column with two buttons
+                            stand beside it. The name yields and carries its full text as
+                            its `title`. It begins with the project's short name
+                            (`labelOf`), which used to stand before it once more. */}
                         <TableCell className="min-w-40">
                           <div className="flex w-full min-w-0 items-center gap-1.5 contain-inline-size">
-                            {e.projectKey ? (
-                              <span className="num-id shrink-0 text-muted-foreground">{e.projectKey}</span>
-                            ) : null}
-                            {/* The label is what YIELDS here, so it carries the
-                                full text as its own `title` — the §10.12 rule
-                                for any identifying cell that truncates. */}
                             <span className="truncate" title={e.label || t("adhoc")}>
                               {e.label || t("adhoc")}
                             </span>
-                            {/* THE ADVISORY THREE, and only these, take the
-                                rung — rendered at all only when there is one
-                                to show, or the `gap-1.5` would eat 6px of
-                                every badge-less label. Capped at half the
-                                cell like the backlog's chips: they are
-                                `shrink-0` `whitespace-nowrap` and size
-                                containment does NOT clip, so three Swedish
-                                ones (`Överlappar Kontrollera`) would have
-                                collapsed the label to nothing and painted
-                                straight back out of the cell — the scroll
-                                this change removes. Past the cap the last
-                                one clips, which is a bounded failure where
-                                the alternative is an unbounded one. */}
-                            {running || e.overlaps || e.needsReview ? (
-                              <span
-                                className={cn(
-                                  "shrink-0 max-w-1/2 items-center gap-1.5 overflow-hidden",
-                                  SHOW_FROM.medium,
-                                )}
-                              >
-                                {running ? <Badge variant="outline">{t("badges.running")}</Badge> : null}
-                                {e.overlaps ? <Badge variant="outline">{t("badges.overlap")}</Badge> : null}
-                                {e.needsReview ? <Badge variant="outline">{t("badges.review")}</Badge> : null}
-                              </span>
-                            ) : null}
-                            {/* LOCKED IS NOT ADVISORY and never takes a rung.
-                                It is the one badge that explains a failed
-                                interaction: on a locked row every editor is
-                                read-only and the ⋯ trigger renders disabled,
-                                so without it a phone shows a row that simply
-                                refuses to be touched and says nothing about
-                                why (review). Uncapped too, for the same
-                                reason — it is the last thing that should
-                                clip. */}
-                            {e.locked ? (
-                              <Badge variant="outline" className="shrink-0" title={t("badges.lockedWhy")}>
-                                {t("badges.locked")}
-                              </Badge>
-                            ) : null}
-                            {/* WHERE IT WAS BILLED (slice 110) — the warning C80 (e)
-                                chose: never a lock, so it is not Locked's
-                                uncapped badge either. Capped at half the cell
-                                and clipped past it, like the advisories (a long
-                                Swedish "På ett fakturautkast" must not push the
-                                row out of a phone's box); never hidden, since it
-                                is the warning itself — and its title says the
-                                invoice will not change. */}
-                            {e.billing ? (
-                              <Badge
-                                variant="outline"
-                                className="min-w-0 max-w-1/2 overflow-hidden"
-                                title={billingWarning(e.billing) ?? billingBadge(e.billing)}
-                                data-testid="entry-billing"
-                                data-billing={e.billing.kind}
-                              >
-                                <span className="truncate">{billingBadge(e.billing)}</span>
-                              </Badge>
-                            ) : null}
+                            <RowMarks marks={marksOf(e)} />
                           </div>
                         </TableCell>
-                        <TableCell priority="low" className="text-muted-foreground">{e.serviceName ?? "—"}</TableCell>
-                        <TableCell priority="low" className="text-muted-foreground">{e.workTypeName ?? "—"}</TableCell>
+                        <TableCell priority="lower" className="text-muted-foreground">
+                          <span className="block truncate contain-inline-size" title={e.serviceName ?? undefined}>{e.serviceName ?? "—"}</span>
+                        </TableCell>
+                        <TableCell priority="lower" className="text-muted-foreground">
+                          <span className="block truncate contain-inline-size" title={e.workTypeName ?? undefined}>{e.workTypeName ?? "—"}</span>
+                        </TableCell>
                         <TableCell priority="medium">
                           <InlineEdit
                             kind="select"

@@ -1,9 +1,11 @@
 "use client";
 
 import { CoffeeIcon, LogInIcon, LogOutIcon, PlayIcon } from "lucide-react";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 
-import { JumpLink } from "@/components/jump-link";
+import { JumpLink, moveKeyboard } from "@/components/jump-link";
 import { MetricTile, SectionCard } from "@/components/semantic";
 import { notifyTimerChanged } from "@/components/shell/timer-pill";
 import { useServerNow } from "@/components/shell/use-server-now";
@@ -26,6 +28,9 @@ export type ShiftStripShift = {
   breaks: { id: string; startedAt: string; stoppedAt: string | null }[];
 };
 
+const LINK =
+  "rounded-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
 /**
  * The day reconciliation strip (D1; UI.md §3.1 /time): clock in/out and
  * breaks, and today's arithmetic — shift − breaks − tracked = unallocated —
@@ -44,6 +49,7 @@ export function ShiftStrip({
   serverNow,
   durationStyle,
   noticeRequired,
+  current,
   shiftsDrawn,
 }: {
   /** Closed shifts that started today (own). */
@@ -58,12 +64,22 @@ export function ShiftStrip({
   durationStyle: DurationStyle;
   /** Nobody clocks in before the staff notice has been read. */
   noticeRequired: boolean;
+  /** The page shows the week that has today. In any other the shifts below are not today's. */
+  current: boolean;
   /** The Shifts card is on the page, where a time is changed. */
   shiftsDrawn: boolean;
 }) {
   const t = useTranslations("time.shift");
   const locale = useLocale();
   const { pending, run: save } = useRun();
+  // From another week the way to today's shifts is a step on the same page, to which Next brings
+  // the page and not the keyboard, and `<ReachPlace>` goes only to another page's places.
+  // Whichever page lands ends the errand: one given up on the way is not run later.
+  const onTheWay = useRef(false);
+  useEffect(() => {
+    if (current && onTheWay.current) moveKeyboard({ from: SHIFTS_ID, to: SHIFTS_ID });
+    onTheWay.current = false;
+  }, [current, serverNow]);
   const live = openShift !== null || runningStartedAt !== null;
   const nowSrv = useServerNow(serverNow, live);
 
@@ -170,11 +186,18 @@ export function ShiftStrip({
         ) : (
           <Badge variant="outline">{t("status.clockedOut")}</Badge>
         )}
-        {shiftsDrawn ? (
-          <JumpLink
-            to={SHIFTS_ID}
-            className="rounded-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        {!current ? (
+          <Link
+            href={`/time#${SHIFTS_ID}`}
+            className={LINK}
+            onNavigate={() => {
+              onTheWay.current = true;
+            }}
           >
+            {t("changeLink")}
+          </Link>
+        ) : shiftsDrawn ? (
+          <JumpLink to={SHIFTS_ID} className={LINK}>
             {t("changeLink")}
           </JumpLink>
         ) : null}

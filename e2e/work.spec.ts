@@ -945,8 +945,13 @@ test.describe("labels on the card and the row", () => {
 
     // In a narrow title cell ONE name is drawn, and the count is of all the
     // others: two of them read "B…" and "D." on a phone (slice 155). The second
-    // is still read out, so the names are the same in the page's text.
-    const desktop = page.viewportSize()!;
+    // is still read out, so the names are the same in the page's text. The wide
+    // window is wide for certain: at this harness's own 1280px the cell stands on
+    // either side of the step, by what the other columns hold (a full run left it
+    // under 22rem and this file alone over it, CI run 52567544199).
+    const own = page.viewportSize()!;
+    const desktop = { width: 1600, height: own.height };
+    await page.setViewportSize(desktop);
     const inNarrow = rowChips.getByTestId("label-chips-more-narrow");
     const drawnNames = () =>
       rowChips.locator("[data-label]").evaluateAll((chips) => chips.filter((el) => el.getBoundingClientRect().height > 4).length);
@@ -962,6 +967,7 @@ test.describe("labels on the card and the row", () => {
     await expect(rowChips.locator("[data-label]")).toHaveText(sorted.slice(0, 2));
     await page.setViewportSize(desktop);
     await expect(more).toBeVisible();
+    await page.setViewportSize(own);
 
     // The group shares the TITLE cell and may take at most half of it, so
     // a labelled task never loses its title.

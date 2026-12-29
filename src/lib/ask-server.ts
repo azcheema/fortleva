@@ -1,5 +1,7 @@
 import { BUILD, DEPLOYMENT } from "@/config/build";
 
+import { isWorkspaceAsked } from "./workspace-watch";
+
 /** How long to wait before a server that did not answer is asked once more. */
 const ASK_AGAIN_MS = 5_000;
 
@@ -42,7 +44,11 @@ async function askServer(): Promise<ServerAnswer | "nobody"> {
   }
 }
 
-/** Asks until somebody answers, and says what. The function it returns stops it. */
+/**
+ * Asks until somebody answers, and says what. The function it returns stops it. In a tab
+ * that waits for its member to choose a workspace it says nothing: they get a fresh page
+ * with their answer.
+ */
 export function whenServerAnswers(then: (answer: ServerAnswer) => void): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,7 +56,7 @@ export function whenServerAnswers(then: (answer: ServerAnswer) => void): () => v
     const answer = await askServer();
     if (stopped) return;
     if (answer === "nobody") timer = setTimeout(ask, ASK_AGAIN_MS);
-    else then(answer);
+    else if (!isWorkspaceAsked()) then(answer);
   };
   void ask();
   return () => {

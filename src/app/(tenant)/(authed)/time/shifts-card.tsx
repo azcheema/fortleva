@@ -30,11 +30,13 @@ const rowOf = (shiftId: string): string => `shift-${shiftId}`;
  * included: nobody else's is ever read here (SECURITY.md §9.7.2).
  */
 export function ShiftsCard({
+  isoWeek,
   shifts,
   day,
   canAdd,
   ...context
 }: ShiftDialogContext & {
+  isoWeek: number;
   shifts: ShiftView[];
   /** The day a new shift is most likely for: the first of an earlier week. Null is today. */
   day: string | null;
@@ -69,7 +71,7 @@ export function ShiftsCard({
           <EmptyState
             variant="empty"
             icon={ClockIcon}
-            title={t("empty")}
+            title={t("empty", { week: isoWeek })}
             body={t("emptyBody")}
             action={add}
             className="py-8"

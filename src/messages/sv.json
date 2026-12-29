@@ -5639,8 +5639,8 @@
       "title": "Arbetspass",
       "description": "När du arbetade, dag för dag. Tryck på en tid för att ändra den. Varje ändring loggas.",
       "add": "Lägg till pass",
-      "empty": "Inga pass den här veckan",
-      "emptyBody": "Pass visas här när du stämplar in. Glömde du det? Lägg till passet själv.",
+      "empty": "Inga pass vecka {week}",
+      "emptyBody": "Pass du har stämplat visas här. Glömde du stämpla in? Lägg till passet själv.",
       "scrollLabel": "Veckans pass",
       "columns": {
         "day": "Dag",
@@ -5754,7 +5754,9 @@
         "invoicedNoNumber": "Fakturerad",
         "onDraft": "På ett fakturautkast",
         "billedElsewhere": "Fakturerad på annat sätt",
-        "wontInvoice": "Faktureras inte"
+        "wontInvoice": "Ska inte faktureras",
+        "overlapWhy": "Samtidigt som en annan post.",
+        "reviewWhy": "Timern stoppades åt dig. Ändra tiden om den är fel."
       },
       "billable": {
         "yes": "Fakturerbar",
@@ -5768,19 +5770,20 @@
         "split": "Dela…"
       },
       "empty": {
-        "title": "Ingen tid den här veckan",
+        "title": "Inga timmar vecka {week}",
         "body": "Starta en timer ovan eller lägg till en post nedan.",
-        "action": "Starta en timer"
+        "action": "Starta en timer",
+        "bodyOther": "Lägg till en post nedan."
       },
       "durationPlaceholder": "0m",
       "copy": {
-        "button": "Kopiera förra veckan",
-        "hint": "Kopierar förra veckans rader till den här veckan utan timmar — du fyller i dem själv.",
+        "button": "Kopiera föregående vecka",
+        "hint": "Kopierar föregående veckas rader hit utan timmar. Dem fyller du i själv.",
         "more": "Fler sätt att kopiera",
         "withDurations": "Kopiera med timmar",
-        "done": "{count, plural, =1 {1 rad kopierad} other {# rader kopierade}} från förra veckan{present, plural, =0 {} other {; # finns redan}}{unusable, plural, =0 {} other {; # går inte längre att använda}}.",
+        "done": "{count, plural, =1 {1 rad kopierad} other {# rader kopierade}} från föregående vecka{present, plural, =0 {} other {; # finns redan}}{unusable, plural, =0 {} other {; # går inte längre att använda}}.",
         "nothingNew": "Inget att kopiera{present, plural, =0 {} other { — # finns redan}}{unusable, plural, =0 {} other {; # går inte längre att använda}}.",
-        "nothing": "Förra veckan har inga poster att kopiera."
+        "nothing": "Föregående vecka har inga poster att kopiera."
       },
       "split": {
         "first": "Dela {name} — första delen",
@@ -5797,7 +5800,8 @@
         "confirmDeleteInvoiced": "Ta bort posten? Den finns på faktura {number}, och fakturan ändras inte.",
         "confirmDeleteInvoicedNoNumber": "Ta bort posten? Den har fakturerats, och fakturan ändras inte.",
         "confirmDeleteDraft": "Ta bort posten? Den finns på ett fakturautkast, och utkastets rad ändras inte."
-      }
+      },
+      "titleOf": "Vecka {week}"
     },
     "team": {
       "title": "Teamets tid",
@@ -5808,8 +5812,8 @@
       "hours": {
         "title": "Timmar per medlem och projekt",
         "description": "Timmar som registrerats under veckan av dem du får se. En klocka som fortfarande går visas inte.",
-        "empty": "Ingen tid den här veckan",
-        "emptyBody": "Ingen har registrerat någon tid den här veckan.",
+        "empty": "Inga timmar vecka {week}",
+        "emptyBody": "Timmar visas här när någon har registrerat dem.",
         "scrollLabel": "Teamets timmar",
         "columns": {
           "member": "Medlem",
@@ -5824,7 +5828,7 @@
       "shifts": {
         "title": "Arbetspass — arbetad tid per dag",
         "description": "Bara avslutade pass (tid minus raster). Ett pågående pass visas aldrig här.",
-        "empty": "Inga avslutade pass den här veckan",
+        "empty": "Inga avslutade pass vecka {week}",
         "emptyBody": "Pass visas här när de stämplats ut.",
         "scrollLabel": "Dagssummor för pass",
         "columns": {
@@ -7017,7 +7021,7 @@
       "create": "Skapa faktura",
       "add": "Lägg till på utkastet",
       "billedElsewhere": "Fakturerad på annat sätt",
-      "wontInvoice": "Faktureras inte",
+      "wontInvoice": "Ska inte faktureras",
       "confirmBilledElsewhere": "Markera {count, plural, one {# post} other {# poster}} som fakturerade på annat sätt? De lämnar listan men räknas fortfarande i rapporterna.",
       "confirmWontInvoice": "Markera {count, plural, one {# post} other {# poster}} som att de inte ska faktureras? De lämnar listan men räknas fortfarande i rapporterna, som avskrivet värde.",
       "created": "Fakturautkastet har skapats.",
@@ -7028,7 +7032,7 @@
       "markedDescription": "Timmar som fakturerats på annat sätt eller inte ska faktureras. Ångra lägger tillbaka dem i listan.",
       "markedStates": {
         "BILLED_ELSEWHERE": "Fakturerad på annat sätt",
-        "WONT_INVOICE": "Faktureras inte"
+        "WONT_INVOICE": "Ska inte faktureras"
       },
       "writtenOff": "Avskrivet: {amount}",
       "undo": "Ångra",
@@ -7052,7 +7056,7 @@
         "here": "På den här fakturan",
         "returned": "Inte fakturerad",
         "billedElsewhere": "Fakturerad på annat sätt",
-        "wontInvoice": "Faktureras inte",
+        "wontInvoice": "Ska inte faktureras",
         "otherDraft": "På ett utkast",
         "otherInvoice": "På faktura {number}",
         "otherClient": "På en annan kunds faktura",

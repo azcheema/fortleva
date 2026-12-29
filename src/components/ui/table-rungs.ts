@@ -109,3 +109,14 @@ export const SPOKEN_BELOW: Record<ColumnPriority, string> = {
   lower: "@max-[61.5rem]/data-table:sr-only",
   lowest: "@max-[71rem]/data-table:sr-only",
 }
+
+/**
+ * Its inverse, for a word that gives way to its icon once others come to stand beside
+ * it: drawn below `medium`, only read out from there up, or until `low` has room for
+ * the words of all of them. The time week's marks (slice 158): on a phone, where the
+ * advice is not drawn, the one that is left says its word.
+ */
+export const SPOKEN_FROM = {
+  medium: "@min-[38rem]/data-table:sr-only",
+  mediumUntilLow: "@min-[38rem]/data-table:@max-[46rem]/data-table:sr-only",
+} as const
