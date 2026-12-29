@@ -115,7 +115,7 @@ What else it may say:
 
 ### Bringing a backup back
 
-**First look in Fortleva itself.** A client or a project that has left its list is archived: **Show archived** above the list, open it, **Restore client** or **Restore project**. A deleted task lies for 30 days under its project's List → **Deleted tasks** → **Bring back**. A deleted login or file has no such button, but it is not gone at once either: get a developer before you turn everything back.
+**First look in Fortleva itself.** A client or a project that has left its list is archived: **Show archived** above the list, open it, **Restore client** or **Restore project**. A deleted task lies for 30 days under its project's **Tasks** → **List** → **Deleted tasks** → **Bring back**. A deleted login or file has no such button, but it is not gone at once either: get a developer before you turn everything back.
 
 **Then, which case is it?** Do no more than it needs: whatever was done after the moment you go back to is gone, in every workspace.
 
@@ -178,7 +178,7 @@ A file uploaded after that backup is gone: Fortleva still shows its name, and op
 
 **What `after-restore` does**, once, before anybody is let in. It says what it found and asks for a `yes` (`--dry-run` only says it):
 
-- It **pauses your clients' people**, everyone who could sign in. What was hidden from a client since then is marked as shown again, and a contract that was withdrawn could still be signed. Put a client's things right, then let its people in, one by one: the client → Contacts → **Resume access** (not for somebody you had paused since). The portal itself stays as it was, because a project's Portal tab and **End access** are there only while it is open. As long as nobody of a client is let in, the preview on that tab stays empty, and no monthly report is drafted for them.
+- It **pauses your clients' people**, everyone who could sign in. What was hidden from a client since then is marked as shown again, and a contract that was withdrawn could still be signed. Put a client's things right, then let its people in, one by one: the client → Contacts → **Resume access** (not for somebody you had paused since). The portal itself stays as it was, because a project's **Client portal** tab and **End access** are there only while it is open. As long as nobody of a client is let in, the preview on that tab stays empty, and no monthly report is drafted for them.
 - It signs everybody out, ends the links, codes and invitations that were waiting, and stops links to a login that nobody has opened: share those again.
 - It holds back mail that had not gone out (Settings → Workspace lists it, with "Send again"), and takes the hour off progress updates that were waiting for theirs.
 

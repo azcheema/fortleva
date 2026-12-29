@@ -31,6 +31,7 @@ import {
 import { guarded as guardLayoutKey } from "@/modules/work/db-errors";
 import { readUpdateSchedule } from "@/modules/work/update-reminders";
 import { isUpdateWeekday, type UpdateScheduleStatus } from "@/modules/work/update-schedule";
+import { triageWaitingWhere } from "@/modules/work/triage-lane";
 import { latestPublishedHealth } from "@/modules/work/updates";
 import { originOf } from "@/modules/reports/speed-shapes";
 import { retryOnContention, retryOnDeadlock } from "@/lib/retry";
@@ -247,6 +248,14 @@ export type ProjectDetail = {
    * 3, DATA_MODEL §6.16). Human-chosen on the post, never computed here.
    */
   health: ProjectHealth | null;
+  /** The day of that update, beside its health on the Overview (slice 156). */
+  latestUpdateAt: Date | null;
+  /**
+   * The client's requests nobody has answered (slice 156): the number on the
+   * tasks pages' switch and a line of the Overview. Counted by the lane's own
+   * rule, and null for a reader without `work_item:triage`.
+   */
+  waitingRequests: number | null;
   client: { id: string; name: string };
   milestones: MilestoneRow[];
   versions: VersionRow[];
@@ -258,9 +267,9 @@ export type ProjectDetail = {
     manageRounding: boolean;
     manageVersions: boolean;
     manageAssignments: boolean;
-    /** project:manage_portal — the Portal tab and everything on it. */
+    /** project:manage_portal — the Client portal tab and everything on it. */
     managePortal: boolean;
-    /** work_item:triage — the Triage tab and the four verbs on it. */
+    /** work_item:triage — the client's Requests, beside the board and the list, and the four verbs on them. */
     triage: boolean;
     viewDocuments: boolean;
     uploadDocuments: boolean;
@@ -269,8 +278,8 @@ export type ProjectDetail = {
     deleteDocuments: boolean;
     changeDocumentVisibility: boolean;
     /**
-     * `credential:view` on all four gates — whether a Vault tab exists at
-     * all (Phase 3V slice 86). What the tab then shows is the vault
+     * `credential:view` on all four gates — whether there is a Logins tab
+     * at all (Phase 3V slice 86). What the tab then shows is the vault
      * module's own answer, behind its door (C52).
      */
     viewCredentials: boolean;
@@ -278,14 +287,17 @@ export type ProjectDetail = {
     viewSpeed: boolean;
     /** Slice 124: "Save as template" — `project_template:manage` on all four gates. */
     saveTemplate: boolean;
+    /** `workflow:manage` — this project's stages have a line on its Settings page (slice 156); their page has the gate. */
+    manageStages: boolean;
   };
 };
 
 /**
  * The project's MODULE caps, answered on all four gates in one read: the
- * five `documentation` codes, the `vault`'s view and the Updates tab's
- * (`work`; slice 102 — whether the update schedule's state is read) — none
- * of them ✦, which is what lets `accessibleCodes` answer them.
+ * five `documentation` codes, the `vault`'s view, the Updates tab's
+ * (`work`; slice 102 — whether the update schedule's state is read) and
+ * whether the client's waiting requests are counted — none of them ✦,
+ * which is what lets `accessibleCodes` answer them.
  */
 const PROJECT_MODULE_CODES = [
   "document:view",
@@ -296,14 +308,17 @@ const PROJECT_MODULE_CODES = [
   "credential:view",
   // Slice 102: whether the update schedule's state is read at all.
   "project_update:view",
+  // Slice 156: how many requests wait for an answer — a number that closes with
+  // the work module, as the page it leads to does.
+  "work_item:triage",
   // Slice 110 (C80 (h)): the project's rounding on invoices — a `time`-module
   // code, so the control closes with time tracking switched off.
   "rate:manage_bill",
   // Slice 118: the Website speed card — a `reports`-module code, so the card
   // closes with the reports module switched off.
   "report:view",
-  // Slice 124: the Overview's Template card — a `work`-module code, so the
-  // card closes with the work module switched off.
+  // Slice 124: the Template card on the project's Settings page — a `work`-module
+  // code, so the card closes with the work module switched off.
   "project_template:manage",
 ] as const;
 
@@ -324,10 +339,10 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
     // with documentation switched off got a Files tab — and every task
     // page, and a board or backlog with a task open, called
     // `listDocuments` and fell into the error page on its refusal; the
-    // Vault tab closes with the `vault` module the same way. In
+    // Logins tab closes with the `vault` module the same way. In
     // sequence, never a `Promise.all` leg. The other caps stay on `held`
-    // on purpose: Triage, Board and Backlog share the `work` module's
-    // gate-4 rule (see the layout), and `managePortal` is only the
+    // on purpose: the board, the list and the requests share the `work`
+    // module's gate-4 rule (see the layout), and `managePortal` is only the
     // layout's short-circuit before its own `hasAccess`.
     const modules = await accessibleCodes(tx, ctx.tenantId, ctx.actor, PROJECT_MODULE_CODES);
     const p = await tx.project.findFirstOrThrow({
@@ -349,6 +364,10 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
     // …and where its update schedule stands (slice 102), from the rule the
     // reminder job sends by — only for a reader the Updates tab would admit.
     const updateSchedule = modules.has("project_update:view") ? await readUpdateSchedule(tx, ctx.tenantId, p) : null;
+    // …and the requests that wait for an answer, only for who gives one.
+    const waitingRequests = modules.has("work_item:triage")
+      ? await tx.workItem.count({ where: { AND: [triageWaitingWhere(ctx.tenantId, new Date()), { projectId: head!.id }] } })
+      : null;
     // …and the names of the contacts who signed a version off (Phase 3):
     // `approvalByContactId` is attribution with no FK, so a name is a
     // second, sequential read — one statement for every decided version.
@@ -408,6 +427,8 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
       health: latestUpdate?.health ?? null,
+      latestUpdateAt: latestUpdate?.publishedAt ?? null,
+      waitingRequests,
       client: p.client,
       milestones: p.milestones.map((m) => ({
         id: m.id,
@@ -465,6 +486,7 @@ export async function getProjectByKey(ctx: ProjectCtx, key: string): Promise<Pro
         viewCredentials: modules.has("credential:view"),
         viewSpeed: modules.has("report:view"),
         saveTemplate: modules.has("project_template:manage"),
+        manageStages: held.has("workflow:manage"),
       },
     };
   });

@@ -61,7 +61,7 @@ export function TabNav({ tabs, className, scroll }: { tabs: TabLink[]; className
   const placed = useRef(false);
   const owns = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const isActive = (tab: TabLink) =>
-    tab.active ?? (tab.exact ? pathname === tab.href : owns(tab.href) || (tab.also ?? []).some(owns));
+    tab.active ?? ((tab.exact ? pathname === tab.href : owns(tab.href)) || (tab.also ?? []).some(owns));
   const current = tabs.find(isActive)?.href;
 
   useEffect(() => {

@@ -12,8 +12,8 @@ import { SpeedShareSwitch } from "./speed-switch";
 
 /**
  * THE WEBSITE SPEED CARD (Phase 6 slice 118; founder decision C94 (d)) — on
- * the project's Overview tab under Details, beside the Production URL it
- * measures. Drawn for a member holding `report:view` (the page's `caps`);
+ * the project's Overview, under what waits; the Production URL it measures
+ * stands beside it, under "About the project". Drawn for a member holding `report:view` (the page's `caps`);
  * the "Show to the client" switch in its header for `project:manage_portal`.
  *
  * EVERY EMPTY STATE IS WORDS (Phase 6's non-negotiable): no Production URL,

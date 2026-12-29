@@ -1620,7 +1620,7 @@
       "default": {
         "title": "Default layout",
         "label": "New updates start from",
-        "hint": "Used by every project that hasn't picked its own layout. A project picks one on its Overview, beside its update day.",
+        "hint": "Used by every project that hasn't picked its own layout. A project picks one in its own Settings, beside its update day.",
         "standard": "Fortleva standard"
       },
       "layouts": {
@@ -2009,7 +2009,7 @@
       "listTitle": "Templates",
       "listDescription": "{count, plural, one {# template} other {# templates}}",
       "empty": "No templates yet",
-      "emptyBody": "Open a project and choose Save as template on its Overview.",
+      "emptyBody": "Open a project, go to its Settings and choose Save as template.",
       "emptyAction": "Open projects",
       "columns": {
         "name": "Name",
@@ -2138,8 +2138,8 @@
   },
   "domainErrors": {
     "NAME_REQUIRED": "A name is required.",
-    "KEY_INVALID": "Key must be 1–8 characters: a letter followed by letters or digits (e.g. ACME).",
-    "KEY_TAKEN": "That key is already used by another project.",
+    "KEY_INVALID": "A short name has 1–8 letters and digits and starts with a letter, for example ACME.",
+    "KEY_TAKEN": "Another project already has that short name.",
     "EMAIL_INVALID": "That email address does not look right.",
     "EMAIL_TAKEN": "A contact with that email already exists.",
     "VERSION_TAKEN": "That version already exists in this project.",
@@ -2601,7 +2601,7 @@
     },
     "projects": {
       "empty": "Create the first project",
-      "emptyDescription": "A key (e.g. ACME) and a name — milestones and files hang off it.",
+      "emptyDescription": "Give it a name and a short name, for example ACME. Its tasks, milestones and files are kept in it.",
       "emptyReadOnly": "No projects yet",
       "emptyReadOnlyDescription": "This client has no projects.",
       "scopedEmpty": "You have no projects here",
@@ -2825,7 +2825,7 @@
     "title": "Projects",
     "shortTitle": "Projects",
     "columns": {
-      "key": "Key",
+      "key": "Short name",
       "name": "Project",
       "status": "Status",
       "portal": "Portal",
@@ -2836,7 +2836,7 @@
     },
     "empty": {
       "title": "Create the first project",
-      "description": "Pick a client, choose a short key (e.g. ACME) and a name — press Enter.",
+      "description": "Choose a client, a short name such as ACME and a name, and press Enter.",
       "scoped": "You have no projects yet",
       "scopedDescription": "Ask a manager to add you to a client or a project."
     },
@@ -2936,14 +2936,14 @@
     "milestonesProgress": "{done}/{total}",
     "tabs": {
       "overview": "Overview",
+      "tasks": "Tasks",
       "board": "Board",
       "backlog": "List",
       "timeline": "Milestones",
       "files": "Files",
       "vault": "Logins",
-      "team": "Team",
       "time": "Time",
-      "portal": "Portal",
+      "portal": "Client portal",
       "triage": "Requests",
       "updates": "Updates"
     },
@@ -3024,7 +3024,7 @@
       "measured": "Measured: {origin}",
       "checked": "Checked {date}",
       "states": {
-        "noUrl": "Fill in the site's address above, and Google's speed numbers for it show here after the next weekly check.",
+        "noUrl": "Fill in the site's address under “About the project”, and Google's speed numbers for it show here after the next weekly check.",
         "transportOff": "Not switched on for this server.",
         "notChecked": "Not checked yet. The first numbers arrive after the next weekly check.",
         "noData": "Google has no speed data for this site yet. Google publishes numbers only for sites with enough Chrome visitors.",
@@ -3035,7 +3035,6 @@
       }
     },
     "overview": {
-      "details": "Details",
       "name": "Name",
       "key": "Short name",
       "keyHint": "Stands before every task's number. If you change it, all of them change, and links with the old one stop working.",
@@ -3081,7 +3080,6 @@
       "archivedBanner": "This project is archived. Nothing in it can be changed until it is restored.",
       "archivedToast": "Project archived",
       "restoredToast": "Project restored",
-      "client": "Client",
       "openProduction": "Open site",
       "setDate": "Set date",
       "archiveHint": "Archiving hides the project from lists, and nothing in it can be changed. Nothing is deleted, and you can restore it at any time.",
@@ -3099,6 +3097,62 @@
         "minimumLabel": "Minimum per time entry",
         "minimumNone": "None",
         "minimum": "{minutes} min"
+      },
+      "about": "About the project",
+      "openStaging": "Open the test site",
+      "openRepo": "Open the place where the code is",
+      "notes": "Notes for the team",
+      "editNamed": "Edit: {name}",
+      "facts": {
+        "label": "How the project is going",
+        "none": "None yet",
+        "tasks": "Tasks",
+        "tasksOpen": "{count} open",
+        "tasksAllDone": "All done",
+        "tasksMore": "{doing} being worked on · {done, plural, one {# done} other {# done}}",
+        "tasksFirst": "Add the first task",
+        "milestone": "Next milestone",
+        "milestones": "Milestones",
+        "milestonesAll": "All reached",
+        "milestonesReached": "{reached} of {total} reached",
+        "milestoneLate": "was due {date}",
+        "milestoneFirst": "Add the first milestone",
+        "update": "Latest update",
+        "updateNext": "next one {date}",
+        "updateDue": "next one today",
+        "updateLate": "next one was due {date}",
+        "updateFirst": "Write the first update",
+        "portal": "Client portal",
+        "portalOn": "On",
+        "portalOff": "Off",
+        "portalPeople": "{count, plural, one {# person can sign in} other {# people can sign in}}",
+        "portalNobody": "Nobody can sign in yet",
+        "portalOffHint": "The client sees nothing of this project",
+        "hours": "Hours this month",
+        "budgetUsed": "{percent} of the budget is used",
+        "budgetAtLeast": "At least {percent} of the budget is used"
+      },
+      "waiting": {
+        "title": "What is waiting",
+        "team": "Waiting on your team",
+        "client": "Waiting on {client}",
+        "nothing": "Nothing is waiting, neither on your team nor on {client}.",
+        "since": "since {date}",
+        "late": "{count, plural, one {# task is past its day} other {# tasks are past their day}}",
+        "launch": "The launch day has passed",
+        "milestone": "The milestone “{name}” is past its day",
+        "milestones": "{count} milestones are past their day",
+        "requests": "{count, plural, one {# request waits for an answer} other {# requests wait for an answer}}",
+        "handedBack": "{name} has marked their part of “{task}” as done",
+        "sentBackFile": "The client wants changes to “{name}”",
+        "sentBackVersion": "The client wants changes to version {version}",
+        "updateDue": "The update to the client is due today",
+        "updateLate": "The update to the client is late",
+        "lead": "Nobody leads the project. Choose who does: that person hears the client first.",
+        "withClient": "{count, plural, one {# task they have been given} other {# tasks they have been given}}",
+        "askedFile": "Their answer about “{name}”",
+        "askedVersion": "Their answer about version {version}",
+        "activity": "Everything that has happened in the project"
       }
     },
     "timeline": {
@@ -3403,7 +3457,7 @@
         "import": "Import tasks"
       },
       "columns": {
-        "key": "Key",
+        "key": "Number",
         "title": "Title",
         "state": "Stage",
         "priority": "Priority",
@@ -3467,7 +3521,7 @@
         "title": "No requests waiting",
         "body": "When a client submits a request from their portal, it arrives here.",
         "snoozed": "{count, plural, one {# request is snoozed for later} other {# requests are snoozed for later}}.",
-        "action": "Open the Portal tab"
+        "action": "Open the Client portal tab"
       },
       "snoozed": "{count, plural, one {# request snoozed for later} other {# requests snoozed for later}}",
       "truncated": "Showing the first {count} requests. Answer some to see the rest.",
@@ -3556,7 +3610,7 @@
         "other": "These hours are priced in {priced}, but the project is billed in {billing}. Nothing is converted: the amounts are in {priced}.",
         "several": "These hours are priced in more than one currency ({priced}). Nothing is converted, so each currency has its own amount.",
         "client": "Your client sees the hours without an amount until they are all in one currency.",
-        "fix": "To change this, set the project's currency on Overview. Or add a rate for this project and then reprice the hours, under Settings → Rates."
+        "fix": "To change this, set the project's currency in the project's Settings. Or add a rate for this project and then reprice the hours, under Settings → Rates."
       },
       "unassigned": "Project level",
       "tiles": {
@@ -4149,7 +4203,7 @@
       "scheduled": {
         "bannerTitle": "Scheduled for {when}",
         "bannerClient": "Your client will read it on the portal. Scheduled by {name}; the time is in {zone}. The numbers are counted when it goes out, and it can't be changed until it is unscheduled.",
-        "bannerPortalOff": "It is for your client, but the portal is off for this project — they will see it once the switch is on (Portal tab). Scheduled by {name}; the time is in {zone}. The numbers are counted when it goes out, and it can't be changed until it is unscheduled.",
+        "bannerPortalOff": "It is for your client, but the portal is off for this project — they will see it once the switch is on (Client portal tab). Scheduled by {name}; the time is in {zone}. The numbers are counted when it goes out, and it can't be changed until it is unscheduled.",
         "bannerTeam": "It will be posted for the team only. Scheduled by {name}; the time is in {zone}. The numbers are counted when it goes out, and it can't be changed until it is unscheduled.",
         "someone": "someone",
         "unschedule": "Unschedule",
@@ -4191,7 +4245,7 @@
           "requests": "Requests",
           "hours": "Hours"
         },
-        "hoursOff": "Hours are not shared with this client, so the hours group is left out (Portal tab).",
+        "hoursOff": "Hours are not shared with this client, so the hours group is left out (Client portal tab).",
         "changesTitle": "Since the last update",
         "changesHint": "What happened in this window. One click adds a line to “Done” — private work is marked, and adding it publishes its title.",
         "changesEmpty": "Nothing recorded in this window yet.",
@@ -4220,7 +4274,7 @@
         "CLIENT_VISIBLE": "Client can see",
         "internalHint": "Only the team sees it. You can share it with the client later.",
         "clientHint": "Your client reads it on the portal the moment it is published.",
-        "portalOffHint": "The portal is off for this project — the client will see it once the switch is on (Portal tab).",
+        "portalOffHint": "The portal is off for this project — the client will see it once the switch is on (Client portal tab).",
         "privateNamed": "Before your client reads it, take out what only your team can see: {names}",
         "confirm": "Publish",
         "back": "Go back",
@@ -4495,6 +4549,20 @@
       "saved": "Template “{name}” saved.",
       "replaced": "Template “{name}” replaced.",
       "readFailed": "Could not count what comes along. Close this and try again."
+    },
+    "tasksSwitch": "Show the tasks as",
+    "settingsPage": {
+      "link": "Settings",
+      "title": "Project settings",
+      "description": "What is set up once. The status, the lead, the dates, the addresses and the team are on the <overview>Overview</overview>.",
+      "elsewhere": "What is included, the notes, the updates to the client and the money are under <link>Settings</link>.",
+      "names": "What it is called",
+      "scopeHint": "What you have agreed to make. Only your team sees it.",
+      "updatesHint": "How often you tell the client how it is going. Fortleva reminds whoever leads the project when it is time.",
+      "money": "Hours and money",
+      "moneyHint": "How this project's hours become an invoice.",
+      "stages": "Change the stages",
+      "stagesHint": "The columns on this project's board."
     }
   },
   "portal": {
@@ -5223,7 +5291,7 @@
       "secondary": "Secondary / hint",
       "caption": "Caption, badge, kbd",
       "tableHeader": "Table header, eyebrow",
-      "code": "Code, project key"
+      "code": "Code, a project's short name"
     },
     "controls": {
       "buttons": "Buttons",
@@ -5292,7 +5360,7 @@
       "calloutSuccessBody": "It appears below and under Files.",
       "messages": "Form results",
       "messageOk": "Saved.",
-      "messageError": "That key is already used by another project.",
+      "messageError": "Another project already has that short name.",
       "keyboard": "Keyboard hints",
       "skeleton": "Loading shape",
       "metrics": "Metric tiles",
@@ -7595,7 +7663,7 @@
       "filter": "Show",
       "allClients": "All clients",
       "columns": {
-        "key": "Key",
+        "key": "Short name",
         "project": "Project",
         "client": "Client",
         "health": "Health",

@@ -303,7 +303,7 @@ test.describe("progress updates", () => {
 
 /**
  * THE UPDATE SCHEDULE (Phase 5 slice 102, founder decision C70): a cadence
- * and a day set on the Overview, and the Updates tab saying when the next
+ * and a day set in the project's settings, and the Updates tab saying when the next
  * one is due. On the seed's ACTIVE project — a schedule exists only while a
  * project is active — with no post yet, so the next due day is the chosen
  * weekday after today: always ahead, never "late", whatever day CI runs on.
@@ -345,13 +345,10 @@ test.describe("the update schedule", () => {
 
   test("a weekly cadence on a Monday shows the next Monday on the Updates tab", async ({ page }) => {
     const key = seed.activeProjectKey;
-    await page.goto(`/projects/${key}`);
-    // A blank cadence sits behind "Add details" — a native <details>, whose
-    // <summary> is no button to the accessibility tree.
-    await page.locator("summary", { hasText: "Add details" }).click();
+    await page.goto(`/projects/${key}/settings`);
     await page.getByRole("button", { name: "Edit Updates to the client, currently None" }).click();
     await choose(page, "updateCadence", "WEEKLY");
-    // Set, it moves out from behind the disclosure — and the day appears, Friday by default.
+    // Once there is a rhythm there is a day for it, Friday by default.
     await settles(page, "Edit Day for the update, currently Friday");
     await page.getByRole("button", { name: "Edit Day for the update, currently Friday" }).click();
     await choose(page, "updateWeekday", "1");
@@ -363,7 +360,7 @@ test.describe("the update schedule", () => {
     await expect(page.getByTestId("update-due")).toHaveCount(0);
 
     // Back to None through the UI: the line goes (the fixture resets the day too).
-    await page.goto(`/projects/${key}`);
+    await page.goto(`/projects/${key}/settings`);
     await page.getByRole("button", { name: "Edit Updates to the client, currently Weekly" }).click();
     await choose(page, "updateCadence", "NONE");
     await expect(async () => {

@@ -12,7 +12,7 @@ import { requireTenantContext } from "@/members/tenant-context";
 import { readTemplateSaveSummary, saveProjectAsTemplate } from "@/modules/work/templates/service";
 
 /**
- * "Save as template" on a project's Overview (slice 124, C100 (b)).
+ * "Save as template" on a project's Settings page (slice 124, C100 (b)).
  * `project_template:manage` and the project in the member's scope — the
  * service's gates; the project id here is never trusted for either.
  */

@@ -18,8 +18,8 @@ import { loadProject } from "../data";
  * decision C99 (a)): rename, add, reorder within a kind, remove (its tasks
  * move to another stage of the same kind — or, for the last Backlog stage,
  * its deleted ones to where new tasks start, C104), where new tasks start, which
- * stages need approval. Not a tab: reached from the board's "Edit stages",
- * with the Board tab lit (`also` in the layout). `workflow:manage` + the
+ * stages need approval. Not a tab: reached from the board's "Edit stages" and
+ * from the project's Settings, with the Tasks tab lit (`also` in the layout). `workflow:manage` + the
  * project's scope — the service's gate; anyone else sees `forbidden`.
  */
 export default async function ProjectStagesPage({ params }: { params: Promise<{ key: string }> }) {

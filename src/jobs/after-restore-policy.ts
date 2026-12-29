@@ -209,21 +209,21 @@ export function afterAfterRestore(found: Restored, ended = true): string[] {
           ...(shut.length > 0 && ended
             ? [
                 `    In ${named(shut)} the Client portal itself was closed at that time. Open it first, in Settings > Workspace: a project's`,
-                "    Portal tab and the buttons for people's access are there only while it is open, and that alone lets nobody in.",
+                "    Client portal tab and the buttons for people's access are there only while it is open. That alone lets nobody in.",
               ]
             : []),
           ...(shut.length > 0 && !ended
             ? [
                 `    In ${named(shut)} the Client portal itself is closed, and opening it lets in whoever was let in or invited since. So do`,
-                "    first, for each client, what they would see (below), as far as it needs no Portal tab. Then open it, in Settings >",
-                '    Workspace, press "Pause access" for each of those people at once ("End access" for who has not come in yet), and',
-                "    let them in again when that client's things are right.",
+                "    first, for each client, what they would see (below), as far as it needs no Client portal tab. Then open it, in",
+                '    Settings > Workspace, press "Pause access" for each of those people at once ("End access" for who has not come in',
+                "    yet), and let them in again when that client's things are right.",
               ]
             : []),
           ...(shut.length > 0 ? ["    Is it to stay closed? Then let nobody in, and close it again at the end."] : []),
           "    First, what they would see:",
-          "      * Hide again what was hidden from them since then, a whole project too (its Portal tab, whose preview stays empty as",
-          "        long as nobody of that client is let in). Take out again what was taken out of a text they can read.",
+          "      * Hide again what was hidden from them since then, a whole project too (its Client portal tab, whose preview stays",
+          "        empty as long as nobody of that client is let in). Take out again what was taken out of a text they can read.",
           "      * Withdraw again the contract that was withdrawn, and mark the invoice that was paid.",
           "      * An invoice that was credited since then asks them for the money again. Credit it no second time, and get a",
           "        developer. Until then let in and invite nobody of that client, and change no address there either.",

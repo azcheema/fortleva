@@ -315,6 +315,8 @@ const DBTEST_PREFIXES = [
   // Phase 3, the portal files slice — `src/documents/portal.dbtest.ts`,
   // `setupTenant("pfil")`.
   "pfil-",
+  // Slice 156, how a project is going — `src/projects/glance.dbtest.ts`, `setupTenant("glan")`.
+  "glan-",
   // Phase 6 slice 116, the project health table — `src/modules/reports/portfolio.dbtest.ts`,
   // `setupTenant("pfo")`.
   "pfo-",

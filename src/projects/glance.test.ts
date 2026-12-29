@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from "vitest";
+
+// The read's own gates are proven against the database (`glance.dbtest.ts`).
+vi.mock("@/db", () => ({ withTenant: vi.fn() }));
+vi.mock("@/authz/authorize", () => ({ assertInScope: vi.fn() }));
+vi.mock("@/entitlements/resolver", () => ({ accessibleCodes: vi.fn(), requireAccess: vi.fn() }));
+vi.mock("@/modules/time/budgets", () => ({ activeBudgetBurns: vi.fn() }));
+
+import { milestoneGlance, versionGlance } from "./glance";
+
+const TODAY = "2026-12-28";
+const milestone = (name: string, status: string, due: string | null) => ({
+  name,
+  status,
+  dueAt: due === null ? null : new Date(`${due}T00:00:00Z`),
+});
+
+describe("milestoneGlance", () => {
+  it("has nothing to say of a project without milestones", () => {
+    expect(milestoneGlance([], TODAY)).toEqual({ next: null, reached: 0, total: 0, late: [] });
+  });
+
+  it("names the nearest day ahead, today's included, whatever the project's order", () => {
+    const design = milestone("Design", "DONE", "2026-11-01");
+    const launch = milestone("Launch", "PLANNED", "2027-02-01");
+    const texts = milestone("Texts", "IN_PROGRESS", TODAY);
+    const g = milestoneGlance([design, launch, texts], TODAY);
+    expect(g.next).toBe(texts);
+    expect([g.reached, g.total]).toEqual([1, 3]);
+    expect(g.late).toEqual([]);
+  });
+
+  it("keeps the project's order between two on one day", () => {
+    const a = milestone("A", "PLANNED", "2027-01-10");
+    const b = milestone("B", "PLANNED", "2027-01-10");
+    expect(milestoneGlance([b, a], TODAY).next).toBe(b);
+  });
+
+  it("falls back on the first one still open when no day is ahead", () => {
+    const passed = milestone("Design", "IN_PROGRESS", "2026-12-01");
+    const undated = milestone("Build", "PLANNED", null);
+    expect(milestoneGlance([passed, undated], TODAY).next).toBe(passed);
+    expect(milestoneGlance([undated, passed], TODAY).next).toBe(undated);
+    // One with a day ahead goes before both.
+    const ahead = milestone("Launch", "PLANNED", "2027-03-01");
+    expect(milestoneGlance([passed, undated, ahead], TODAY).next).toBe(ahead);
+  });
+
+  it("counts a cancelled one nowhere, and one on hold as open but never as late", () => {
+    const cancelled = milestone("Old", "CANCELLED", "2026-12-01");
+    const paused = milestone("Shop", "PAUSED", "2026-12-01");
+    const late = milestone("Texts", "PLANNED", "2026-12-27");
+    const g = milestoneGlance([cancelled, paused, late], TODAY);
+    expect([g.reached, g.total]).toEqual([0, 2]);
+    expect(g.late).toEqual([late]);
+  });
+
+  it("is all reached when nothing is open", () => {
+    const g = milestoneGlance([milestone("Design", "DONE", null), milestone("Old", "CANCELLED", null)], TODAY);
+    expect(g).toEqual({ next: null, reached: 1, total: 1, late: [] });
+  });
+});
+
+describe("versionGlance", () => {
+  const version = (name: string, approvalStatus: string, over: Partial<{ status: string; decided: string; created: string }> = {}) => ({
+    name,
+    approvalStatus,
+    status: over.status ?? "DRAFT",
+    approvalDecidedAt: over.decided ? new Date(over.decided) : null,
+    createdAt: new Date(over.created ?? "2026-12-01T09:00:00Z"),
+  });
+
+  it("tells what waits for the client's answer from what they sent back", () => {
+    const asked = version("1.1", "PENDING");
+    const back = version("1.0", "CHANGES_REQUESTED", { decided: "2026-12-10T09:00:00Z" });
+    const g = versionGlance([asked, back, version("0.9", "APPROVED", { decided: "2026-11-10T09:00:00Z" }), version("2.0", "NOT_REQUESTED")]);
+    // 2.0 and 1.1 were made before the answer: the changes are still to be made.
+    expect(g.asked).toEqual([asked]);
+    expect(g.sentBack).toEqual([back]);
+  });
+
+  it("is done with a sent-back one once it is launched, or a newer one is made", () => {
+    const back = version("1.0", "CHANGES_REQUESTED", { decided: "2026-12-10T09:00:00Z" });
+    expect(versionGlance([{ ...back, status: "SHIPPED" }]).sentBack).toEqual([]);
+    expect(versionGlance([back, version("1.1", "NOT_REQUESTED", { created: "2026-12-11T09:00:00Z" })]).sentBack).toEqual([]);
+  });
+});

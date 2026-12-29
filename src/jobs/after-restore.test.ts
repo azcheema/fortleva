@@ -143,8 +143,8 @@ describe("after a backup was brought back", () => {
     });
     expect(text).toMatch(/people are paused, .*: 7 in Naxdor, 2 in Another\?\[2J one\.$/m);
     expect(text).toMatch(/You paused these yourselves, by then or since\. Let in only whoever of them should be: Kim Berg \(Kund AB\), Lee \(Other AB\)\./);
-    // A project's Portal tab and the two buttons are the closed portal's own (gate 3), and with everybody paused it is safe to open.
-    expect(text).toMatch(/In Another\?\[2J one the Client portal itself was closed .* Open it first, in Settings > Workspace: .* that alone lets nobody in\./s);
+    // A project's Client portal tab and the two buttons are the closed portal's own (gate 3), and with everybody paused it is safe to open.
+    expect(text).toMatch(/In Another\?\[2J one the Client portal itself was closed .* Open it first, in Settings > Workspace: .* That alone lets nobody in\./s);
     const order = [
       "Go client by client",
       "itself was closed",
@@ -162,7 +162,7 @@ describe("after a backup was brought back", () => {
     const places = order.map((what) => text.indexOf(what));
     expect(places.every((at) => at > 0), order.filter((_, i) => places[i]! < 0).join()).toBe(true);
     expect(places).toEqual([...places].sort((x, y) => x - y));
-    expect(said({ workspaces: [workspace({ people: 7 })] })).not.toMatch(/Client portal|paused these/);
+    expect(said({ workspaces: [workspace({ people: 7 })] })).not.toMatch(/Client portal itself|paused these/);
   });
 
   it("names those an earlier run has paused as this one's own: left out, they would stay locked out", () => {
@@ -197,7 +197,7 @@ describe("after a backup was brought back", () => {
     const look = (over: Partial<Workspace>) => said({ runs, workspaces: [workspace(over)] }, false);
     // Perhaps closed as the quickest way to hide something from somebody who was let in: opened again, it shows it to them again.
     const closed = look({ portal: false, people: 1 });
-    expect(closed).toMatch(/In Naxdor the Client portal itself is closed, and opening it lets in whoever was let in or invited since\. So do\s+first, for each client, what they would see \(below\), as far as it needs no Portal tab\. Then open it, .* let them in again when that client's things are right\./s);
+    expect(closed).toMatch(/In Naxdor the Client portal itself is closed, and opening it lets in whoever was let in or invited since\. So do\s+first, for each client, what they would see \(below\), as far as it needs no Client portal tab\. Then open it, .* let them in again when that client's things are right\./s);
     // Whom the owner pauses by hand as this says is no longer among those the run had paused, and named all the same once nobody else waits.
     expect(look({ pausedBefore: ["Kim (Kund AB)"] })).toMatch(/You paused these yourselves, by then or since\. .*: Kim \(Kund AB\)\./);
     expect(closed).not.toMatch(/lets nobody in/);

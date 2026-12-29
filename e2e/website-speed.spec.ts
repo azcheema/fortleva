@@ -59,7 +59,7 @@ test.describe("the project's Website speed card (owner)", () => {
   test("a project with no address for its site says what to fill in", async ({ page }) => {
     await page.goto(`/projects/${seed.completedProjectKey}`);
     const card = page.getByTestId("speed-card");
-    await expect(card.getByTestId("speed-state")).toContainText("Fill in the site's address above");
+    await expect(card.getByTestId("speed-state")).toContainText("Fill in the site's address under “About the project”");
     await expect(card.getByTestId("speed-metric-lcp")).toHaveCount(0);
   });
 

@@ -15,8 +15,8 @@ import { BinTable, type BinRow } from "./bin-table";
 /**
  * /projects/[key]/deleted — the project's bin (slice 126, founder decision
  * C102 (a)): its tasks deleted in the last 30 days, each with Bring back.
- * Not a tab: reached from the backlog's foot ("Deleted tasks", beside
- * "Import tasks"), with the Backlog tab lit (`also` in the layout). The
+ * Not a tab: reached from the list's foot ("Deleted tasks", beside
+ * "Import tasks"), with the Tasks tab lit (`project-tabs.ts`). The
  * page gate is the service's — `work_item:delete` with the project in
  * scope — and a member without it sees a `forbidden` state.
  */

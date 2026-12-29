@@ -97,9 +97,8 @@ test.describe("hours priced in another currency than the project is billed in (o
     // One hour and one and a half, at 1 000 SEK an hour, on one day.
     const { day } = await plantHours(seed.tenantId, big.projectId, seed.memberId, 2);
 
-    // The owner bills the project in euro, on its Overview.
-    await page.goto(`/projects/${big.key}`);
-    await page.getByText("Add details", { exact: true }).click();
+    // The owner bills the project in euro, on its Settings page.
+    await page.goto(`/projects/${big.key}/settings`);
     await page.getByRole("button", { name: "Edit Billing currency, currently empty" }).click();
     const answered = page.waitForResponse((r) => isActionPost(r.request()));
     await page.keyboard.type("eur");

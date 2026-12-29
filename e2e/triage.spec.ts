@@ -295,20 +295,36 @@ test.describe("the triage lane", () => {
     expect(mine!.stateCategory).toBe("CANCELLED");
   });
 
-  test("the Requests tab is drawn for a member who holds the permission", async ({ page }) => {
+  test("Requests stands beside the board and the list for a member who may answer them, with the number nobody has answered", async ({
+    page,
+    browser,
+  }) => {
     // NAMED FOR WHAT IT MEASURES. The first version of this test was
     // called "the lane is not reachable without the permission" and
-    // asserted the tab IS visible for a member who HOLDS it — a claim
+    // asserted the way in IS visible for a member who HOLDS it — a claim
     // the file did not back, which is the same vacuous shape the first
     // commit of this slice was corrected for (both fresh reviews caught
     // it here). The refusal paths are `triage.dbtest.ts`'s, where a seat
     // WITHOUT the permission and a seat without the scope can both be
     // built and told apart by their reason; the harness has one member
     // and it holds everything.
-    await page.goto(`/projects/${seed.projectKey}`);
-    await expect(page.getByRole("link", { name: "Requests", exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
+    const requests = page.getByTestId("tasks-switch-triage");
+    const waiting = async () => Number((await requests.innerText()).replace(/\D/g, ""));
+    await page.goto(`/projects/${seed.projectKey}/board`);
+    await expect(requests).toHaveText(/^Requests/, { timeout: 30_000 });
+    const before = await waiting();
+    const title = await submitRequest(browser, "And a map of how to find us, please.");
+    await page.reload();
+    await expect(requests).toBeVisible({ timeout: 30_000 });
+    expect(await waiting()).toBe(before + 1);
+
+    await requests.click();
+    await expect(requests).toHaveAttribute("aria-current", "page", { timeout: 30_000 });
+    const row = laneRow(page, title);
+    await row.getByRole("button", { name: "Accept" }).click();
+    await expect(row).toHaveCount(0, { timeout: 30_000 });
+    // Answered, it is no longer counted, and nobody has to load the page again for that.
+    await expect.poll(waiting, { timeout: 30_000 }).toBe(before);
   });
 
   test("/home carries the triage count, and the row is the way into the lane", async ({ page, browser }) => {

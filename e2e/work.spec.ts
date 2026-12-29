@@ -342,9 +342,11 @@ test.describe("project board (owner)", () => {
     await expect(page.getByTestId("item-properties")).toBeVisible();
     // The project shell is still around it — the panel is a tab-level
     // page, not a screen of its own — and the strip says WHERE you are:
-    // an item page belongs to the List, so that tab is current. A strip
+    // a task's own page belongs to Tasks, so that tab is current. A strip
     // with nothing current reads as "this page has no tabs".
-    await expect(page.getByRole("link", { name: "List", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.locator('nav[data-slot="tab-strip"]').getByRole("link", { name: "Tasks", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
 
     // THE REGRESSION GUARD for reading the panel's item out of a list:
     // the board never loads archived rows, so before the scoped single

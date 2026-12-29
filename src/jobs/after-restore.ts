@@ -25,7 +25,7 @@ import type { ChangesCompared, Restored } from "./after-restore-policy";
  *    out to be signed again, whoever was taken out has access again, and nothing in
  *    this database knows. The owner puts a client's things right and then lets its
  *    people in, one by one. The PORTAL stays as it was: to close it would take away
- *    the very screens this needs (a project's Portal tab, "End access"), and to open
+ *    the very screens this needs (a project's Client portal tab, "End access"), and to open
  *    it again would let everybody in at once.
  *  - EVERYBODY IS SIGNED OUT. A sign-in that was ended since then, because a
  *    laptop was stolen, would be one again. A backup of ours holds none; the
@@ -38,7 +38,7 @@ import type { ChangesCompared, Restored } from "./after-restore-policy";
  *    One that has been opened since could be opened again.
  *  - MAIL THAT WAITED IS HELD BACK. Most of it has gone out since, and a client
  *    would get the same invoice twice. It is given up, not deleted: Settings >
- *    Preferences lists it, each with "Send again".
+ *    Workspace lists it, each with "Send again".
  *  - A PROGRESS POST THAT WAITED FOR ITS HOUR is a draft without one. It may have
  *    gone out since, or been taken back.
  *

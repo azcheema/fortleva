@@ -26,9 +26,9 @@ import type { TemplateSaveSummary } from "@/lib/template-rules";
 import { saveProjectAsTemplateAction, templateSaveSummaryAction } from "./template-actions";
 
 /**
- * "Save as template…" on a project's Overview (slice 124, C100 (b)). The
+ * "Save as template…" on a project's Settings page (slice 124, C100 (b)). The
  * dialog reads what would come along WHEN IT OPENS (never on every
- * Overview render), names the day dates are counted from, and — when the
+ * render of the page), names the day dates are counted from, and — when the
  * name is one the workspace already uses — says saving replaces it and
  * the button reads "Replace template". The database decides "the same
  * name" (Postgres's fold); this line is the courtesy, and a race the

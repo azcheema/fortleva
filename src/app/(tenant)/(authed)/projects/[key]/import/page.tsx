@@ -16,7 +16,7 @@ import { ImportHistory, type ImportHistoryRow } from "./import-history";
 /**
  * /projects/[key]/import — bring tasks in from a spreadsheet or a Trello
  * board (Phase 6 slice 121; founder decision C97). Not a tab: reached from
- * the backlog (its footer link and its empty state), with the Backlog tab
+ * the backlog (its footer link and its empty state), with the Tasks tab
  * lit (`also` in the layout). The page gate is the service's —
  * `work_item:create` + `work_item:edit` + scope — and a member without it
  * sees a `forbidden` state, never the flow.

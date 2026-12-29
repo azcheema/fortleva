@@ -406,6 +406,9 @@ const LANE_READERS = [
   join("app", "(tenant)", "(authed)", "projects", "[key]", "triage", "page.tsx"),
   // The module barrel (ARC-16 routes every cross-module import through it).
   join("modules", "work", "index.ts"),
+  // The project's own page (slice 156): HOW MANY wait, counted by the lane's
+  // rule for whoever may answer them. It reads nothing a request says.
+  join("projects", "service.ts"),
 ];
 
 const isProjection = (full: string, entry: string): boolean =>

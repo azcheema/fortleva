@@ -166,7 +166,7 @@ export const emptyStops = (w: EmptyWorkspaces): Record<"empty" | "begun" | "port
       ["project-time", `${project}/time`],
       ["project-time-reports", `${project}/time/reports`],
       ["project-money", `${project}/money`],
-      ["project-team", `${project}/team`],
+      ["project-settings", `${project}/settings`],
       ["project-portal", `${project}/portal`],
     ]),
     portal: named("begun-portal", [
@@ -438,7 +438,8 @@ export const stops = (seed: E2ESeed): Stop[] => {
     // 3V slice 86: the project's Vault tab — the owner's door again (no
     // authenticator), under the project's tab strip, which it lengthens.
     { name: "project-vault", path: `${project}/vault` },
-    { name: "project-team", path: `${project}/team` },
+    // Slice 156 (C120 (b)): what a project is set up with, behind the gear in its header.
+    { name: "project-settings", path: `${project}/settings` },
     // Phase 3 slice 4: the master switch beside a preview that renders
     // through the portal's OWN projection and components. The seed
     // switches this project's portal on and activates a CONTACT_PRIMARY,

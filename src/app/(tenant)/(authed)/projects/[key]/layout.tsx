@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ExternalLinkIcon, GlobeIcon } from "lucide-react";
+import { ExternalLinkIcon, GlobeIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
@@ -15,6 +15,9 @@ import { TabNav } from "@/components/tab-nav";
 
 import { loadProject } from "./data";
 import { NewTaskButton } from "./new-task-button";
+import { hasProjectSettings } from "./project-settings";
+import { projectTabs } from "./project-tabs";
+import { TasksSwitch } from "./tasks-switch";
 
 export async function generateMetadata({
   params,
@@ -27,16 +30,20 @@ export async function generateMetadata({
 }
 
 /**
- * /projects/[key] shell (UI.md §3.1): tabs in the fixed order Overview ·
- * Board · Backlog · Triage · Timeline · Updates · Time · Files · Vault ·
- * Team · Portal. Overview is the landing tab because there is no board to
- * land on for a project with no work yet.
+ * /projects/[key] shell (UI.md §3.1): the eight tabs of `projectTabs`, and on
+ * the three pages that show the project's tasks the switch between them
+ * (`TasksSwitch`; slice 156, C120 (b)). Overview is the landing tab: it says
+ * how the project is going, and there is no board to land on for one with no
+ * work yet.
  *
- * Five of the eleven are conditional, and each is HIDDEN rather than
- * disabled when its permission is missing (§3.1): Time on
- * `time:view_team`, Files on `document:view`, Vault on `credential:view`,
- * Portal on `project:manage_portal`, Triage on `work_item:triage`. A hidden
- * tab is not a gate — every one of those pages carries its own.
+ * Four tabs are conditional, and each is HIDDEN rather than disabled when its
+ * permission is missing (§3.1): Files on `document:view`, Logins on
+ * `credential:view`, Time on `time:view_team`, Client portal on
+ * `project:manage_portal`; the switch's Requests on `work_item:triage`. A
+ * hidden tab is not a gate — every one of those pages carries its own.
+ *
+ * What the project is set up with is behind the gear in the header, for whoever
+ * may change some of it.
  *
  * The header is the project's identity in one line: the key in the
  * mono face (it is a code, and it is typed), the name, then the two
@@ -103,56 +110,20 @@ export default async function ProjectLayout({
     },
   );
 
-  const tabs = [
-    { href: base, label: t("tabs.overview"), exact: true },
-    // Slice 123: the project's Stages page is a Board sub-view (its "Edit stages").
-    { href: `${base}/board`, label: t("tabs.board"), also: [`${base}/stages`] },
-    // A single item's page is a Backlog sub-view, the way /money is a
-    // sub-view of Time: the backlog is the project's full list of items
-    // (archived ones included), and an item page reached from search or
-    // the inbox has no board context to return to. Without this the
-    // strip renders with NOTHING current, which reads as "this page has
-    // no tabs".
-    { href: `${base}/backlog`, label: t("tabs.backlog"), also: [`${base}/items`, `${base}/import`, `${base}/deleted`] },
-    // Phase 3 slice 6b: the client's requests, waiting for an answer.
-    // It sits after Backlog because that is where the work it produces
-    // lands, and it is HIDDEN without `work_item:triage`, off the same
-    // batched permission read the other caps use — so it costs no query.
-    //
-    // **GATE 4 ONLY, WHICH IS BOARD AND BACKLOG'S RULE AND NOT
-    // PORTAL'S** — the first version of this comment claimed parity with
-    // Portal and was wrong (code review). Portal deliberately runs
-    // `hasAccess` (all four gates) because a permission-only tab on a
-    // tenant with the module off walks into the page's own
-    // `requireAccess`; `work_item:triage` is in the `work` module, so
-    // the same is technically true here. It is left as it is for
-    // consistency: Board and Backlog are UNCONDITIONAL tabs on that same
-    // module, so a `work`-off tenant already meets that wall two tabs
-    // earlier, and the denial is uniform (a 404, never a 403). Changing
-    // it is a behaviour change for the `work` module and belongs in a
-    // slice that can test it — the same disposition Time carries above.
-    //
-    // A member without the permission has no lane; the requests are
-    // still visible to them in the board's TRIAGE column, so nothing is
-    // concealed that a viewer could not reach one tab away.
-    ...(project.caps.triage ? [{ href: `${base}/triage`, label: t("tabs.triage") }] : []),
-    { href: `${base}/timeline`, label: t("tabs.timeline") },
-    // Phase 3: progress updates — the portal centrepiece. Unconditional
-    // like Timeline: `project_update:view` is held by every seeded role,
-    // and the page carries its own gate (`listUpdates` → requireAccess).
-    { href: `${base}/updates`, label: t("tabs.updates") },
-    ...(canViewTime ? [{ href: `${base}/time`, label: t("tabs.time"), also: [`${base}/money`] }] : []),
-    ...(project.caps.viewDocuments ? [{ href: `${base}/files`, label: t("tabs.files") }] : []),
-    // Phase 3V slice 86: the project's logins, behind the vault's door.
-    // `credential:view` on all four gates, off the loader's one module
-    // read — hidden with the vault module, as Files is with documentation.
-    ...(project.caps.viewCredentials ? [{ href: `${base}/vault`, label: t("tabs.vault") }] : []),
-    { href: `${base}/team`, label: t("tabs.team") },
-    // Phase 3: the portal master switch and what the client sees. Hidden
-    // rather than disabled when the member lacks project:manage_portal
-    // (UI.md §3.1); the page itself 404s for the typed URL.
-    ...(canManagePortal ? [{ href: `${base}/portal`, label: t("tabs.portal") }] : []),
-  ];
+  // Files and Logins answer on all four gates, off the loader's one module read:
+  // each closes with its module. Tasks, Milestones and Updates have no condition:
+  // every built-in role holds their codes, and each page carries its own gate.
+  const tabs = projectTabs(
+    base,
+    {
+      files: project.caps.viewDocuments,
+      logins: project.caps.viewCredentials,
+      time: canViewTime,
+      portal: canManagePortal,
+    },
+    (tab) => t(`tabs.${tab}`),
+  );
+  const showSettings = hasProjectSettings(project.caps);
 
   return (
     <Page width="wide">
@@ -214,7 +185,7 @@ export default async function ProjectLayout({
           </>
         }
         actions={
-          project.productionUrl || canCreateTask ? (
+          project.productionUrl || showSettings || canCreateTask ? (
             <>
               {project.productionUrl ? (
                 <Button asChild variant="outline" size="sm">
@@ -222,6 +193,15 @@ export default async function ProjectLayout({
                     <ExternalLinkIcon />
                     {t("overview.openProduction")}
                   </a>
+                </Button>
+              ) : null}
+              {/* What the project is set up with (slice 156): one page, not a card on every visit. */}
+              {showSettings ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`${base}/settings`} data-testid="project-settings-link">
+                    <SettingsIcon />
+                    {t("settingsPage.link")}
+                  </Link>
                 </Button>
               ) : null}
               {/* Slice 129 (C106 (c)): the shell's create dialog, this project chosen. */}
@@ -244,7 +224,10 @@ export default async function ProjectLayout({
           should not inherit a patch they never asked for. It moves up
           the tree when /home and /search join. */}
       <NuqsAdapter>
-        <div className="mt-6">{children}</div>
+        <div className="mt-6">
+          <TasksSwitch base={base} requests={project.waitingRequests} />
+          {children}
+        </div>
       </NuqsAdapter>
     </Page>
   );

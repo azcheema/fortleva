@@ -72,8 +72,8 @@ test("a project saved as a template is renamed in Settings, starts a new project
   const renamed = `Launch plan ${run}`;
   const source = await templateSource(seed.secondTenantId);
 
-  // Save it from the Overview: the dialog says what comes along.
-  await page.goto(`/projects/${source.projectKey}`);
+  // Save it from the project's settings: the dialog says what comes along.
+  await page.goto(`/projects/${source.projectKey}/settings`);
   await openSaveDialog(page);
   await expect(page.getByTestId("save-template-summary")).toContainText("3 tasks, 1 milestone and the board’s stages.", {
     timeout: 15_000 * SLOW,

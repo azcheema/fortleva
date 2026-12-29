@@ -289,7 +289,7 @@ export async function assignProjectMemberAction(
   if (!uuid.safeParse(projectId).success || !uuid.safeParse(memberId).success) return invalid();
   const { tenantId, actor } = await ctxOf();
   const t = await getTranslations("assignments");
-  const r = await runForm(projectPath(key, "/team"), async () => {
+  const r = await runForm(projectPath(key), async () => {
     await assignMemberToProject({ tenantId, actor, memberId, projectId });
     return t("added", { name: memberName });
   });
@@ -306,7 +306,7 @@ export async function unassignProjectMemberAction(
   if (!uuid.safeParse(projectId).success || !uuid.safeParse(memberId).success) return invalid();
   const { tenantId, actor } = await ctxOf();
   const t = await getTranslations("assignments");
-  const r = await runForm(projectPath(key, "/team"), async () => {
+  const r = await runForm(projectPath(key), async () => {
     await unassignMemberFromProject({ tenantId, actor, memberId, projectId });
     return t("removed", { name: memberName });
   });

@@ -1620,7 +1620,7 @@
       "default": {
         "title": "Standardmall",
         "label": "Nya uppdateringar börjar från",
-        "hint": "Gäller alla projekt som inte har valt en egen mall. Ett projekt väljer mall på sin översikt, bredvid uppdateringsdagen.",
+        "hint": "Gäller alla projekt som inte har valt en egen mall. Ett projekt väljer mall i sina egna inställningar, bredvid uppdateringsdagen.",
         "standard": "Fortlevas standard"
       },
       "layouts": {
@@ -2009,7 +2009,7 @@
       "listTitle": "Mallar",
       "listDescription": "{count, plural, one {# mall} other {# mallar}}",
       "empty": "Inga mallar än",
-      "emptyBody": "Öppna ett projekt och välj Spara som mall under Översikt.",
+      "emptyBody": "Öppna ett projekt, gå till dess Inställningar och välj Spara som mall.",
       "emptyAction": "Öppna projekt",
       "columns": {
         "name": "Namn",
@@ -2138,8 +2138,8 @@
   },
   "domainErrors": {
     "NAME_REQUIRED": "Ett namn krävs.",
-    "KEY_INVALID": "Nyckeln ska vara 1–8 tecken: en bokstav följd av bokstäver eller siffror (t.ex. ACME).",
-    "KEY_TAKEN": "Den nyckeln används redan av ett annat projekt.",
+    "KEY_INVALID": "Ett kortnamn har 1–8 bokstäver och siffror och börjar med en bokstav, till exempel ACME.",
+    "KEY_TAKEN": "Ett annat projekt har redan det kortnamnet.",
     "EMAIL_INVALID": "E-postadressen ser inte rätt ut.",
     "EMAIL_TAKEN": "Det finns redan en kontakt med den e-postadressen.",
     "VERSION_TAKEN": "Den versionen finns redan i projektet.",
@@ -2601,7 +2601,7 @@
     },
     "projects": {
       "empty": "Skapa det första projektet",
-      "emptyDescription": "En nyckel (t.ex. ACME) och ett namn — milstolpar och filer hänger på det.",
+      "emptyDescription": "Ge det ett namn och ett kortnamn, till exempel ACME. Där samlas uppgifterna, milstolparna och filerna.",
       "emptyReadOnly": "Inga projekt ännu",
       "emptyReadOnlyDescription": "Den här kunden har inga projekt.",
       "scopedEmpty": "Du har inga projekt här",
@@ -2825,7 +2825,7 @@
     "title": "Projekt",
     "shortTitle": "Projekt",
     "columns": {
-      "key": "Nyckel",
+      "key": "Kortnamn",
       "name": "Projekt",
       "status": "Status",
       "portal": "Portal",
@@ -2836,7 +2836,7 @@
     },
     "empty": {
       "title": "Skapa det första projektet",
-      "description": "Välj kund, en kort nyckel (t.ex. ACME) och ett namn — tryck Enter.",
+      "description": "Välj en kund, ett kortnamn som ACME och ett namn, och tryck på Enter.",
       "scoped": "Du har inga projekt ännu",
       "scopedDescription": "Be en chef lägga till dig hos en kund eller i ett projekt."
     },
@@ -2936,14 +2936,14 @@
     "milestonesProgress": "{done}/{total}",
     "tabs": {
       "overview": "Översikt",
+      "tasks": "Uppgifter",
       "board": "Tavla",
       "backlog": "Lista",
       "timeline": "Milstolpar",
       "files": "Filer",
       "vault": "Inloggningar",
-      "team": "Team",
       "time": "Tid",
-      "portal": "Portal",
+      "portal": "Kundportal",
       "triage": "Förfrågningar",
       "updates": "Uppdateringar"
     },
@@ -3024,7 +3024,7 @@
       "measured": "Mätt: {origin}",
       "checked": "Kontrollerat {date}",
       "states": {
-        "noUrl": "Fyll i webbplatsens adress ovan, så visas Googles hastighetssiffror för den här efter nästa veckokontroll.",
+        "noUrl": "Fyll i webbplatsens adress under ”Om projektet”, så visas Googles hastighetssiffror för den här efter nästa veckokontroll.",
         "transportOff": "Inte påslaget på den här servern.",
         "notChecked": "Inte kontrollerat än. De första siffrorna kommer efter nästa veckokontroll.",
         "noData": "Google har inga hastighetsdata för den här webbplatsen än. Google publicerar bara siffror för webbplatser med tillräckligt många Chrome-besökare.",
@@ -3035,7 +3035,6 @@
       }
     },
     "overview": {
-      "details": "Detaljer",
       "name": "Namn",
       "key": "Kortnamn",
       "keyHint": "Står före varje uppgifts nummer. Om du ändrar det ändras alla, och länkar med det gamla slutar fungera.",
@@ -3081,7 +3080,6 @@
       "archivedBanner": "Projektet är arkiverat. Inget i det kan ändras förrän det återställs.",
       "archivedToast": "Projektet arkiverat",
       "restoredToast": "Projektet återställt",
-      "client": "Kund",
       "openProduction": "Öppna sajten",
       "setDate": "Ange datum",
       "archiveHint": "Arkivering döljer projektet i listorna, och inget i det kan ändras. Ingenting raderas, och du kan återställa det när som helst.",
@@ -3099,6 +3097,62 @@
         "minimumLabel": "Minsta debitering per tidspost",
         "minimumNone": "Ingen",
         "minimum": "{minutes} min"
+      },
+      "about": "Om projektet",
+      "openStaging": "Öppna testsajten",
+      "openRepo": "Öppna platsen där koden finns",
+      "notes": "Anteckningar för teamet",
+      "editNamed": "Redigera: {name}",
+      "facts": {
+        "label": "Så går det för projektet",
+        "none": "Ingen ännu",
+        "tasks": "Uppgifter",
+        "tasksOpen": "{count} kvar",
+        "tasksAllDone": "Alla klara",
+        "tasksMore": "{doing} pågår · {done, plural, one {# klar} other {# klara}}",
+        "tasksFirst": "Lägg till den första uppgiften",
+        "milestone": "Nästa milstolpe",
+        "milestones": "Milstolpar",
+        "milestonesAll": "Alla nådda",
+        "milestonesReached": "{reached} av {total} nådda",
+        "milestoneLate": "skulle vara klar {date}",
+        "milestoneFirst": "Lägg till den första milstolpen",
+        "update": "Senaste uppdatering",
+        "updateNext": "nästa {date}",
+        "updateDue": "nästa i dag",
+        "updateLate": "nästa skulle ha gått ut {date}",
+        "updateFirst": "Skriv den första uppdateringen",
+        "portal": "Kundportal",
+        "portalOn": "På",
+        "portalOff": "Av",
+        "portalPeople": "{count, plural, one {# person kan logga in} other {# personer kan logga in}}",
+        "portalNobody": "Ingen kan logga in ännu",
+        "portalOffHint": "Kunden ser inget av projektet",
+        "hours": "Timmar den här månaden",
+        "budgetUsed": "{percent} av budgeten är använd",
+        "budgetAtLeast": "Minst {percent} av budgeten är använd"
+      },
+      "waiting": {
+        "title": "Det här väntar",
+        "team": "Väntar på er",
+        "client": "Väntar på {client}",
+        "nothing": "Inget väntar, varken på er eller på {client}.",
+        "since": "sedan {date}",
+        "late": "{count, plural, one {# uppgift har passerat sin dag} other {# uppgifter har passerat sin dag}}",
+        "launch": "Lanseringsdagen har passerat",
+        "milestone": "Milstolpen ”{name}” har passerat sin dag",
+        "milestones": "{count} milstolpar har passerat sin dag",
+        "requests": "{count, plural, one {# förfrågan väntar på svar} other {# förfrågningar väntar på svar}}",
+        "handedBack": "{name} har markerat sin del av ”{task}” som klar",
+        "sentBackFile": "Kunden vill ha ändringar i ”{name}”",
+        "sentBackVersion": "Kunden vill ha ändringar i version {version}",
+        "updateDue": "Uppdateringen till kunden ska ut i dag",
+        "updateLate": "Uppdateringen till kunden är sen",
+        "lead": "Ingen leder projektet. Välj vem som gör det: den personen får höra kunden först.",
+        "withClient": "{count, plural, one {# uppgift som de har fått} other {# uppgifter som de har fått}}",
+        "askedFile": "Deras svar om ”{name}”",
+        "askedVersion": "Deras svar om version {version}",
+        "activity": "Allt som har hänt i projektet"
       }
     },
     "timeline": {
@@ -3403,7 +3457,7 @@
         "import": "Importera uppgifter"
       },
       "columns": {
-        "key": "Nyckel",
+        "key": "Nummer",
         "title": "Titel",
         "state": "Steg",
         "priority": "Prioritet",
@@ -3467,7 +3521,7 @@
         "title": "Inga förfrågningar väntar",
         "body": "När en kund skickar en förfrågan från sin portal hamnar den här.",
         "snoozed": "{count, plural, one {# förfrågan är uppskjuten} other {# förfrågningar är uppskjutna}}.",
-        "action": "Öppna portalfliken"
+        "action": "Öppna fliken Kundportal"
       },
       "snoozed": "{count, plural, one {# uppskjuten förfrågan} other {# uppskjutna förfrågningar}}",
       "truncated": "Visar de första {count} förfrågningarna. Svara på några för att se resten.",
@@ -3556,7 +3610,7 @@
         "other": "Timmarna är prissatta i {priced}, men projektet faktureras i {billing}. Inget räknas om: beloppen är i {priced}.",
         "several": "Timmarna är prissatta i mer än en valuta ({priced}). Inget räknas om, så varje valuta har sitt eget belopp.",
         "client": "Kunden ser timmarna utan belopp tills alla är i samma valuta.",
-        "fix": "Vill du ändra det? Byt projektets valuta under Översikt. Eller lägg till ett pris för projektet och omprissätt sedan timmarna, under Inställningar → Timpriser."
+        "fix": "Vill du ändra det? Byt valuta i projektets Inställningar. Eller lägg till ett pris för projektet och omprissätt sedan timmarna, under Inställningar → Timpriser."
       },
       "unassigned": "Projektnivå",
       "tiles": {
@@ -4149,7 +4203,7 @@
       "scheduled": {
         "bannerTitle": "Schemalagd till {when}",
         "bannerClient": "Kunden läser den i portalen. Schemalagd av {name}; tiden gäller {zone}. Siffrorna räknas när den publiceras, och den kan inte ändras förrän schemaläggningen tas bort.",
-        "bannerPortalOff": "Den är till kunden, men portalen är avstängd för projektet — kunden ser den när den slås på (fliken Portal). Schemalagd av {name}; tiden gäller {zone}. Siffrorna räknas när den publiceras, och den kan inte ändras förrän schemaläggningen tas bort.",
+        "bannerPortalOff": "Den är till kunden, men portalen är avstängd för projektet — kunden ser den när den slås på (fliken Kundportal). Schemalagd av {name}; tiden gäller {zone}. Siffrorna räknas när den publiceras, och den kan inte ändras förrän schemaläggningen tas bort.",
         "bannerTeam": "Den publiceras bara för teamet. Schemalagd av {name}; tiden gäller {zone}. Siffrorna räknas när den publiceras, och den kan inte ändras förrän schemaläggningen tas bort.",
         "someone": "någon",
         "unschedule": "Ta bort schemaläggning",
@@ -4191,7 +4245,7 @@
           "requests": "Önskemål",
           "hours": "Timmar"
         },
-        "hoursOff": "Timmar delas inte med den här kunden, så timgruppen utelämnas (fliken Portal).",
+        "hoursOff": "Timmar delas inte med den här kunden, så timgruppen utelämnas (fliken Kundportal).",
         "changesTitle": "Sedan förra uppdateringen",
         "changesHint": "Vad som hänt under perioden. Ett klick lägger till en rad under ”Klart” – privat arbete är markerat, och att lägga till det publicerar rubriken.",
         "changesEmpty": "Inget registrerat under perioden ännu.",
@@ -4220,7 +4274,7 @@
         "CLIENT_VISIBLE": "Kunden kan se",
         "internalHint": "Bara teamet ser den. Du kan dela den med kunden senare.",
         "clientHint": "Kunden läser den i portalen i samma stund som den publiceras.",
-        "portalOffHint": "Portalen är av för projektet – kunden ser den när brytaren slås på (fliken Portal).",
+        "portalOffHint": "Portalen är av för projektet – kunden ser den när brytaren slås på (fliken Kundportal).",
         "privateNamed": "Innan kunden läser den, ta bort det som bara ert team ser: {names}",
         "confirm": "Publicera",
         "back": "Gå tillbaka",
@@ -4495,6 +4549,20 @@
       "saved": "Mallen ”{name}” har sparats.",
       "replaced": "Mallen ”{name}” har ersatts.",
       "readFailed": "Det gick inte att räkna vad som följer med. Stäng och försök igen."
+    },
+    "tasksSwitch": "Visa uppgifterna som",
+    "settingsPage": {
+      "link": "Inställningar",
+      "title": "Projektets inställningar",
+      "description": "Det som ställs in en gång. Status, projektledare, datum, adresser och team finns i <overview>översikten</overview>.",
+      "elsewhere": "Vad som ingår, anteckningarna, uppdateringarna till kunden och pengarna finns under <link>Inställningar</link>.",
+      "names": "Vad det heter",
+      "scopeHint": "Det ni har kommit överens om att göra. Bara teamet ser det.",
+      "updatesHint": "Hur ofta ni berättar för kunden hur det går. Fortleva påminner den som leder projektet när det är dags.",
+      "money": "Timmar och pengar",
+      "moneyHint": "Så blir projektets timmar en faktura.",
+      "stages": "Ändra stegen",
+      "stagesHint": "Kolumnerna på projektets tavla."
     }
   },
   "portal": {
@@ -5223,7 +5291,7 @@
       "secondary": "Sekundärt / ledtext",
       "caption": "Bildtext, etikett, tangent",
       "tableHeader": "Tabellrubrik, överrad",
-      "code": "Kod, projektnyckel"
+      "code": "Kod, ett projekts kortnamn"
     },
     "controls": {
       "buttons": "Knappar",
@@ -5292,7 +5360,7 @@
       "calloutSuccessBody": "Den finns nedan och under Filer.",
       "messages": "Formulärsvar",
       "messageOk": "Sparat.",
-      "messageError": "Nyckeln används redan av ett annat projekt.",
+      "messageError": "Ett annat projekt har redan det kortnamnet.",
       "keyboard": "Tangentbordsgenvägar",
       "skeleton": "Laddningsform",
       "metrics": "Nyckeltal",
@@ -7595,7 +7663,7 @@
       "filter": "Visa",
       "allClients": "Alla kunder",
       "columns": {
-        "key": "Nyckel",
+        "key": "Kortnamn",
         "project": "Projekt",
         "client": "Kund",
         "health": "Hälsa",
