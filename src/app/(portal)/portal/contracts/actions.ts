@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 
+import { checkContactPassword } from "@/auth/portal-password";
 import { noDownload, toDownload, type DownloadAnswer } from "@/lib/download";
 import { field } from "@/lib/server-actions";
 import { decidePortalContract } from "@/modules/contracts/portal-sign";
@@ -23,22 +25,44 @@ import { requirePortalContext } from "@/portal/context";
 
 export type ContractDecisionAnswer =
   | { readonly ok: true; readonly status: "SIGNED" | "DECLINED"; readonly decidedAt: string; readonly changed: boolean }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly message: string;
+      /** It is about the password: the contract still waits as it stood. */
+      readonly password?: true;
+    };
 
 /**
  * SIGN or DECLINE. The IP address and browser the evidence keeps are the
- * REQUEST's, read by the service — never a field here. Revalidates the whole
+ * REQUEST's, read by the service — never a field here. A signature takes the
+ * signer's portal password too (slice 159; C121 (c)), checked against the
+ * session this request rides on and kept nowhere. Revalidates the whole
  * portal: the nav, the home's card and the list all say what waits.
  */
 export async function decideContractAction(
   contractId: string,
-  input: { readonly decision: unknown; readonly accepted?: unknown; readonly typedName?: unknown; readonly reason?: unknown },
+  input: {
+    readonly decision: unknown;
+    readonly accepted?: unknown;
+    readonly typedName?: unknown;
+    readonly password?: unknown;
+    readonly reason?: unknown;
+  },
 ): Promise<ContractDecisionAnswer> {
   const { principal } = await requirePortalContext();
+  const password = typeof input.password === "string" ? input.password : "";
+  if (input.decision === "SIGNED" && password === "") {
+    // Nothing typed is no wrong password: nothing is counted.
+    return { ok: false, message: (await getTranslations("portal.contracts.sign"))("passwordMissing"), password: true };
+  }
+  const requestHeaders = await headers();
   const result = await runPortalAction("decideContract", async () =>
-    decidePortalContract(principal, contractId, parseContractDecision(input)),
+    decidePortalContract(principal, contractId, parseContractDecision(input), () => checkContactPassword(requestHeaders, password)),
   );
-  if (!result.ok) return { ok: false, message: result.message };
+  if (!result.ok) {
+    const aboutPassword = result.code === "PASSWORD_WRONG" || result.code === "PASSWORD_LIMITED";
+    return { ok: false, message: result.message, ...(aboutPassword ? { password: true as const } : {}) };
+  }
   revalidatePath("/portal", "layout");
   const v = result.value;
   return { ok: true, status: v.status, decidedAt: v.decidedAt.toISOString(), changed: v.changed };

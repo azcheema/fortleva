@@ -1661,6 +1661,13 @@ enum SignatureStatus {
   @@map("signature_status")
 }
 
+/// How the app made sure that it is the signer who signs (slice 159, C121 (c)).
+enum SignatureConfirmation {
+  PASSWORD // their portal password, typed once more; another way is a value added then
+
+  @@map("signature_confirmation")
+}
+
 /// ONE SIDE'S SIGNATURE of a sent contract (C84 (b), (c)). Written by the
 /// send — the agency's SIGNED, the client's PENDING — with the names, emails
 /// and fingerprint copied BY THE GUARD from the record; the client's decided
@@ -1684,6 +1691,7 @@ model ContractSignature {
   typedName       String?         @map("typed_name") // the name as the signer typed it (SIGNED)
   decidedAt       DateTime?       @map("decided_at") @db.Timestamptz(6)
   declineReason   String?         @map("decline_reason")
+  confirmedWith   SignatureConfirmation? @map("confirmed_with") // a client's SIGNED row only (CHECK), and required on one (the guard); NULL on one from before slice 159
   ip              String? // in transit only — NULL at rest (CHECK); see the evidence
   userAgent       String?         @map("user_agent") // in transit only
   contentSha256   String          @map("content_sha256") @db.Char(64) // copied by the guard: what is signed

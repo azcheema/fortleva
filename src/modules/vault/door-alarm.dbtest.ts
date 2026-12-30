@@ -24,7 +24,8 @@ import {
 /**
  * THE DOOR'S ALARM against the real database (Phase 3V slice 99; founder
  * decision C67 (b)–(e)). Five wrong portal passwords in a day at a client's
- * logins page — the door's and the sealed ask's counted together — or five
+ * logins page — the door's and the sealed ask's counted together, and since
+ * slice 159 those typed to sign a contract — or five
  * wrong mailed codes in a day, over any number of openings, tell the OWNERS
  * (an inbox row, and a security mail whatever their email level) and the
  * client PERSON (a mail in their language); at most once per SIGN per
@@ -261,6 +262,18 @@ describe("the door's alarm — what raises it", () => {
       expect(await askToOpenSealedLogins(at(c.id), wrong, "We need them")).toEqual({ ok: false, reason: "wrong_password" });
     }
     expect(await signsOf(c.id)).toEqual([["passwords"]]);
+  });
+
+  it("…and so do the wrong ones typed to sign a contract (slice 159)", async () => {
+    const c = await person("signing");
+    await plant(c.id, "contract.signing_password_refused", 4, 1);
+    await wrongPasswords(c.id, 1);
+    expect(await signsOf(c.id)).toEqual([["passwords"]]);
+    // A signature that was only begun is no wrong password.
+    const other = await person("begun");
+    await plant(other.id, "contract.signing_started", 9, 1);
+    await wrongPasswords(other.id, 1);
+    expect(await alarms(other.id)).toEqual([]);
   });
 
   it("a right password and a right code raise nothing", async () => {

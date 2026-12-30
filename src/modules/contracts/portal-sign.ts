@@ -3,11 +3,13 @@ import { deny } from "@/authz/errors";
 import { isUuid } from "@/db/context";
 import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
 import { getRequestContext } from "@/lib/request-context";
+import type { PasswordCheck } from "@/modules/vault";
 import { authorizePortal, withCensusWrite, type PortalPrincipal } from "@/portal";
 import { SIGNOFF_LOCK_WAIT_MS } from "@/portal/signoff";
 import { allow } from "@/ratelimit";
 
 import { guarded } from "./db-errors";
+import { confirmSignerPassword } from "./portal-writes";
 import { sentToFormerAddress } from "./signer-address";
 import type { ContractDecisionInput } from "./sign-input";
 import { announceContractDecision } from "./sign-announce";
@@ -24,8 +26,9 @@ import { announceContractDecision } from "./sign-announce";
  * of a contract they can see; the named census policy `portal_signature_decide`
  * admits only their OWN client row, decided and dated, while they are an
  * ACTIVE main contact; `portal_contact_columns_only` refuses any column but the
- * decision's six; `contract_signature_guard` admits only PENDING → SIGNED |
- * DECLINED, once, and dates it by the database's clock; the evidence definer
+ * decision's own; `contract_signature_guard` admits only PENDING → SIGNED |
+ * DECLINED, once, a signature only with the mark of how its signer was
+ * confirmed, and dates it by the database's clock; the evidence definer
  * moves the address and the browser to their class-A row; and the
  * `contract_signature_decided` definer moves the contract SENT → SIGNED |
  * DECLINED `WHERE status = 'SENT'`, raising CONTRACT_NOT_OPEN when the agency
@@ -34,6 +37,11 @@ import { announceContractDecision } from "./sign-announce";
  * ONCE PER CONTRACT. `status = 'PENDING'` is a term of the UPDATE, so a double
  * press sees one winner: the second matches nothing, re-reads the row and
  * hands back the decision that stands, `changed: false`.
+ *
+ * SIGNING ASKS FOR THEIR PASSWORD ONCE MORE (slice 159; founder decision C121
+ * (c)), before anything of this is opened: `confirmSignerPassword`, whose answer
+ * is what the signature says of it. Declining does not: it binds nobody, and the
+ * agency can send the contract again.
  *
  * THE IP ADDRESS AND THE BROWSER come from the REQUEST (`getRequestContext` —
  * the audit row's own derivation), never from the form: they are the evidence
@@ -58,6 +66,7 @@ export async function decidePortalContract(
   principal: PortalPrincipal,
   contractId: string,
   input: ContractDecisionInput,
+  checkPassword: PasswordCheck,
 ): Promise<ContractDecisionResult> {
   // A UUID STRING OR NOTHING (both reviews' low): the id arrives through a
   // server action, whose arguments a hand-built request can make an OBJECT —
@@ -67,6 +76,7 @@ export async function decidePortalContract(
   // The fail-open front filter — the sign-off decisions' budget, the same act;
   // the database's once-per-contract rule is the control.
   if (!(await allow("portal.sign_off", principal.contactId))) fail("REQUEST_RATE_LIMITED", "front filter");
+  const confirmedWith = input.decision === "SIGNED" ? await confirmSignerPassword(principal, contractId, checkPassword) : null;
   const request = await getRequestContext();
   const evidence = { ip: request?.ip ?? null, userAgent: request?.userAgent ?? null };
 
@@ -101,7 +111,7 @@ export async function decidePortalContract(
           where: { ...own, status: "PENDING", contract: { origin: "WRITTEN", status: "SENT" } },
           data:
             input.decision === "SIGNED"
-              ? { status: "SIGNED", typedName: input.typedName, decidedAt, ...evidence }
+              ? { status: "SIGNED", typedName: input.typedName, confirmedWith, decidedAt, ...evidence }
               : { status: "DECLINED", declineReason: input.reason, decidedAt, ...evidence },
         });
 

@@ -433,11 +433,51 @@ test.describe.serial("a contract signed or declined in the client's portal", () 
       // Nothing to press until the box is ticked and the name typed.
       const sign = client.getByTestId("portal-contract-sign-confirm");
       await expect(sign).toBeDisabled();
+      const name = client.getByTestId("portal-contract-name");
+      const password = client.getByTestId("portal-contract-password");
       await client.getByTestId("portal-contract-accept").check();
-      await client.getByTestId("portal-contract-name").fill(seed.contactName);
+      await name.fill(seed.contactName);
+      await expect(client.getByRole("link", { name: "Forgot it?" })).toHaveAttribute("href", "/portal/reset-password");
+      // Her password once more. A wrong one signs nothing: the tick and the name
+      // stay, and its own field is empty and waits for the next try.
+      const error = client.getByTestId("portal-contract-sign-error");
+      const answered = client.waitForResponse((r) => isActionPost(r.request()), { timeout: 30_000 });
+      await password.fill("not-the-password");
+      await sign.click();
+      const refusal = await (await answered).body();
+      await expect(error).toHaveText("That password is not right.", { timeout: 30_000 });
+      await expect(password).toBeFocused();
+      await expect(password).toHaveValue("");
+      await expect(name).toHaveValue(seed.contactName);
+      await expect(client.getByTestId("portal-contract-accept")).toBeChecked();
+      // What she has begun to type before the answer is there stays, and so does she, in
+      // the field she has gone on to. The answer is the one from above, given late: a
+      // second wrong try would count towards the alarm.
+      let giveIt!: () => void;
+      const later = new Promise<void>((done) => (giveIt = done));
+      await client.route("**/*", async (route) => {
+        if (!isActionPost(route.request())) return route.continue();
+        await later;
+        await route.fulfill({ contentType: "text/x-component", body: refusal });
+      });
+      await password.fill("nor-is-this");
+      await sign.click();
+      await expect(error).toHaveCount(0);
+      await password.fill("begun anew");
+      await name.focus();
+      giveIt();
+      await expect(error).toHaveText("That password is not right.");
+      await expect(password).toHaveValue("begun anew");
+      await expect(name).toBeFocused();
+      // Signed with Enter from the name and gone nowhere since: the password's field has her.
+      await name.press("Enter");
+      await expect(password).toBeFocused();
+      await expect(password).toHaveValue("");
+      await client.unrouteAll({ behavior: "wait" });
+      await password.fill(process.env["E2E_CONTACT_PASSWORD"]!);
       await sign.click();
 
-      await expect(client.getByTestId("portal-contract-outcome")).toContainText("Signed by both sides");
+      await expect(client.getByTestId("portal-contract-outcome")).toContainText("Signed by both sides", { timeout: 30_000 });
       // The card that held focus is gone: the outcome line has it, never <body>
       // (a hand-off the React Compiler once broke — AGENTS.md's standing trap).
       await expect(client.getByTestId("portal-contract-outcome")).toBeFocused();
@@ -452,6 +492,7 @@ test.describe.serial("a contract signed or declined in the client's portal", () 
     await page.reload();
     await expect(page.getByTestId("contract-status")).toHaveText("Signed");
     await expect(page.getByTestId("signature-client")).toHaveAttribute("data-status", "SIGNED");
+    await expect(page.getByTestId("signature-client")).toContainText("confirmed with their password");
     await page.goto("/inbox");
     await expect(page.getByText("A client signed a contract").first()).toBeVisible({ timeout: 30_000 });
   });

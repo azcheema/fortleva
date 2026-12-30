@@ -393,7 +393,7 @@
       "loginsExpiring": "Inloggningar går ut",
       "loginSubmitted": "En kund har skickat en inloggning",
       "loginAskDeclined": "En kund kan inte skicka en inloggning ni bad om",
-      "loginsAlarm": "Upprepade misslyckade försök att öppna en kunds inloggningar",
+      "loginsAlarm": "Upprepade misslyckade försök på en kunds portalkonto",
       "updateDue": "Dags för en projektuppdatering",
       "updateScheduleFailed": "En schemalagd uppdatering kunde inte publiceras",
       "contractSigned": "En kund har skrivit under ett kontrakt",
@@ -1088,7 +1088,7 @@
       },
       "admin": {
         "name": "Administratör",
-        "what": "Sköter kontoret: fakturor från början till slut, kontrakt och inställningarna, och kan bjuda in andra administratörer. Kan arbeta med uppgifter, men startar eller leder inte projekt."
+        "what": "Sköter kontoret: fakturor från början till slut, kontrakt, timpriserna och inställningarna, och kan bjuda in andra administratörer. Kan arbeta med uppgifter, men startar eller leder inte projekt."
       },
       "employee": {
         "name": "Medarbetare",
@@ -1150,7 +1150,8 @@
         "rates": "Vad en timme kostar kunden, och vad den kostar er.",
         "invoiceSettings": "Vad som står på era fakturor, hur ni får betalt, och bokföring.",
         "contractSettings": "Texterna som era kontrakt börjar med."
-      }
+      },
+      "ratesWithoutCost": "Vad en timme kostar kunden."
     },
     "protected": {
       "codeLabel": "Din kod från autentiseringsappen",
@@ -1336,7 +1337,7 @@
     },
     "rates": {
       "title": "Timpriser",
-      "description": "Vad en timme kostar kunden: för alla, för en medlem, för ett projekt eller för ett avtal. Ett nytt pris ändrar redan registrerade timmar bara när du säger till. Vad en timme kostar er kräver en kod från din autentiseringsapp.",
+      "description": "Vad en timme kostar kunden: för alla, för en medlem, för ett projekt eller för ett avtal. Ett nytt pris ändrar redan registrerade timmar bara när du säger till.",
       "noPermission": "Du har inte behörighet att se timpriserna.",
       "bill": {
         "title": "Vad kunden betalar",
@@ -2453,7 +2454,9 @@
     "BREAK_INVALID": "En rast måste sluta efter att den har börjat, och två raster kan inte täcka samma tid.",
     "ROLE_NAME_TAKEN": "Det finns redan en roll med det namnet. Välj ett annat.",
     "ROLE_IN_USE": "Någon har fortfarande den här rollen. Ge personen en annan först.",
-    "ROLE_NAME_KEPT": "Det namnet hör till en av rollerna som följer med Fortleva. Välj ett annat."
+    "ROLE_NAME_KEPT": "Det namnet hör till en av rollerna som följer med Fortleva. Välj ett annat.",
+    "PASSWORD_WRONG": "Lösenordet stämmer inte.",
+    "PASSWORD_LIMITED": "För många försök. Vänta en stund och försök igen."
   },
   "assignments": {
     "title": "Team",
@@ -3715,8 +3718,8 @@
         "other": "Timmarna är prissatta i {priced}, men projektet faktureras i {billing}. Inget räknas om: beloppen är i {priced}.",
         "several": "Timmarna är prissatta i mer än en valuta ({priced}). Inget räknas om, så varje valuta har sitt eget belopp.",
         "client": "Kunden ser timmarna utan belopp tills alla är i samma valuta.",
-        "otherFix": "Ska projektet faktureras i {priced}, byt valuta i projektets Inställningar. Annars kan en ägare lägga till ett pris för projektet i {billing}, under Inställningar → Timpriser, från dagen för den första timmen, och kryssa för ”{also}”.",
-        "severalFix": "En ägare kan lägga till ett pris för projektet, under Inställningar → Timpriser, från dagen för den första timmen, och kryssa för ”{also}”.",
+        "otherFix": "Ska projektet faktureras i {priced}, byt valuta i projektets Inställningar. Annars kan en ägare eller administratör lägga till ett pris för projektet i {billing}, under Inställningar → Timpriser, från dagen för den första timmen, och kryssa för ”{also}”.",
+        "severalFix": "En ägare eller administratör kan lägga till ett pris för projektet, under Inställningar → Timpriser, från dagen för den första timmen, och kryssa för ”{also}”.",
         "closer": "Där ett avtal, eller en medlem i projektet, har ett eget pris är det det som ska ersättas. Timmar på en faktura behåller sitt."
       },
       "unassigned": "Projektnivå",
@@ -3853,7 +3856,7 @@
     },
     "money": {
       "noPermission": "Du har inte behörighet att se projektets ekonomi.",
-      "description": "Vad timmarna är värda för kunden: varje fakturerbar timme till sitt eget pris. Vad de kostar er, och vad som blir över, kräver en ny kod från din autentiseringsapp, och varje visning loggas.",
+      "description": "Vad timmarna är värda för kunden: varje fakturerbar timme till sitt eget pris.",
       "timeLink": "Tid",
       "exportCsv": "Exportera CSV",
       "exportCsvCost": "Exportera CSV med kostnad",
@@ -3869,7 +3872,7 @@
         "budgetUsed": "{percent} % använt"
       },
       "reveal": "Visa vad det har kostat er och marginalen",
-      "revealHint": "Kräver en ny kod från din autentiseringsapp. Varje visning loggas.",
+      "revealHint": "Vad de kostar er, och vad som blir över, kräver en ny kod från din autentiseringsapp, och varje visning loggas.",
       "hide": "Dölj kostnad",
       "revealed": "Vad det kostade er och vad som blir över visas nu. Visningen har loggats.",
       "uncosted": "{hours} av den registrerade tiden saknar kostnad, så den verkliga kostnaden är högre och marginalen lägre.",
@@ -5199,7 +5202,7 @@
       },
       "sign": {
         "title": "Skriv under kontraktet",
-        "description": "Läs kontraktet nedan. Kryssa i rutan och skriv ditt fullständiga namn för att skriva under.",
+        "description": "Läs kontraktet nedan. Kryssa i rutan, skriv ditt fullständiga namn och ange ditt lösenord för att skriva under.",
         "accept": "Jag har läst och godkänner kontraktet",
         "name": "Ditt fullständiga namn",
         "nameHint": "Ditt namn är din underskrift.",
@@ -5209,7 +5212,10 @@
         "declineBody": "{agency} får veta det. Du kan skriva varför — de läser det, och det gör även dina kollegor som ser kontraktet.",
         "reason": "Varför? (frivilligt)",
         "reasonHint": "Högst 1 000 tecken.",
-        "declineConfirm": "Tacka nej"
+        "declineConfirm": "Tacka nej",
+        "password": "Ditt lösenord till kundportalen",
+        "passwordHint": "Det du loggar in med. <reset>Glömt det?</reset>",
+        "passwordMissing": "Ange ditt lösenord."
       },
       "errors": {
         "download": "Pdf:en kunde inte laddas ner just nu. Försök igen eller kontakta {agency}."
@@ -5257,7 +5263,7 @@
         },
         "sign": {
           "s1": "Öppna det under <b>{contracts}</b> och läs det.",
-          "s2": "Kryssa i rutan, skriv ditt fullständiga namn och tryck på <b>{sign}</b>.",
+          "s2": "Kryssa i rutan, skriv ditt fullständiga namn, ange ditt lösenord och tryck på <b>{sign}</b>.",
           "s3": "Det undertecknade exemplaret finns kvar på samma ställe."
         },
         "password": {
@@ -7479,7 +7485,8 @@
       "sendAgainAsk": "{name} har fått en ny e-postadress sedan det skickades, och kontraktet anger den gamla. Någon som skickar kontrakt behöver skicka det igen.",
       "shutOutTitle": "Ingen kan skriva under det nu",
       "shutOutBody": "{name} har inte längre åtkomst till portalen, eller är inte huvudkontakt längre. Ändra det på kundens sida Kontakter, eller använd ”Ändra” i menyn för att skicka det till någon annan.",
-      "shutOutAsk": "{name} har inte längre åtkomst till portalen, eller är inte huvudkontakt längre. Någon som sköter kundens kontakter, eller som skickar kontrakt, kan rätta till det."
+      "shutOutAsk": "{name} har inte längre åtkomst till portalen, eller är inte huvudkontakt längre. Någon som sköter kundens kontakter, eller som skickar kontrakt, kan rätta till det.",
+      "signedWithPassword": "Undertecknat {when}, bekräftat med lösenord"
     },
     "uploaded": {
       "badge": "Externt undertecknat",
@@ -7560,7 +7567,8 @@
       "howTenant": "Undertecknat av avsändaren när kontraktet skickades, efter inloggning i Fortleva",
       "howClient": "Undertecknat i kundportalen efter inloggning, genom att kryssa i ”Jag godkänner” och skriva sitt namn",
       "fingerprintTitle": "Fingeravtryck av det undertecknade kontraktet (SHA-256)",
-      "fingerprintBody": "Båda underskrifterna gäller kontraktets text och uppgifter exakt som de sparades när det skickades. Fingeravtrycket identifierar den versionen: minsta ändring ger ett annat fingeravtryck."
+      "fingerprintBody": "Båda underskrifterna gäller kontraktets text och uppgifter exakt som de sparades när det skickades. Fingeravtrycket identifierar den versionen: minsta ändring ger ett annat fingeravtryck.",
+      "howClientPassword": "Undertecknat i kundportalen efter inloggning, genom att kryssa i ”Jag godkänner”, skriva sitt namn och ange sitt lösenord"
     }
   },
   "reportPdf": {
@@ -8274,7 +8282,7 @@
       "contract": {
         "s1": "Öppna <b>{contracts}</b> och fyll i <b>{form}</b>: kunden, en mall eller en egen titel, och vem som skriver under. Det kan bara vara en <b>{main}</b> som har loggat in i portalen. Tryck på <b>{start}</b>.",
         "s2": "Läs igenom det och tryck på <b>{send}</b>. Ditt fullständiga namn är din underskrift.",
-        "s3": "De skriver under i sin portal, och du får veta det.",
+        "s3": "De skriver under i sin portal, med sitt lösenord, och du får veta det.",
         "s4": "Redan underskrivet på papper? Använd <b>{upload}</b>."
       },
       "monthlyReport": {

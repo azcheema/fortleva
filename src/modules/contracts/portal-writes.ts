@@ -5,26 +5,34 @@ import { assertDownloadBudget } from "@/documents/download-budget";
 import { fail, isDeadlock, isLockTimeout } from "@/lib/domain-error";
 import { attachmentDisposition } from "@/lib/http-download";
 import { retryOnContention } from "@/lib/retry";
+import { raiseDoorAlarm, type PasswordCheck } from "@/modules/vault";
 import { authorizePortal, withPortalRead, type PortalPrincipal } from "@/portal";
+import { lockContactBudget } from "@/portal/contact-budget-lock";
 import { allow } from "@/ratelimit";
 import { getStorage } from "@/storage";
 
 import { uploadedContractPdfName } from "./print";
+import { sentToFormerAddress } from "./signer-address";
 
 /**
- * THE CONTRACTS MODULE'S PORTAL BROKER (Phase 4 slice 112b2; founder decision
- * C85 (b)) — what a client's contract needs that a contact's own transaction
- * cannot read: its PDFs (`file_object` is class A). The PDF AS SENT, once the
- * contract was sent; the SIGNED COPY, once it is signed (C85 (b): the client's
- * signed copy is in their portal).
+ * THE CONTRACTS MODULE'S PORTAL BROKER — what a client's contract needs that a
+ * contact's own transaction cannot do:
+ *   - its PDFs (`resolvePortalContractPdf`; Phase 4 slice 112b2, founder
+ *     decision C85 (b)): `file_object` is class A. The PDF AS SENT, once the
+ *     contract was sent; the SIGNED COPY, once it is signed (the client's is in
+ *     their portal);
+ *   - the password a signature asks for (`confirmSignerPassword`; slice 159,
+ *     founder decision C121 (c)): counted, and a wrong one written down. The
+ *     signature itself is the contact's own write (`portal-sign.ts`).
  *
- * It proves the contract under the CONTACT first —
- * `authorizePortal(…, "portal.contract.view", { kind: "contract" })`, whose
- * probe `contract`'s `portal_gate` and `portal_contract_primary` answer (the
- * client's own, sent, a main contact) — and only then opens a SYSTEM
- * transaction, which restates the gate's every term on the row it reads
- * (`src/portal/brokered-writes.test.ts` pins the order). Mirrors the invoice
- * broker (`src/modules/invoicing/portal-writes.ts`).
+ * Each proves the contract under the CONTACT first —
+ * `authorizePortal(…, { kind: "contract" })`, whose probe `contract`'s
+ * `portal_gate` and `portal_contract_primary` answer (the client's own, sent, a
+ * main contact) — and only then opens a SYSTEM transaction
+ * (`src/portal/brokered-writes.test.ts` pins the order). The PDF's restates the
+ * gate's every term on the row it reads; the password's reads nothing but this
+ * person's own count. Mirrors the invoice broker
+ * (`src/modules/invoicing/portal-writes.ts`).
  */
 
 /** Presigned GETs live this long (SECURITY §5); the documents' own. */
@@ -120,4 +128,121 @@ export async function resolvePortalContractPdf(
     responseContentType: "application/pdf",
   });
   return { url, filename: target.filename };
+}
+
+/** Passwords one person may try while signing, right or wrong, in an hour… */
+export const SIGN_CHECKS_PER_HOUR = 10;
+/** …and in a day: an hour's limit alone begins again for ever. */
+export const SIGN_CHECKS_PER_DAY = 20;
+
+const HOUR_MS = 60 * 60_000;
+
+/**
+ * IS IT THE SIGNER WHO SIGNS? (slice 159; founder decision C121 (c)): their
+ * portal password once more. A sign-in lasts for as long as it is used, so a
+ * browser somebody left open was enough to put their name under a contract.
+ *
+ * It answers HOW the signer was confirmed, which the signature keeps
+ * (`confirmed_with`: the database takes none without it), or null when they have
+ * answered already. A second press is told what stands (`decidePortalContract`),
+ * and there is nothing left to ask a password for.
+ *
+ * ONLY WHERE THERE IS SOMETHING OF THEIRS TO SIGN, proved under the contact
+ * first: their own signature, waiting, on a contract that is out and names the
+ * address they have. Anybody else is refused before a password is looked at, and
+ * nothing of theirs is counted.
+ *
+ * COUNTED BEFORE IT IS CHECKED, as at the door to the logins: in a transaction of
+ * its own, so that tries made at one moment cannot all slip under the limit. The
+ * limits are this act's own; whoever has opened their logins often today can still
+ * sign. What the two share is the ALARM: five wrong passwords in a day, here and
+ * there together, tell the owners and the person (`raiseDoorAlarm`), after the
+ * refusal has been written down and never inside it.
+ *
+ * A check that could not be made says nothing about the password: "try again",
+ * with no refusal written and no alarm.
+ */
+export async function confirmSignerPassword(
+  principal: PortalPrincipal,
+  contractId: string,
+  checkPassword: PasswordCheck,
+): Promise<"PASSWORD" | null> {
+  if (!contractId) fail("INVALID_INPUT", "contract");
+
+  const waits = await withPortalRead(principal, async (tx) => {
+    await authorizePortal(tx, principal, "portal.contract.sign", { kind: "contract", contractId });
+    if ((await sentToFormerAddress(tx, principal.tenantId, [contractId])).has(contractId)) {
+      return deny("NOT_FOUND", "the contract names an address its signer no longer has");
+    }
+    const own = await tx.contractSignature.findFirst({
+      where: {
+        tenantId: principal.tenantId,
+        clientId: principal.clientId,
+        contractId,
+        party: "CLIENT",
+        signerContactId: principal.contactId,
+      },
+      select: { status: true, contract: { select: { origin: true, status: true } } },
+    });
+    if (!own) return deny("NOT_FOUND", "no signature waits for this contact");
+    if (own.status !== "PENDING") return false;
+    if (own.contract.origin !== "WRITTEN" || own.contract.status !== "SENT") return deny("NOT_FOUND", "the contract is no longer open");
+    return true;
+  });
+  if (!waits) return null;
+
+  const count = () =>
+    withTenant(
+      principal.tenantId,
+      { type: "system" },
+      async (tx) => {
+        const now = await lockContactBudget(tx, "portal_sign", principal.contactId);
+        const within = (ms: number) =>
+          tx.auditEvent.count({
+            where: {
+              tenantId: principal.tenantId,
+              actorType: "CONTACT",
+              actorId: principal.contactId,
+              action: "contract.signing_started",
+              createdAt: { gte: new Date(now.getTime() - ms) },
+            },
+          });
+        if ((await within(HOUR_MS)) >= SIGN_CHECKS_PER_HOUR) return false;
+        if ((await within(24 * HOUR_MS)) >= SIGN_CHECKS_PER_DAY) return false;
+        await record(tx, {
+          action: "contract.signing_started",
+          targetType: "Contract",
+          targetId: contractId,
+          brokeredForContactId: principal.contactId,
+          metadata: { clientId: principal.clientId },
+        });
+        return true;
+      },
+      { lockTimeoutMs: PORTAL_LOCK_WAIT_MS },
+    );
+  let counted: boolean;
+  try {
+    counted = await retryOnContention(count);
+  } catch (e) {
+    if (isLockTimeout(e) || isDeadlock(e)) return fail("REQUEST_BUSY", "lock waits spent");
+    throw e;
+  }
+  if (!counted) return fail("PASSWORD_LIMITED", "this person's tries are spent");
+
+  // Outside any transaction: it is the sign-in's own check.
+  const verdict = await checkPassword();
+  if (verdict === "ok") return "PASSWORD";
+  if (verdict === "limited") return fail("PASSWORD_LIMITED", "the sign-in's limit");
+  if (verdict === "unavailable") return fail("REQUEST_BUSY", "the password could not be checked");
+  await withTenant(principal.tenantId, { type: "system" }, (tx) =>
+    record(tx, {
+      action: "contract.signing_password_refused",
+      targetType: "Contract",
+      targetId: contractId,
+      brokeredForContactId: principal.contactId,
+      metadata: { clientId: principal.clientId },
+    }),
+  );
+  await raiseDoorAlarm(principal);
+  return fail("PASSWORD_WRONG", "signing");
 }

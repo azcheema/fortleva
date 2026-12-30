@@ -223,6 +223,14 @@ export const AUDIT_EVENTS = {
   // `invoice.pdf_downloaded`). `contract.signed` / `contract.declined` above
   // are the client signer's own, written under the contact in the census write.
   "contract.pdf_downloaded": TENANT,
+  // Slice 159 (C121 (c)): the signer's portal password, asked for once more in
+  // front of their signature. Brokered, attributed to the contact. The first is
+  // written BEFORE the password is checked, and is what their tries are counted
+  // from; the second after a wrong one, and counts towards the alarm with the
+  // logins' (`portal.logins_alarm_raised`). A right one leaves no row of its
+  // own: `contract.signed` follows, or nothing was signed.
+  "contract.signing_started": TENANT,
+  "contract.signing_password_refused": TENANT,
   // Slice 112c (C84 (f), C86): a contract signed ELSEWHERE — put in with its
   // signed PDF, its details edited, shown to the client or hidden (a
   // visibility change, always a row), deleted. Ids, fields, on/off — never
@@ -632,7 +640,8 @@ export const AUDIT_EVENTS = {
   // Phase 3V slice 99 — THE DOOR'S ALARM (founder decision C67 (b)–(e)):
   // someone typed a wrong mailed code five times in a day (over any number
   // of openings), or the portal password wrong five times in a day (at the
-  // door or in front of a sealed ask), so the owners and the contact are
+  // door, in front of a sealed ask or of a contract's signature, all together),
+  // so the owners and the contact are
   // told. Written by the SYSTEM principal — the contact did not raise it —
   // target the CONTACT; metadata the client, the `alarmId` both mails are
   // keyed by, and the signs it newly reports (`passwords`, `codes`). At most

@@ -39,7 +39,7 @@ export type PushPayload = {
 /**
  * Kinds that push although they send no work email, at any phone level but
  * Nothing (founder decision C74 (i)): the owners' security alarm — repeated
- * failed attempts to open a client's logins (slice 99). Its mail is the alarm's
+ * failed attempts on a client's portal account (slice 99). Its mail is the alarm's
  * own security notice (`door-alarm.ts`), which goes whatever the email level;
  * the phone keeps the one setting a person can always use to be left alone.
  */

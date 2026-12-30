@@ -69,15 +69,17 @@ const COPY: Readonly<Record<LetterKey, InBoth>> = {
     }),
   },
   // The client's door's alarm, to the person whose account it is (C67 (b), (c)).
+  // Since slice 159 a password got wrong while signing a contract counts too, also
+  // where the agency keeps no logins: it names none that they may not have.
   [DOOR_ALARM_CONTACT_MAIL]: {
     en: (a) => ({
-      subject: `Was this you? Failed attempts to open your logins at ${a}`,
-      body: `Someone signed in to your client portal account kept getting the password or the emailed code wrong when opening the logins ${a} keeps for you.\n\nIf this wasn't you, choose a new password. That also signs everyone else out of your account.`,
+      subject: `Was this you? Failed attempts on your account at ${a}`,
+      body: `Someone signed in to your client portal account kept getting the password or the emailed code wrong when opening logins or signing a contract.\n\nIf this wasn't you, choose a new password. That also signs everyone else out of your account.`,
       go: "Choose a new password",
     }),
     sv: (a) => ({
-      subject: `Var det du? Misslyckade försök att öppna dina inloggningar hos ${a}`,
-      body: `Någon som är inloggad på ditt konto i kundportalen har upprepade gånger angett fel lösenord eller fel kod för att öppna de inloggningar som ${a} har åt dig.\n\nOm det inte var du, välj ett nytt lösenord. Då loggas också alla andra ut från ditt konto.`,
+      subject: `Var det du? Misslyckade försök på ditt konto hos ${a}`,
+      body: `Någon som är inloggad på ditt konto i kundportalen har upprepade gånger angett fel lösenord eller fel kod för att öppna inloggningar eller skriva under ett kontrakt.\n\nOm det inte var du, välj ett nytt lösenord. Då loggas också alla andra ut från ditt konto.`,
       go: "Välj ett nytt lösenord",
     }),
   },
@@ -115,11 +117,11 @@ const COPY: Readonly<Record<LetterKey, InBoth>> = {
  */
 const DOOR_ALARM_WHILE_PAUSED: Readonly<Record<"en" | "sv", (agency: string) => Pick<Letter, "body" | "go">>> = {
   en: (a) => ({
-    body: `Someone signed in to your client portal account kept getting the password or the emailed code wrong when opening the logins ${a} keeps for you.\n\nIf this wasn't you, tell ${a}. Your access is paused just now.`,
+    body: `Someone signed in to your client portal account kept getting the password or the emailed code wrong when opening logins or signing a contract.\n\nIf this wasn't you, tell ${a}. Your access is paused just now.`,
     go: "Once it is open again, choose a new password here",
   }),
   sv: (a) => ({
-    body: `Någon som är inloggad på ditt konto i kundportalen har upprepade gånger angett fel lösenord eller fel kod för att öppna de inloggningar som ${a} har åt dig.\n\nOm det inte var du, säg till ${a}. Din tillgång är pausad just nu.`,
+    body: `Någon som är inloggad på ditt konto i kundportalen har upprepade gånger angett fel lösenord eller fel kod för att öppna inloggningar eller skriva under ett kontrakt.\n\nOm det inte var du, säg till ${a}. Din tillgång är pausad just nu.`,
     go: "När den är öppen igen, välj ett nytt lösenord här",
   }),
 };

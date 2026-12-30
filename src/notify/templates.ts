@@ -341,22 +341,22 @@ const COPY: Record<MemberTemplateKey, Record<"en" | "sv", Copy>> = {
   // must have copy.
   [DOOR_ALARM_MEMBER_MAIL]: {
     en: {
-      subject: "Someone keeps failing to open a client's logins",
-      body: "Someone signed in to a client's portal account kept getting the password or the emailed code wrong on the logins page. It may not be that person. See who in Fortleva, and pause their portal access if you need to.",
+      subject: "Repeated failed attempts on a client's portal account",
+      body: "Someone signed in to a client's portal account kept getting the password or the emailed code wrong when opening logins or signing a contract. It may not be that person. See who in Fortleva, and pause their portal access if you need to.",
     },
     sv: {
-      subject: "Någon misslyckas upprepade gånger med att öppna en kunds inloggningar",
-      body: "Någon som är inloggad på en kunds portalkonto har upprepade gånger angett fel lösenord eller fel kod från e-posten på sidan med inloggningar. Det kanske inte är den personen. Se vem i Fortleva och pausa personens tillgång till portalen om det behövs.",
+      subject: "Upprepade misslyckade försök på en kunds portalkonto",
+      body: "Någon som är inloggad på en kunds portalkonto har upprepade gånger angett fel lösenord eller fel kod från e-posten för att öppna inloggningar eller skriva under ett kontrakt. Det kanske inte är den personen. Se vem i Fortleva och pausa personens tillgång till portalen om det behövs.",
     },
   },
   "contact.logins_alarm": {
     en: {
-      subject: "Someone keeps failing to open a client's logins",
-      body: "Someone signed in to a client's portal account kept getting the answers wrong on the logins page.",
+      subject: "Repeated failed attempts on a client's portal account",
+      body: "Someone signed in to a client's portal account kept getting the answers wrong.",
     },
     sv: {
-      subject: "Någon misslyckas upprepade gånger med att öppna en kunds inloggningar",
-      body: "Någon som är inloggad på en kunds portalkonto har upprepade gånger svarat fel på sidan med inloggningar.",
+      subject: "Upprepade misslyckade försök på en kunds portalkonto",
+      body: "Någon som är inloggad på en kunds portalkonto har upprepade gånger svarat fel.",
     },
   },
   // Phase 5 slice 100 — a member's summary (C68 (b), (e); `digest.ts`). The

@@ -1,9 +1,13 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { normalizeContractBody } from "@/lib/rich-text/normalize";
+import en from "@/messages/en.json";
+import sv from "@/messages/sv.json";
 
-import { renderContractPdf } from "./pdf/contract-pdf";
-import { contractPdfFileName, type ContractPrint } from "./print";
+import { ContractPdf, renderContractPdf } from "./pdf/contract-pdf";
+import { contractPdfFileName, howSigned, type ContractPrint } from "./print";
 
 const text = (t: string, marks?: unknown[]) => (marks ? { type: "text", text: t, marks } : { type: "text", text: t });
 const para = (...content: unknown[]) => ({ type: "paragraph", content });
@@ -94,7 +98,10 @@ describe("the contract's PDF", () => {
     }).doc;
     const bytes = await renderContractPdf(fixture({ body: long }));
     expect(Buffer.from(bytes.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
-    expect(Buffer.from(bytes).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length).toBeGreaterThan(5);
+    const pages = Buffer.from(bytes).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length;
+    expect(pages).toBeGreaterThan(5);
+    // Sixteen. It was 26 for as long as each line stood 26 points high (`src/lib/pdf-fonts.test.ts`).
+    expect(pages).toBeLessThan(20);
   });
 });
 
@@ -140,8 +147,8 @@ describe("the signed copy", () => {
         signed: {
           contentSha256: "a".repeat(64),
           signatures: [
-            { party: "TENANT", name: "Maja Manager", email: "hej@sigs.example", typedName: "Maja Manager", when: "10 oktober 2026 14:05 CEST" },
-            { party: "CLIENT", name: "Eva Ek", email: "eva@example.com", typedName: "Eva Ek", when: "11 oktober 2026 09:12 CEST" },
+            { party: "TENANT", name: "Maja Manager", email: "hej@sigs.example", typedName: "Maja Manager", when: "10 oktober 2026 14:05 CEST", confirmedWith: null },
+            { party: "CLIENT", name: "Eva Ek", email: "eva@example.com", typedName: "Eva Ek", when: "11 oktober 2026 09:12 CEST", confirmedWith: "PASSWORD" },
           ],
         },
       }),
@@ -157,12 +164,46 @@ describe("the signed copy", () => {
         signed: {
           contentSha256: "b".repeat(64),
           signatures: [
-            { party: "TENANT", name: "Maja Manager", email: null, typedName: "Maja Manager", when: "10 oktober 2026 14:05 CEST" },
-            { party: "CLIENT", name: "Eva Ek", email: "eva@example.com", typedName: "Eva Ek", when: "11 oktober 2026 09:12 CEST" },
+            { party: "TENANT", name: "Maja Manager", email: null, typedName: "Maja Manager", when: "10 oktober 2026 14:05 CEST", confirmedWith: null },
+            { party: "CLIENT", name: "Eva Ek", email: "eva@example.com", typedName: "Eva Ek", when: "11 oktober 2026 09:12 CEST", confirmedWith: null },
           ],
         },
       }),
     );
     expect(Buffer.from(signed.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
+  });
+
+  it("says how each signature was made: of a client's, whether they were asked for their password as well (slice 159)", () => {
+    expect(howSigned({ party: "TENANT", confirmedWith: null })).toBe("signature.howTenant");
+    expect(howSigned({ party: "CLIENT", confirmedWith: "PASSWORD" })).toBe("signature.howClientPassword");
+    // Signed before anybody was asked: their copy, drawn late or again, claims no more than was done.
+    expect(howSigned({ party: "CLIENT", confirmedWith: null })).toBe("signature.howClient");
+    for (const { contractPdf } of [en, sv]) {
+      expect(contractPdf.signature.howClientPassword).toMatch(/password|lösenord/);
+      expect(contractPdf.signature.howClient).not.toMatch(/password|lösenord/);
+    }
+  });
+
+  it.each([
+    ["en", en],
+    ["sv", sv],
+  ] as const)("prints that under each name, in %s", (locale, { contractPdf: { signature } }) => {
+    const signer = { email: null, when: "10 oktober 2026 14:05 CEST" };
+    const how = (confirmedWith: "PASSWORD" | null) => {
+      const contract = fixture({
+        locale,
+        signed: {
+          contentSha256: "c".repeat(64),
+          signatures: [
+            { ...signer, party: "TENANT", name: "Maja Manager", typedName: "Maja Manager", confirmedWith: null },
+            { ...signer, party: "CLIENT", name: "Eva Ek", typedName: "Eva Ek", confirmedWith },
+          ],
+        },
+      });
+      const words = renderToStaticMarkup(createElement(ContractPdf, { contract })).split(/<[^>]*>/g);
+      return words.filter((line) => [signature.howTenant, signature.howClient, signature.howClientPassword].includes(line));
+    };
+    expect(how("PASSWORD")).toEqual([signature.howTenant, signature.howClientPassword]);
+    expect(how(null)).toEqual([signature.howTenant, signature.howClient]);
   });
 });

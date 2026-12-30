@@ -393,7 +393,7 @@
       "loginsExpiring": "Logins are expiring",
       "loginSubmitted": "A client sent a login",
       "loginAskDeclined": "A client can't send a login you asked for",
-      "loginsAlarm": "Repeated failed attempts to open a client's logins",
+      "loginsAlarm": "Repeated failed attempts on a client's portal account",
       "updateDue": "A project update is due",
       "updateScheduleFailed": "A scheduled update couldn't go out",
       "contractSigned": "A client signed a contract",
@@ -1088,7 +1088,7 @@
       },
       "admin": {
         "name": "Admin",
-        "what": "Runs the office: invoices from start to finish, contracts and the settings, and can invite other admins. Works on tasks too, but doesn't start or run projects."
+        "what": "Runs the office: invoices from start to finish, contracts, what clients pay per hour and the settings, and can invite other admins. Works on tasks too, but doesn't start or run projects."
       },
       "employee": {
         "name": "Employee",
@@ -1150,7 +1150,8 @@
         "rates": "What an hour costs the client, and what it costs you.",
         "invoiceSettings": "What your invoices say, how you are paid, and bookkeeping.",
         "contractSettings": "The texts your contracts start from."
-      }
+      },
+      "ratesWithoutCost": "What an hour costs the client."
     },
     "protected": {
       "codeLabel": "Your authenticator code",
@@ -1336,7 +1337,7 @@
     },
     "rates": {
       "title": "Hourly rates",
-      "description": "What an hour costs a client: for everyone, for one member, for one project or for one agreement. A new rate changes hours already logged only when you say so. What an hour costs you needs a code from your authenticator app.",
+      "description": "What an hour costs a client: for everyone, for one member, for one project or for one agreement. A new rate changes hours already logged only when you say so.",
       "noPermission": "You do not have permission to see the hourly rates.",
       "bill": {
         "title": "What clients pay",
@@ -2453,7 +2454,9 @@
     "BREAK_INVALID": "A break has to end after it starts, and two breaks can't cover the same time.",
     "ROLE_NAME_TAKEN": "There is already a role with that name. Choose another one.",
     "ROLE_IN_USE": "Somebody still has this role. Give them another one first.",
-    "ROLE_NAME_KEPT": "That name belongs to one of the roles that come with Fortleva. Choose another one."
+    "ROLE_NAME_KEPT": "That name belongs to one of the roles that come with Fortleva. Choose another one.",
+    "PASSWORD_WRONG": "That password is not right.",
+    "PASSWORD_LIMITED": "Too many tries. Wait a while and try again."
   },
   "assignments": {
     "title": "Team",
@@ -3715,8 +3718,8 @@
         "other": "These hours are priced in {priced}, but the project is billed in {billing}. Nothing is converted: the amounts are in {priced}.",
         "several": "These hours are priced in more than one currency ({priced}). Nothing is converted, so each currency has its own amount.",
         "client": "Your client sees the hours without an amount until they are all in one currency.",
-        "otherFix": "If the project is to be billed in {priced}, change its currency in the project's Settings. Otherwise an owner can add a rate for the project in {billing}, under Settings → Hourly rates, from the day of its first hour, and tick “{also}”.",
-        "severalFix": "An owner can add a rate for the project, under Settings → Hourly rates, from the day of its first hour, and tick “{also}”.",
+        "otherFix": "If the project is to be billed in {priced}, change its currency in the project's Settings. Otherwise an owner or an admin can add a rate for the project in {billing}, under Settings → Hourly rates, from the day of its first hour, and tick “{also}”.",
+        "severalFix": "An owner or an admin can add a rate for the project, under Settings → Hourly rates, from the day of its first hour, and tick “{also}”.",
         "closer": "Where an agreement, or a member in this project, has a rate of its own, that is the one to replace. Hours on an invoice keep theirs."
       },
       "unassigned": "Project level",
@@ -3853,7 +3856,7 @@
     },
     "money": {
       "noPermission": "You do not have permission to see this project's money.",
-      "description": "What the hours are worth to the client: each billable hour at its own rate. What they cost you, and what is left, needs a new code from your authenticator app, and every look is recorded.",
+      "description": "What the hours are worth to the client: each billable hour at its own rate.",
       "timeLink": "Time",
       "exportCsv": "Export CSV",
       "exportCsvCost": "Export CSV with cost",
@@ -3869,7 +3872,7 @@
         "budgetUsed": "{percent} % used"
       },
       "reveal": "Show what it cost you and the margin",
-      "revealHint": "Needs a new code from your authenticator app. Every look is recorded.",
+      "revealHint": "What they cost you, and what is left, needs a new code from your authenticator app, and every look is recorded.",
       "hide": "Hide cost",
       "revealed": "What it cost you and what is left are shown now. This look has been recorded.",
       "uncosted": "{hours} of the logged time has no cost, so the real cost is higher and the margin lower.",
@@ -5199,7 +5202,7 @@
       },
       "sign": {
         "title": "Sign this contract",
-        "description": "Read the contract below. To sign it, tick the box and type your full name.",
+        "description": "Read the contract below. To sign it, tick the box, type your full name and enter your password.",
         "accept": "I have read and accept this contract",
         "name": "Your full name",
         "nameHint": "Typing your name is your signature.",
@@ -5209,7 +5212,10 @@
         "declineBody": "{agency} will be told. You can say why — they will read it, and so will your colleagues who see this contract.",
         "reason": "Why? (optional)",
         "reasonHint": "At most 1,000 characters.",
-        "declineConfirm": "Decline contract"
+        "declineConfirm": "Decline contract",
+        "password": "Your portal password",
+        "passwordHint": "The one you sign in with. <reset>Forgot it?</reset>",
+        "passwordMissing": "Enter your password."
       },
       "errors": {
         "download": "The PDF couldn't be downloaded just now. Try again, or contact {agency}."
@@ -5257,7 +5263,7 @@
         },
         "sign": {
           "s1": "Open it under <b>{contracts}</b> and read it.",
-          "s2": "Tick the box, write your full name and press <b>{sign}</b>.",
+          "s2": "Tick the box, write your full name, enter your password and press <b>{sign}</b>.",
           "s3": "The signed copy stays in the same place."
         },
         "password": {
@@ -7479,7 +7485,8 @@
       "sendAgainAsk": "{name} has a new email address since it was sent, and the contract names the old one. Somebody who sends contracts has to send it again.",
       "shutOutTitle": "Nobody can sign it now",
       "shutOutBody": "{name}'s access to the portal is paused or ended, or they are no longer a main contact. Change that on the client's Contacts page, or use “Change it” in the menu to send it to somebody else.",
-      "shutOutAsk": "{name}'s access to the portal is paused or ended, or they are no longer a main contact. Somebody who looks after the client's contacts, or who sends contracts, can put that right."
+      "shutOutAsk": "{name}'s access to the portal is paused or ended, or they are no longer a main contact. Somebody who looks after the client's contacts, or who sends contracts, can put that right.",
+      "signedWithPassword": "Signed {when}, confirmed with their password"
     },
     "uploaded": {
       "badge": "Signed elsewhere",
@@ -7560,7 +7567,8 @@
       "howTenant": "Signed by the sender when sending the contract, after signing in to Fortleva",
       "howClient": "Signed in the client portal after signing in, by ticking “I accept” and typing their name",
       "fingerprintTitle": "Fingerprint of the signed contract (SHA-256)",
-      "fingerprintBody": "Both signatures apply to the contract's text and details exactly as stored when it was sent. This fingerprint identifies that version: any change to it gives a different fingerprint."
+      "fingerprintBody": "Both signatures apply to the contract's text and details exactly as stored when it was sent. This fingerprint identifies that version: any change to it gives a different fingerprint.",
+      "howClientPassword": "Signed in the client portal after signing in, by ticking “I accept”, typing their name and entering their password"
     }
   },
   "reportPdf": {
@@ -8274,7 +8282,7 @@
       "contract": {
         "s1": "Open <b>{contracts}</b> and fill in <b>{form}</b>: the client, a template or a title of your own, and who signs. That can only be a <b>{main}</b> who has signed in to the portal. Press <b>{start}</b>.",
         "s2": "Read it through and press <b>{send}</b>. Your full name is your signature.",
-        "s3": "They sign in their portal, and you are told.",
+        "s3": "They sign it in their portal, with their password, and you are told.",
         "s4": "Already signed on paper? Use <b>{upload}</b>."
       },
       "monthlyReport": {

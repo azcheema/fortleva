@@ -65,10 +65,10 @@ const CLAIMS: Record<TemplateKey, readonly { says: string; may?: readonly string
   ],
   admin: [
     {
-      says: "invoices from start to finish, contracts and the settings",
+      says: "invoices from start to finish, contracts, what clients pay per hour and the settings",
       may: [
         "invoice:create", "invoice:issue", "invoice:send", "invoice:record_payment", "invoice:credit",
-        "contract:create", "contract:send", "settings:edit",
+        "contract:create", "contract:send", "rate:view_bill", "rate:manage_bill", "settings:edit",
       ],
     },
     { says: "can invite other admins", may: ["member:invite", "member:manage_roles"] },

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { permissionsForTemplate, type TemplateKey } from "@/authz/catalog";
 import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
@@ -49,6 +50,14 @@ describe("the Settings page", () => {
 
   it("asks for no code the menu did not ask for", () => {
     for (const code of SETTINGS_CODES) expect(RAIL_CODES).toContain(code);
+  });
+
+  it("has Hourly rates for an admin, as for an owner and a manager, and none for an employee (slice 159)", () => {
+    const has = (key: TemplateKey) => {
+      const codes = new Set(permissionsForTemplate(key).map((perm) => perm.code));
+      return flatNav(visibleNav(NAV, (code) => codes.has(code))).some((e) => e.id === "rates");
+    };
+    expect((["owner", "manager", "admin", "employee"] as const).map(has)).toEqual([true, true, true, false]);
   });
 
   it("is there for a member who may do nothing: their own account and their own notices", () => {

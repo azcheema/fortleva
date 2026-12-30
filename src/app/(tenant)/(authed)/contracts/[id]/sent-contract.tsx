@@ -224,7 +224,11 @@ export function SentContract({
             </dd>
             {client?.decidedAt ? (
               <dd className="text-xs text-muted-foreground">
-                {client.status === "SIGNED" ? t("signedAt", { when: when(client.decidedAt) }) : t("declinedAt", { when: when(client.decidedAt) })}
+                {client.status === "DECLINED"
+                  ? t("declinedAt", { when: when(client.decidedAt) })
+                  : client.confirmedWith === "PASSWORD"
+                    ? t("signedWithPassword", { when: when(client.decidedAt) })
+                    : t("signedAt", { when: when(client.decidedAt) })}
               </dd>
             ) : null}
           </div>

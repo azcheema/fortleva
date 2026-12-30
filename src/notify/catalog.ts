@@ -289,7 +289,8 @@ const KINDS = {
   /**
    * Phase 3V slice 99 (founder decision C67 (b), (c)): someone kept failing
    * at a client's logins page while signed in as that client person — the
-   * portal password wrong five times in a day, or the mailed code wrong
+   * portal password wrong five times in a day (there or, since slice 159, at a
+   * contract's signature), or the mailed code wrong
    * five times in a day — so it is probably not them. To the OWNERS, who can
    * pause that person's access. INSTANT with NO `email` block, on purpose:
    * the owners' mail is a SECURITY NOTICE sent whatever their email level,

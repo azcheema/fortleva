@@ -167,10 +167,12 @@ async function written(title: string, endsOn: string, send: boolean): Promise<st
 const decide = (contractId: string, status: "SIGNED" | "DECLINED") => {
   const principal: PortalPrincipal = { contactId: eva, tenantId: f.tenantId, clientId: acme, gates };
   const typedName = status === "SIGNED" ? "Eva Ek" : null;
+  const confirmedWith = status === "SIGNED" ? "PASSWORD" : null;
   return withCensusWrite(principal, (tx) =>
     tx.$executeRaw`
       UPDATE contract_signature
-         SET status = ${status}::signature_status, typed_name = ${typedName}, decided_at = now(),
+         SET status = ${status}::signature_status, typed_name = ${typedName},
+             confirmed_with = ${confirmedWith}::signature_confirmation, decided_at = now(),
              ip = '203.0.113.7', user_agent = 'Mozilla/5.0 (test)'
        WHERE contract_id = ${contractId} AND party = 'CLIENT'`,
   );

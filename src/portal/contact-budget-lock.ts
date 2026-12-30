@@ -81,7 +81,11 @@ export type ContactBudget =
   // and INSERTS (its audit row, the inbox rows, the mails) and takes no
   // other key, so it waits on nobody but another alarm check of the same
   // contact.
-  | "portal_logins_alarm";
+  | "portal_logins_alarm"
+  // Slice 159: the password checks in front of a contract's signature
+  // (`src/modules/contracts/portal-writes.ts`), taken FIRST in a system
+  // transaction that only counts this person's own audit rows and adds one.
+  | "portal_sign";
 
 export async function lockContactBudget(tx: TenantDb, budget: ContactBudget, contactId: string): Promise<Date> {
   // The CTE is what makes this ONE statement: the lock is taken while

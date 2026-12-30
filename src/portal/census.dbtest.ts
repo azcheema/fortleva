@@ -113,17 +113,19 @@ const CENSUS: Readonly<
   },
   // THE CONTRACT SIGNATURE (Phase 4 slice 112b, migration 20261012090000):
   // the signer decides their own PENDING client row — signed (with the name
-  // typed) or declined (with an optional reason), dated — and the IP address
+  // typed and, since slice 159, how the app made sure that it is them) or
+  // declined (with an optional reason), dated — and the IP address
   // and browser travel on that one update, moved at once to the class-A
   // evidence row by a SECURITY DEFINER trigger and cleared (a CHECK holds them
   // NULL at rest). Narrowed by `portal_signature_decide` (their own CLIENT row,
   // decided, dated, still an ACTIVE main contact — an OR-form policy) and by
-  // `contract_signature_guard` (PENDING → decided, once). The contract's own
+  // `contract_signature_guard` (PENDING → decided, once, and never signed
+  // without `confirmed_with`). The contract's own
   // move is `contract_signature_decided`'s, a definer — pinned below with the
   // other definers that write for a contact. `contract-signing.dbtest.ts`
   // drives every one of those.
   contract_signature: {
-    UPDATE: ["decided_at", "decline_reason", "ip", "status", "typed_name", "user_agent"],
+    UPDATE: ["confirmed_with", "decided_at", "decline_reason", "ip", "status", "typed_name", "user_agent"],
   },
 };
 

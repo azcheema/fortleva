@@ -170,7 +170,9 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   { ...p("time:manage_locks", "time", "Set lock date; lock/unlock entries (app.time_lock_bypass, always audited)", CA), ahead: true },
   p("time:reprice", "time", "Run the reprice command (FROM_DATE or ALL_UNBILLED) on unlocked entries — audited", CA),
   p("time:export", "time", "CSV export of entries/rollups — cost columns never by default", CMA),
-  p("rate:view_bill", "time", "See BILL rate cards, billRate snapshots and billable amounts", CM),
+  // CM until slice 159 (TEMPLATE_VERSION 19): an admin could add and end a rate
+  // (the next code) and not see one, so the page of rates was shut to them.
+  p("rate:view_bill", "time", "See BILL rate cards, billRate snapshots and billable amounts", CMA),
   p("rate:manage_bill", "time", "Create/close BILL RateCard rows (immutable rows; close + insert)", CA),
   p("rate:view_cost", "time", "Decrypt COST cards; margin/profit views (step-up)", C, true),
   p("rate:manage_cost", "time", "Create/close COST RateCard rows (step-up)", C, true),
@@ -312,8 +314,8 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   // — an hour is MARKED, and stays editable. The database holds both
   // (`invoice_line_time_entry_guard`, `time_entry_billing_guard`, migration
   // 20261010180000). Holding `invoice:generate_from_time` shows the bill rates
-  // of the hours it lists, as any invoice line shows its price — an admin
-  // without `rate:view_bill` sees them there.
+  // of the hours it lists, as any invoice line shows its price — whoever holds
+  // it without `rate:view_bill` sees them there.
   p(
     "invoice:generate_from_time",
     "invoicing",
@@ -463,8 +465,13 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
  *     slice 116, the project health table, founder decision C92). C M, not
  *     ✦, so clones gain it too; additive. A release carrying this bump MUST
  *     run `prisma/seed.ts` — until it runs, nobody's role holds the code and
- *     the Reports rail entry stays hidden (nothing breaks). */
-export const TEMPLATE_VERSION = 18;
+ *     the Reports rail entry stays hidden (nothing breaks).
+ * v19 (2026-12-29): no new code, one more holder: `rate:view_bill` on the ADMIN
+ *     template (slice 159, founder decision C121 (b)). CMA, not ✦, so an own
+ *     role made from Admin gains it too, unless the workspace has taken it away
+ *     there; additive. A release carrying this bump MUST run `prisma/seed.ts` —
+ *     until it runs, an administrator's Hourly rates stay shut, as they were. */
+export const TEMPLATE_VERSION = 19;
 
 /** The codes that open or close something today: what a role's page lists, and counts. */
 export const PERMISSIONS_IN_USE: readonly PermissionDef[] = PERMISSIONS.filter((perm) => !perm.deprecated && !perm.ahead);

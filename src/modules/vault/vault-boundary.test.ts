@@ -195,7 +195,9 @@ describe("vault ciphertext boundary", () => {
     // deletes and erases, and reads no secret. `door-alarm-subjects` names the
     // door's alarm in the reader's inbox (a person and their client, the
     // client card's rule under `client:view`) — never a login. The alarm
-    // itself (`door-alarm`) is NOT on the index: only the two brokers call it.
+    // itself (`door-alarm`) came on the index with slice 159, for the one other
+    // place that asks a client's person for their password (a contract's
+    // signature): it runs as SYSTEM, ungated, so its callers are pinned below.
     // `mail-stands` (slice 146) says whether a mail's words are still true: ids
     // in, some of the same ids out, ungated, so its caller is pinned below.
     const index = join(SRC, "modules", "vault", "index.ts");
@@ -214,6 +216,7 @@ describe("vault ciphertext boundary", () => {
       "modules/vault/assets",
       "modules/vault/ctx",
       "modules/vault/door",
+      "modules/vault/door-alarm",
       "modules/vault/door-alarm-subjects",
       "modules/vault/expirations",
       "modules/vault/export",
@@ -333,14 +336,20 @@ describe("vault ciphertext boundary", () => {
 
   /**
    * THE DOOR'S ALARM (slice 99, C67 (b)) runs as SYSTEM for the principal it
-   * is handed and mails the owners and the contact. Only the two portal
+   * is handed and mails the owners and the contact. Only the three portal
    * brokers whose refusals it follows may call it — after their own
    * transaction, with a principal the contact's own proof just established.
    */
-  it("only the client's door and the sealed ask raise the door's alarm", () => {
+  it("only the client's door, the sealed ask and a contract's signature raise the door's alarm", () => {
     const callers = files.filter((f) => /\braiseDoorAlarm\b/.test(readFileSync(f, "utf8"))).map(rel);
     expect(callers.sort()).toEqual(
-      ["modules/vault/door-alarm.ts", "modules/vault/portal-writes.ts", "modules/vault/sealed-portal-writes.ts"].sort(),
+      [
+        "modules/vault/door-alarm.ts",
+        "modules/vault/index.ts",
+        "modules/vault/portal-writes.ts",
+        "modules/vault/sealed-portal-writes.ts",
+        "modules/contracts/portal-writes.ts",
+      ].sort(),
     );
   });
 

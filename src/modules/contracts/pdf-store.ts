@@ -51,7 +51,9 @@ import type { ContractsCtx } from "./templates";
 // 2 (slice 112b2, C85 (e)): the agency's signer is printed by name alone when
 // the workspace had no confirmed reply address at sending.
 // 3 (slice 138): react-pdf 4.9.2 — the invoice's 4 says what moved.
-export const CONTRACT_PDF_TEMPLATE_VERSION = 3;
+// 4 (slice 159, C121 (c)): the client's signature says that they entered their
+// password, when they did; and the text's lines stand as close as they were meant to.
+export const CONTRACT_PDF_TEMPLATE_VERSION = 4;
 
 export type ContractPdfKind = "sent" | "signed";
 
@@ -112,7 +114,16 @@ export async function readContractPrint(
       parties: true,
       contentSha256: true,
       signatures: {
-        select: { party: true, signerName: true, signerEmail: true, typedName: true, decidedAt: true, status: true, contentSha256: true },
+        select: {
+          party: true,
+          signerName: true,
+          signerEmail: true,
+          typedName: true,
+          confirmedWith: true,
+          decidedAt: true,
+          status: true,
+          contentSha256: true,
+        },
         orderBy: { party: "asc" }, // TENANT before CLIENT (the enum's declared order)
       },
     },
@@ -141,7 +152,14 @@ export async function readContractPrint(
       console.error(`contract pdf: a signature is missing or does not match (contract ${contractId}, ${party})`);
       return fail("CONTRACT_PDF_UNAVAILABLE");
     }
-    signed.push({ party, name: sig.signerName, email: sig.signerEmail, typedName: sig.typedName, when: printedMoment(sig.decidedAt, locale, timezone) });
+    signed.push({
+      party,
+      name: sig.signerName,
+      email: sig.signerEmail,
+      typedName: sig.typedName,
+      when: printedMoment(sig.decidedAt, locale, timezone),
+      confirmedWith: sig.confirmedWith,
+    });
   }
   return { ...base, signed: { signatures: signed, contentSha256: row.contentSha256 } };
 }

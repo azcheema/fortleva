@@ -181,6 +181,13 @@ describe("role templates (AUTHZ.md §3.3, B6 accepted 2026-08-08)", () => {
     }
   });
 
+  it("whoever sets what clients pay per hour can see it, an admin too; what an hour costs is the owner's alone (slice 159, C121 (b))", () => {
+    const def = (code: string) => PERMISSIONS.find((p) => p.code === code)!;
+    expect(def("rate:view_bill").seeded).toEqual(["owner", "manager", "admin"]);
+    expect(def("rate:manage_bill").seeded.filter((key) => !def("rate:view_bill").seeded.includes(key))).toEqual([]);
+    for (const code of ["rate:view_cost", "rate:manage_cost"]) expect(def(code).seeded, code).toEqual(["owner"]);
+  });
+
   it("employees have no invoice or contract permissions at all", () => {
     const employee = permissionsForTemplate("employee").map((p) => p.code);
     expect(employee.filter((c) => c.startsWith("invoice:"))).toEqual([]);

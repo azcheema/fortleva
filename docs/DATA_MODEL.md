@@ -1444,6 +1444,10 @@ enum SignatureStatus {
   DECLINED
 }
 
+enum SignatureConfirmation {     // slice 159, C121 (c): how the app made sure that it is the signer who signs
+  PASSWORD                       // their portal password, typed once more; another way is a value added then
+}
+
 /// ContractSignature — one row per required signer per contract version.
 /// Mixed levels PER PARTY by design: e.g. client signs SES in v1, later
 /// AES_BANKID, while the tenant party countersigns SES — level is a
@@ -1468,6 +1472,7 @@ model ContractSignature {
   signerEmail     String?                        // slice 112b2: NULL on the agency's row without a confirmed reply address (C85 (e)); a client's row is signed only while this is still their address (slice 144)
   level           SignatureLevel  @default(SES)
   status          SignatureStatus @default(PENDING)
+  confirmedWith   SignatureConfirmation?         // slice 159: on a client's SIGNED row and on no other (CHECK), required there by the guard; NULL on one from before
   signedAt        DateTime?       @db.Timestamptz(6)
   ip              String?
   userAgent       String?
@@ -1535,6 +1540,13 @@ model ContractSignature {
 //     file (`contract:delete`). CHECKs `contract_upload_bare` (nothing of a
 //     written contract's life) and `contract_signing_day_floor`; the file
 //     guard now freezes a contract PDF's recorder and dates too.
+//   - SLICE 159 (migration 20261230090000, C121 (c)): `confirmedWith` says how
+//     the app made sure that it is the client's signer who signs (PASSWORD).
+//     The guard clears it on every row as it is written and takes no signature
+//     without it from then on; the contact's column rule admits it, the
+//     seventh of a decision's columns. The database cannot check a password:
+//     it holds the app to saying that one was checked. Signatures from before
+//     keep NULL, and nothing rewrites them.
 
 // ───────────────────────────────────────────────────────────────────
 // 6.7 INVOICING (§6, §10.2) — an invoice LEDGER, not an accounting
@@ -4799,7 +4811,7 @@ model InvoiceLineTimeEntry {
 
 **Reprice** = audited command `(rateCardId, FROM_DATE | ALL_UNBILLED)` in one tx: re-resolves and updates only entries that (a) currently point at that card *or are of its dimension and days (slice 158)*, (b) are unlocked, (c) fall in scope; recomputes every touched `ProjectTimeSummary` (project, month); `time_entry.repriced` with counts. *(2026-08-20)* Locked entries are **skipped and counted** in the audit metadata — the contract exists before Phase 4's locks do (and nothing sets one: C75 (a)). ***(Slice 158, 2026-12-29.)*** One function does it, `giveToLogged` (`rates.ts`), for the command and for the tick on the form of a new card. An entry is written only when its rate becomes, or stops being, THIS card: a new rate for everyone moves no hour from one rate of its project's to another. Only the card's own half is written: a corrected cost changes no price, and a price no cost. Never the PRICE of one on an invoice line (a draft's too), billed elsewhere or written off, nor a rate set by hand (`MANUAL`); the COST of such an hour is put right, for no invoice shows it. (c) is `scopeWhere`: a rate for everyone changes only the hours of clients and projects the member reaches, and those of none. Each page of hours is read, locked by id (`FOR UPDATE`, the order of every other writer of several) and read again before it is written. It reads page by page, without the old limit of 5 000, and counts what it changed, no longer what it looked at; the answer also says how many it left because they are on an invoice or a draft (`onInvoice`).
 
-**Who sees money.** Employee: own hours. Manager: hours + bill rates + budgets (`time:view_team`, `rate:view_bill`, `budget:view`). CEO/finance: cost + margin (`rate:view_cost` ✦, `rate:manage_cost` ✦; preference `finance.costRates.enabled`). UI labels: "Rate / Value" vs "Internal cost / Margin".
+**Who sees money.** Employee: own hours. Manager: hours + bill rates + budgets (`time:view_team`, `rate:view_bill`, `budget:view`). Administrator: bill rates, theirs to change (`rate:view_bill` since slice 159, C121 (b); `rate:manage_bill`). CEO/finance: cost + margin (`rate:view_cost` ✦, `rate:manage_cost` ✦; preference `finance.costRates.enabled`). UI labels: "Rate / Value" vs "Internal cost / Margin".
 
 ### 6.16 Progress updates — ProjectUpdate, internal snapshot, Client Timeline *(added 2026-08-16 — plan §3.5; lands Phase 3 as the portal centrepiece; rides on entitlement `work`; schedules/templates Phase 5)*
 

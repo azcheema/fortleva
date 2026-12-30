@@ -10,6 +10,8 @@ import { withRequestContext } from "@/lib/request-context";
 import { DomainError } from "@/lib/domain-error";
 import { actorFor, setupTenant } from "@/members/dbtest-fixture";
 import { CONTRACT_SENT_MAIL, CONTRACT_SIGNED_MAIL } from "@/notify/contract-mail-keys";
+import { DOOR_ALARM_CONTACT_MAIL } from "@/notify/door-alarm-mail-keys";
+import type { PasswordCheck } from "@/modules/vault";
 import { listInbox } from "@/notify/inbox";
 import { resolvePortalModuleGates, type PortalPrincipal } from "@/portal";
 import { countClientSummary } from "@/portal/weekly-summary";
@@ -17,8 +19,10 @@ import { LocalDiskTransport, setStorage } from "@/storage";
 
 import { readClientContracts } from "./client-glance";
 import { listContracts, peopleAskedToSign, readContract, startContract, updateContractDraft } from "./drafts";
+import { readContractPrint } from "./pdf-store";
 import { countPortalContractsToSign, listPortalContracts, portalContractsShown, readPortalContract } from "./portal";
 import { decidePortalContract } from "./portal-sign";
+import { SIGN_CHECKS_PER_DAY, SIGN_CHECKS_PER_HOUR } from "./portal-writes";
 import { sendContract, withdrawContract } from "./send";
 import { parseContractDecision } from "./sign-input";
 
@@ -35,6 +39,10 @@ import { parseContractDecision } from "./sign-input";
  *     signer's own principal: the contract moved, the evidence the REQUEST's,
  *     the audit row the contact's, the sender told, the signed copy drawn and
  *     mailed; once; only by the signer; never on a withdrawn contract;
+ *   - the signer's password, asked for once more before they sign (slice 159,
+ *     C121 (c)): counted before it is checked, a wrong one written down and
+ *     told of like one at their logins, and asked of nobody who has nothing to
+ *     sign;
  *   - "waiting for your signature" — the home's count, the weekly summary's —
  *     joins the contract's own SENT status.
  */
@@ -78,13 +86,23 @@ async function sent(title: string, signer = eva): Promise<string> {
   return id;
 }
 
-const sign = (contactId: string, contractId: string, typedName = "Eva Ek") =>
+/** What the sign-in says of the password that was typed. */
+const says =
+  (verdict: Awaited<ReturnType<PasswordCheck>>): PasswordCheck =>
+  async () =>
+    verdict;
+/** Where nobody is to be asked for one. `outcome` hands this on, so a check made after all fails the test. */
+const neverAsked: PasswordCheck = async () => {
+  throw new Error("a password was asked for");
+};
+
+const sign = (contactId: string, contractId: string, typedName = "Eva Ek", password = says("ok")) =>
   withRequestContext({ requestId: randomUUID(), ip: "198.51.100.9", userAgent: "TestBrowser/1.0" }, () =>
-    decidePortalContract(principal(contactId), contractId, parseContractDecision({ decision: "SIGNED", accepted: true, typedName })),
+    decidePortalContract(principal(contactId), contractId, parseContractDecision({ decision: "SIGNED", accepted: true, typedName }), password),
   );
 
 const decline = (contactId: string, contractId: string, reason: string | null) =>
-  decidePortalContract(principal(contactId), contractId, parseContractDecision({ decision: "DECLINED", reason }));
+  decidePortalContract(principal(contactId), contractId, parseContractDecision({ decision: "DECLINED", reason }), neverAsked);
 
 const agencyEmail = async (contractId: string) =>
   (await f.platform.contractSignature.findFirstOrThrow({ where: { contractId, party: "TENANT" }, select: { signerEmail: true } })).signerEmail;
@@ -252,8 +270,8 @@ describe("signing and declining, under the signer's own principal", () => {
     expect(detail).toMatchObject({ status: "SIGNED", waitingForYou: false, canSign: false, signedCopyReady: true });
     expect(detail.signatures.map((s) => s.status)).toEqual(["SIGNED", "SIGNED"]);
 
-    // A second press: the decision that stands, nothing written again.
-    const again = await sign(eva, id);
+    // A second press: the decision that stands, nothing asked and nothing written again.
+    const again = await sign(eva, id, "Eva Ek", neverAsked);
     expect([again.status, again.changed]).toEqual(["SIGNED", false]);
     expect((await f.audits("contract.signed")).filter((a) => a.targetId === id)).toHaveLength(1);
     expect(await f.platform.notification.count({ where: { tenantId: f.tenantId, kind: "contract.signed", entityId: id } })).toBe(1);
@@ -291,8 +309,8 @@ describe("signing and declining, under the signer's own principal", () => {
 
   it("only the signer: a colleague and a collaborator are refused, and the contract still waits", async () => {
     const id = await sent("Only Eva");
-    expect(await outcome(sign(ella, id, "Ella Eng"))).toBe("NOT_FOUND");
-    expect(await outcome(sign(carl, id, "Carl"))).toBe("FORBIDDEN");
+    expect(await outcome(sign(ella, id, "Ella Eng", neverAsked))).toBe("NOT_FOUND");
+    expect(await outcome(sign(carl, id, "Carl", neverAsked))).toBe("FORBIDDEN");
     expect(await outcome(decline(ella, id, null))).toBe("NOT_FOUND");
     expect((await f.platform.contract.findFirstOrThrow({ where: { id }, select: { status: true } })).status).toBe("SENT");
   });
@@ -305,7 +323,7 @@ describe("signing and declining, under the signer's own principal", () => {
     const detail = await readPortalContract(principal(eva), id);
     expect(detail).toMatchObject({ status: "WITHDRAWN", waitingForYou: false, canSign: false });
     expect(detail.signatures.find((s) => s.party === "CLIENT")?.status).toBe("NOT_SIGNED");
-    expect(await outcome(sign(eva, id))).toBe("NOT_FOUND");
+    expect(await outcome(sign(eva, id, "Eva Ek", neverAsked))).toBe("NOT_FOUND");
     // The database's row still says PENDING — which is why every read joins SENT.
     expect((await f.platform.contractSignature.findFirstOrThrow({ where: { contractId: id, party: "CLIENT" }, select: { status: true } })).status).toBe("PENDING");
   });
@@ -317,8 +335,8 @@ describe("signing and declining, under the signer's own principal", () => {
     // An id that is not a uuid string — a hand-built request can send an OBJECT,
     // which Prisma would read as a filter over every pending row (both reviews' low).
     const input = parseContractDecision({ decision: "SIGNED", accepted: true, typedName: "Eva Ek" });
-    expect(await outcome(decidePortalContract(principal(eva), { not: "" } as unknown as string, input))).toBe("INVALID_INPUT");
-    expect(await outcome(decidePortalContract(principal(eva), "", input))).toBe("INVALID_INPUT");
+    expect(await outcome(decidePortalContract(principal(eva), { not: "" } as unknown as string, input, neverAsked))).toBe("INVALID_INPUT");
+    expect(await outcome(decidePortalContract(principal(eva), "", input, neverAsked))).toBe("INVALID_INPUT");
   });
 });
 
@@ -339,7 +357,7 @@ describe("a contract is signed from the address it names (slice 144)", () => {
     expect(waiting).toBeGreaterThan(0);
     await putEva(`now-${emails[eva]}`);
     try {
-      expect(await outcome(sign(eva, id))).toBe("NOT_FOUND");
+      expect(await outcome(sign(eva, id, "Eva Ek", neverAsked))).toBe("NOT_FOUND");
       expect(await outcome(decline(eva, id, null))).toBe("NOT_FOUND");
       expect((await f.platform.contract.findFirstOrThrow({ where: { id }, select: { status: true } })).status).toBe("SENT");
 
@@ -475,5 +493,132 @@ describe("waiting for your signature — the home's count and the weekly summary
     expect((await countClientSummary(principal(ella), since, new Date()))?.contracts).toBe(0);
     // A collaborator may see no contracts: the area is refused, which counts zero.
     expect((await countClientSummary(principal(carl), since, new Date()))?.contracts).toBe(0);
+  });
+});
+
+// Last, because what these leave waiting for a signature is counted by some of those above.
+describe("a signature asks for the signer's password once more (slice 159; C121 (c))", () => {
+  /** Somebody of their own for every case: tries are counted from audit rows, which no test can take away. */
+  const someone = async (name: string): Promise<string> => {
+    const id = randomUUID();
+    await f.platform.contact.create({
+      data: {
+        id,
+        tenantId: f.tenantId,
+        clientId: acme,
+        name,
+        email: `ctrportal-${name.toLowerCase()}-${id.slice(0, 8)}@test.invalid`,
+        portalProfile: "CONTACT_PRIMARY",
+        portalStatus: "ACTIVE",
+        invitedAt: new Date("2026-09-01T09:00:00Z"),
+        emailVerified: true,
+      },
+    });
+    return id;
+  };
+  type Written = "contract.signing_started" | "contract.signing_password_refused" | "portal.logins_password_refused";
+  const written = (contactId: string, action: Written) =>
+    f.platform.auditEvent.count({ where: { tenantId: f.tenantId, actorType: "CONTACT", actorId: contactId, action } });
+  /** `n` such rows of theirs, from `hoursAgo`. */
+  const plant = (contactId: string, action: Written, n: number, hoursAgo: number) =>
+    f.platform.auditEvent.createMany({
+      data: Array.from({ length: n }, () => ({
+        tenantId: f.tenantId,
+        action,
+        actorType: "CONTACT" as const,
+        actorId: contactId,
+        targetType: "Contact",
+        targetId: contactId,
+        visibility: "TENANT" as const,
+        createdAt: new Date(Date.now() - hoursAgo * 3_600_000),
+      })),
+    });
+  /** Their side of it as stored, and where the contract stands. */
+  const state = async (contractId: string) => {
+    const { status, typedName, confirmedWith, contract } = await f.platform.contractSignature.findFirstOrThrow({
+      where: { contractId, party: "CLIENT" },
+      select: { status: true, typedName: true, confirmedWith: true, contract: { select: { status: true } } },
+    });
+    return [contract.status, status, typedName, confirmedWith];
+  };
+  const WAITS = ["SENT", "PENDING", null, null];
+
+  it("a wrong one signs nothing and is written down; with the right one, the signature, the signed copy and the agency's page say so", async () => {
+    const pia = await someone("Pia");
+    const id = await sent("With a password", pia);
+    expect(await outcome(sign(pia, id, "Pia", says("wrong")))).toBe("PASSWORD_WRONG");
+    expect(await state(id)).toEqual(WAITS);
+    const [refused] = (await f.audits("contract.signing_password_refused")).filter((a) => a.targetId === id);
+    // Whose it is and which client's: never anything of what was typed.
+    expect([refused!.actorType, refused!.actorId, refused!.metadata]).toEqual(["CONTACT", pia, { clientId: acme }]);
+
+    expect((await sign(pia, id, "Pia")).status).toBe("SIGNED");
+    expect(await state(id)).toEqual(["SIGNED", "SIGNED", "Pia", "PASSWORD"]);
+    expect([await written(pia, "contract.signing_started"), await written(pia, "contract.signing_password_refused")]).toEqual([2, 1]);
+    const said = [["TENANT", null], ["CLIENT", "PASSWORD"]];
+    expect((await readContract(manager(), id)).signatures.map((s) => [s.party, s.confirmedWith])).toEqual(said);
+    const print = await withTenant(f.tenantId, { type: "system" }, (tx) => readContractPrint(tx, f.tenantId, id, "signed"));
+    expect(print!.signed!.signatures.map((s) => [s.party, s.confirmedWith])).toEqual(said);
+  });
+
+  it("tries are counted before they are made, ten in an hour and twenty in a day, and after that nobody is asked", async () => {
+    const tove = await someone("Tove");
+    const first = await sent("Tried often", tove);
+    await plant(tove, "contract.signing_started", SIGN_CHECKS_PER_HOUR - 1, 0);
+    // Three at one moment, and one try left: one of them is made.
+    const three = await Promise.all([1, 2, 3].map(() => outcome(sign(tove, first, "Tove", says("wrong")))));
+    expect(three.sort()).toEqual(["PASSWORD_LIMITED", "PASSWORD_LIMITED", "PASSWORD_WRONG"]);
+    expect(await outcome(sign(tove, first, "Tove", neverAsked))).toBe("PASSWORD_LIMITED");
+    expect([await state(first), await written(tove, "contract.signing_started")]).toEqual([WAITS, SIGN_CHECKS_PER_HOUR]);
+
+    // An hour later there are tries again, until the day's are spent as well.
+    const tea = await someone("Tea");
+    const second = await sent("Tried all day", tea);
+    await plant(tea, "contract.signing_started", SIGN_CHECKS_PER_DAY - 1, 2);
+    expect(await outcome(sign(tea, second, "Tea", says("wrong")))).toBe("PASSWORD_WRONG");
+    expect(await outcome(sign(tea, second, "Tea", neverAsked))).toBe("PASSWORD_LIMITED");
+
+    // Yesterday's count for nothing, and nor do somebody else's today.
+    const tina = await someone("Tina");
+    const third = await sent("Tried yesterday", tina);
+    await plant(tina, "contract.signing_started", SIGN_CHECKS_PER_DAY, 25);
+    expect((await sign(tina, third, "Tina")).status).toBe("SIGNED");
+  });
+
+  it("a check nobody could make is no wrong password, and the sign-in's own limit is theirs too", async () => {
+    const una = await someone("Una");
+    const id = await sent("Could not be checked", una);
+    expect(await outcome(sign(una, id, "Una", says("unavailable")))).toBe("REQUEST_BUSY");
+    expect(await outcome(sign(una, id, "Una", says("limited")))).toBe("PASSWORD_LIMITED");
+    expect([await state(id), await written(una, "contract.signing_password_refused")]).toEqual([WAITS, 0]);
+  });
+
+  it("declining asks for none, and what is taken back while they type is not signed", async () => {
+    const dina = await someone("Dina");
+    expect((await decline(dina, await sent("Declined at once", dina), null)).status).toBe("DECLINED");
+    expect(await written(dina, "contract.signing_started")).toBe(0);
+    const id = await sent("Taken back meanwhile", dina);
+    const meanwhile: PasswordCheck = async () => {
+      await withdrawContract(manager(), id);
+      return "ok";
+    };
+    expect(await outcome(sign(dina, id, "Dina", meanwhile))).toBe("NOT_FOUND");
+    expect(await state(id)).toEqual(["WITHDRAWN", "PENDING", null, null]);
+  });
+
+  it("the fifth wrong one in a day, those at their logins among them, tells the owners and the signer", async () => {
+    const vera = await someone("Vera");
+    const id = await sent("Guessed at", vera);
+    const told = () =>
+      f.platform.notification.findMany({ where: { tenantId: f.tenantId, kind: "contact.logins_alarm", entityId: vera }, select: { receiverId: true } });
+    await plant(vera, "portal.logins_password_refused", 3, 1);
+    expect(await outcome(sign(vera, id, "Vera", says("wrong")))).toBe("PASSWORD_WRONG");
+    expect(await told()).toEqual([]);
+    expect(await outcome(sign(vera, id, "Vera", says("wrong")))).toBe("PASSWORD_WRONG");
+    expect(await told()).toEqual([{ receiverId: f.seats.owner.memberId }]);
+    const mails = await f.platform.emailOutbox.findMany({ where: { tenantId: f.tenantId, receiverId: vera }, select: { kind: true } });
+    expect(mails.map((m) => m.kind).sort()).toEqual([CONTRACT_SENT_MAIL, DOOR_ALARM_CONTACT_MAIL].sort());
+    // It says that somebody tries, and shuts nobody out: whoever knows the password signs.
+    expect((await sign(vera, id, "Vera")).status).toBe("SIGNED");
   });
 });

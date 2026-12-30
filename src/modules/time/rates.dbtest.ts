@@ -14,6 +14,7 @@ import {
   deleteEntry,
   getNoticeStatus,
   listBillRateCards,
+  listCostRateCards,
   repriceRateCard,
   resetTimeDefaultsMemo,
   updateEntry,
@@ -407,6 +408,24 @@ describe("a rate, and the hours already logged", () => {
     expect(await seen(theirs)).toEqual(["everyone", "colleague", "project", "projectsAgreement"]);
 
     for (const { id } of [...Object.values(listed), own, costs, ...stops]) await closeRateCard(ctx(), id, null);
+  });
+
+  it("is an administrator's to see, to add and to end; what an hour costs is none of theirs (slice 159, C121 (b))", async () => {
+    const admin = { tenantId: f.tenantId, actor: f.seats.admin.actor };
+    const p = await project();
+    const h = await hour(p, "2026-08-03");
+    const { id, logged } = await createRateCard(admin, {
+      kind: "BILL", scope: "PROJECT", projectId: p, amount: "950", currency: "SEK", effectiveFrom: "2026-08-01", alsoLogged: true,
+    });
+    expect([logged, await prices(h)]).toEqual([changed(1), [950]]);
+    await closeRateCard(admin, id, "2026-08-31");
+    expect((await listBillRateCards(admin, { projectId: p })).map((c) => [Number(c.amount), c.effectiveFrom, c.lastDay])).toEqual([
+      [950, "2026-08-01", "2026-08-31"],
+    ]);
+    expect(await codeOf(listCostRateCards(admin))).toBe("FORBIDDEN");
+    expect(await codeOf(createRateCard(admin, { kind: "COST", scope: "TENANT", amount: "400", currency: "SEK", effectiveFrom: "2026-08-01" }))).toBe(
+      "FORBIDDEN",
+    );
   });
 
   it("leaves what is billed or marked, a rate set by hand and a deleted hour, and counts the locked it would have changed", async () => {

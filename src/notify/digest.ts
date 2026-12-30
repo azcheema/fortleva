@@ -304,11 +304,8 @@ export const SUMMARY_LINES: Readonly<Record<NotificationKind, Line | null>> = {
   // summary still counts the unread row, as it counts every kind already
   // mailed (C68 (h)) — it is an overview, not a second notice.
   "contact.logins_alarm": line(
-    ["1 alert about failed attempts at a client's logins", "# alerts about failed attempts at clients' logins"],
-    [
-      "1 varning om misslyckade försök att öppna en kunds inloggningar",
-      "# varningar om misslyckade försök att öppna kunders inloggningar",
-    ],
+    ["1 alert about failed attempts on a client's portal account", "# alerts about failed attempts on clients' portal accounts"],
+    ["1 varning om misslyckade försök på en kunds portalkonto", "# varningar om misslyckade försök på kunders portalkonton"],
   ),
   "project_update.due": line(
     ["1 reminder to write a project update", "# reminders to write project updates"],

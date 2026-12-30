@@ -67,7 +67,8 @@ export const RATE_LIMITED_PATHS: Readonly<Record<string, RateLimitBucket>> = {
   // `SERVER_ONLY` — so it answers over HTTP. Its callers in this
   // product are the factor replacement (`./factor-replace`, slice 84), which
   // asks it first, before anything can be spent, and — on the portal — the
-  // client's door to their logins (`./portal-password`, slice 91), where it
+  // client's door to their logins (slice 91) and their signature under a
+  // contract (slice 159; both `./portal-password`), where it
   // is server-only: the portal refuses it over HTTP (`./closed-endpoints`). The two-factor four exist on the member and console
   // instances only (the portal registers no `twoFactor`). They spend the
   // sign-in budget per IP because they are sign-in's question. Per USER

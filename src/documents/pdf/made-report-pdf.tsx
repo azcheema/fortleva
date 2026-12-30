@@ -37,7 +37,9 @@ import { RichTextBlocks } from "./rich-text";
  *
  * THE TRAPS: no `lineHeight` on the page (the foot's `render` page number
  * would inherit it and react-pdf 4.9 lays that text out at -1e22 points past
- * some twenty pages); never a newline in a Text (a line each); Inter
+ * some twenty pages), and none without its `fontSize` in the same style, or it
+ * is worked out against 18 (`contract-pdf.tsx`); never a newline in a Text (a
+ * line each); Inter
  * registered once (`@/lib/pdf-fonts`), read from disk, traced by
  * `next.config.ts` into `/clients/**`.
  */
@@ -58,22 +60,24 @@ export type MadeReportPrint = {
 /**
  * Which drawing this is. Raise it whenever this file changes what a PDF looks
  * like. 2 — slice 138: react-pdf 4.9.2 (`INVOICE_PDF_TEMPLATE_VERSION` 4 says
- * what moved).
+ * what moved). 3 — slice 159: a line is 14 points high and not 26, and what
+ * comes next stands clear of the last project.
  */
-export const MADE_REPORT_TEMPLATE_VERSION = 2;
+export const MADE_REPORT_TEMPLATE_VERSION = 3;
 
 /** A printed page has no theme: these are the PDF's own inks, not the app's tokens. */
 const INK = { text: "#1a1a1a", muted: "#5f5f5f", rule: "#d4d4d4", band: "#f4f4f4" } as const;
 
 const s = StyleSheet.create({
   page: { fontFamily: "Inter", fontSize: 9.5, color: INK.text, paddingTop: 44, paddingBottom: 72, paddingHorizontal: 54 },
-  body: { lineHeight: 1.45 },
+  body: { fontSize: 9.5, lineHeight: 1.45 },
   eyebrow: { fontSize: 7.5, color: INK.muted, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 },
   title: { fontSize: 20, lineHeight: 1.2, fontWeight: 600, marginBottom: 6 },
   head: { marginBottom: 20, paddingBottom: 12, borderBottomWidth: 0.5, borderBottomColor: INK.rule },
   headLine: { color: INK.muted },
   strong: { fontWeight: 600 },
   section: { marginBottom: 14 },
+  comingNext: { marginTop: 12 },
   sectionTitle: { fontSize: 7.5, color: INK.muted, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 5 },
   text: { marginBottom: 2 },
   project: { marginTop: 10, marginBottom: 8 },
@@ -258,7 +262,7 @@ export function MadeReportPdf({ print }: { readonly print: MadeReportPrint }) {
             <Project key={p.id} project={p} locale={locale} />
           ))}
           {print.comingNext ? (
-            <View style={s.section}>
+            <View style={[s.section, s.comingNext]}>
               <Text style={s.sectionTitle} minPresenceAhead={20}>
                 {t("comingNext")}
               </Text>

@@ -28,7 +28,8 @@ import { changeSentContract, newContractVersion, sendContract, withdrawContract 
  *     signed or declined, the evidence moved to the class-A row, the contract
  *     moved by the definer — and every way it must refuse (another signer, a
  *     collaborator, a paused contact, a second decision, a column not theirs,
- *     a withdrawn contract);
+ *     a withdrawn contract, a signature that does not say how its signer was
+ *     confirmed);
  *   - withdraw, Change it, New version; the PDFs as sent and signed, and the
  *     sweep; the fingerprint's known answer.
  */
@@ -101,12 +102,18 @@ async function sent(title?: string): Promise<string> {
 }
 
 /** The signer decides their own row, under their own principal — the census write. */
-const decide = (contactId: string, contractId: string, set: { status: "SIGNED" | "DECLINED"; typedName?: string; reason?: string }, clientId = acme) =>
+const decide = (
+  contactId: string,
+  contractId: string,
+  set: { status: "SIGNED" | "DECLINED"; typedName?: string; reason?: string; confirmedWith?: "PASSWORD" | null },
+  clientId = acme,
+) =>
   withCensusWrite(principal(contactId, clientId), (tx) =>
     tx.$executeRaw`
       UPDATE contract_signature
          SET status = ${set.status}::signature_status,
              typed_name = ${set.typedName ?? null},
+             confirmed_with = ${set.confirmedWith === undefined && set.status === "SIGNED" ? "PASSWORD" : (set.confirmedWith ?? null)}::signature_confirmation,
              decline_reason = ${set.reason ?? null},
              decided_at = now(),
              ip = '203.0.113.7',
@@ -283,7 +290,7 @@ describe("the client signs — a census write under their own principal", () => 
     expect(
       await said(
         withCensusWrite(principal(eva), (tx) =>
-          tx.$executeRaw`UPDATE contract_signature SET status = 'SIGNED', typed_name = 'Eva Ek', decided_at = now(), signer_name = 'Someone'
+          tx.$executeRaw`UPDATE contract_signature SET status = 'SIGNED', typed_name = 'Eva Ek', confirmed_with = 'PASSWORD', decided_at = now(), signer_name = 'Someone'
                           WHERE contract_id = ${id} AND party = 'CLIENT'`,
         ),
       ),
@@ -291,6 +298,39 @@ describe("the client signs — a census write under their own principal", () => 
     expect(await decide(eva, id, { status: "SIGNED", typedName: "Eva Ek" })).toBe(1);
     expect(await said(decide(eva, id, { status: "DECLINED", reason: "Changed my mind" }))).toBe("CONTRACT_SIGNATURE_GUARD");
     expect((await readContract(manager(), id)).status).toBe("SIGNED");
+  });
+
+  const marks = async (id: string) =>
+    (await f.platform.contractSignature.findMany({ where: { contractId: id }, orderBy: { party: "asc" }, select: { party: true, confirmedWith: true } })).map(
+      (s) => [s.party, s.confirmedWith],
+    );
+
+  it("takes no signature that does not say how its signer was confirmed, and no such mark on a refusal (slice 159)", async () => {
+    const id = await sent("Unconfirmed");
+    expect(await said(decide(eva, id, { status: "SIGNED", typedName: "Eva Ek", confirmedWith: null }))).toBe("CONTRACT_SIGNATURE_GUARD");
+    // Declining asks nobody for a password, and may not claim that it did.
+    expect(await said(decide(eva, id, { status: "DECLINED", confirmedWith: "PASSWORD" }))).toMatch(/contract_signature_confirmed/);
+    expect([(await readContract(manager(), id)).status, await marks(id)]).toEqual(["SENT", [["TENANT", null], ["CLIENT", null]]]);
+    expect(await decide(eva, id, { status: "SIGNED", typedName: "Eva Ek" })).toBe(1);
+    expect(await marks(id)).toEqual([["TENANT", null], ["CLIENT", "PASSWORD"]]);
+  });
+
+  it("a send writes neither signature with the mark, whatever the app says (slice 159)", async () => {
+    const id = await readyDraft("Marked at sending");
+    const { memberId } = f.seats.manager;
+    await asMember(memberId, async (tx) => {
+      const [frozen] = await tx.$queryRaw<{ content_sha256: string }[]>`
+        UPDATE contract SET status = 'SENT', sent_at = now(), sent_by_member_id = ${memberId} WHERE id = ${id} RETURNING content_sha256`;
+      const both = {
+        tenantId: f.tenantId, clientId: acme, contractId: id, signerName: "-", signerEmail: "-", contentSha256: frozen!.content_sha256,
+        confirmedWith: "PASSWORD" as const,
+      };
+      await tx.contractSignature.create({
+        data: { ...both, id: randomUUID(), party: "TENANT", signerMemberId: memberId, status: "SIGNED", typedName: "Maja Manager", decidedAt: new Date() },
+      });
+      await tx.contractSignature.create({ data: { ...both, id: randomUUID(), party: "CLIENT", signerContactId: eva } });
+    });
+    expect([(await readContract(manager(), id)).status, await marks(id)]).toEqual(["SENT", [["TENANT", null], ["CLIENT", null]]]);
   });
 
   it("refuses a paused signer, and a contract withdrawn before they signed", async () => {

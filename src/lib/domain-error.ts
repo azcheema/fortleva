@@ -99,6 +99,12 @@ export type DomainErrorCode =
   | "FILE_SIZE_REFUSED"
   | "FILE_INCOMPLETE"
   | "FILES_GONE"
+  // Their portal password, asked for once more as they sign a contract (slice
+  // 159, `src/modules/contracts/portal-writes.ts`): not the right one, or more
+  // tries than one person has for now. Both are disclosed, being about what the
+  // reader typed.
+  | "PASSWORD_WRONG"
+  | "PASSWORD_LIMITED"
   // The vault (Phase 3V slice 1 — src/modules/vault/reveal.ts): this member
   // has revealed, copied or generated codes as many times as the tenant's
   // `vault.revealBudgetPerHour` allows in the last hour. A fact about the

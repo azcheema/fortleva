@@ -106,6 +106,8 @@ export type ContractSignatureView = {
   readonly typedName: string | null;
   readonly decidedAt: Date | null;
   readonly declineReason: string | null;
+  /** How the client's signer was confirmed as they signed (slice 159). */
+  readonly confirmedWith: "PASSWORD" | null;
 };
 
 const isoDay = (d: Date | null): string | null => (d === null ? null : d.toISOString().slice(0, 10));
@@ -270,7 +272,7 @@ export async function readContract(ctx: ContractsCtx, id: string): Promise<Contr
         supersedes: { select: { id: true, version: true } },
         supersededBy: { select: { id: true, version: true } },
         signatures: {
-          select: { party: true, signerName: true, status: true, typedName: true, decidedAt: true, declineReason: true },
+          select: { party: true, signerName: true, status: true, typedName: true, decidedAt: true, declineReason: true, confirmedWith: true },
           orderBy: { party: "asc" }, // TENANT before CLIENT (the enum's declared order)
         },
         client: { select: { id: true, name: true } },

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { requireMemberSession } from "@/auth/session";
+import { effectivePermissions } from "@/authz/authorize";
 import { Page, PageHeader, SectionCard } from "@/components/semantic";
 import { NavIcon } from "@/components/shell/nav-icon";
 import { withTenant } from "@/db";
@@ -32,11 +33,13 @@ export default async function SettingsPage() {
   const t = await getTranslations("settings.index");
   const tNav = await getTranslations("nav");
 
-  const held = membership
-    ? await withTenant(membership.tenantId, { type: "member", id: membership.memberId }, (tx) =>
-        accessibleCodes(tx, membership.tenantId, { memberId: membership.memberId, mfa: mfaStateOf(session) }, SETTINGS_CODES),
-      )
-    : new Set<string>();
+  const { held, seesCosts } = membership
+    ? await withTenant(membership.tenantId, { type: "member", id: membership.memberId }, async (tx) => ({
+        held: await accessibleCodes(tx, membership.tenantId, { memberId: membership.memberId, mfa: mfaStateOf(session) }, SETTINGS_CODES),
+        // Held, with or without a fresh code: the page it leads to asks for that. Here it is half a line of text.
+        seesCosts: (await effectivePermissions(tx, membership.memberId)).has("rate:view_cost"),
+      }))
+    : { held: new Set<string>(), seesCosts: false };
   const entries = visibleNav(SETTINGS, (code) => held.has(code));
 
   return (
@@ -60,8 +63,9 @@ export default async function SettingsPage() {
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium">{tNav(e.labelKey)}</span>
                         <span className="block text-xs text-muted-foreground">
-                          {/* One line per entry: `settings.index.what`, by its id (`nav.test.ts` holds the two together). */}
-                          {t(`what.${e.id}` as Parameters<typeof t>[0])}
+                          {/* One line per entry: `settings.index.what`, by its id (`nav.test.ts` holds the two together).
+                              Hourly rates' names what an hour costs you too, for those who are shown it. */}
+                          {e.id === "rates" && !seesCosts ? t("ratesWithoutCost") : t(`what.${e.id}` as Parameters<typeof t>[0])}
                         </span>
                       </span>
                       <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

@@ -5,7 +5,8 @@ import { portalAuth } from "./portal";
 /**
  * IS THIS THE SIGNED-IN CONTACT'S PORTAL PASSWORD? (Phase 3V slice 91 —
  * the first half of a client's door to the logins their agency shows them,
- * founder decision C52 (k): their password AND a code mailed each time.)
+ * founder decision C52 (k): their password AND a code mailed each time; and,
+ * since slice 159, asked in front of a contract's signature, C121 (c).)
  *
  * Asked of the portal's OWN instance, against the session the request
  * carries — Better Auth's `/verify-password`, which reads the account of
@@ -14,7 +15,8 @@ import { portalAuth } from "./portal";
  * spends the plane's per-IP sign-in budget on it (`/verify-password` is on
  * `RATE_LIMITED_PATHS`, `./rate-limit-hook.ts`), and a refusal there is
  * `limited`, not a wrong password. The per-CONTACT count is the caller's
- * (the vault's portal broker, which counts the check before it is made).
+ * (the vault's portal broker and the contracts', which count the check before it
+ * is made).
  *
  * `wrong` is ONLY the library's own answer about the password — it is not the
  * one, or it is longer than any it keeps, which 1.7 says without comparing —

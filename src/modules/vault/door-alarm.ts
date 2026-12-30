@@ -13,14 +13,16 @@ import { boundedVaultWrite } from "./ctx";
  *
  * A client's logins page has a door: their portal password, then a code
  * mailed to them (`portal-writes.ts`; the sealed ask asks the password
- * too, `sealed-portal-writes.ts`). Someone who keeps failing at it while
- * signed in as a client person is most likely NOT that person — a stolen
- * password guessing at the mailbox's code, or a stolen session guessing at
+ * too, `sealed-portal-writes.ts`; and, since slice 159, so does signing a
+ * contract, `src/modules/contracts/portal-writes.ts`). Someone who keeps failing
+ * at it while signed in as a client person is most likely NOT that person — a
+ * stolen password guessing at the mailbox's code, or a stolen session guessing at
  * the password. So when, within `ALARM_WINDOW_HOURS`, the contact's
  * session has
- *   - typed the portal password wrong `ALARM_WRONG_PASSWORDS` times there
- *     (`portal.logins_password_refused`, the door's and the sealed ask's —
- *     one action, so both count) — the sign `passwords`; or
+ *   - typed the portal password wrong `ALARM_WRONG_PASSWORDS` times
+ *     (`portal.logins_password_refused`, the door's and the sealed ask's, and
+ *     `contract.signing_password_refused`: it is one password, so they count
+ *     together) — the sign `passwords`; or
  *   - typed a wrong mailed code `ALARM_WRONG_CODES` times, however many
  *     openings they are spread over (`portal.logins_code_refused`) — the
  *     sign `codes`. C67 (d): the first cut counted only an opening whose
@@ -71,7 +73,7 @@ import { boundedVaultWrite } from "./ctx";
  * reads no secret.
  */
 
-/** Wrong portal passwords at the door, per contact, within the window, that raise the alarm. */
+/** Wrong portal passwords, at the door and at a signature, per contact, within the window, that raise the alarm. */
 export const ALARM_WRONG_PASSWORDS = 5;
 /** Wrong mailed codes, per contact, within the window, over any number of openings (C67 (d)). */
 export const ALARM_WRONG_CODES = 5;
@@ -137,12 +139,15 @@ async function alarmIfDue(tx: TenantDb, principal: PortalPrincipal): Promise<voi
   if (reported.has("passwords") && reported.has("codes")) return;
 
   // Brokered rows carry the CONTACT as their actor (`brokeredForContactId`).
-  const refusals = (action: "portal.logins_password_refused" | "portal.logins_code_refused") =>
+  const refusals = (...actions: readonly ("portal.logins_password_refused" | "contract.signing_password_refused" | "portal.logins_code_refused")[]) =>
     tx.auditEvent.count({
-      where: { tenantId, actorType: "CONTACT", actorId: contactId, action, createdAt: { gte: since } },
+      where: { tenantId, actorType: "CONTACT", actorId: contactId, action: { in: [...actions] }, createdAt: { gte: since } },
     });
   const signs: Sign[] = [];
-  if (!reported.has("passwords") && (await refusals("portal.logins_password_refused")) >= ALARM_WRONG_PASSWORDS) {
+  if (
+    !reported.has("passwords") &&
+    (await refusals("portal.logins_password_refused", "contract.signing_password_refused")) >= ALARM_WRONG_PASSWORDS
+  ) {
     signs.push("passwords");
   }
   if (!reported.has("codes") && (await refusals("portal.logins_code_refused")) >= ALARM_WRONG_CODES) {

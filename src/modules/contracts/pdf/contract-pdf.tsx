@@ -14,7 +14,7 @@ import { streamSafe } from "@/lib/unicode";
 import en from "@/messages/en.json";
 import sv from "@/messages/sv.json";
 
-import type { ContractLocale, ContractParty, ContractPrint, SignaturePrint } from "../print";
+import { howSigned, type ContractLocale, type ContractParty, type ContractPrint, type SignaturePrint } from "../print";
 
 /**
  * A CONTRACT'S PDF (Phase 4 slice 112; founder decision C84 (a)) — a pure
@@ -40,8 +40,12 @@ const s = StyleSheet.create({
   // inherit it, and react-pdf 4.9 then lays that text out at -1e22 points
   // once a contract runs to some twenty pages ("unsupported number" —
   // measured 2026-10-10). The body carries it instead.
+  // AND NEVER A LINE HEIGHT WITHOUT ITS SIZE beside it: react-pdf works it out
+  // against the size in the SAME style, and against 18 where that has none.
+  // Until slice 159 a contract's text stood at 26 points a line, not at 14.5
+  // (`src/lib/pdf-fonts.test.ts` holds every PDF to it).
   page: { fontFamily: "Inter", fontSize: 10, color: INK.text, paddingTop: 44, paddingBottom: 72, paddingHorizontal: 54 },
-  body: { lineHeight: 1.45 },
+  body: { fontSize: 10, lineHeight: 1.45 },
   draft: { position: "absolute", top: 18, left: 54, right: 54, fontSize: 8, fontWeight: 600, color: INK.draft, textAlign: "center", textTransform: "uppercase", letterSpacing: 0.6 },
   title: { fontSize: 18, lineHeight: 1.25, fontWeight: 600, marginBottom: 4 },
   version: { fontSize: 9, color: INK.muted, marginBottom: 18 },
@@ -61,7 +65,7 @@ const s = StyleSheet.create({
   rule: { borderBottomWidth: 0.5, borderBottomColor: INK.rule, marginVertical: 10 },
   link: { color: INK.text, textDecoration: "underline" },
   sigTitle: { fontSize: 14, lineHeight: 1.3, fontWeight: 600, marginBottom: 6 },
-  sigIntro: { color: INK.muted, marginBottom: 16, lineHeight: 1.45 },
+  sigIntro: { fontSize: 10, lineHeight: 1.45, color: INK.muted, marginBottom: 16 },
   sigBlock: { marginBottom: 14, paddingBottom: 12, borderBottomWidth: 0.5, borderBottomColor: INK.rule },
   sigName: { fontSize: 12, fontWeight: 600, marginBottom: 2 },
   sigRow: { flexDirection: "row", marginBottom: 2 },
@@ -250,7 +254,7 @@ function SignaturePage({
       <Text style={s.sigName}>{sig.typedName}</Text>
       {row(t("signature.signer"), sig.email ? `${sig.name} <${sig.email}>` : sig.name)}
       {row(t("signature.when"), sig.when)}
-      {row(t("signature.how"), sig.party === "TENANT" ? t("signature.howTenant") : t("signature.howClient"))}
+      {row(t("signature.how"), t(howSigned(sig)))}
     </View>
   );
   return (

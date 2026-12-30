@@ -1,6 +1,7 @@
 "use client";
 
 import { FileSignatureIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
@@ -75,22 +76,29 @@ export function OutcomeFocus({ contractId }: { contractId: string }) {
  *
  * SIGN: "I have read and accept this contract" ticked and the full name typed —
  * the same act as the agency's signature at sending, so both read alike on the
- * signed copy. DECLINE…: a dialog with an optional reason, the client's own
+ * signed copy. And their portal password once more (slice 159; C121 (c)): read
+ * from its field as they press and never kept in state, and the field has NO
+ * `name`, so that no browser can ever put it in an address (the logins' door's
+ * rule). DECLINE…: a dialog with an optional reason, the client's own
  * words, which the agency reads and the client's other main contacts see.
  *
  * In place, no toast — the portal's islands' rule (`../../sign-off.tsx`): a
  * refusal renders under the control as `role="alert"` and re-reads the page;
  * the guard is the island's own `busy` (never a transition's `isPending`,
  * AGENTS.md); a success re-renders the page from the server (the action
- * revalidates it), whose outcome line then takes focus (`OutcomeFocus`).
+ * revalidates it), whose outcome line then takes focus (`OutcomeFocus`). A wrong
+ * password is no news about the contract: the tick and the name stay, and the
+ * password's field is emptied for the next try and has the keyboard, unless they
+ * have begun on it, or gone on to another field, before the answer was there.
  */
-export function SignCard({ contractId }: { contractId: string }) {
+export function SignCard({ contractId, email }: { contractId: string; email: string }) {
   const t = useTranslations("portal.contracts.sign");
   const tCommon = useTranslations("common");
   const failure = useFailureText();
   const formId = useId();
   const nameId = useId();
   const acceptId = useId();
+  const passwordId = useId();
   const reasonId = useId();
   const [accepted, setAccepted] = useState(false);
   const [typedName, setTypedName] = useState("");
@@ -100,6 +108,7 @@ export function SignCard({ contractId }: { contractId: string }) {
   const [reason, setReason] = useState("");
   const [declineError, setDeclineError] = useState<string | null>(null);
   const declineTrigger = useRef<HTMLButtonElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const decidedRef = useRef(false);
   const router = useRouter();
 
@@ -108,13 +117,24 @@ export function SignCard({ contractId }: { contractId: string }) {
     setBusy(decision === "SIGNED" ? "sign" : "decline");
     const fail = decision === "SIGNED" ? setError : setDeclineError;
     fail(null);
+    const password = passwordRef.current?.value ?? "";
+    const pressedFrom = document.activeElement;
     try {
       const r = await decideContractAction(
         contractId,
-        decision === "SIGNED" ? { decision, accepted, typedName } : { decision, reason },
+        decision === "SIGNED" ? { decision, accepted, typedName, password } : { decision, reason },
       );
       if (!r.ok) {
         fail(r.message);
+        if (r.password) {
+          // The one that was refused, and not what they have typed since. (Not a
+          // field that is locked meanwhile: a phone may put its keyboard away for that.)
+          if (passwordRef.current?.value === password) passwordRef.current.value = "";
+          // A button that is dead for the while leaves the keyboard on the page itself.
+          const now = document.activeElement;
+          if (now === pressedFrom || now === document.body) passwordRef.current?.focus();
+          return;
+        }
         // Re-read the page (the code review's low): a refusal is most often
         // the agency having withdrawn it meanwhile, which the page then says
         // instead of offering this card again. A typing mistake keeps the card
@@ -173,6 +193,33 @@ export function SignCard({ contractId }: { contractId: string }) {
             autoComplete="name"
             onChange={(ev) => setTypedName(ev.target.value)}
             data-testid="portal-contract-name"
+          />
+        </Field>
+        {/* Whose password it is: a password manager would else take the field above for the account's name. */}
+        <input type="email" autoComplete="username" value={email} readOnly hidden />
+        <Field
+          label={t("password")}
+          htmlFor={passwordId}
+          hint={t.rich("passwordHint", {
+            reset: (chunks) => (
+              <Link
+                href="/portal/reset-password"
+                prefetch={false}
+                className="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {chunks}
+              </Link>
+            ),
+          })}
+        >
+          <Input
+            ref={passwordRef}
+            id={passwordId}
+            type="password"
+            required
+            maxLength={1024}
+            autoComplete="current-password"
+            data-testid="portal-contract-password"
           />
         </Field>
         {error ? (

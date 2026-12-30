@@ -194,6 +194,8 @@ export {
   type OpenLoginAsks,
 } from "./asks";
 export { askDeclineSubjects, isAskDeclineKind } from "./ask-subjects";
+// For the one other place that asks a client's person for their password: a contract's signature (slice 159).
+export { raiseDoorAlarm } from "./door-alarm";
 export { DOOR_ALARM_KIND, doorAlarmSubjects, isDoorAlarmKind, type DoorAlarmRef, type DoorAlarmSubject } from "./door-alarm-subjects";
 export { BIN_DAYS, purgeVaultRetention, SHARE_LINK_KEPT_MONTHS, type RetentionRun } from "./retention";
 export {

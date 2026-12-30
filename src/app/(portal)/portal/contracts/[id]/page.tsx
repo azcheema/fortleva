@@ -30,7 +30,7 @@ const LINK =
 /**
  * `/portal/contracts/[id]` — ONE SENT CONTRACT (Phase 4 slice 112b2; founder
  * decisions C84, C85): where it stands; while it waits for THIS person, the
- * Sign card (tick, full name, Sign — or Decline…); its dates and parties; the
+ * Sign card (tick, full name, password, Sign — or Decline…); its dates and parties; the
  * text, as frozen at sending; both signatures by name, and the reason when the
  * client declined; the PDF as sent and, once signed, the signed copy (C85 (b):
  * the client's copy is here); the fingerprint both signatures attest to.
@@ -49,7 +49,7 @@ export default async function PortalContractPage({
   const { id } = await params;
   const { error } = await searchParams;
   if (!isUuid(id)) notFound();
-  const { principal, name } = await requirePortalContext();
+  const { principal, name, email } = await requirePortalContext();
   const t = await getTranslations("portal.contracts");
   const tDomain = await getTranslations("domainErrors");
   const format = await getFormatter();
@@ -84,7 +84,7 @@ export default async function PortalContractPage({
 
           {contract.canSign ? (
             <SectionCard title={t("sign.title")} description={t("sign.description")}>
-              <SignCard contractId={contract.id} />
+              <SignCard contractId={contract.id} email={email} />
             </SectionCard>
           ) : (
             // Focusable for the moment the Sign card it replaces disappears

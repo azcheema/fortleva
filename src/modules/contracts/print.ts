@@ -88,7 +88,15 @@ export type SignaturePrint = {
   readonly typedName: string;
   /** When, already written out in the contract's language and the workspace's time zone. */
   readonly when: string;
+  /** How the client's signer was confirmed as they signed (slice 159); null on the agency's, and on a signature from before. */
+  readonly confirmedWith: "PASSWORD" | null;
 };
+
+/** The sentence that says how a signature was made (`contractPdf`): of a client's, whether their password was asked for as well. */
+export function howSigned(sig: Pick<SignaturePrint, "party" | "confirmedWith">) {
+  if (sig.party === "TENANT") return "signature.howTenant" as const;
+  return sig.confirmedWith === "PASSWORD" ? ("signature.howClientPassword" as const) : ("signature.howClient" as const);
+}
 
 export type ContractPrint = {
   readonly locale: ContractLocale;

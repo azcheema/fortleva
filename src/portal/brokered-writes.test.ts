@@ -350,8 +350,8 @@ const ANNOUNCER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
  * for this pin).
  *
  * `src/modules/vault/door-alarm.ts` decides, from stored rows, whether a
- * client person's repeated failures at their logins page call for telling
- * the owners and the person. It is neither a broker (nothing in it is
+ * client person's repeated failures at their logins page, or at a contract's
+ * signature (slice 159), call for telling the owners and the person. It is neither a broker (nothing in it is
  * authorized: the brokers that call it already proved the contact, and it
  * acts for no contact) nor an announcer: it AUDITS — as SYSTEM, because the
  * contact did not raise it, so it never names `brokeredForContactId` — and
@@ -490,6 +490,7 @@ const WAITS_FOR_NOBODY: readonly string[] = [
   // The one audit row of a wrong password.
   "modules/vault/portal-writes.ts:startPortalLoginsDoor",
   "modules/vault/sealed-portal-writes.ts:askToOpenSealedLogins",
+  "modules/contracts/portal-writes.ts:confirmSignerPassword",
 ];
 
 const isBrokeredRead = (file: string, name: string): boolean =>

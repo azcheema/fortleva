@@ -79,13 +79,17 @@ const PORTAL_DISCLOSABLE: ReadonlySet<DomainErrorCode> = new Set<DomainErrorCode
   // them, for an approval the agency has taken back or asked for again
   // meanwhile (slice 152). One sentence for every way it can be gone.
   "SIGNOFF_CHANGED",
+  // Their own password as they sign a contract (slice 159): not the right one, or
+  // tried too often for now.
+  "PASSWORD_WRONG",
+  "PASSWORD_LIMITED",
 ]);
 
 /**
  * The disclosure decision, as a PURE function — so that the rule can be
  * tested over every code the product has without a request context, a
  * translation catalogue or a running Next. `action.test.ts` enumerates
- * them and asserts that exactly the listed twelve get through; a test that could only
+ * them and asserts that exactly the listed ones get through; a test that could only
  * reach this rule through `getTranslations` would have covered the
  * translation lookup and not the thing that matters.
  */
