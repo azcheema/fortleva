@@ -52,4 +52,18 @@ describe("a notification opened from its mail", () => {
     }
     expect(await openNotificationAction("not an id", TASK)).toEqual({ href: "/inbox", switched: false });
   });
+
+  it("never asks for what an hour costs, nor for a file: the page goes there by itself, and anybody can write such a link", async () => {
+    notificationTarget.mockResolvedValue(null);
+    for (const [to, href] of [
+      ["/settings/rates?cost=1", "/settings/rates"],
+      ["/settings/rates?%63ost=1", "/settings/rates"],
+      ["/projects/WEB/money?from=2026-12-01&to=2026-12-31&cost=1", "/projects/WEB/money?from=2026-12-01&to=2026-12-31"],
+      // A file's address is turned into its page's on the way (`safeNext`), with what stands behind it.
+      ["/projects/WEB/time/export?kind=rollup&from=2026-12-01&to=2026-12-31&cost=1", "/projects/WEB/money?kind=rollup&from=2026-12-01&to=2026-12-31"],
+      ["/time/export/?kind=entries&from=2026-12-01&to=2026-12-31", "/time"],
+    ]) {
+      expect(await openNotificationAction(ID, to)).toEqual({ href, switched: false });
+    }
+  });
 });

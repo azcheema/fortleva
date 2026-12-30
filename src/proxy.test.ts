@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +108,29 @@ describe("proxy: the console lives on the ops host and nowhere else", () => {
     const proxy = await proxyWith({ APP_URL: `https://${APP}`, OPS_URL: `https://${OPS}` });
     expect(dest(proxy(req(APP, "/ops/login")))).toBe("rewrite:/404");
     expect(dest(proxy(req(APP, "/ops")))).toBe("rewrite:/404");
+  });
+
+  it("404s it there however it is spelt: Vercel undoes percent signs, and not every route of its asks for capitals", async () => {
+    const proxy = await proxyWith({ APP_URL: `https://${APP}`, OPS_URL: `https://${OPS}` });
+    const anybody = "__Host-flv.member=anything";
+    const spelt = [
+      "/%6Fps/login",
+      "/%6f%70%73",
+      "/OPS/login",
+      "//ops/login",
+      "/%2Fops",
+      "/%6Fps/100%",
+      "/api/platform%2Dauth/sign-in/email",
+      "/API/Platform-Auth/sign-in/email",
+      "/api//platform-auth/sign-in/email",
+      "/api%2Fplatform-auth/get-session",
+    ];
+    for (const path of spelt) expect([path, dest(proxy(req(APP, path, anybody)))]).toEqual([path, "rewrite:/404"]);
+    // A project whose key says so is the workspace's own.
+    expect(dest(proxy(req(APP, "/projects/OPS/board", anybody)))).toBe("next");
+    // On its own host an odd spelling opens nothing either: only our own is let through.
+    expect(dest(proxy(req(OPS, "/api/%61uth/sign-in/email")))).toBe("redirect:/ops/api/%61uth/sign-in/email");
+    expect(dest(proxy(req(OPS, "/API/portal-auth/sign-in/email")))).toBe("redirect:/ops/API/portal-auth/sign-in/email");
   });
 
   it("serves the console login on the ops host without demanding a cookie", async () => {
@@ -487,8 +512,15 @@ describe("proxy: which addresses it runs for", () => {
     vi.stubEnv("APP_URL", `https://${APP}`);
     const { config } = await import("./proxy");
     const runs = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
-    for (const url of ["/home", "/portal/contracts/x", "/portal/files/logo.png/x", "/projects/WEB.svgs", "/api/version"]) expect(runs(url), url).toBe(true);
-    for (const url of ["/icon.svg", "/icons/app-192.png", "/favicon.ico", "/_next/static/chunks/a.js"]) expect(runs(url), url).toBe(false);
+    for (const url of ["/home", "/portal/contracts/x", "/portal/files/logo.png/x", "/logo.png/x", "/logo.svgs", "/api/version"]) expect(runs(url), url).toBe(true);
+    // Nor is an ending enough: the app's pictures stand at the root and among the icons, and nowhere else.
+    for (const url of ["/api/platform-auth/callback/x.png", "/api%2Fplatform-auth%2Fcallback%2Fx.png", "/portal/share/x.svg", "/projects/WEB.ico"]) {
+      expect(runs(url), url).toBe(true);
+    }
+    for (const url of ["/icon.svg", "/favicon.ico", "/_next/static/chunks/a.js"]) expect(runs(url), url).toBe(false);
+    const icons = readdirSync("public", { recursive: true, encoding: "utf8" }).filter((path) => path.includes("."));
+    expect(icons.length).toBeGreaterThan(3);
+    for (const icon of icons) expect(runs(`/${icon.replaceAll("\\", "/")}`), icon).toBe(false);
   });
 });
 

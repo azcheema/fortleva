@@ -41,13 +41,17 @@ describe("http-download — the CSV route plumbing", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it("crossSiteRefusal: refuses Sec-Fetch-Site: cross-site, lets same-origin / same-site / none / absent through", () => {
-    const req = (site?: string) => new Request("https://app.example/time/export", { headers: site ? { "sec-fetch-site": site } : {} });
-    expect(crossSiteRefusal(req("cross-site"))?.status).toBe(403);
+  it("crossSiteRefusal: lets our own page, a typed address and a browser that says nothing through, and refuses every other", () => {
+    const req = (site?: string) =>
+      new Request("https://app.example/time/export", { headers: site === undefined ? {} : { "sec-fetch-site": site } });
     expect(crossSiteRefusal(req("same-origin"))).toBeNull();
-    expect(crossSiteRefusal(req("same-site"))).toBeNull();
     expect(crossSiteRefusal(req("none"))).toBeNull();
     expect(crossSiteRefusal(req())).toBeNull();
+    // A website on the app's own registered domain is somebody else's page (C122).
+    for (const site of ["cross-site", "same-site", "", "something-new"]) {
+      const refused = crossSiteRefusal(req(site));
+      expect([site, refused?.status, refused?.headers.get("cache-control")]).toEqual([site, 403, "private, no-store"]);
+    }
   });
 
   it("downloadFailure: NOT_FOUND → 404, FORBIDDEN → 403 (bodiless, no-store); a domain error → 400; MFA_REQUIRED → step-up navigation; anything else propagates", async () => {

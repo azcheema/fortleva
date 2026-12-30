@@ -19,7 +19,7 @@
 |---|---|---|---|---|
 | **Member** (tenant staff) | `User` (global) + `Member` (per tenant) | `authorize(actor, action, resource)` | Tenant-scoped `Role` → `Permission` catalog, plus `MemberClient` / `MemberProject` scoping | Member cookie namespace |
 | **Contact** (portal) | `Contact` (per client, per tenant) | `authorizePortal(contact, capability, resource)` | **Hardcoded capability allowlist in code** — no DB-driven permissions, not customizable | Portal cookie namespace, distinct name + audience |
-| **Platform admin** | `User` flagged with a platform role | `authorizePlatform(user, action)` | Hardcoded platform action set | Platform cookie namespace, own host from day 1 — `ops.naxdor.com` in v1, separate registered apex from Phase 7 (see ARCHITECTURE.md ARC-11) |
+| **Platform admin** | `User` flagged with a platform role | `authorizePlatform(user, action)` | Hardcoded platform action set | Platform cookie namespace, own host from day 1 — `ops.naxdor.se` in v1 (C122), separate registered apex from Phase 7 (see ARCHITECTURE.md ARC-11) |
 
 These are three separate functions in three separate modules, not one function with a `type` switch. The point (§2): "a role check must never be the only thing between a portal contact and platform data." Separation is layered:
 

@@ -133,6 +133,8 @@ describe("what the operator reads", () => {
     expect(text).toContain(`/login on the app as ${input.owner}`);
     expect(text).toContain(`/ops/login on the console as ${input.operator}`);
     expect(text).toContain("As soon as the app is up, before anything else");
+    // Founder decision C122 (c): the passwords are in the password manager, so the codes are not.
+    expect(text).toContain("backup codes of both on paper, never into the password manager");
     expect(text).toContain("docs/recovery-sheet.html");
   });
 

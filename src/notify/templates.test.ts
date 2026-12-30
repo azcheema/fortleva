@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { nextByItself } from "@/lib/asked-by-us";
+
+import { NOTIFICATION_KINDS, type NotificationKind } from "./catalog";
 import { DOOR_ALARM_MEMBER_MAIL } from "./door-alarm-mail-keys";
 import { isEmailTemplate, mailSubject, renderEmail } from "./templates";
 
@@ -104,6 +107,18 @@ describe("a notification's own mail", () => {
     const params = { link: "asset", clientId: OTHER, assetId: NOTE };
     const link = linkOf(renderEmail("expiration.asset_due", "en", params, [NOTE]).text);
     expect(new URLSearchParams(link.split("?")[1]).get("to")).toBe(`/clients/${OTHER}/assets#asset-${NOTE}`);
+  });
+
+  it("and every page one of them names is spelt so that whoever has no such notification is brought there", () => {
+    const all = { ...TASK, clientId: OTHER, contractId: OTHER, requestId: OTHER, invoiceId: OTHER, assetId: NOTE };
+    const known = [all, { ...all, itemNumber: undefined }, { ...all, projectKey: undefined, itemNumber: undefined }, {}];
+    for (const kind of Object.keys(NOTIFICATION_KINDS) as NotificationKind[]) {
+      for (const params of known.flatMap((some) => ["asset", "agreements", "renewals", undefined].map((link) => ({ ...some, link })))) {
+        const { searchParams } = new URL(linkOf(renderEmail(kind, "en", params, [NOTE]).text), "http://here.invalid");
+        const page = searchParams.get("to");
+        expect([kind, nextByItself(page, "/not-there")]).toEqual([kind, page]);
+      }
+    }
   });
 
   it("without one, or about several, it leads to the page itself", () => {

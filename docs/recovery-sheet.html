@@ -18,7 +18,7 @@
       body {
         margin: 0;
         color: #18181b;
-        font: 9.1pt/1.36 system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font: 9.1pt/1.32 system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
@@ -30,7 +30,7 @@
         background: #fff;
       }
       h1 { margin: 0; font-size: 18pt; line-height: 1.15; letter-spacing: -0.01em; }
-      h2 { margin: 4mm 0 1.4mm; font-size: 11pt; line-height: 1.25; }
+      h2 { margin: 3.4mm 0 1.2mm; font-size: 11pt; line-height: 1.25; }
       h3 { margin: 0; font-size: 9.4pt; line-height: 1.32; }
       p { margin: 0 0 1mm; }
       .lead { margin: 1.6mm 0 0; color: #3f3f46; }
@@ -38,7 +38,7 @@
         display: grid;
         grid-template-columns: 32mm 1fr;
         gap: 4mm;
-        padding: 1.3mm 0;
+        padding: 1.1mm 0;
         border-top: 0.25mm solid #c9c9d0;
         break-inside: avoid;
       }
@@ -65,13 +65,13 @@
       table { width: 100%; border-collapse: collapse; }
       th, td { padding: 1mm 2.5mm 1mm 0; text-align: left; vertical-align: bottom; }
       th { color: #3f3f46; font-size: 8.2pt; font-weight: 600; }
-      td { height: 8.2mm; border-bottom: 0.25mm solid #8b8b95; }
+      td { height: 7.5mm; border-bottom: 0.25mm solid #8b8b95; }
       td:first-child { padding-right: 4mm; white-space: nowrap; }
       td small { color: #3f3f46; font-size: 8pt; }
       .fill { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
-      .blank { display: flex; align-items: flex-end; gap: 2mm; height: 8.2mm; }
+      .blank { display: flex; align-items: flex-end; gap: 2mm; height: 7.5mm; }
       .blank::after { content: ""; flex: 1; border-bottom: 0.25mm solid #8b8b95; }
-      .wide { grid-column: 1 / -1; }
+      .after { margin-top: 1.6mm; }
       .screen-only { max-width: 210mm; margin: 6mm auto 0; padding: 0 14mm; }
       @media print {
         html { background: none; }
@@ -91,13 +91,14 @@
     <section class="side">
       <h1>Fortleva: the way back in</h1>
       <p class="lead">
-        Keep this with your passport, apart from the backup codes and the paper copy of the three keys. No password, code or
-        key belongs on it: the back says where they lie. Helping somebody else? Begin there, with the password manager.
+        Keep this with your passport, apart from both papers it speaks of: the master password's, and the one with the codes
+        and the keys. None of them belongs on it: the back says where they lie. One lost? Runbook, part 8. Helping somebody?
+        Begin on the back.
       </p>
       <p class="lead">
-        You have two accounts: the daily one, for <code>app.fortleva.se</code>, and the console's, for
-        <code>ops.fortleva.se</code>. One phone has the codes of both: do for one what you do for the other. Phone and
-        computer both gone? First the password manager: the back.
+        You have two accounts: the daily one, for <code>app.naxdor.se</code>, and the console's, for
+        <code>ops.naxdor.se</code>. One phone has the codes of both: do for one what you do for the other. Phone and
+        computer gone, or phone and paper? First the password manager: the back.
       </p>
 
       <h2>What has happened?</h2>
@@ -106,14 +107,15 @@
         <h3>Phone or computer stolen: this first</h3>
         <div>
           <p>
-            A phone: first have its number blocked. Then, from another device, in this order. The password manager: a new
-            password, and sign out everywhere; for an hour what is new goes on paper only, since it may still stand open
-            there. Your mailbox: the same, and away with any forwarding you did not set up. Each of the two accounts at
-            <code>app.fortleva.se</code> (without the phone, as the next box says), <b>Account</b>: <b>Change password</b>,
+            A phone: first have its number and your BankID blocked. Then, from another device, in this order. The password
+            manager: a new password, on its paper too (are phone and codes both gone, first the back); for an hour
+            what is new goes on paper only: it may still stand open there. Your mailbox: a new password, every other device
+            signed out, and away with any forwarding you did not set up. Each of the two accounts at
+            <code>app.naxdor.se</code> (without the phone, as the next box says), <b>Account</b>: <b>Change password</b>,
             which signs every other device out; then <b>Reissue backup codes</b> or, once you have a new phone,
-            <b>Replace authenticator</b>. GitHub, Vercel, Neon: a new password where there is one, and end every session, key
-            and passkey you find. Then the runbook, part 8, at <code>github.com/azcheema/fortleva</code>, docs, RUNBOOK.md: a
-            computer holds keys no new password ends, and one that stood open has been read.
+            <b>Replace authenticator</b>. GitHub, Vercel, Neon: a new password where there is one, and end every other session,
+            every key and passkey. Then the runbook, part 8, at <code>github.com/azcheema/fortleva</code>, docs, RUNBOOK.md:
+            a computer holds keys no new password ends, and one that stood open has been read.
           </p>
         </div>
       </div>
@@ -122,10 +124,10 @@
         <h3>The phone is gone, the backup codes are not</h3>
         <div>
           <p>
-            In a private window, at <code>app.fortleva.se</code>, each of the two accounts: the password,
+            In a private window, at <code>app.naxdor.se</code>, for both accounts: the password,
             <b>Use a backup code instead</b> (Använd en reservkod i stället), one code. Then <b>Account</b>,
-            <b>Replace authenticator</b>: the password and one more code. Save the new codes: the old ones are dead. Only one
-            left? Then the next box.
+            <b>Replace authenticator</b>: the password and one more code. Write the new codes beside the old ones, which are dead. Only one
+            left? The next box.
           </p>
         </div>
       </div>
@@ -134,8 +136,9 @@
         <h3>The phone and the backup codes are gone</h3>
         <div>
           <p>
-            If the password is forgotten, refused, or known to somebody else, that comes first: the next box. With a new
-            phone or another authenticator app at hand, give this command, as the foot of this page says:
+            Is their paper gone? The password manager's own code was on it: first the back. Is the password forgotten,
+            refused, or known to somebody else: first the next box. With a new phone or another authenticator app at hand,
+            give this command, as the foot of this page says:
           </p>
           <pre class="one"><span>pnpm exec tsx scripts/reset-two-factor.ts</span> <span>--email ADDRESS</span> <span>--reason "codes lost"</span></pre>
           <p>
@@ -152,7 +155,7 @@
             The daily account: <b>Forgot your password?</b> (Glömt lösenordet?) on the sign-in page. If no mail comes, this
             shows the link instead:
           </p>
-          <pre class="one"><span>pnpm exec tsx scripts/new-password-link.ts</span> <span>--email ADDRESS</span> <span>--app https://app.fortleva.se</span> <span>--reason "forgotten"</span></pre>
+          <pre class="one"><span>pnpm exec tsx scripts/new-password-link.ts</span> <span>--email ADDRESS</span> <span>--app https://app.naxdor.se</span> <span>--reason "forgotten"</span></pre>
           <p>The console's account, which no mail can open:</p>
           <pre class="one"><span>pnpm exec tsx scripts/reset-ops-password.ts</span> <span>--email ADDRESS</span> <span>--reason "forgotten"</span></pre>
         </div>
@@ -176,7 +179,7 @@ cd fortleva; pnpm install; pnpm exec prisma generate</pre>
         <div>
           <p>
             A client or project missing from its list is archived: <b>Show archived</b>. A deleted task: 30 days in its
-            project's Backlog, <b>Deleted tasks</b>. Otherwise change nothing more. Neon can go back to any minute of the last 7
+            project's Tasks, List, <b>Deleted tasks</b>. Otherwise change nothing more. Neon can go back to any minute of the last 7
             days, or to a day of the last 35; the backup disk has the rest, the files too. First the runbook, part 4.
           </p>
         </div>
@@ -186,9 +189,10 @@ cd fortleva; pnpm install; pnpm exec prisma generate</pre>
         <h3>Fortleva does not answer</h3>
         <div>
           <p>
-            Open <code>app.fortleva.se/api/health</code>. If it says <code>database</code>, look at Neon; <code>jobs</code>,
-            at Vercel, Observability, Schedules; <code>mail</code>, at Amazon. If nothing works since a new version: Vercel, Deployments,
-            the one before it, <b>Instant Rollback</b>. The rest is in the runbook, part 8.
+            Open <code>app.naxdor.se/api/health</code>. If it says <code>database</code>, look at Neon; <code>mail</code>, at
+            Amazon; <code>jobs</code>, at Vercel, project <code>fortleva</code>, Observability, Schedules. If nothing works since a
+            new version: the same project (your website is another), Deployments, the one before it, <b>Instant Rollback</b>. The
+            rest is in the runbook, part 8.
           </p>
         </div>
       </div>
@@ -222,10 +226,19 @@ $env:PLATFORM_DATABASE_URL = '…'</pre>
       <div class="fill">
         <div class="blank">Which one, and its web address</div>
         <div class="blank">Signs in as</div>
-        <div class="blank wide">Its recovery code, on paper, lies</div>
+        <div class="blank">Its master password, on paper, lies</div>
+        <div class="blank">Its recovery code, on paper, lies</div>
         <div class="blank">Emergency access: who</div>
         <div class="blank">After how many days</div>
       </div>
+      <p class="after">
+        Phone and recovery code both gone: no new master password yet, it would shut you out too. Your own computer first:
+        where it asks for the master password alone, you are in. Browser: Settings, Security, Two-step login, View recovery
+        code. Another of its apps: export all into a new account (your address with a +word, two-step login on), delete the
+        file. Nowhere: whoever has emergency access asks for it, which takes two-step login off. The services' codes lay
+        there too: a new authenticator at each, before you sign out. Signed in nowhere: only its own support can help, the
+        mailbox's first.
+      </p>
 
       <h2>Your two accounts in Fortleva</h2>
       <table>
@@ -233,8 +246,8 @@ $env:PLATFORM_DATABASE_URL = '…'</pre>
           <tr><th style="width: 45mm">Account</th><th>ADDRESS</th><th style="width: 36mm">Phone with the codes</th><th style="width: 48mm">Backup codes lie</th></tr>
         </thead>
         <tbody>
-          <tr><td>Daily <small>(app.fortleva.se)</small></td><td></td><td></td><td></td></tr>
-          <tr><td>Console <small>(ops.fortleva.se)</small></td><td></td><td></td><td></td></tr>
+          <tr><td>Daily <small>(app.naxdor.se)</small></td><td></td><td></td><td></td></tr>
+          <tr><td>Console <small>(ops.naxdor.se)</small></td><td></td><td></td><td></td></tr>
         </tbody>
       </table>
       <div class="blank">Production's database is called (the word after the @ in its address, without -pooler)&nbsp; ep-</div>

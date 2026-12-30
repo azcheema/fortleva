@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { switchActiveTenant } from "@/auth/active-tenant";
 import { requireMemberSession } from "@/auth/session";
 import { isUuid } from "@/db/context";
-import { safeNext } from "@/lib/safe-next";
+import { nextByItself } from "@/lib/asked-by-us";
 import { requireTenantContext } from "@/members/tenant-context";
 import { markOpened, notificationTarget } from "@/notify/inbox";
 
@@ -24,7 +24,9 @@ import { markOpened, notificationTarget } from "@/notify/inbox";
  * id against the person's memberships before writing anything): the tap was a
  * choice of that workspace. Nothing is said about an id that is not theirs: it
  * leads to the page the mail is about (`elsewhere`), as for a colleague a mail was
- * forwarded to, or to the inbox like any other.
+ * forwarded to, or to the inbox like any other. The page goes there by itself, and
+ * anybody can write such a link: so it leads to a page and to nothing else
+ * (`nextByItself`).
  */
 export async function openNotificationAction(
   id: unknown,
@@ -55,5 +57,5 @@ export async function openNotificationAction(
     revalidatePath("/inbox");
     return { href: target.href ?? "/inbox", switched };
   }
-  return { href: safeNext(typeof elsewhere === "string" ? elsewhere : null, "/inbox"), switched: false };
+  return { href: nextByItself(typeof elsewhere === "string" ? elsewhere : null, "/inbox"), switched: false };
 }

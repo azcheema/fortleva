@@ -108,6 +108,17 @@ describe("safeNext", () => {
     expect(safeNext("/projects/WEB/time/export?kind=rollup&from=2026-12-01&to=2026-12-31&cost=1", "/home")).toBe(
       "/projects/WEB/money?kind=rollup&from=2026-12-01&to=2026-12-31&cost=1",
     );
+    // However it is spelt: to Next or to Vercel, each of these is the file.
+    for (const spelt of ["/time/export/?kind=entries", "/time//export", "/time/%65xport", "/time/./export", "/%74ime%2Fexport//", "/Time/Export"]) {
+      expect(safeNext(spelt, "/home"), spelt).toBe("/time");
+    }
+    for (const spelt of ["/contracts/0198-ab/preview/", "/Contracts/0198-ab/Preview"]) {
+      expect(safeNext(spelt, "/home"), spelt).toBe("/contracts/0198-ab");
+    }
+    for (const spelt of ["/projects/%57EB/time/export/?from=2026-12-01", "/Projects/WEB/Time/%45xport?from=2026-12-01"]) {
+      expect(safeNext(spelt, "/home"), spelt).toBe("/projects/WEB/time?from=2026-12-01");
+    }
+    expect(safeNext("/Invoices/Bookkeeping/0198-ab/SIE", "/home")).toBe("/invoices/bookkeeping");
     // The pages themselves are places to go.
     for (const page of ["/time", "/time/statement?month=2026-12", "/projects/WEB/money", "/invoices/bookkeeping?before=12"]) {
       expect(safeNext(page, "/home")).toBe(page);

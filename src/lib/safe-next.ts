@@ -39,19 +39,35 @@
 const CONTROL_OR_SPACE = /[\x00-\x20\x7f]/;
 
 /**
+ * THE PATH AS THE SERVER MAY READ IT, whoever wrote it. A doubled slash and one
+ * at the end are nothing to Next. Vercel also undoes percent signs and, where a
+ * part of the address changes, asks for no capitals: `/Projects/WEB/Time/Export`
+ * is that project's file there, and nothing at all to `next start`, which our
+ * tests run on (measured on 2026-12-30). So whoever compares this with an
+ * address of ours asks for no capitals either. The console's wall is one
+ * (`src/proxy.ts`). It never fails: one bad percent sign must not switch it off.
+ */
+export const asRouted = (written: string): string =>
+  written
+    .replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\/{2,}/g, "/")
+    .replace(/\/$/, "");
+
+/**
  * AN ADDRESS THAT ANSWERS WITH A FILE IS NO PLACE TO ARRIVE: the browser saves
  * the file and stays on the form that sent it there. Whoever pressed such a link
  * is brought to the page it stands on, and the file is a press away. Every route
  * outside `/api/` that hands one over is here (`safe-next.test.ts` looks).
  */
 function pageOfFile({ pathname, search, searchParams }: URL): string | null {
-  const [, project] = /^(\/projects\/[^/]+)\/time\/export$/.exec(pathname) ?? [];
+  const path = asRouted(pathname);
+  const [, project] = /^\/projects\/([\w-]+)\/time\/export$/i.exec(path) ?? [];
   // A project's Time and Money tabs keep their dates in the address, by the same names.
-  if (project) return `${project}/${searchParams.get("kind") === "rollup" ? "money" : "time"}${search}`;
-  const [, contract] = /^(\/contracts\/[^/]+)\/preview$/.exec(pathname) ?? [];
-  if (contract) return contract;
-  if (pathname === "/time/export") return "/time";
-  return pathname.startsWith("/invoices/bookkeeping/") ? "/invoices/bookkeeping" : null;
+  if (project) return `/projects/${project}/${searchParams.get("kind") === "rollup" ? "money" : "time"}${search}`;
+  const [, contract] = /^\/contracts\/([\w-]+)\/preview$/i.exec(path) ?? [];
+  if (contract) return `/contracts/${contract}`;
+  if (/^\/time\/export$/i.test(path)) return "/time";
+  return /^\/invoices\/bookkeeping\//i.test(path) ? "/invoices/bookkeeping" : null;
 }
 
 /** Any origin does: only what the address says beside it is looked at. */

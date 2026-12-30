@@ -1,5 +1,7 @@
 import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, DownloadIcon, EyeOffIcon, ShieldCheckIcon } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { authorizedCodes } from "@/authz/authorize";
@@ -10,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
+import { askedByUs } from "@/lib/asked-by-us";
 import { localDateString } from "@/lib/duration";
 import { dayText, formatAmounts, formatDurationSeconds, formatMoney, formatPercent } from "@/lib/format";
 import { isIsoDate, monthContaining } from "@/lib/week";
@@ -28,7 +31,8 @@ import { NoTimeInPeriod } from "../time/no-time";
  * is the ✦ half — offered to holders of rate:view_cost when the tenant's
  * cost layer is on, revealed only with `?cost=1`, which the service
  * answers with MFA_REQUIRED for a stale factor → step-up → back here
- * with the same URL. Every reveal is audited (rate_card.cost_revealed).
+ * with the same URL. Every reveal is audited (rate_card.cost_revealed),
+ * so one that somebody else's page asks for is turned away (`askedByUs`).
  * A value is one amount per currency its hours were priced in; cost and
  * margin are in ONE currency or withheld (slice 141).
  * Cost never reaches a CSV, the portal or a cache from this page.
@@ -61,10 +65,12 @@ export default async function ProjectMoneyPage({
   const today = localDateString(new Date(), timezone);
   const month = monthContaining(today);
   const range = { from: isIsoDate(sp.from) ? sp.from : month.from, to: isIsoDate(sp.to) ? sp.to : month.to };
-  const revealCost = sp.cost === "1";
   const base = `/projects/${project.key}/money`;
   const urlFor = (r: { from: string; to: string }, cost: boolean) =>
     `${base}?from=${r.from}&to=${r.to}${cost ? "&cost=1" : ""}`;
+  // Sent here by somebody else's page: the ask goes out of the address too, or our next redraw would show them.
+  if (sp.cost === "1" && !askedByUs(await headers())) redirect(urlFor(range, false));
+  const revealCost = sp.cost === "1";
 
   let money: Awaited<ReturnType<typeof projectMoney>> | null = null;
   let budget: Awaited<ReturnType<typeof getProjectBudget>> = null;

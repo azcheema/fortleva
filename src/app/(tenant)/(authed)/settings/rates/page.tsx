@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { EyeOffIcon, PlusIcon, ShieldCheckIcon } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { effectivePermissions } from "@/authz/authorize";
@@ -12,6 +14,7 @@ import { Callout, EmptyState, Page, PageHeader, SectionCard } from "@/components
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
 import { resolveTimeZone } from "@/i18n/resolve";
+import { askedByUs } from "@/lib/asked-by-us";
 import { localDateString } from "@/lib/duration";
 import { requireTenantContext } from "@/members/tenant-context";
 import { listBillRateCards, listCostRateCards, revealCostRates, type RateCardView } from "@/modules/time";
@@ -37,8 +40,9 @@ const PATH = "/settings/rates";
  * new one takes over from, on the form and in its answer; Reprice as
  * the audited correction (time:reprice). COST cards are the ✦ half:
  * listed (metadata) only behind a fresh factor, amounts revealed only
- * with `?cost=1` through the audited revealCostRates, and the tenant's
- * cost layer switch (settings:edit) lives beside them.
+ * with `?cost=1` through the audited revealCostRates (never for somebody
+ * else's page: `askedByUs`), and the tenant's cost layer switch
+ * (settings:edit) lives beside them.
  */
 export default async function RatesPage({ searchParams }: { searchParams: Promise<{ cost?: string }> }) {
   const { membership, actor } = await requireTenantContext();
@@ -47,6 +51,8 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
   const tCommon = await getTranslations("common");
   const timezone = await resolveTimeZone();
   const sp = await searchParams;
+  // Sent here by somebody else's page: the ask goes out of the address too, or our next redraw would show them.
+  if (sp.cost === "1" && !askedByUs(await headers())) redirect(PATH);
 
   let bill: RateCardView[] | null = null;
   try {

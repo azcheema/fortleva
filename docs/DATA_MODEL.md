@@ -269,7 +269,7 @@ model User {
 
 enum SessionPlane {
   MEMBER     // tenant plane
-  PLATFORM   // platform console (own host: ops.naxdor.com in v1, separate ops apex from Phase 7 — ARCHITECTURE.md ARC-11)
+  PLATFORM   // platform console (own host: ops.naxdor.se in v1, separate ops apex from Phase 7 — ARCHITECTURE.md ARC-11)
 }
 
 /// Session — member sessions. `impersonatedBy` (admin plugin) carries the

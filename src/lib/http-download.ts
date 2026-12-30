@@ -1,5 +1,6 @@
 import { AuthzError } from "@/authz/errors";
 import { handleAuthzRedirect } from "@/authz/redirects";
+import { askedByUs } from "@/lib/asked-by-us";
 import { DomainError } from "@/lib/domain-error";
 
 /**
@@ -48,20 +49,17 @@ export function fileResponse(body: Uint8Array, filename: string, contentType: st
 }
 
 /**
- * A download is a same-origin act. The member cookie is SameSite=Lax, so a
- * third-party page could top-level-navigate a signed-in member to a
+ * A download is a same-origin act. The member cookie is SameSite=Lax, so
+ * somebody else's page could top-level-navigate a signed-in member to a
  * download URL: the browser would save their CSV to disk and the export
  * would be audited under their name (nothing is readable cross-origin,
  * but a forced download + a spurious audit row is still not ours to
- * allow). Fetch metadata names the initiator; refuse `cross-site` — our
- * own links are same-origin, and a browser without the header (none
- * current) is let through rather than locked out.
+ * allow). So it is refused unless our own page, or the member's own
+ * typing, asked for it (`askedByUs`): a sister site on our own registered
+ * domain is refused as any other is.
  */
-export function crossSiteRefusal(request: Request): Response | null {
-  return request.headers.get("sec-fetch-site") === "cross-site"
-    ? new Response(null, { status: 403, headers: NO_STORE })
-    : null;
-}
+export const crossSiteRefusal = (request: Request): Response | null =>
+  askedByUs(request.headers) ? null : new Response(null, { status: 403, headers: NO_STORE });
 
 /** 400 with a one-word reason — never the request echoed back. */
 export const badRequest = (what: string): Response =>

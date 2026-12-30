@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { ASKED_FOR_HEADER, VIEW_AS_HEADER, VIEW_AS_PREFIX, planeForHost, sessionCookieName } from "@/config";
 import { SERVER_ACTION_HEADER, SIGNED_OUT } from "@/lib/action-failure";
+import { asRouted } from "@/lib/safe-next";
 
 /**
  * Plane separation at the door (SECURITY.md §3.3, ARC-12). This layer
@@ -42,7 +43,7 @@ const PORTAL_PREFIX = "/portal";
  * portal's is derived from it, `portalAuthSecret`), so any credential
  * surface reachable on the wrong host is a way to mint that plane's
  * cookies where the host's controls do not apply. The portal belongs
- * to the APP host — `planeForHost`: "app.fortleva.se serves tenant +
+ * to the APP host — `planeForHost`: "app.naxdor.se serves tenant +
  * portal" — so the ops host must 404 it, exactly as it does /api/auth.
  */
 const PORTAL_API_PREFIX = "/api/portal-auth";
@@ -304,6 +305,15 @@ export function proxy(request: NextRequest): NextResponse {
     return plane === "platform" ? pass() : deny404();
   }
 
+  /**
+   * WHAT IS REFUSED IS REFUSED HOWEVER IT IS SPELT, and what is let through is
+   * let through as we spell it. This layer sees an address as it was written:
+   * `/%6Fps/login` begins with nothing of ours here, and is the console's
+   * sign-in page to Vercel (`asRouted`). Behind it stood only the console's own
+   * cookie and the sign-in library's own look at the address.
+   */
+  const read = asRouted(pathname).toLowerCase();
+
   if (plane === "platform") {
     // The ops host serves ONLY the platform console.
     if (!pathname.startsWith(OPS_PREFIX)) {
@@ -311,7 +321,7 @@ export function proxy(request: NextRequest): NextResponse {
       url.pathname = `${OPS_PREFIX}${pathname === "/" ? "" : pathname}`;
       return NextResponse.redirect(url);
     }
-  } else if (pathname.startsWith(OPS_PREFIX)) {
+  } else if (read.startsWith(OPS_PREFIX) || read.startsWith(PLATFORM_API_PREFIX)) {
     // The app host never serves the console (separate host by decision 9)
     // — INCLUDING `/ops/login`, which used to be exempted here because it
     // is in PUBLIC_PATHS. That exemption gave the console a second front
@@ -403,6 +413,7 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  // `$`: only an address that ENDS as a picture's does is one.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|ico)$).*)"],
+  // A picture is one of ours, at the root or under `/icons/`, and its address ENDS there (`$`). Whatever else
+  // ends as a picture's does is seen: `/api/platform-auth/callback/x.png` went round the wall above.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|(?:icons/)?[\\w-]+\\.(?:svg|png|ico)$).*)"],
 };

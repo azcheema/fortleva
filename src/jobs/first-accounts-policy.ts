@@ -176,6 +176,7 @@ export const afterFirstAccounts = ({ owner, operator }: FirstAccountsInput): str
   "As soon as the app is up, before anything else:",
   `  1. Sign in at /login on the app as ${owner}, open /account and set up two-factor.`,
   `  2. Sign in at /ops/login on the console as ${operator}. It asks you to set up two-factor there.`,
-  "  3. Save the backup codes of both in your password manager, and fill in docs/recovery-sheet.html on paper.",
+  "  3. Write the backup codes of both on paper, never into the password manager: it has the passwords (RUNBOOK §11, step 15).",
+  "  4. Fill in the back of docs/recovery-sheet.html.",
   "What is switched off is in Settings → Workspace, for the day clients come in.",
 ];
